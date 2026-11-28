@@ -47,7 +47,9 @@ typedef struct {
     EFI_TABLE_HEADER Hdr;
     void *slots0[4];  /* RaiseTPL, RestoreTPL, AllocatePages, FreePages */
     EFI_STATUS (EFIAPI *GetMemoryMap)(UINTN *, EFI_MEMORY_DESCRIPTOR *, UINTN *, UINTN *, u32 *);
-    void *slots1[4];  /* AllocatePool, FreePool, CreateEvent, SetTimer */
+    EFI_STATUS (EFIAPI *AllocatePool)(u32, UINTN, void **);
+    EFI_STATUS (EFIAPI *FreePool)(void *);
+    void *slots1[2];  /* CreateEvent, SetTimer */
     EFI_STATUS (EFIAPI *WaitForEvent)(UINTN, void **, UINTN *);
     void *slots2a[6]; /* SignalEvent ... UninstallProtocolInterface */
     EFI_STATUS (EFIAPI *HandleProtocol)(EFI_HANDLE, const void *, void **);
@@ -113,8 +115,15 @@ void *memcpy(void *d, const void *s, UINTN n) { u8 *a = d; const u8 *b = s; whil
 /* ---- tiny string helpers ---- */
 static int   seq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 
+/* Windows-ABI stack probe, referenced by functions with big stack frames. UEFI hands us a fully
+ * committed stack, so there is nothing to probe: just return (x15 = size/16, x16/x17 are scratch). */
+__asm__(".text\n.globl __chkstk\n__chkstk:\n    ret\n");
+
 /* ---- console ---- */
 static EFI_SYSTEM_TABLE *ST;
+
+void *os_alloc(UINTN n) { void *p = NULL; return ST->BootServices->AllocatePool(2 /* EfiLoaderData */, n, &p) == 0 ? p : NULL; }
+void  os_free(void *p)  { if (p) ST->BootServices->FreePool(p); }
 static UINTN base_attr = 0x0F;   /* user-selected text colour (the `color` command) */
 
 void console_putc(CHAR16 c) {
@@ -331,14 +340,14 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
         EFI_FILE_INFO *fi = (EFI_FILE_INFO *)info;
         if (fi->FileName[0] == '.') continue;
         char name[PATHMAX]; UINTN k = 0; int ok = 1;
-        for (; fi->FileName[k]; k++) { if (k >= 30 || fi->FileName[k] > 127) { ok = 0; break; } name[k] = (char)fi->FileName[k]; }
+        for (; fi->FileName[k]; k++) { if (k >= PATHMAX - 6 || fi->FileName[k] > 127) { ok = 0; break; } name[k] = (char)fi->FileName[k]; }
         name[k] = 0;
         if (!ok) continue;
         if (depth == 0 && (name[0] | 32) == 'e' && (name[1] | 32) == 'f' && (name[2] | 32) == 'i' && !name[3]) continue;
         char path[PATHMAX]; CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
         if (!pathcat(path, prefix, name) || !widen(path, w) || root->Open(root, &h, w, FILE_READ, 0)) continue;
         if (fi->Attribute & ATTR_DIR) {
-            if (fs_create_abs(path, 1) && depth < 6) load_dir(h, path, depth + 1);
+            if (fs_create_abs(path, 1) && depth < 12) load_dir(h, path, depth + 1);
         } else {
             if (fi->FileSize > FILESZ) {          /* too big for the RAM store: leave it alone rather than truncate it */
                 color(C_YELLOW); puts_("note: skipped "); puts_(path); puts_(" (larger than "); putnum(FILESZ); puts_(" bytes)\n"); color(C_WHITE);
@@ -346,7 +355,8 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
             }
             UINTN want = (UINTN)fi->FileSize;
             File *f = fs_create_abs(path, 0);
-            if (f) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; } }
+            if (f && fs_reserve(f, want)) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; } }
+            else if (f) { color(C_YELLOW); puts_("note: out of memory loading "); puts_(path); putc16('\n'); color(C_WHITE); }
         }
         h->Close(h);
     }

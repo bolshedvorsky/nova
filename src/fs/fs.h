@@ -11,10 +11,11 @@
  * ("/src/a.c", backslashes accepted) and are resolved against the current directory.
  * The *_abs variants take an already-resolved path.
  */
-#define MAXFILES 128
-#define FILESZ   4096
-#define PATHMAX  48
-typedef struct { char name[PATHMAX]; char data[FILESZ + 1]; UINTN len; int used; int isdir; } File;
+#define MAXFILES 512
+#define FILESZ   (256 * 1024)   /* max bytes per file */
+#define PATHMAX  96             /* max path length is PATHMAX-1 */
+/* data is heap-allocated for files (NULL for directories) and always NUL-terminated: data[len] == 0. */
+typedef struct { char name[PATHMAX]; char *data; UINTN len, cap; int used; int isdir; } File;
 extern File files[MAXFILES];
 
 /* paths */
@@ -34,6 +35,7 @@ File *fs_create(const char *name);                   /* file; existing one if pr
 File *fs_create_abs(const char *abs, int isdir);
 File *fs_mkdir(const char *name);                    /* also creates it on disk */
 void  fs_put(File *f, const char *text);             /* append text */
+int   fs_reserve(File *f, UINTN need);               /* make room for `need` bytes (+NUL); 0 if too big / out of memory */
 
 /* delete / copy / move (files and whole directory trees; all mirrored to disk) */
 void  fs_remove(File *f);                            /* a file, or an EMPTY directory */

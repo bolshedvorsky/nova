@@ -69,3 +69,13 @@ echo int main() { prints("in subdir\n"); return 0; } > src/hi.c
 src/hi
 src\hi
 dir/w src
+echo ---- big files ----
+wc big.txt
+type big.txt | find /c 9
+type big.txt | sort | find /n 00000
+type big.txt | sort /r | find /n 11999
+copy big.txt big2.txt
+fc big.txt big2.txt
+dir big*
+type big.txt | find "row 06" | wc
+del big2.txt

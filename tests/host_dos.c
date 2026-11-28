@@ -1,6 +1,7 @@
 /* Host harness for the DOS layer: reads command lines from argv[1] and runs them through dos_exec().
  * Uses the real registry (cmd.c), dos.c, fs.c and the compiler; console is stdout. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "os.h"
 #include "fs.h"
@@ -22,6 +23,8 @@ void os_cursor(int on) { (void)on; }
 void os_draw(const CHAR16 *s) { (void)s; }
 CHAR16 os_readkey(u16 *scan) { *scan = 0; return 'y'; }
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s) { *y = 2026; *mo = 11; *d = 28; *h = 12; *mi = 0; *s = 0; return 1; }
+void *os_alloc(UINTN n) { return malloc((size_t)n); }
+void  os_free(void *p) { free(p); }
 int  disk_save(File *f) { (void)f; return 1; }
 int  disk_mkdir(const char *n) { fprintf(stderr, "  [disk_mkdir %s]\n", n); return 1; }
 void disk_delete(const char *n) { (void)n; }
@@ -37,6 +40,8 @@ int main(int argc, char **argv) {
     fs_put(fs_create("notes.txt"), "pear\nApple\nfig\nbanana\n");
     fs_put(fs_create("loop.bat"),
         "@echo off\nset N=a\n:again\nif %N%==aaa goto done\necho N is %N%\nset N=%N%a\ngoto again\n:done\necho finished %1\n");
+    { File *big = fs_create("big.txt");               /* 12000 lines, 120 KB: far beyond the old 4 KB limit */
+      for (int i = 11999; i >= 0; i--) { char b[24]; snprintf(b, sizeof b, "row %05d\n", i); fs_put(big, b); } }
     FILE *f = fopen(argv[1], "r"); if (!f) return 2;
     char line[256];
     while (fgets(line, sizeof line, f)) {

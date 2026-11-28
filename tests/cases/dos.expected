@@ -9,11 +9,12 @@ Hello World!
  Volume in drive A is MINIOS
  Directory of /
 
+big.txt                     120000
 fib.c                          105
 hello.c                         53
 loop.bat                       106
 notes.txt                       22
-        4 file(s)       286 bytes
+        5 file(s)    120286 bytes
         0 dir(s)
 > dir *.c
  Volume in drive A is MINIOS
@@ -43,9 +44,9 @@ Apple
  Volume in drive A is MINIOS
  Directory of /
 
-all.c                     fib.c                     hello.c                   
-loop.bat                  notes.txt                 
-        5 file(s)       444 bytes
+all.c                     big.txt                   fib.c                     
+hello.c                   loop.bat                  notes.txt                 
+        6 file(s)    120444 bytes
         0 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
@@ -84,9 +85,9 @@ Current date is Sat 2026-11-28
 > chkdsk
  MiniOS disk status
 
-       444 bytes in 5 file(s) and 0 dir(s)
-       123 entries free of 128
-      4096 bytes max per file
+    120444 bytes in 6 file(s) and 0 dir(s)
+       506 entries free of 512
+    262144 bytes max per file
 > type joined.c | more
 int main() {
     prints("Hello!\n");
@@ -119,6 +120,7 @@ main.c                          53
 |   +-- lib/
 |   |   `-- notes.txt
 |   `-- main.c
++-- big.txt
 +-- fib.c
 +-- hello.c
 +-- joined.c
@@ -158,6 +160,7 @@ pear
 |   +-- lib/
 |   +-- app.c
 |   `-- notes.txt
++-- big.txt
 +-- fib.c
 +-- hello.c
 +-- joined.c
@@ -229,3 +232,29 @@ in subdir
 hi.c                      notes.txt                 
         2 file(s)        71 bytes
         0 dir(s)
+> echo ---- big files ----
+---- big files ----
+> wc big.txt
+  12000 lines  24000 words 120000 bytes
+> type big.txt | find /c 9
+3981
+> type big.txt | sort | find /n 00000
+[1]row 00000
+> type big.txt | sort /r | find /n 11999
+[1]row 11999
+> copy big.txt big2.txt
+        1 file(s) copied
+> fc big.txt big2.txt
+Comparing files big.txt and big2.txt
+FC: no differences encountered
+> dir big*
+ Volume in drive A is MINIOS
+ Directory of /
+
+big.txt                     120000
+big2.txt                    120000
+        2 file(s)    240000 bytes
+        0 dir(s)
+> type big.txt | find "row 06" | wc
+   1000 lines   2000 words  10000 bytes
+> del big2.txt

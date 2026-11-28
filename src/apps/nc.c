@@ -300,16 +300,21 @@ static void edit(File *f) {
 
         u16 sc; CHAR16 c = os_readkey(&sc);
         if (sc == K_F2) {
-            for (int i = 0; i < elen; i++) f->data[i] = eb[i];
-            f->len = (UINTN)elen; f->data[elen] = 0;
-            scpy(em, disk_save(f) ? "[saved]" : "[DISK WRITE FAILED]", 40); mod = 0;
+            if (!fs_reserve(f, (UINTN)elen)) scpy(em, "[OUT OF MEMORY]", 40);
+            else {
+                for (int i = 0; i < elen; i++) f->data[i] = eb[i];
+                f->len = (UINTN)elen; f->data[elen] = 0;
+                scpy(em, disk_save(f) ? "[saved]" : "[DISK WRITE FAILED]", 40); mod = 0;
+            }
         } else if (sc == K_ESC) {
             if (!mod) break;
             line(0, rows - 1, cols - 1, A_PROMPT, "Save changes? y = save, n = discard, Esc = keep editing");
             u16 s2; CHAR16 c2 = os_readkey(&s2);
             if (c2 == 'y' || c2 == 'Y') {
-                for (int i = 0; i < elen; i++) f->data[i] = eb[i];
-                f->len = (UINTN)elen; f->data[elen] = 0; disk_save(f); break;
+                if (fs_reserve(f, (UINTN)elen)) {
+                    for (int i = 0; i < elen; i++) f->data[i] = eb[i];
+                    f->len = (UINTN)elen; f->data[elen] = 0; disk_save(f); break;
+                }
             }
             if (c2 == 'n' || c2 == 'N') break;
         } else if (sc == K_LEFT) { if (cur > 0) cur--; }

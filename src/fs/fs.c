@@ -106,7 +106,12 @@ File *fs_create_abs(const char *abs, int isdir) {
     }
     if (!b[0] || len_(abs) >= PATHMAX) return NULL;
     for (int i = 0; i < MAXFILES; i++) if (!files[i].used) {
-        f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->data[0] = 0;
+        f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->cap = 0; f->data = NULL;
+        if (!isdir) {
+            f->data = os_alloc(256);
+            if (!f->data) { f->used = 0; return NULL; }
+            f->cap = 256; f->data[0] = 0;
+        }
         cpy_(f->name, abs, PATHMAX);
         return f;
     }
@@ -135,9 +140,25 @@ int fs_chdir(const char *path) {
     return 1;
 }
 
+int fs_reserve(File *f, UINTN need) {
+    if (need > FILESZ) return 0;
+    if (f->data && need + 1 <= f->cap) return 1;
+    UINTN cap = f->cap ? f->cap * 2 : 256;
+    if (cap < need + 1) cap = need + 1;
+    if (cap > FILESZ + 1) cap = FILESZ + 1;
+    char *nd = os_alloc(cap);
+    if (!nd) return 0;
+    UINTN keep = f->data ? f->len : 0;
+    for (UINTN i = 0; i < keep; i++) nd[i] = f->data[i];
+    nd[keep] = 0;
+    if (f->data) os_free(f->data);
+    f->data = nd; f->cap = cap;
+    return 1;
+}
+
 void fs_put(File *f, const char *text) {
     UINTN n = len_(text);
-    if (f->len + n > FILESZ) { puts_("file full\n"); return; }
+    if (!fs_reserve(f, f->len + n)) { puts_("file full\n"); return; }
     for (UINTN i = 0; i < n; i++) f->data[f->len + i] = text[i];
     f->len += n; f->data[f->len] = 0;
 }
@@ -146,6 +167,8 @@ void fs_put(File *f, const char *text) {
 void fs_remove(File *f) {
     char n[PATHMAX]; cpy_(n, f->name, PATHMAX);
     f->used = 0;
+    if (f->data) os_free(f->data);
+    f->data = NULL; f->cap = 0; f->len = 0;
     disk_delete(n);
 }
 
@@ -155,7 +178,9 @@ int fs_rmdir(File *f) {
     return 1;
 }
 
-static char kids[8][MAXFILES][PATHMAX];
+/* children lists of the directories being copied/moved, used as a stack (the lists are disjoint) */
+static char kidpool[MAXFILES][PATHMAX];
+static int  kidtop;
 
 static int is_inside(const char *path, const char *dir) {        /* path == dir or path under dir */
     UINTN n = len_(dir);
@@ -165,7 +190,7 @@ static int is_inside(const char *path, const char *dir) {        /* path == dir 
 
 static int tree_op(const char *src, const char *dst, int move, int depth) {
     File *f = fs_find_abs(src);
-    if (!f || depth >= 8 || eq_(src, dst)) return 0;
+    if (!f || depth >= 12 || eq_(src, dst)) return 0;
     File *same = fs_find_abs(dst);
     if (same == f) {                                      /* only the letter case changes: rename in place */
         if (f->isdir) return 0;
@@ -177,6 +202,7 @@ static int tree_op(const char *src, const char *dst, int move, int depth) {
     if (!f->isdir) {
         File *d = fs_create_abs(dst, 0);
         if (!d) return 0;
+        if (!fs_reserve(d, f->len)) return 0;
         for (UINTN i = 0; i < f->len; i++) d->data[i] = f->data[i];
         d->len = f->len; d->data[d->len] = 0;
         if (!disk_save(d)) return 0;
@@ -186,16 +212,20 @@ static int tree_op(const char *src, const char *dst, int move, int depth) {
     if (is_inside(dst, src)) return 0;                              /* a directory into itself */
     if (!fs_create_abs(dst, 1)) return 0;
     disk_mkdir(dst);
-    int nk = 0;
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used && fs_parent_is(&files[i], src)) cpy_(kids[depth][nk++], files[i].name, PATHMAX);
-    int ok = 1;
-    for (int k = 0; k < nk; k++) {
+    int base = kidtop, ok = 1;
+    for (int i = 0; i < MAXFILES; i++) if (files[i].used && fs_parent_is(&files[i], src)) {
+        if (kidtop >= MAXFILES) { ok = 0; break; }
+        cpy_(kidpool[kidtop++], files[i].name, PATHMAX);
+    }
+    int end = kidtop;
+    for (int k = base; k < end; k++) {
         char child[PATHMAX]; UINTN dl = len_(dst);
         cpy_(child, dst, PATHMAX);
         if (dl) child[dl++] = '/';
-        cpy_(child + dl, fs_base(kids[depth][k]), PATHMAX - (int)dl);
-        if (!tree_op(kids[depth][k], child, move, depth + 1)) ok = 0;
+        cpy_(child + dl, fs_base(kidpool[k]), PATHMAX - (int)dl);
+        if (!tree_op(kidpool[k], child, move, depth + 1)) ok = 0;
     }
+    kidtop = base;
     if (move && ok) { File *sd = fs_find_abs(src); if (sd) fs_remove(sd); }
     return ok;
 }

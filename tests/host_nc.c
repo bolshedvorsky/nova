@@ -2,6 +2,7 @@
  * Script: literal chars are typed; tokens: <up> <down> <left> <right> <home> <end> <pgup> <pgdn>
  * <del> <esc> <enter> <bs> <f1>..<f10> <dump>  (<dump> prints the screen). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "os.h"
 #include "fs.h"
@@ -27,6 +28,8 @@ void os_cursor(int on) { (void)on; }
 void os_draw(const CHAR16 *s) {
     for (; *s; s++) { if (cy < ROWS && cx < COLS) scr[cy][cx] = *s; cx++; if (cx >= COLS) { cx = 0; cy++; } }
 }
+void *os_alloc(UINTN n) { return malloc((size_t)n); }
+void  os_free(void *p) { free(p); }
 int disk_save(File *f) { fprintf(stderr, "  [disk_save %s %zu bytes]\n", f->name, (size_t)f->len); return 1; }
 int  disk_mkdir(const char *n) { fprintf(stderr, "  [disk_mkdir %s]\n", n); return 1; }
 void disk_delete(const char *n) { fprintf(stderr, "  [disk_delete %s]\n", n); }

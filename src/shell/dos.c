@@ -12,7 +12,7 @@
 #include "fs.h"
 #include "cmd.h"
 
-#define CAPSZ 8192
+#define CAPSZ FILESZ            /* pipe / redirect buffers */
 #define LINE  256
 
 /* ------------------------------------------------------------------ output capture */
@@ -229,8 +229,8 @@ static void t_type(const char *args) {
 
 static char tmpbuf[FILESZ + 1];
 static void t_copy(const char *args) {
-    char src[100], dst[PATHMAX];
-    args = token(args, src, 100); token(args, dst, PATHMAX);
+    char src[200], dst[PATHMAX];
+    args = token(args, src, 200); token(args, dst, PATHMAX);
     if (!src[0] || !dst[0]) { puts_("Usage: copy file[+file...] newname|directory     (directories: xcopy)\n"); return; }
     UINTN len = 0; char *p = src; char firstname[PATHMAX] = ""; File *sf[16]; int nsf = 0;
     for (;;) {
@@ -260,6 +260,7 @@ static void t_copy(const char *args) {
     File *d = fs_create_abs(dabs, 0);
     if (!d) { puts_("Cannot create destination (missing directory, bad name or disk full)\n"); return; }
     for (int i = 0; i < nsf; i++) if (sf[i] == d) { puts_("The file cannot be copied onto itself\n"); return; }
+    if (!fs_reserve(d, len)) { puts_("Out of memory\n"); return; }
     for (UINTN i = 0; i < len; i++) d->data[i] = tmpbuf[i];
     d->len = len; d->data[len] = 0;
     if (!disk_save(d)) puts_("Warning: could not write to disk\n");
@@ -332,7 +333,7 @@ static void t_rd(const char *args) {
 }
 
 static void tree_print(const char *dirabs, int depth) {
-    if (depth > 6) return;
+    if (depth > 8) return;
     char pat[PATHMAX + 4]; int l = slen(dirabs);
     pat[0] = '/'; scpy(pat + 1, dirabs, PATHMAX); if (l) pat[1 + l++] = '/';
     pat[1 + l] = '*'; pat[2 + l] = 0;
@@ -443,7 +444,7 @@ static void t_find(const char *args) {
     }
 }
 
-#define MAXSORT 512
+#define MAXSORT 65536
 static UINTN s_start[MAXSORT], s_len[MAXSORT];
 static int cmp_line(const char *d, int a, int b) {
     UINTN i = 0;
@@ -451,26 +452,32 @@ static int cmp_line(const char *d, int a, int b) {
     int ca = i < s_len[a] ? lc(d[s_start[a] + i]) : -1, cb = i < s_len[b] ? lc(d[s_start[b] + i]) : -1;
     return ca - cb;
 }
+static int s_ord[MAXSORT], s_tmp[MAXSORT];
+static void msort(const char *d, int lo, int hi, int rev) {           /* merge sort of s_ord[lo,hi) */
+    if (hi - lo < 2) return;
+    int mid = (lo + hi) / 2;
+    msort(d, lo, mid, rev); msort(d, mid, hi, rev);
+    int i = lo, j = mid, k = lo;
+    while (i < mid && j < hi) {
+        int c = cmp_line(d, s_ord[i], s_ord[j]);
+        if (rev ? c >= 0 : c <= 0) s_tmp[k++] = s_ord[i++]; else s_tmp[k++] = s_ord[j++];
+    }
+    while (i < mid) s_tmp[k++] = s_ord[i++];
+    while (j < hi) s_tmp[k++] = s_ord[j++];
+    for (k = lo; k < hi; k++) s_ord[k] = s_tmp[k];
+}
+
 static void t_sort(const char *args) {
     int rev = 0; args = skipws(args);
     if (args[0] == '/' && lc(args[1]) == 'r') { rev = 1; args = skipws(args + 2); }
     const char *d; UINTN n; if (!get_input(args, &d, &n)) return;
     int c = 0;
-    for (UINTN i = 0; i < n && c < MAXSORT; i = lnext(d, i, n)) { s_start[c] = i; s_len[c] = llen(d, i, n); c++; }
-    /* bubble sort on (start,len) pairs; at most 512 lines */
-    for (int pass = 0; pass < c; pass++) {
-        int swapped = 0;
-        for (int i = 0; i + 1 < c; i++) {
-            int cmp = cmp_line(d, i, i + 1);
-            if (rev ? cmp < 0 : cmp > 0) {
-                UINTN ts = s_start[i], tl = s_len[i];
-                s_start[i] = s_start[i + 1]; s_len[i] = s_len[i + 1];
-                s_start[i + 1] = ts; s_len[i + 1] = tl; swapped = 1;
-            }
-        }
-        if (!swapped) break;
+    for (UINTN i = 0; i < n; i = lnext(d, i, n)) {
+        if (c >= MAXSORT) { puts_("SORT: too many lines (limit "); numw(MAXSORT, 0); puts_(")\n"); return; }
+        s_start[c] = i; s_len[c] = llen(d, i, n); s_ord[c] = c; c++;
     }
-    for (int i = 0; i < c; i++) { outn(d + s_start[i], s_len[i]); putc16('\n'); }
+    msort(d, 0, c, rev);
+    for (int i = 0; i < c; i++) { outn(d + s_start[s_ord[i]], s_len[s_ord[i]]); putc16('\n'); }
 }
 
 static void t_wc(const char *args) {
@@ -693,7 +700,7 @@ static void run_segment(char *seg) {               /* a command with optional > 
     File *f = fs_create(fname);
     if (!f) { puts_("Cannot create output file\n"); return; }
     if (!app) { f->len = 0; f->data[0] = 0; }
-    if (f->len + n > FILESZ) { puts_("Output too large for a file\n"); n = FILESZ - f->len; }
+    if (!fs_reserve(f, f->len + n)) { puts_("Output too large for a file\n"); n = 0; }
     for (UINTN i = 0; i < n; i++) f->data[f->len + i] = redirbuf[i];
     f->len += n; f->data[f->len] = 0;
     if (!disk_save(f)) puts_("Warning: could not write to disk\n");
@@ -720,13 +727,13 @@ void dos_exec(const char *raw) {
 }
 
 /* ------------------------------------------------------------------ batch files */
-static char bat_buf[4][FILESZ + 1];
 static char bat_args[4][128];
 
 static void run_batch(File *f, const char *args) {
     if (bat_depth >= 4) { puts_("Batch files nested too deeply\n"); return; }
     int d = bat_depth;
-    char *b = bat_buf[d];
+    char *b = os_alloc(f->len + 1);                 /* private copy: the batch file may be edited while it runs */
+    if (!b) { puts_("Out of memory\n"); return; }
     for (UINTN i = 0; i < f->len; i++) b[i] = f->data[i];
     b[f->len] = 0;
     /* split args into %1..%9 */
@@ -768,6 +775,7 @@ static void run_batch(File *f, const char *args) {
             if (!found) { msg("Label not found: ", goto_lbl); break; }
         }
     }
+    os_free(b);
     bat_depth--; batch_abort = 0;
     for (int i = 0; i < 10; i++) bargv[i] = saved[i];
 }
