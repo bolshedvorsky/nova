@@ -1,0 +1,17 @@
+# the clock follows os_time(); hands at known times
+<time 3:00:00>
+<dbl 362,79>
+<wait 300>
+<state>
+<png clock_3>
+<time 9:45:15><wait 300>
+<state>
+<png clock_945>
+<time 12:30:45><wait 300>
+<state>
+<png clock_1230>
+# the clock window can be dragged, and Esc closes it
+<drag 500,68,300,150>
+<state>
+<esc>
+<state>

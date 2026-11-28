@@ -1,0 +1,37 @@
+[gfx_open]
+state: t=10 active=Main menu=-1 sel=0 dlg=0
+  Accessories  group at 213,36 size 213x182 sel=0
+  Games        group at 426,36 size 214x182 sel=0
+  Applications group at 0,218 size 213x182 sel=0
+  Tools        group at 213,218 size 213x182 sel=0
+  Main         group at 0,36 size 213x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+[png ini]
+state: t=20 active=Tools menu=-1 sel=0 dlg=0
+  Accessories  group at 213,36 size 213x182 sel=0
+  Games        group at 426,36 size 214x182 sel=0
+  Applications group at 0,218 size 213x182 sel=0
+  Main         group at 0,36 size 213x182 sel=0
+  Tools        group at 213,218 size 213x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+[gfx_close]
+[dos_exec edit notes.txt]
+
+Press any key to return to the desktop...[gfx_open]
+[gfx_close]
+[dos_exec mem]
+
+Press any key to return to the desktop...[gfx_open]
+[gfx_close]
+[dos_exec run hello.c]
+
+Press any key to return to the desktop...[gfx_open]
+[gfx_close]
+[dos_exec dir /w]
+
+Press any key to return to the desktop...[gfx_open]
+[gfx_close]
+[dos_exec apps/tetris]
+
+Press any key to return to the desktop...[gfx_open]
+[end of script]

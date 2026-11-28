@@ -1,0 +1,123 @@
+[gfx_open]
+state: t=190 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+[png calc_open]
+state: t=370 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="42" mem=0 auto=1 clock=10:09:30
+[png calc_42]
+state: t=380 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="42" mem=0 auto=1 clock=10:09:30
+state: t=390 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="12.5" mem=0 auto=1 clock=10:09:30
+state: t=400 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="12" mem=0 auto=1 clock=10:09:30
+state: t=410 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="Error" mem=0 auto=1 clock=10:09:30
+state: t=420 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="0.3" mem=0 auto=1 clock=10:09:30
+state: t=430 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="-5" mem=0 auto=1 clock=10:09:30
+state: t=440 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="12" mem=0 auto=1 clock=10:09:30
+state: t=450 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="20" mem=0 auto=1 clock=10:09:30
+state: t=490 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="0" mem=25 auto=1 clock=10:09:30
+state: t=520 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="25" mem=25 auto=1 clock=10:09:30
+state: t=550 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="25" mem=50 auto=1 clock=10:09:30
+state: t=580 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=630 active=Calculator menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=660 active=Accessories menu=-1 sel=0 dlg=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
+  Calculator   app   at 200,80 size 220x194 min sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=850 active=Calculator menu=-1 sel=1 dlg=0
+  Games        group at 0,188 size 320x152 sel=0
+  Applications group at 320,188 size 320x152 sel=0
+  Main         group at 0,36 size 320x152 sel=0
+  Accessories  group at 320,36 size 320x152 sel=1
+  Calculator   app   at 200,80 size 220x194 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+[end of script]

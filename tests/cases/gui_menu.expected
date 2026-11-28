@@ -1,0 +1,114 @@
+[gfx_open]
+state: t=20 active=Main menu=0 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=30 active=Main menu=0 sel=1 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=40 active=Main menu=0 sel=3 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=50 active=Main menu=0 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=60 active=Main menu=1 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=70 active=Main menu=-1 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=100 active=Main menu=2 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=110 active=Main menu=2 sel=1 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+[png menu_hover]
+state: t=120 active=Main menu=3 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=130 active=Main menu=3 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=160 active=Main menu=-1 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=220 active=Main menu=-1 sel=1 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=230 active=Main menu=-1 sel=0 dlg=1
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+  run text=""
+state: t=240 active=Main menu=3 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+state: t=250 active=Main menu=-1 sel=0 dlg=2
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=1 clock=10:09:30
+[png menu_options]
+state: t=360 active=Main menu=-1 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=0 clock=10:09:30
+state: t=370 active=Main menu=-1 sel=0 dlg=3
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=0 clock=10:09:30
+state: t=380 active=Main menu=-1 sel=0 dlg=0
+  Accessories  group at 320,36 size 320x182 sel=0
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  calc="0" mem=0 auto=0 clock=10:09:30
+[gfx_close]
+[gui returned]

@@ -1,0 +1,11 @@
+# /progman.ini adds groups and items; run with tests/cases/gui_progman.ini
+<state>
+<png ini>
+# Window menu entry 5 is the new Tools group; Enter launches the selected item, arrows move
+<f10><right><right>5
+<state>
+<enter><right><enter><right><enter>
+<end><enter>
+# the extra Games item (apps/tetris) via the Window menu entry 3
+<f10><right><right>3
+<end><enter>

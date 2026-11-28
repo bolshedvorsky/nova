@@ -45,6 +45,10 @@ test:
 	$(BUILD)/hostnc '<enter><tab><down><f5><enter><f7>tmp<enter><home><f6><bs><bs><bs><bs>tmp<enter>' 2>&1 | tee $(BUILD)/nc.log | grep -q "disk_mkdir tmp/src" && grep -q "disk_delete src]" $(BUILD)/nc.log && echo "nc (two panels, dirs): OK"
 
 	@( $(BUILD)/hostnc '<f6><down><f7><^f>two<enter>X<^g>2<enter><tab><enter>Z<^s><^q>' edit notes.txt; $(BUILD)/hostnc 'ZZZ<esc>n' edit notes.txt; $(BUILD)/hostnc 'abc<esc>n' edit brandnew.txt ) 2>/dev/null | diff - tests/cases/edit.expected && echo "editor: OK"
+	$(HOSTCC) -o $(BUILD)/hostgui tests/host_gui.c src/gui/gfx.c src/fs/fs.c src/kernel/cmd.c
+	@mkdir -p $(BUILD)/gui
+	@for t in look launch win calc clock menu; do $(BUILD)/hostgui tests/cases/gui_$$t.in $(BUILD)/gui | diff - tests/cases/gui_$$t.expected || exit 1; done
+	@$(BUILD)/hostgui tests/cases/gui_ini.in $(BUILD)/gui tests/cases/gui_progman.ini | diff - tests/cases/gui_ini.expected && echo "gui (desktop, mouse, menus, calculator, clock): OK"
 
 disk: $(EFI) $(EXAMPLES)
 	./scripts/make-disk.sh
