@@ -40,6 +40,9 @@ else
 fi
 mkdir -p "$MNT/EFI/BOOT"
 cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
+# sample native programs live in /apps (copied fresh on every build)
+mkdir -p "$MNT/apps"
+for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 sync
 hdiutil detach "$DEV" >/dev/null 2>&1
 

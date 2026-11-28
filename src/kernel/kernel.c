@@ -53,7 +53,12 @@ typedef struct {
     EFI_STATUS (EFIAPI *WaitForEvent)(UINTN, void **, UINTN *);
     void *slots2a[6]; /* SignalEvent ... UninstallProtocolInterface */
     EFI_STATUS (EFIAPI *HandleProtocol)(EFI_HANDLE, const void *, void **);
-    void *slots2b[11];/* Reserved ... GetNextMonotonicCount */
+    void *slots2b[5]; /* Reserved .. InstallConfigurationTable */
+    EFI_STATUS (EFIAPI *LoadImage)(u8, EFI_HANDLE, void *, void *, UINTN, EFI_HANDLE *);
+    EFI_STATUS (EFIAPI *StartImage)(EFI_HANDLE, UINTN *, CHAR16 **);
+    void *slot_exit;
+    EFI_STATUS (EFIAPI *UnloadImage)(EFI_HANDLE);
+    void *slots2c[2]; /* ExitBootServices, GetNextMonotonicCount */
     EFI_STATUS (EFIAPI *Stall)(UINTN);
     EFI_STATUS (EFIAPI *SetWatchdogTimer)(UINTN, u64, UINTN, CHAR16 *);
 } EFI_BOOT_SERVICES;
@@ -83,7 +88,7 @@ typedef struct { u32 a; u16 b, c; u8 d[8]; } EFI_GUID;
 static const EFI_GUID G_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 static const EFI_GUID G_SIMPLE_FS    = {0x964E5B22, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 
-typedef struct { u32 Revision; void *Parent; void *SystemTable; EFI_HANDLE DeviceHandle; } EFI_LOADED_IMAGE;
+typedef struct { u32 Revision; void *Parent; void *SystemTable; EFI_HANDLE DeviceHandle; void *FilePath; void *Reserved; u32 LoadOptionsSize; void *LoadOptions; } EFI_LOADED_IMAGE;
 
 typedef struct EFI_FILE {
     u64 Revision;
@@ -124,7 +129,8 @@ static EFI_SYSTEM_TABLE *ST;
 
 void *os_alloc(UINTN n) { void *p = NULL; return ST->BootServices->AllocatePool(2 /* EfiLoaderData */, n, &p) == 0 ? p : NULL; }
 void  os_free(void *p)  { if (p) ST->BootServices->FreePool(p); }
-static UINTN base_attr = 0x0F;   /* user-selected text colour (the `color` command) */
+static UINTN base_attr = 0x0F;
+static EFI_HANDLE self_image;     /* our own image handle: parent of programs started with exec */   /* user-selected text colour (the `color` command) */
 
 void console_putc(CHAR16 c) {
     CHAR16 b[3];
@@ -170,6 +176,27 @@ int os_interrupted(void) {
     }
     return hit;
 }
+/* Run a native UEFI program held in memory. cmdline becomes its "load options" (UCS-2), like a shell command line.
+ * Returns 1 if the program ran (its exit status is in *status), 0 if it could not be loaded (*status = firmware error). */
+int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
+    EFI_HANDLE h; EFI_STATUS r = ST->BootServices->LoadImage(0, self_image, NULL, (void *)image, size, &h);
+    if (r) { *status = r; return 0; }
+    CHAR16 *opts = NULL; UINTN n = 0;
+    while (cmdline[n]) n++;
+    EFI_LOADED_IMAGE *li;
+    if (ST->BootServices->HandleProtocol(h, &G_LOADED_IMAGE, (void **)&li) == 0 && (opts = os_alloc((n + 1) * 2))) {
+        for (UINTN i = 0; i <= n; i++) opts[i] = (u8)cmdline[i];
+        li->LoadOptions = opts; li->LoadOptionsSize = (u32)((n + 1) * 2);
+    }
+    UINTN xs = 0; CHAR16 *xd = NULL;
+    *status = ST->BootServices->StartImage(h, &xs, &xd);
+    if (xd) os_free(xd);
+    ST->BootServices->UnloadImage(h);
+    if (opts) os_free(opts);
+    color(base_attr);
+    return 1;
+}
+
 int os_time(int *y, int *mo, int *d, int *h, int *mi, int *sec) {
     EFI_TIME t;
     if (ST->RuntimeServices->GetTime(&t, NULL) != 0) return 0;
@@ -584,6 +611,7 @@ void kernel_init(void) {
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     ST = st;
+    self_image = image;
     st->BootServices->SetWatchdogTimer(0, 0, 0, NULL);  /* firmware would reboot us after 5 min otherwise */
     st->ConOut->EnableCursor(st->ConOut, 1);
     st->ConOut->ClearScreen(st->ConOut);

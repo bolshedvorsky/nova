@@ -23,6 +23,7 @@ CHAR16 os_readkey(u16 *scan);         /* blocking; returns unicode char, scan co
 void console_putc(CHAR16 c);                              /* kernel.c: write to the real console */
 void dos_exec(const char *line);                          /* dos.c: run a command line (pipes, >, batch) */
 void os_reset_color(void);
+int   os_exec(const void *image, UINTN size, const char *cmdline, u64 *status);   /* run a native UEFI program from memory */
 void *os_alloc(UINTN n);                                  /* heap (UEFI pool); NULL on failure */
 void  os_free(void *p);                                /* back to the user's chosen base colour */
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);

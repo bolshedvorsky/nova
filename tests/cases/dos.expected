@@ -14,7 +14,8 @@ fib.c                          105
 hello.c                         53
 loop.bat                       106
 notes.txt                       22
-        5 file(s)    120286 bytes
+tool.efi                        17
+        6 file(s)    120303 bytes
         0 dir(s)
 > dir *.c
  Volume in drive A is MINIOS
@@ -46,7 +47,8 @@ Apple
 
 all.c                     big.txt                   fib.c                     
 hello.c                   loop.bat                  notes.txt                 
-        6 file(s)    120444 bytes
+tool.efi                  
+        7 file(s)    120461 bytes
         0 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
@@ -85,8 +87,8 @@ Current date is Sat 2026-11-28
 > chkdsk
  MiniOS disk status
 
-    120444 bytes in 6 file(s) and 0 dir(s)
-       506 entries free of 512
+    120461 bytes in 7 file(s) and 0 dir(s)
+       505 entries free of 512
     262144 bytes max per file
 > type joined.c | more
 int main() {
@@ -125,7 +127,8 @@ main.c                          53
 +-- hello.c
 +-- joined.c
 +-- loop.bat
-`-- notes.txt
++-- notes.txt
+`-- tool.efi
 > cd ..
 > dir src
  Volume in drive A is MINIOS
@@ -165,7 +168,8 @@ pear
 +-- hello.c
 +-- joined.c
 +-- loop.bat
-`-- notes.txt
++-- notes.txt
+`-- tool.efi
 > rd src
 Directory not empty - src
 > del src/*.c
@@ -258,3 +262,22 @@ big2.txt                    120000
 > type big.txt | find "row 06" | wc
    1000 lines   2000 words  10000 bytes
 > del big2.txt
+> echo ---- native programs ----
+---- native programs ----
+> tool alpha beta
+[native program: 17 bytes, command line "tool.efi alpha beta"]
+[exit 0x0]
+> tool.efi
+[native program: 17 bytes, command line "tool.efi"]
+[exit 0x0]
+> exec tool one two three
+[native program: 17 bytes, command line "tool.efi one two three"]
+[exit 0x0]
+> exec nothere
+no such program
+> md apps
+> copy tool.efi apps
+        1 file(s) copied
+> apps/tool gamma
+[native program: 17 bytes, command line "tool.efi gamma"]
+[exit 0x0]

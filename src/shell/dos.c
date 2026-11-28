@@ -674,6 +674,15 @@ static void exec_cmd(char *cmdline) {
     File *pf = (n > 2 && cmd[n - 2] == '.' && cmd[n - 1] == 'c') ? ffind(pn) : NULL;
     if (!pf) { int l = slen(pn); pn[l] = '.'; pn[l + 1] = 'c'; pn[l + 2] = 0; pf = ffind(pn); }
     if (pf) { const Command *r = cmd_find("run"); if (r) { r->fn(pf->name); return; } }
+
+    /* native program?  "name" or "name.efi" */
+    char en[32]; scpy(en, cmd, 28);
+    File *ef = (n > 4 && seqi(cmd + n - 4, ".efi")) ? ffind(en) : NULL;
+    if (!ef) { int l = slen(en); en[l] = '.'; en[l + 1] = 'e'; en[l + 2] = 'f'; en[l + 3] = 'i'; en[l + 4] = 0; ef = ffind(en); }
+    if (ef) {
+        const Command *x = cmd_find("exec");
+        if (x) { char l[LINE]; scpy(l, ef->name, LINE); int k = slen(l); if (*args && k < LINE - 2) { l[k++] = ' '; scpy(l + k, args, LINE - k); } x->fn(l); return; }
+    }
     puts_("Bad command or file name\n");
 }
 

@@ -25,6 +25,7 @@ CHAR16 os_readkey(u16 *scan) { *scan = 0; return 'y'; }
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s) { *y = 2026; *mo = 11; *d = 28; *h = 12; *mi = 0; *s = 0; return 1; }
 void *os_alloc(UINTN n) { return malloc((size_t)n); }
 void  os_free(void *p) { free(p); }
+int  os_exec(const void *img, UINTN size, const char *cmdline, u64 *status) { (void)img; printf("[native program: %zu bytes, command line \"%s\"]\n", (size_t)size, cmdline); *status = 0; return 1; }
 int  disk_save(File *f) { (void)f; return 1; }
 int  disk_mkdir(const char *n) { fprintf(stderr, "  [disk_mkdir %s]\n", n); return 1; }
 void disk_delete(const char *n) { (void)n; }
@@ -34,9 +35,10 @@ const int n_modules = 2;
 
 int main(int argc, char **argv) {
     (void)argc;
-    cmd_set_module("dos"); dos_init(); cmd_set_module("cc"); cc_cmds_init();
+    cmd_set_module("dos"); dos_init(); cmd_set_module("cc"); cc_cmds_init(); cmd_set_module("exec"); exec_init();
     fs_put(fs_create("hello.c"), "int main() {\n    prints(\"Hello!\\n\");\n    return 7;\n}\n");
     fs_put(fs_create("fib.c"), "int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
+    fs_put(fs_create("tool.efi"), "MZ-pretend-binary");
     fs_put(fs_create("notes.txt"), "pear\nApple\nfig\nbanana\n");
     fs_put(fs_create("loop.bat"),
         "@echo off\nset N=a\n:again\nif %N%==aaa goto done\necho N is %N%\nset N=%N%a\ngoto again\n:done\necho finished %1\n");

@@ -37,6 +37,12 @@ Up/Down recall command history. Examples:
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `autoexec.bat` to run commands at every boot.
 
+## Native programs
+`exec prog.efi [args]` (or just type `prog`) loads a native ARM64 UEFI application from the disk with the firmware's
+image loader, passes the arguments as its command line, shows its exit status and returns to the shell.
+`make` builds the samples in `examples/*.c` (freestanding, no libraries) and puts them in `/apps` on the disk:
+`apps/hello first second`. Programs run in the same address space with full access: only run ones you trust.
+
 ## Text editor
 `edit <file>` opens a full-screen editor (new files are created on save). `Ctrl-S`/F2 save, `Ctrl-Q`/Esc quit
 (asks if modified), `Ctrl-F`/F4 find, `Ctrl-N`/F3 find next, `Ctrl-G`/F5 go to line, `Ctrl-K`/F6 cut line,

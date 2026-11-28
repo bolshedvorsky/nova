@@ -79,3 +79,11 @@ fc big.txt big2.txt
 dir big*
 type big.txt | find "row 06" | wc
 del big2.txt
+echo ---- native programs ----
+tool alpha beta
+tool.efi
+exec tool one two three
+exec nothere
+md apps
+copy tool.efi apps
+apps/tool gamma
