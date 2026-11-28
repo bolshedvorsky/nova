@@ -11,7 +11,15 @@ typedef union { double d; uint64_t u; } bits_t;
 int isnan(double x) { return x != x; }
 int isinf(double x) { return x == __builtin_inf() || x == -__builtin_inf(); }
 double fabs(double x) { bits_t b = { x }; b.u &= ~(1ULL << 63); return b.d; }
-double sqrt(double x) { return __builtin_sqrt(x); }
+/* Not __builtin_sqrt: built with -fno-builtin (and math-errno) clang lowers it to a call to sqrt() itself,
+ * i.e. an infinite recursion on the target. */
+double sqrt(double x) {
+#if defined(__aarch64__)
+    double r; __asm__("fsqrt %d0, %d1" : "=w"(r) : "w"(x)); return r;
+#else
+    return __builtin_sqrt(x);
+#endif
+}
 double floor(double x) { return __builtin_floor(x); }
 double ceil(double x) { return __builtin_ceil(x); }
 double trunc(double x) { return __builtin_trunc(x); }

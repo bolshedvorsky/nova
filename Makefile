@@ -58,7 +58,7 @@ clean:
 LLVM_AR   ?= /opt/homebrew/opt/llvm/bin/llvm-ar
 LIBC_RES  := $(shell $(CLANG) -print-resource-dir 2>/dev/null)/include
 LIBC_INC  := libs/libc/include
-LIBC_CFLAGS := --target=aarch64-unknown-windows-msvc -ffreestanding -fno-stack-protector -fno-builtin -fshort-wchar -mno-red-zone \
+LIBC_CFLAGS := --target=aarch64-unknown-windows-msvc -ffreestanding -fno-math-errno -fno-stack-protector -fno-builtin -fshort-wchar -mno-red-zone \
                -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -U_WIN32 -U_MSC_VER -Wall -Wextra -O2 -std=c11
 LIBC_SRCS := $(wildcard libs/libc/src/*.c)
 LIBC_OBJS := $(patsubst libs/libc/src/%.c,$(BUILD)/libc/%.o,$(LIBC_SRCS))
@@ -90,8 +90,9 @@ HOST_LIBC_MODS := string ctype strconv sort printf scanf math
 HOST_LIBC_OBJS := $(patsubst %,$(BUILD)/hostlibc/%.o,$(HOST_LIBC_MODS))
 .PHONY: test-libc
 test: test-libc
-test-libc: $(BUILD)/hostlibc/host_libc
+test-libc: $(BUILD)/hostlibc/host_libc $(LIBC)
 	$(BUILD)/hostlibc/host_libc
+	tests/check_libc_obj.sh $(dir $(CLANG))llvm-objdump $(BUILD)/libc
 
 $(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) tests/libc_rename.h
 	@mkdir -p $(@D)
