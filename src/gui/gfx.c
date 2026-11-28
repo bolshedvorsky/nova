@@ -88,10 +88,18 @@ void gfx_sunken(int x, int y, int w, int h, u32 face) {
 
 /* ---- text ---- */
 int gfx_text_w(const char *s) { int n = 0; while (s[n]) n++; return n * 6; }
+/* The base font has no descenders; g j p q y are redrawn here with 9 rows (bit n = row n, rows 7 and 8 hang below the baseline). */
+static const struct { char ch; u16 col[5]; } descender[] = {
+    { 'g', {0x0B8, 0x144, 0x144, 0x148, 0x0FC} }, { 'j', {0x000, 0x080, 0x100, 0x0FD, 0x000} },
+    { 'p', {0x1FC, 0x048, 0x044, 0x044, 0x038} }, { 'q', {0x038, 0x044, 0x044, 0x048, 0x1FC} },
+    { 'y', {0x11C, 0x0A0, 0x040, 0x020, 0x01C} },
+};
 static void glyph(int x, int y, char ch, u32 c) {
     if (ch < 32 || ch > 126) ch = '?';
-    const u8 *g = font[ch - 32];
-    for (int col = 0; col < 5; col++) for (int row = 0; row < 8; row++) if (g[col] & (1 << row)) px(x + col, y + row, c);
+    u16 g[5];
+    for (int col = 0; col < 5; col++) g[col] = font[ch - 32][col];
+    for (unsigned i = 0; i < sizeof descender / sizeof *descender; i++) if (descender[i].ch == ch) for (int col = 0; col < 5; col++) g[col] = descender[i].col[col];
+    for (int col = 0; col < 5; col++) for (int row = 0; row < 9; row++) if (g[col] & (1 << row)) px(x + col, y + row, c);
 }
 void gfx_text(int x, int y, const char *s, u32 c) { for (; *s; s++, x += 6) glyph(x, y, *s, c); }
 void gfx_text_bold(int x, int y, const char *s, u32 c) { gfx_text(x, y, s, c); gfx_text(x + 1, y, s, c); }
@@ -134,9 +142,9 @@ void gfx_icon(int kind, int x, int y) {
         for (int i = 0; i < 4; i++) gfx_vline(x + 12 + i * 3, y + 21, 3, C_BLACK);
         break;
     case IC_NATIVE:                                                  /* chip */
-        gfx_rect(x + 8, y + 8, 16, 16, C_DGRAY); gfx_box(x + 8, y + 8, 16, 16, C_BLACK);
-        for (int i = 0; i < 4; i++) { gfx_rect(x + 11 + i * 4, y + 4, 2, 4, C_DGRAY); gfx_rect(x + 11 + i * 4, y + 24, 2, 4, C_DGRAY); gfx_rect(x + 4, y + 11 + i * 4, 4, 2, C_DGRAY); gfx_rect(x + 24, y + 11 + i * 4, 4, 2, C_DGRAY); }
-        gfx_text(x + 11, y + 12, "ARM", C_YELLOW);
+        gfx_rect(x + 6, y + 6, 20, 20, C_DGRAY); gfx_box(x + 6, y + 6, 20, 20, C_BLACK);
+        for (int i = 0; i < 4; i++) { gfx_rect(x + 9 + i * 4, y + 3, 2, 3, C_DGRAY); gfx_rect(x + 9 + i * 4, y + 26, 2, 3, C_DGRAY); gfx_rect(x + 3, y + 9 + i * 4, 3, 2, C_DGRAY); gfx_rect(x + 26, y + 9 + i * 4, 3, 2, C_DGRAY); }
+        gfx_text(x + 8, y + 12, "ARM", C_YELLOW);
         break;
     case IC_GROUP:                                                   /* minimised group */
         gfx_rect(x + 3, y + 6, 26, 20, C_WHITE); gfx_box(x + 3, y + 6, 26, 20, C_BLACK);

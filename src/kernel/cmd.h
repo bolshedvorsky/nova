@@ -38,4 +38,5 @@ void cc_cmds_init(void);
 void nc_init(void);
 void edit_init(void);
 void exec_init(void);
+void gui_init(void);
 #endif
