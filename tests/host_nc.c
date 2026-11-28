@@ -8,6 +8,7 @@
 #include "fs.h"
 #include "cc.h"
 #include "nc.h"
+#include "cmd.h"
 
 #define COLS 100
 #define ROWS 30
@@ -57,6 +58,7 @@ CHAR16 os_readkey(u16 *scan) {
         *scan = 0;
         if (!*script) { *scan = 20; return 0; }     /* out of keys: F10 */
         if (!strncmp(script, "<dump>", 6)) { script += 6; dump(); continue; }
+        if (script[0] == '<' && script[1] == '^' && script[3] == '>') { CHAR16 ch = (CHAR16)(script[2] - 'a' + 1); script += 4; *scan = 0; return ch; }   /* <^s> = Ctrl-S */
         if (*script == '<') for (unsigned i = 0; i < sizeof toks / sizeof *toks; i++) {
             size_t l = strlen(toks[i].t);
             if (!strncmp(script, toks[i].t, l)) { script += l; *scan = toks[i].sc; return toks[i].ch; }
@@ -71,6 +73,12 @@ int main(int argc, char **argv) {
     fs_put(fs_create("fib.c"), "int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
     fs_put(fs_create("notes.txt"), "line one\nline two\n");
     fs_mkdir("src"); fs_put(fs_create("src/a.c"), "int main() { return 3; }\n");
+    if (argc > 3 && !strcmp(argv[2], "edit")) {             /* ./host_nc '<keys>' edit <file>: run the editor, print the file */
+        edit_init(); cmd_find("edit")->fn(argv[3]);
+        File *ef = fs_find(argv[3]);
+        if (ef) printf("--- %s (%zu bytes) ---\n%s", ef->name, (size_t)ef->len, ef->data); else printf("--- %s not present ---\n", argv[3]);
+        return 0;
+    }
     nc_main();
     return 0;
 }

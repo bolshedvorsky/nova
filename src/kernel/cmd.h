@@ -36,4 +36,5 @@ void kernel_init(void);
 void dos_init(void);
 void cc_cmds_init(void);
 void nc_init(void);
+void edit_init(void);
 #endif

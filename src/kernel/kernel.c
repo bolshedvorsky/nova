@@ -575,7 +575,7 @@ void kernel_init(void) {
         { "reboot",   "System", "reboot",              "restart the machine",                        c_reboot },
         { "shutdown", "System", "shutdown",            "power off",                                  c_shutdown },
         { "calc",     "Tools",  "calc a op b",         "integer math: + - * / %",                    cmd_calc },
-        { "edit",     "Files",  "edit [-a] <file>",    "line editor; a single '.' line saves",       cmd_edit },
+        { "ed",       "Files",  "ed [-a] <file>",      "simple line editor; a single '.' line saves", cmd_edit },
         { "cat",      "Files",  "cat <file>",          "show a file with line numbers",              cmd_cat },
         { 0 }
     };

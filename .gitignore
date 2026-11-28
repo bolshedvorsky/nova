@@ -1,3 +1,5 @@
 build/
 disk/
 .DS_Store
+third_party/
+assets/

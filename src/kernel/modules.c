@@ -6,6 +6,7 @@ const Module modules[] = {
     { "core", "kernel built-ins: help, edit, color, calc, system control", kernel_init },
     { "dos",  "DOS-style tools, pipes, redirection, batch files",         dos_init    },
     { "cc",   "MiniC compiler: cc, run",                                  cc_cmds_init },
+    { "edit", "full-screen text editor",                                  edit_init   },
     { "nc",   "MiniOS Commander file manager",                            nc_init     },
 };
 const int n_modules = (int)(sizeof modules / sizeof modules[0]);

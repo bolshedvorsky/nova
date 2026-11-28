@@ -10,6 +10,7 @@
 #include "cc.h"
 #include "nc.h"
 #include "cmd.h"
+#include "edit.h"
 
 #define A_PANEL 0x1B   /* light cyan on blue  */
 #define A_SEL   0x30   /* black on cyan       */
@@ -258,105 +259,6 @@ static void view(File *f) {
     os_clear();
 }
 
-/* ---------- full-screen editor ---------- */
-static char eb[FILESZ + 1];
-static int elen;
-
-static void edit(File *f) {
-    int cur = 0, top = 0, mod = 0, nrows = rows - 2;
-    char em[40] = "";
-    elen = (int)f->len;
-    for (int i = 0; i < elen; i++) eb[i] = f->data[i];
-    os_clear();
-    for (;;) {
-        int ln = 0, ls = 0;
-        for (int i = 0; i < cur; i++) if (eb[i] == '\n') { ln++; ls = i + 1; }
-        int col = cur - ls;
-        if (ln < top) top = ln;
-        if (ln >= top + nrows) top = ln - nrows + 1;
-        int hs = col >= cols - 1 ? col - (cols - 2) : 0;
-
-        char h[100]; int k;
-        scpy(h, "  Edit: ", 12); scpy(h + 8, f->name, 30); k = slen(h);
-        if (mod) { scpy(h + k, " [modified]", 14); k = slen(h); }
-        scpy(h + k, "   Ln ", 8); k = slen(h); k += fmt(h + k, ln + 1);
-        scpy(h + k, ", Col ", 8); k = slen(h); fmt(h + k, col + 1);
-        line(0, 0, cols, A_HEAD, h);
-
-        const char *p = line_at(eb, elen, top), *end = eb + elen;
-        for (int r = 0; r < nrows; r++) {
-            if (p <= end) {
-                int n = 0; while (p + n < end && p[n] != '\n') n++;
-                int dn = n > hs ? n - hs : 0;
-                linen(0, 1 + r, cols, A_TEXT, p + (n > hs ? hs : n), dn);
-                p += n; if (p < end) p++; else p = end + 1;
-            } else line(0, 1 + r, cols, A_TEXT, "");
-        }
-        char ft[100] = " F2 Save   Esc Exit   arrows/Home/End/PgUp/PgDn move   ";
-        scpy(ft + slen(ft), em, 40);
-        line(0, rows - 1, cols - 1, A_BAR, ft);
-        os_goto(col - hs, 1 + ln - top); os_cursor(1);
-        em[0] = 0;
-
-        u16 sc; CHAR16 c = os_readkey(&sc);
-        if (sc == K_F2) {
-            if (!fs_reserve(f, (UINTN)elen)) scpy(em, "[OUT OF MEMORY]", 40);
-            else {
-                for (int i = 0; i < elen; i++) f->data[i] = eb[i];
-                f->len = (UINTN)elen; f->data[elen] = 0;
-                scpy(em, disk_save(f) ? "[saved]" : "[DISK WRITE FAILED]", 40); mod = 0;
-            }
-        } else if (sc == K_ESC) {
-            if (!mod) break;
-            line(0, rows - 1, cols - 1, A_PROMPT, "Save changes? y = save, n = discard, Esc = keep editing");
-            u16 s2; CHAR16 c2 = os_readkey(&s2);
-            if (c2 == 'y' || c2 == 'Y') {
-                if (fs_reserve(f, (UINTN)elen)) {
-                    for (int i = 0; i < elen; i++) f->data[i] = eb[i];
-                    f->len = (UINTN)elen; f->data[elen] = 0; disk_save(f); break;
-                }
-            }
-            if (c2 == 'n' || c2 == 'N') break;
-        } else if (sc == K_LEFT) { if (cur > 0) cur--; }
-        else if (sc == K_RIGHT) { if (cur < elen) cur++; }
-        else if (sc == K_HOME) cur = ls;
-        else if (sc == K_END) { while (cur < elen && eb[cur] != '\n') cur++; }
-        else if (sc == K_UP || sc == K_PGUP) {
-            for (int rep = sc == K_PGUP ? nrows - 1 : 1; rep > 0; rep--) {
-                int l2 = 0, s2 = 0, cc;
-                for (int i = 0; i < cur; i++) if (eb[i] == '\n') { l2++; s2 = i + 1; }
-                if (l2 == 0) break;
-                cc = cur - s2;
-                int ps = s2 - 1; while (ps > 0 && eb[ps - 1] != '\n') ps--;
-                int plen = s2 - 1 - ps;
-                cur = ps + (cc < plen ? cc : plen);
-            }
-        } else if (sc == K_DOWN || sc == K_PGDN) {
-            for (int rep = sc == K_PGDN ? nrows - 1 : 1; rep > 0; rep--) {
-                int s2 = 0, e = cur;
-                for (int i = 0; i < cur; i++) if (eb[i] == '\n') s2 = i + 1;
-                int cc = cur - s2;
-                while (e < elen && eb[e] != '\n') e++;
-                if (e >= elen) break;
-                int ns = e + 1, ne = ns; while (ne < elen && eb[ne] != '\n') ne++;
-                cur = ns + (cc < ne - ns ? cc : ne - ns);
-            }
-        } else if (sc == K_DEL) {
-            if (cur < elen) { for (int i = cur; i < elen - 1; i++) eb[i] = eb[i + 1]; elen--; mod = 1; }
-        } else if (c == 8) {
-            if (cur > 0) { for (int i = cur - 1; i < elen - 1; i++) eb[i] = eb[i + 1]; elen--; cur--; mod = 1; }
-        } else if (c == 13 || c == 9 || (c >= 32 && c < 127)) {
-            int n = c == 9 ? 4 : 1;
-            if (elen + n > FILESZ) { scpy(em, "[file full]", 40); continue; }
-            for (int i = elen - 1; i >= cur; i--) eb[i + n] = eb[i];
-            for (int i = 0; i < n; i++) eb[cur + i] = c == 13 ? '\n' : c == 9 ? ' ' : (char)c;
-            elen += n; cur += n; mod = 1;
-        }
-    }
-    os_cursor(0);
-    os_clear();
-}
-
 /* ---------- other screens ---------- */
 static void run_file(File *f) {
     os_clear(); os_goto(0, 0); os_color(0x0F); os_cursor(1);
@@ -473,7 +375,7 @@ void nc_main(void) {
             if (prompt("New file name: ", nm, PATHMAX)) {
                 File *f = fs_create(nm);
                 if (!f) scpy(msg, "cannot create file (bad name or disk full)", 80);
-                else { disk_save(f); scpy(want, fs_base(f->name), PATHMAX); edit(f); }
+                else { disk_save(f); scpy(want, fs_base(f->name), PATHMAX); edit_file(f); }
             }
             continue;
         }
@@ -489,7 +391,7 @@ void nc_main(void) {
         if (!cur) continue;
         if (a == 'v' || a == 'e' || a == 'x') {
             if (cur->isdir) { scpy(msg, "that is a directory - press Enter to open it", 80); continue; }
-            if (a == 'v') view(cur); else if (a == 'e') edit(cur); else run_file(cur);
+            if (a == 'v') view(cur); else if (a == 'e') edit_file(cur); else run_file(cur);
         }
         else if (a == 'd') {
             char q[PATHMAX + 12]; scpy(q, cur->isdir ? "Delete directory " : "Delete ", 20); scpy(q + slen(q), fs_base(cur->name), 40);

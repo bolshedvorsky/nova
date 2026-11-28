@@ -37,8 +37,14 @@ Up/Down recall command history. Examples:
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `autoexec.bat` to run commands at every boot.
 
+## Text editor
+`edit <file>` opens a full-screen editor (new files are created on save). `Ctrl-S`/F2 save, `Ctrl-Q`/Esc quit
+(asks if modified), `Ctrl-F`/F4 find, `Ctrl-N`/F3 find next, `Ctrl-G`/F5 go to line, `Ctrl-K`/F6 cut line,
+`Ctrl-U`/F7 paste, `Ctrl-L`/F8 line numbers, F1 lists every key. Enter keeps the indentation; Tab inserts 4 spaces.
+`nc` uses the same editor (F4). The old line-at-a-time editor is still there as `ed`.
+
 ## Writing C programs inside MiniOS
-    edit hello.c   (type lines; a single '.' saves)       run hello.c       or just:  hello
+    edit hello.c       run hello.c       or just:  hello
 
 MiniC is a C subset compiled to bytecode. Everything is one 64-bit slot (so `char` is just a small `int`).
 

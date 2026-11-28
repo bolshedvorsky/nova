@@ -31,8 +31,10 @@ test:
 	@for t in a b c d e; do $(BUILD)/hosttest tests/cases/$$t.c | diff - tests/cases/$$t.expected || exit 1; done; echo "compiler: OK"
 	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/lang/cccmd.c src/lang/cc.c
 	$(BUILD)/hostdos tests/cases/dos.in | diff - tests/cases/dos.expected && echo "dos layer: OK"
-	$(HOSTCC) -o $(BUILD)/hostnc tests/host_nc.c src/apps/nc.c src/fs/fs.c src/lang/cc.c src/kernel/cmd.c
-	$(BUILD)/hostnc '<enter><tab><down><f5><enter><f7>tmp<enter><home><f6><bs><bs><bs><bs>tmp<enter>' 2>&1 | tee $(BUILD)/nc.log | grep -q "disk_mkdir tmp/src" && grep -q "disk_delete src$$" $(BUILD)/nc.log && echo "nc (two panels, dirs): OK"
+	$(HOSTCC) -o $(BUILD)/hostnc tests/host_nc.c src/apps/nc.c src/apps/edit.c src/fs/fs.c src/lang/cc.c src/kernel/cmd.c
+	$(BUILD)/hostnc '<enter><tab><down><f5><enter><f7>tmp<enter><home><f6><bs><bs><bs><bs>tmp<enter>' 2>&1 | tee $(BUILD)/nc.log | grep -q "disk_mkdir tmp/src" && grep -q "disk_delete src]" $(BUILD)/nc.log && echo "nc (two panels, dirs): OK"
+
+	@( $(BUILD)/hostnc '<f6><down><f7><^f>two<enter>X<^g>2<enter><tab><enter>Z<^s><^q>' edit notes.txt; $(BUILD)/hostnc 'ZZZ<esc>n' edit notes.txt; $(BUILD)/hostnc 'abc<esc>n' edit brandnew.txt ) 2>/dev/null | diff - tests/cases/edit.expected && echo "editor: OK"
 
 disk: $(EFI)
 	./scripts/make-disk.sh

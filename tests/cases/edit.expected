@@ -1,0 +1,8 @@
+--- notes.txt (29 bytes) ---
+line Xtwo
+    
+    Zline one
+--- notes.txt (18 bytes) ---
+line one
+line two
+--- brandnew.txt not present ---
