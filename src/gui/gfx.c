@@ -159,6 +159,15 @@ void gfx_icon(int kind, int x, int y) {
         gfx_text_bold(x + 12, y + 8, "C", C_NAVY);
         for (int i = 0; i < 3; i++) gfx_hline(x + 10, y + 19 + i * 3, 12, C_DGRAY);
         break;
+    case IC_MINE:                                                    /* Minesweeper: a raised gray tile with a mine and a flag */
+        gfx_rect(x + 2, y + 2, 28, 28, C_GRAY); gfx_box(x + 2, y + 2, 28, 28, C_BLACK);
+        gfx_bevel(x + 3, y + 3, 26, 26, 1);
+        gfx_disc(x + 12, y + 19, 6, C_BLACK);
+        gfx_hline(x + 4, y + 19, 17, C_BLACK); gfx_vline(x + 12, y + 11, 17, C_BLACK);
+        gfx_line(x + 6, y + 13, x + 18, y + 25, C_BLACK); gfx_line(x + 18, y + 13, x + 6, y + 25, C_BLACK);
+        gfx_rect(x + 10, y + 17, 2, 2, C_WHITE);
+        gfx_rect(x + 21, y + 7, 5, 4, C_RED); gfx_vline(x + 21, y + 7, 12, C_BLACK); gfx_hline(x + 19, y + 19, 7, C_BLACK);
+        break;
     default:                                                         /* generic program: an application window */
         gfx_rect(x + 3, y + 6, 26, 20, C_WHITE); gfx_box(x + 3, y + 6, 26, 20, C_BLACK);
         gfx_rect(x + 4, y + 7, 24, 5, C_NAVY); gfx_rect(x + 5, y + 8, 3, 3, C_GRAY);

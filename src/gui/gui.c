@@ -59,6 +59,7 @@ static int icon_for(const char *cmd) {
     if (starts(cmd, "command")) return IC_PROMPT;
     if (starts(cmd, "edit") || starts(cmd, "ed ")) return IC_NOTEPAD;
     if (has(cmd, "doom")) return IC_DOOM;
+    if (has(cmd, "winmine")) return IC_MINE;
     if (starts(cmd, "apps/") || ends(cmd, ".efi")) return IC_NATIVE;
     if (starts(cmd, "run ") || has(cmd, ".c")) return IC_C;
     return IC_PROGRAM;
@@ -878,6 +879,7 @@ static void defaults(void) {
     add_item(g, "Clock", "@clock"); add_item(g, "Calculator", "@calc");
     g = add_group("Games");
     add_item(g, "Doom", "apps/doom"); add_item(g, "Primes", "run primes.c"); add_item(g, "Fibonacci", "run fib.c");
+    add_item(g, "Minesweeper", "apps/winmine");
     g = add_group("Applications");
     add_item(g, "Hello (native)", "apps/hello first second"); add_item(g, "C Hello", "run hello.c"); add_item(g, "Structs demo", "run structs.c");
 }
