@@ -43,6 +43,19 @@ image loader, passes the arguments as its command line, shows its exit status an
 `make` builds the samples in `examples/*.c` (freestanding, no libraries) and puts them in `/apps` on the disk:
 `apps/hello first second`. Programs run in the same address space with full access: only run ones you trust.
 
+## Quine compiler (ports/quine)
+[Quine](ports/quine/README.md) is a small self-hosting C compiler (a C subset: char/int/long, pointers, structs, enums, no
+typedef/float/function pointers). `ports/quine` adds a native Nova backend: Quine's assembly text goes through a built-in
+arm64 assembler and PE32+ writer, with a tiny runtime (`rt/rt.c`: printf, malloc, strings, files over UEFI) compiled in.
+
+    make quine                                   # builds build/quine/qcc + sample .efi files, runs all tests
+    build/quine/qcc prog.c -o prog.efi           # on the Mac: C -> Nova/UEFI ARM64 program   (-S prints the assembly)
+
+Copy `build/quine/{hello,fib,args,primes,fmt,files}.efi` to `/apps` and run e.g. `apps/fib` or `apps/args a b c` (the exit
+status is `main`'s return value). `qcc.efi` itself is the compiler as a Nova program (`qcc prog.c -o prog.efi`).
+`make quine` checks the assembler against clang instruction by instruction, the PE layout against lld-link, runs the
+programs in a host ARM64/UEFI emulator (`tests/emu.c`) and checks that qcc.efi reproduces itself byte for byte.
+
 ## Doom
 The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as a native program, with the free
 [Freedoom](https://freedoom.github.io/) data (BSD-3-Clause). Neither is stored in this repository:

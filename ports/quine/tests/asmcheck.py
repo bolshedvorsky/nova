@@ -23,7 +23,7 @@ r = subprocess.run(['clang', '-c', src, '-o', obj], capture_output=True, text=Tr
 if r.returncode:
     print('clang failed:', r.stderr); sys.exit(2)
 pfx = os.path.join(work, 'ours')
-r = subprocess.run([qcc, '--asm', src, '--raw', pfx], capture_output=True, text=True)
+r = subprocess.run([qcc, '--asm', '--allow-undefined', src, '--raw', pfx], capture_output=True, text=True)
 if r.returncode:
     print('qcc failed:', r.stderr); sys.exit(2)
 
@@ -99,7 +99,7 @@ def err(msg):
     errors.append(msg)
 
 if len(ours_text) != len(ctext): err('text size %d != clang %d' % (len(ours_text), len(ctext)))
-if len(ours_data) != len(cdata): err('data size %d != clang %d' % (len(ours_data), len(cdata)))
+if len(ours_data) < len(cdata) or (len(ours_data) - len(cdata)) % 8: err('data size %d vs clang %d (only GOT slots may be added)' % (len(ours_data), len(cdata)))
 if len(ours_rdata) != len(cconst): err('const size %d != clang %d' % (len(ours_rdata), len(cconst)))
 
 nwords = len(ctext) // 4
@@ -111,7 +111,7 @@ def rname(symnum, ext):
     return syms[symnum][0] if ext else None
 
 # address tables of clang's own layout, to translate non-extern (section) relocations
-exact = masked = got = 0
+exact = masked = got = undefined = 0
 sec_by_ord = {}
 ordn = 1
 # section ordinals follow load-command order
@@ -167,6 +167,9 @@ for i in range(nwords):
         # local (private L) label: find it by the address clang left in the instruction -> section
         continue
     sname = name
+    if sname not in smap and syms[symnum][2] == 0:
+        undefined += 1      # libc symbol: clang leaves it to the linker, we resolved it to 0
+        continue
     if sname not in smap:
         # external symbol (libc) - not in our image; we expect that never to link
         err('clang relocation names %s which we do not define' % sname); continue
@@ -239,7 +242,7 @@ def cmp_data(ours, theirs, secname, base_rva):
         if i in reltab:
             symnum, ext, typ = reltab[i]
             val = struct.unpack_from('<Q', ours, i)[0]
-            if ext:
+            if ext and not syms[symnum][0].startswith('ltmp'):
                 tgt = addr_of(syms[symnum][0])
                 if val != tgt: err('%s+%d: pointer %#x expected %#x (%s)' % (secname, i, val, tgt, syms[symnum][0]))
             else:

@@ -43,3 +43,21 @@ Each test folder holds `source.c`, `ref/` (clang build + output), `quine/` (gene
 `program.s`, binary, output) and `result.txt`. Each bootstrap stage folder holds that
 generation's `quine` binary, its `quine.s` assembly and a `sha256.txt`; the bootstrap also
 re-runs the whole test suite with each self-built compiler.
+
+## Nova backend (qcc)
+
+This copy of Quine is part of the Nova repository. `make` also builds `qcc`, which compiles C to a Nova
+(UEFI aarch64) program: `qcc prog.c -o prog.efi` (`-S` prints the assembly). Layout additions:
+
+| Path | Role |
+|---|---|
+| `src/codegen/out.c` | the code generator writes assembly into a memory buffer (`out0..out3`) instead of calling printf |
+| `src/asm/asm.c` | assembler for exactly the arm64 Apple-syntax subset Quine emits; fixups, GOT slots, DIR64 relocs |
+| `src/pe/pe.c` | PE32+ writer (lld-link conventions: base 0, 0x1000/0x200 alignment, subsystem 10) |
+| `rt/rt.c`, `src/rt_embed.c` | runtime in Quine's C subset, compiled with every program (embedded; regenerate with `scripts/embed-rt.sh`) |
+| `src/qcc.c` | driver: runtime + program -> front end -> assembly -> assembler -> PE |
+| `tests/` | `emu.c` ARM64/UEFI emulator, `asmcheck.py` (vs clang), `pecheck.py`, `nova.sh`, `check.sh` |
+
+Language additions: defining variadic functions is allowed, and two intrinsics exist: `long __call(long fn, a0..a5)`
+(indirect AAPCS64 call, used for UEFI services) and `long *__vargs()` (the caller's stack-passed variadic arguments).
+`make test` runs everything; `make efi` builds the sample programs.

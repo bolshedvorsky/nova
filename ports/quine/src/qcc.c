@@ -11,6 +11,7 @@
  * Developer options:  -r file     use that runtime source instead of the embedded one
  *                     --no-rt     do not add a runtime
  *                     --asm       the input is an assembly file (assemble only)
+ *                     --allow-undefined   unresolved symbols become 0 (testing assembler output only)
  *                     --raw pfx   write pfx.text / pfx.rdata / pfx.data / pfx.map instead of a PE
  *                     -e sym      entry symbol (default _efi_main)
  * qcc is written in Quine's own C subset, so it can be compiled by Quine (and by itself).
@@ -58,7 +59,7 @@ void dump_raw(char *pfx) {
   while (i < 16384) {
     struct Sym *s = symtab[i];
     while (s) {
-      fprintf(f, "%s %d %ld\n", s->name, s->sec, s->off);
+      if (s->defined) fprintf(f, "%s %d %ld\n", s->name, s->sec, s->off);
       s = s->next;
     }
     i++;
@@ -87,6 +88,7 @@ int main(int argc, char **argv) {
     if (str_eq(a, "-S")) just_asm = 1;
     else if (str_eq(a, "--no-rt")) no_rt = 1;
     else if (str_eq(a, "--asm")) asm_input = 1;
+    else if (str_eq(a, "--allow-undefined")) allow_undef = 1;
     else if (str_eq(a, "-o") || str_eq(a, "-r") || str_eq(a, "--raw") || str_eq(a, "-e")) {
       i++;
       if (i >= argc) usage();

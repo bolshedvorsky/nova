@@ -40,6 +40,7 @@ long nreloc;
 int asm_line;
 char *asm_cur;
 long ninsns;
+int allow_undef;   /* tests: references to undefined (libc) symbols resolve to 0 */
 
 char *ops[8];
 int nops;
@@ -866,6 +867,7 @@ long page_align(long n) {
 }
 
 long sym_addr(struct Sym *s) {
+  if (!s->defined && allow_undef) return 0;
   if (!s->defined) {
     fprintf(__stderrp, "error: undefined symbol '%s'\n", s->name);
     exit(1);
