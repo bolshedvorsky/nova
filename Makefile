@@ -61,7 +61,7 @@ test:
 # Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
 # Typical use:   make everything && make run
 .PHONY: everything
-everything: all doom quine realms
+everything: all doom quine realms winmine
 
 disk: $(EFI) $(EXAMPLES)
 	./scripts/make-disk.sh
