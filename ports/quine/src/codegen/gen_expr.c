@@ -8,11 +8,11 @@ void gen_addr(struct Node *n) {
     if (v->is_local) {
       lvar_addr("x0", v->offset);
     } else if (v->is_extern) {
-      printf("\tadrp x0, _%s@GOTPAGE\n", v->name);
-      printf("\tldr x0, [x0, _%s@GOTPAGEOFF]\n", v->name);
+      out1("\tadrp x0, _%s@GOTPAGE\n", (long)v->name);
+      out1("\tldr x0, [x0, _%s@GOTPAGEOFF]\n", (long)v->name);
     } else {
-      printf("\tadrp x0, _%s@PAGE\n", v->name);
-      printf("\tadd x0, x0, _%s@PAGEOFF\n", v->name);
+      out1("\tadrp x0, _%s@PAGE\n", (long)v->name);
+      out1("\tadd x0, x0, _%s@PAGEOFF\n", (long)v->name);
     }
     return;
   }
@@ -22,7 +22,7 @@ void gen_addr(struct Node *n) {
   }
   if (n->kind == ND_MEMBER) {
     gen_addr(n->lhs);
-    if (n->member->offset != 0) printf("\tadd x0, x0, #%d\n", n->member->offset);
+    if (n->member->offset != 0) out1("\tadd x0, x0, #%d\n", n->member->offset);
     return;
   }
   fail("not an lvalue");
@@ -44,7 +44,7 @@ void gen_call(struct Node *n) {
   if (nfixed > 8) fail_s("too many arguments to", n->name);
   total = align_to(nargs * 8, 16);
   if (total > 4000) fail("too many arguments");
-  if (total > 0) printf("\tsub sp, sp, #%d\n", total);
+  if (total > 0) out1("\tsub sp, sp, #%d\n", total);
   a = n->args;
   i = 0;
   while (a) {
@@ -52,18 +52,36 @@ void gen_call(struct Node *n) {
     gen_expr(a);
     if (i < nfixed) slot = nvar + i;
     else slot = i - nfixed;
-    printf("\tstr x0, [sp, #%d]\n", slot * 8);
+    out1("\tstr x0, [sp, #%d]\n", slot * 8);
     a = a->next;
     i++;
   }
   i = 0;
   while (i < nfixed) {
-    printf("\tldr x%d, [sp, #%d]\n", i, (nvar + i) * 8);
+    out2("\tldr x%d, [sp, #%d]\n", i, (nvar + i) * 8);
     i++;
   }
-  printf("\tbl _%s\n", n->name);
-  if (total > 0) printf("\tadd sp, sp, #%d\n", total);
+  out1("\tbl _%s\n", (long)n->name);
+  if (total > 0) out1("\tadd sp, sp, #%d\n", total);
   trunc_to(f->ret);
+}
+
+/* __call(fn, a0, ..., a5): indirect call, AAPCS64 registers x0..x5, result in x0 */
+void gen_calli(struct Node *n) {
+  struct Node *a = n->args;
+  int i;
+  while (a) {
+    gen_expr(a);
+    push();
+    a = a->next;
+  }
+  i = n->len - 2;
+  while (i >= 0) {
+    out1("\tldr x%d, [sp], #16\n", i);
+    i--;
+  }
+  emit("ldr x16, [sp], #16");
+  emit("blr x16");
 }
 
 void gen_binary(struct Node *n) {
@@ -105,8 +123,8 @@ void gen_expr(struct Node *n) {
   if (k == ND_NUM) {
     mov_imm("x0", n->val);
   } else if (k == ND_STR) {
-    printf("\tadrp x0, Ls%d@PAGE\n", n->id);
-    printf("\tadd x0, x0, Ls%d@PAGEOFF\n", n->id);
+    out1("\tadrp x0, Ls%d@PAGE\n", n->id);
+    out1("\tadd x0, x0, Ls%d@PAGEOFF\n", n->id);
   } else if (k == ND_VAR || k == ND_DEREF || k == ND_MEMBER) {
     gen_addr(n);
     load(n->ty);
@@ -125,34 +143,34 @@ void gen_expr(struct Node *n) {
   } else if (k == ND_COND) {
     c = label_count++;
     gen_expr(n->cond);
-    printf("\tcbz x0, Le%d\n", c);
+    out1("\tcbz x0, Le%d\n", c);
     gen_expr(n->lhs);
-    printf("\tb Ln%d\n", c);
-    printf("Le%d:\n", c);
+    out1("\tb Ln%d\n", c);
+    out1("Le%d:\n", c);
     gen_expr(n->rhs);
-    printf("Ln%d:\n", c);
+    out1("Ln%d:\n", c);
   } else if (k == ND_LAND) {
     c = label_count++;
     gen_expr(n->lhs);
-    printf("\tcbz x0, Le%d\n", c);
+    out1("\tcbz x0, Le%d\n", c);
     gen_expr(n->rhs);
-    printf("\tcbz x0, Le%d\n", c);
+    out1("\tcbz x0, Le%d\n", c);
     emit("mov x0, #1");
-    printf("\tb Ln%d\n", c);
-    printf("Le%d:\n", c);
+    out1("\tb Ln%d\n", c);
+    out1("Le%d:\n", c);
     emit("mov x0, #0");
-    printf("Ln%d:\n", c);
+    out1("Ln%d:\n", c);
   } else if (k == ND_LOR) {
     c = label_count++;
     gen_expr(n->lhs);
-    printf("\tcbnz x0, Le%d\n", c);
+    out1("\tcbnz x0, Le%d\n", c);
     gen_expr(n->rhs);
-    printf("\tcbnz x0, Le%d\n", c);
+    out1("\tcbnz x0, Le%d\n", c);
     emit("mov x0, #0");
-    printf("\tb Ln%d\n", c);
-    printf("Le%d:\n", c);
+    out1("\tb Ln%d\n", c);
+    out1("Le%d:\n", c);
     emit("mov x0, #1");
-    printf("Ln%d:\n", c);
+    out1("Ln%d:\n", c);
   } else if (k == ND_NOT) {
     gen_expr(n->lhs);
     emit("cmp x0, #0");
@@ -169,6 +187,11 @@ void gen_expr(struct Node *n) {
     trunc_to(n->ty);
   } else if (k == ND_CALL) {
     gen_call(n);
+  } else if (k == ND_CALLI) {
+    gen_calli(n);
+  } else if (k == ND_VARGS) {
+    /* the caller's stack-passed variadic arguments start right above our saved x29/x30 */
+    emit("add x0, x29, #16");
   } else {
     gen_binary(n);
   }

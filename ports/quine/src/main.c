@@ -19,6 +19,7 @@
 #include "common/libc.h"
 #include "common/defs.h"
 #include "common/util.c"
+#include "codegen/out.c"
 #include "lexer/lexer.c"
 #include "sema/types.c"
 #include "sema/symbols.c"
@@ -44,5 +45,6 @@ int main(int argc, char **argv) {
   emit(".text");
   program();
   dump_strings();
+  printf("%s", obuf);
   return 0;
 }

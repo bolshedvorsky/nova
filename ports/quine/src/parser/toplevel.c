@@ -38,7 +38,6 @@ int function(struct Type *ret, char *name) {
   f->nparams = np;
   f->variadic = variadic;
   if (!is_punct("{")) return 0;
-  if (variadic) fail("defining variadic functions is not supported");
   tok = tok->next;
   locals = 0;
   cur_offset = 0;
@@ -76,19 +75,19 @@ void global_var(struct Type *ty, char *name, int is_extern) {
   v->ty = ty;
   if (consume("=")) {
     struct Node *init = assign();
-    printf("\t.data\n\t.p2align 3\n_%s:\n", name);
+    out1("\t.data\n\t.p2align 3\n_%s:\n", (long)name);
     if (init->kind == ND_STR) {
       if (ty->kind != TY_PTR) fail_s("string initializer needs a pointer", name);
-      printf("\t.quad Ls%d\n", init->id);
+      out1("\t.quad Ls%d\n", init->id);
     } else {
       long val = const_eval(init);
-      if (ty->size == 1) printf("\t.byte %ld\n", val);
-      else if (ty->size == 4) printf("\t.long %ld\n", val);
-      else printf("\t.quad %ld\n", val);
+      if (ty->size == 1) out1("\t.byte %ld\n", val);
+      else if (ty->size == 4) out1("\t.long %ld\n", val);
+      else out1("\t.quad %ld\n", val);
     }
     emit(".text");
   } else {
-    printf("\t.zerofill __DATA,__bss,_%s,%d,3\n", name, ty->size);
+    out2("\t.zerofill __DATA,__bss,_%s,%d,3\n", (long)name, ty->size);
   }
 }
 

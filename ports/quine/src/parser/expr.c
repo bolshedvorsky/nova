@@ -43,6 +43,20 @@ struct Node *primary() {
         }
         expect(")");
       }
+      if (str_eq(name, "__call")) {
+        if (nargs < 1 || nargs > 7) fail("__call takes a function and up to 6 arguments");
+        n = new_node(ND_CALLI);
+        n->args = head.next;
+        n->len = nargs;
+        n->ty = ty_long;
+        return n;
+      }
+      if (str_eq(name, "__vargs")) {
+        if (nargs != 0) fail("__vargs takes no arguments");
+        n = new_node(ND_VARGS);
+        n->ty = ptr_to(ty_long);
+        return n;
+      }
       f = find_func(name);
       if (!f) f = new_func(name, ty_int, nargs, 0);
       n = new_node(ND_CALL);
