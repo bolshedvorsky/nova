@@ -61,6 +61,8 @@ typedef struct {
     void *slots2c[2]; /* ExitBootServices, GetNextMonotonicCount */
     EFI_STATUS (EFIAPI *Stall)(UINTN);
     EFI_STATUS (EFIAPI *SetWatchdogTimer)(UINTN, u64, UINTN, CHAR16 *);
+    void *slots3[7];  /* ConnectController ... LocateHandleBuffer (slots 30..36) */
+    EFI_STATUS (EFIAPI *LocateProtocol)(const void *, void *, void **);   /* slot 37 */
 } EFI_BOOT_SERVICES;
 
 typedef struct {
@@ -176,6 +178,120 @@ int os_interrupted(void) {
     }
     return hit;
 }
+/* ---- graphics + pointer (used by the desktop, src/gui/gui.c) ---- */
+static const EFI_GUID G_GOP = {0x9042a9de, 0x23dc, 0x4a38, {0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
+static const EFI_GUID G_SPP = {0x31878c87, 0x0b75, 0x11d5, {0x9a,0x4f,0x00,0x90,0x27,0x3f,0xc1,0x4d}};   /* simple pointer */
+static const EFI_GUID G_APP = {0x8D59D32B, 0xC655, 0x4AE9, {0x9B,0x15,0xF2,0x59,0x04,0x99,0x2A,0x43}};   /* absolute pointer */
+
+typedef struct { u32 Version, H, V, Format; } GOP_INFO;     /* the fields we need of EFI_GRAPHICS_OUTPUT_MODE_INFORMATION */
+typedef struct { u32 MaxMode, Mode; GOP_INFO *Info; u64 InfoSize, Base, Size; } GOP_MODE;
+typedef struct GOP {
+    void *QueryMode, *SetMode;
+    EFI_STATUS (EFIAPI *Blt)(struct GOP *, void *, u32, UINTN, UINTN, UINTN, UINTN, UINTN, UINTN, UINTN);
+    GOP_MODE *Mode;
+} GOP;
+typedef struct { u64 x, y, z; u32 buttons; } ABS_STATE;
+typedef struct { u64 minx, miny, minz, maxx, maxy, maxz; u32 attr; } ABS_MODE;
+typedef struct ABSP { void *Reset; EFI_STATUS (EFIAPI *GetState)(struct ABSP *, ABS_STATE *); void *Wait; ABS_MODE *Mode; } ABSP;
+typedef struct { int x, y, z; u8 l, r; } REL_STATE;
+typedef struct RELP { void *Reset; EFI_STATUS (EFIAPI *GetState)(struct RELP *, REL_STATE *); void *Wait; void *Mode; } RELP;
+
+static GOP *gop; static ABSP *absp; static RELP *relp;
+static int  gfx_lw, gfx_lh, gfx_scale, gfx_ox, gfx_oy;       /* logical size, integer scale, centring offset (screen px) */
+static u32 *gfx_big; static UINTN gfx_big_n;                  /* scaled copy of the frame, allocated once */
+static int  ptr_x, ptr_y, ptr_b;                              /* pointer state in logical pixels */
+
+/* Find the graphics output and pointer devices. Returns 0 if there is no graphics. */
+int os_gfx_open(int *w, int *h) {
+    EFI_BOOT_SERVICES *bs = ST->BootServices;
+    gop = NULL; absp = NULL; relp = NULL;
+    if (bs->LocateProtocol(&G_GOP, NULL, (void **)&gop) || !gop || !gop->Mode || !gop->Mode->Info) { gop = NULL; return 0; }
+    if (bs->LocateProtocol(&G_APP, NULL, (void **)&absp)) absp = NULL;
+    if (bs->LocateProtocol(&G_SPP, NULL, (void **)&relp)) relp = NULL;
+    gfx_lw = *w = 640; gfx_lh = *h = 400;
+    int sw = (int)gop->Mode->Info->H, sh = (int)gop->Mode->Info->V;
+    gfx_scale = sw / gfx_lw < sh / gfx_lh ? sw / gfx_lw : sh / gfx_lh;
+    if (gfx_scale < 1) gfx_scale = 1;
+    gfx_ox = (sw - gfx_lw * gfx_scale) / 2; gfx_oy = (sh - gfx_lh * gfx_scale) / 2;
+    if (gfx_ox < 0) gfx_ox = 0;
+    if (gfx_oy < 0) gfx_oy = 0;
+    ptr_x = gfx_lw / 2; ptr_y = gfx_lh / 2; ptr_b = 0;
+    ST->ConOut->EnableCursor(ST->ConOut, 0);
+    u32 black = 0;
+    gop->Blt(gop, &black, 0 /* VideoFill */, 0, 0, 0, 0, (UINTN)sw, (UINTN)sh, 0);      /* black borders around the picture */
+    return 1;
+}
+
+/* Show a w*h frame: integer-scaled as large as fits, centred. */
+void os_gfx_present(const u32 *px, int w, int h) {
+    if (!gop) return;
+    int s = gfx_scale, sw = w * s, sh = h * s;
+    int vw = (int)gop->Mode->Info->H, vh = (int)gop->Mode->Info->V;
+    if (sw > vw) sw = vw;                                    /* screen smaller than the picture: clip */
+    if (sh > vh) sh = vh;
+    UINTN need = (UINTN)(w * s) * (UINTN)(h * s);
+    if (need > gfx_big_n) { os_free(gfx_big); gfx_big = os_alloc(need * 4); gfx_big_n = gfx_big ? need : 0; }
+    if (!gfx_big) return;
+    int stride = w * s;
+    for (int y = 0; y < h && y * s < sh; y++) {               /* widen one source row, then copy it s-1 times */
+        u32 *row = gfx_big + (UINTN)(y * s) * (UINTN)stride; const u32 *src = px + y * w;
+        for (int x = 0; x < w; x++) { u32 c = src[x]; for (int k = 0; k < s; k++) row[x * s + k] = c; }
+        for (int k = 1; k < s && y * s + k < sh; k++) memcpy(row + (UINTN)k * (UINTN)stride, row, (UINTN)stride * 4);
+    }
+    gop->Blt(gop, gfx_big, 2 /* BufferToVideo */, 0, 0, (UINTN)gfx_ox, (UINTN)gfx_oy, (UINTN)sw, (UINTN)sh, (UINTN)stride * 4);
+}
+
+void os_gfx_close(void) {
+    gop = NULL;
+    ST->ConOut->ClearScreen(ST->ConOut);
+    ST->ConOut->EnableCursor(ST->ConOut, 1);
+}
+
+static int clampi(long long v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : (int)v; }
+
+/* Poll both pointer devices; the absolute one (tablet) is mapped onto the picture, the relative one (mouse) accumulates. */
+int os_pointer(int *x, int *y, int *buttons, int w, int h) {
+    int got = 0;
+    if (!gop) return 0;
+    if (absp && absp->Mode) {
+        ABS_STATE a;
+        if (absp->GetState(absp, &a) == 0) {
+            u64 rx = absp->Mode->maxx - absp->Mode->minx + 1, ry = absp->Mode->maxy - absp->Mode->miny + 1;
+            long long sx = (long long)((a.x - absp->Mode->minx) * (u64)gop->Mode->Info->H / rx);   /* screen pixel */
+            long long sy = (long long)((a.y - absp->Mode->miny) * (u64)gop->Mode->Info->V / ry);
+            ptr_x = clampi((sx - gfx_ox) / gfx_scale, 0, w - 1); ptr_y = clampi((sy - gfx_oy) / gfx_scale, 0, h - 1);
+            ptr_b = (int)(a.buttons & 3); got = 1;
+        }
+    }
+    if (relp) {
+        REL_STATE r;
+        if (relp->GetState(relp, &r) == 0) {
+            ptr_x = clampi(ptr_x + r.x, 0, w - 1); ptr_y = clampi(ptr_y + r.y, 0, h - 1);
+            ptr_b = (r.l ? 1 : 0) | (r.r ? 2 : 0); got = 1;
+        }
+    }
+    *x = ptr_x; *y = ptr_y; *buttons = ptr_b;
+    return got;
+}
+
+/* Non-blocking key read (queue first, then the firmware). */
+int os_key_poll(u16 *scan, CHAR16 *c) {
+    EFI_INPUT_KEY k;
+    if (kq_h != kq_t) { *scan = kq_s[kq_h]; *c = kq_c[kq_h]; kq_h = (kq_h + 1) & 63; return 1; }
+    if (ST->ConIn->ReadKeyStroke(ST->ConIn, &k) == 0) { *scan = k.ScanCode; *c = k.Unicode; return 1; }
+    return 0;
+}
+
+/* Milliseconds from the ARM generic timer. */
+u32 os_ms(void) {
+    u64 v, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    f /= 1000; if (!f) f = 1;
+    return (u32)(v / f);
+}
+void os_sleep(u32 ms) { ST->BootServices->Stall((UINTN)ms * 1000); }
+
 /* Run a native UEFI program held in memory. cmdline becomes its "load options" (UCS-2), like a shell command line.
  * Returns 1 if the program ran (its exit status is in *status), 0 if it could not be loaded (*status = firmware error). */
 int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
@@ -607,6 +723,8 @@ static void c_mods(const char *a) {
     }
 }
 
+static void c_command(const char *a);
+
 void kernel_init(void) {
     static const Command cmds[] = {
         { "help",     "System", "help [command]",      "list commands, or explain one",              c_help },
@@ -616,6 +734,7 @@ void kernel_init(void) {
         { "mem",      "System", "mem",                 "free / total memory",                        c_mem },
         { "color",    "System", "color <bg><fg>",      "set text colours, e.g. color 1f; none resets", cmd_color },
         { "clear",    0, "", "", c_clear },
+        { "command",  "System", "command",             "start a nested command prompt (EXIT returns)", c_command },
         { "reboot",   "System", "reboot",              "restart the machine",                        c_reboot },
         { "shutdown", "System", "shutdown",            "power off",                                  c_shutdown },
         { "calc",     "Tools",  "calc a op b",         "integer math: + - * / %",                    cmd_calc },
@@ -624,6 +743,26 @@ void kernel_init(void) {
         { 0 }
     };
     cmd_register_all(cmds);
+}
+
+
+/* The command loop. The top-level shell never returns; a nested one (the `command` command) returns on `exit`. */
+static void shell_loop(int nested) {
+    char line[256];
+    for (;;) {
+        color(C_GREEN); puts_("nova"); color(C_WHITE); puts_(":/"); puts_(fs_cwd()); puts_("> ");
+        hist_on = 1; readline(line, sizeof line); hist_on = 0;
+        if (nested) {
+            const char *l = skip_ws(line);
+            if ((l[0] | 32) == 'e' && (l[1] | 32) == 'x' && (l[2] | 32) == 'i' && (l[3] | 32) == 't' && !skip_ws(l + 4)[0]) break;
+        }
+        dos_exec(line);
+    }
+}
+static void c_command(const char *a) {
+    (void)a;
+    color(C_CYAN); puts_("Nova command prompt - type EXIT to return.\n"); color(C_WHITE);
+    shell_loop(1);
 }
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
@@ -646,10 +785,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
 #include "autocmd.inc"
 #endif
 
-    char line[256];
-    for (;;) {
-        color(C_GREEN); puts_("nova"); color(C_WHITE); puts_(":/"); puts_(fs_cwd()); puts_("> ");
-        hist_on = 1; readline(line, sizeof line); hist_on = 0;
-        dos_exec(line);
-    }
+    shell_loop(0);
+    return 0;
 }

@@ -50,4 +50,12 @@ void console_putc(CHAR16 c);                              /* kernel.c: write to 
 void dos_exec(const char *line);                          /* dos.c: run a command line (pipes, >, batch) */
 void os_reset_color(void);                                /* back to the user's chosen base colour */
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);
+/* graphics desktop support (kernel.c; stubs in tests/host_gui.c) */
+int  os_gfx_open(int *w, int *h);                          /* find GOP + pointers; 0 if no graphics; *w,*h = logical size */
+void os_gfx_present(const u32 *px, int w, int h);          /* show a frame, integer-scaled and centred */
+void os_gfx_close(void);                                   /* back to the text console */
+int  os_pointer(int *x, int *y, int *buttons, int w, int h); /* 1 if new data; logical pixels; bit0 left, bit1 right */
+int  os_key_poll(u16 *scan, CHAR16 *c);                    /* non-blocking key read */
+u32  os_ms(void);                                          /* milliseconds, monotonic */
+void os_sleep(u32 ms);
 #endif
