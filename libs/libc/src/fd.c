@@ -67,6 +67,28 @@ void __nova_fd_reset(void) {
     inited = 0; cur_umask = 022;
     init();
 }
+/* vfork emulation: the "child" runs in the caller's memory but must not disturb the parent's descriptors or directory,
+ * so vfork takes a snapshot of the table (descriptions are shared, reference counted) and restores it when the child ends. */
+struct fdsnap { struct ofd *o[OPEN_MAX]; char cloexec[OPEN_MAX]; char cwd[PATH_MAX]; };
+void *__nova_fd_snapshot(void) {
+    init();
+    struct fdsnap *s = malloc(sizeof *s);
+    if (!s) return NULL;
+    for (int i = 0; i < OPEN_MAX; i++) { s->o[i] = tab[i].o; s->cloexec[i] = (char)tab[i].cloexec; if (tab[i].o) tab[i].o->refs++; }
+    strcpy(s->cwd, __nova_cwd);
+    return s;
+}
+void __nova_fd_restore(void *snap) {
+    struct fdsnap *s = snap;
+    if (!s) return;
+    for (int i = 0; i < OPEN_MAX; i++) {
+        if (tab[i].o) release(tab[i].o);
+        tab[i].o = s->o[i]; tab[i].cloexec = s->cloexec[i];          /* the snapshot's reference moves into the table */
+    }
+    strcpy(__nova_cwd, s->cwd);
+    free(s);
+}
+
 void __nova_fd_closeall(void) { for (int i = 0; i < OPEN_MAX; i++) if (tab[i].o) { release(tab[i].o); tab[i].o = NULL; } }
 
 static struct ofd *get(int fd) {

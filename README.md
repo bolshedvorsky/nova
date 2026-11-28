@@ -10,7 +10,7 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
 ## Architecture
 
     src/kernel/   the kernel: boot + console + keyboard + disk driver (kernel.c), command registry (cmd.c),
-                  module list (modules.c), shared interfaces (os.h, cmd.h)
+                  module list (modules.c), shared interfaces (os.h, cmd.h), the services protocol for native programs (services.c)
     src/fs/       file/directory store (paths, cwd, copy/move trees), mirrored to the boot disk
     src/shell/    "dos" module: dir type copy ren del more find sort wc hex fc set ..., pipes (|),
                   redirection (> >>), %VAR% expansion, batch files
@@ -76,20 +76,82 @@ exact floating point; `sscanf` with `%d i u x o f s c [set] n`; `FILE` streams: 
 with line editing), `stdlib.h` (`malloc` family 16-byte aligned on the UEFI pool, `strtol strtoul strtoll strtoull`,
 `strtod` (correctly rounded), `atoi atof`, `qsort bsearch`, `rand srand`, `abs div`, `exit abort atexit`), `string.h`/`strings.h`,
 `ctype.h` (ASCII), `math.h` (`sqrt floor ceil fmod sin cos tan atan atan2 exp log log10 pow ...`, a few ulp), `time.h`
-(`clock` in ms, `time` from the RTC treated as UTC, `gmtime mktime strftime`), `unistd.h` (`sleep usleep unlink access getcwd`),
-`sys/stat.h` (`stat mkdir`), `errno.h`, `assert.h`, `inttypes.h`.
+(`clock` in ms, `time` from the RTC treated as UTC, `gmtime mktime strftime`), `unistd.h`, `sys/stat.h`, `errno.h` (all POSIX names, see the POSIX layer section), `assert.h`, `inttypes.h`.
 
-**Limits.** Single task, no threads, no environment (`getenv` is NULL, `system` is -1), no locale (bytes 0-255 go to the console
-as code points, no UTF-8 decoding on output), no file descriptors or directory listing, no hex floats, no `%n`/`%a` in printf,
-no `fscanf`, no long double (same as double). Files: the first FAT volume only, paths up to 260 characters; opening for write
-deletes and re-creates the file (UEFI has no truncate); `rename` relies on the firmware supporting file-info renames. Memory is
-whatever the firmware pool gives (no `brk`); `realloc` never shrinks in place. `sin/cos` lose accuracy beyond |x| ~ 1e5.
+**Limits.** Single task, no threads, no locale (bytes 0-255 go to the console as code points, no UTF-8 decoding on output),
+no hex floats, no `%n`/`%a` in printf, no long double (same as double). Files: the first FAT volume only, paths up to 260
+characters; truncation uses `SetInfo(FileSize)` and falls back to delete + re-create; `rename` relies on the firmware supporting
+file-info renames. Memory is whatever the firmware pool gives (no `brk`); `realloc` never shrinks in place. `sin/cos` lose
+accuracy beyond |x| ~ 1e5. Processes, descriptors, directories, signals, environment: see "POSIX layer" below.
 
 **Tests.** `make test` also builds the library's pure parts natively with every name prefixed `nova_`
 (`tests/libc_rename.h`) and compares them with the host C library on millions of edge and random cases
-(`tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math). `examples/libctest.c` is a self-test to run
+(`tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math, plus the POSIX layer below). `examples/libctest.c` is a self-test to run
 inside Nova (`apps/libctest`): PASS/FAIL per group, exit status 0 only if everything passed; it also exercises writing,
 reading back, renaming and deleting temporary files in the disk root.
+
+## POSIX layer (libs/libc, Tier 1)
+Nova runs **one native program at a time in one address space** (no MMU processes, no preemption, no sockets, no users).
+The POSIX layer is therefore a *single-process POSIX-style API* on top of `libs/libc`, so that ordinary POSIX programs build
+and run; what a single process cannot do is emulated, stubbed or refused, and the table below says which. Programs need no
+special setup: `#include <unistd.h>` etc. and link with the library as before (see `examples/posixtest.c`).
+
+**Services protocol** (`libs/libc/include/nova/services.h`, kernel side `src/kernel/services.c`). Programs are separate EFI
+images and cannot call the kernel, so at boot the kernel installs a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`)
+whose interface is `struct NovaServices {version, size, function pointers}`; a program finds it with `LocateProtocol` (boot
+services slot 37) - crt0 does it for every libc program. New functions are only ever appended (check `size`).
+
+| function | what it does |
+|---|---|
+| `get_context(cwd, env)` | the current directory and environment this program was started with (crt0 initialises `getcwd` and `environ` from it) |
+| `run_command(line, cwd, env, input, out)` | run a shell command line synchronously through `dos_exec` (built-ins, pipes, `>`, batch files, programs) in the given context, with optional stdin text and optional output capture; returns the exit status |
+| `spawn(path, cmdline, cwd, env, out)` | run a native program synchronously (wraps `os_exec`/`os_exec_file`), optional console capture, returns its exit status |
+| `shell_getcwd/chdir/getenv/setenv/environ` | the *live* shell state (a program's own `chdir`/`setenv` never touch it) |
+| `disk_rescan()` | files were changed behind the kernel's back: load what is new on the disk, reload what changed (size or modification time), drop what vanished. The kernel also does it after every `exec` and around `run_command`/`spawn` |
+| `ms()` | monotonic milliseconds |
+
+The kernel hands a snapshot of the shell's current directory and `set` variables to every program it starts (shell, `exec`,
+desktop launcher, `run_command`, `spawn`); a program started by another program gets that program's directory and environment.
+No NVRAM variables are involved. Capturing a native program's output works by swapping `ConOut` for a proxy while it runs; it
+covers `popen("apps/hello")`, `system()` into a redirect, `posix_spawn` file actions and `prog | more` in the shell.
+
+**What is implemented, emulated, stubbed, unsupported**
+
+| area | implemented (real) | emulated | stubbed (succeeds / fixed answer) | unsupported |
+|---|---|---|---|---|
+| descriptors | `open creat close read write lseek pread pwrite dup dup2 dup3 pipe pipe2 fcntl` (`F_DUPFD F_DUPFD_CLOEXEC F_GETFD F_SETFD F_GETFL F_SETFL`) `fsync ftruncate truncate isatty ttyname fstat`; `O_RDONLY O_WRONLY O_RDWR O_CREAT O_EXCL O_TRUNC O_APPEND O_DIRECTORY O_CLOEXEC`; 64 descriptors, offsets shared after `dup`, 0/1/2 = console, `/dev/null /dev/tty /dev/console /dev/stdin /dev/stdout /dev/stderr` | pipes are in-memory ring buffers (4 KB growing to 1 MB): reading an empty pipe gives EOF when the write end is closed **and also when it is still open** (in a single process nobody else could write: no deadlock), with `O_NONBLOCK` it gives `EAGAIN`; a full pipe gives `EAGAIN`; writing without a reader gives `EPIPE` (no SIGPIPE) | `O_NONBLOCK O_SYNC O_NOCTTY` accepted, `F_GETLK F_SETLK` succeed, `sync fdatasync` | `O_NOFOLLOW`, `fork` (`ENOSYS`) |
+| stdio | `fopen fdopen freopen fileno fclose fflush fread fwrite fseek(o) ftell(o) fgetpos fsetpos getline getdelim dprintf asprintf fscanf scanf tmpfile tmpnam tempnam mkstemp mkdtemp perror` over descriptors (console streams unbuffered, others buffered; flushed at exit and before any program is started) | `popen`/`pclose` (see below) | `setvbuf flockfile` | |
+| files, directories | `stat fstat lstat access mkdir rmdir unlink remove rename` (replaces the target) `chdir fchdir getcwd realpath opendir fdopendir readdir readdir_r rewinddir telldir seekdir closedir dirfd scandir alphasort versionsort glob globfree fnmatch basename dirname`; `st_mode` is S_IFREG/S_IFDIR with 0644/0755 (`.efi` and `.bat` files 0755), `st_size`, `st_mtime` from the firmware | relative paths are resolved by the library against a per-program cwd inherited from the shell; `.` and `..` are synthesised; `st_ino` is a hash of the path | `chmod fchmod chown fchown lchown utime utimes futimes umask` succeed without effect | `link symlink` (`ENOSYS`), `readlink` (`EINVAL`), `mkfifo` (`ENOSYS`) |
+| processes | `system popen pclose posix_spawn posix_spawnp exec* wait waitpid _exit getpid` (1) `getppid` (0) | `vfork()` (a macro over `setjmp`; descriptor table and cwd are restored when the child ends), `exec*` = run the program, then end this one with its status (inside a vfork child: return to the parent), `posix_spawn` file actions on fd 1/2 by output capture, `waitpid` returns the statuses recorded when children ended | `setsid setpgid getpgrp getuid geteuid getgid getegid` (root), `nice setpriority` | `fork` (`ENOSYS`: use `vfork`/`posix_spawn`), stdin of a started program (always the keyboard), `kill` of any pid but oneself (`ESRCH`) |
+| signals | `signal sigaction sigprocmask sigemptyset sigfillset sigaddset sigdelset sigismember sigpending sigsuspend raise kill(self) abort` | handlers run only on `raise`/`kill(getpid())`/`abort` and when `sigprocmask`/`sigsuspend` unblocks a pending signal; the default action of a fatal signal ends the program with 128+sig (a vfork child is reported as killed by it) | `alarm` (returns 0, never fires), `pause` (`EINTR`) | timers (`setitimer` is `ENOSYS`), keyboard `SIGINT`, `SIGCHLD`, `sigaltstack` |
+| `setjmp.h` | `setjmp longjmp _setjmp _longjmp sigsetjmp siglongjmp` in AArch64 assembly (x19-x28, fp, lr, sp, d8-d15) | | | |
+| environment | `environ getenv setenv unsetenv putenv clearenv`, inherited from the shell's `set` table (the shell upper-cases names and `getenv` is case-sensitive: use upper-case names), defaults `PATH=/apps:/ HOME=/ TMPDIR=/ PWD`, passed to children | a program's changes reach the programs and commands it starts, never the shell | | |
+| time | `time gmtime gmtime_r localtime localtime_r mktime timegm asctime ctime strftime` (all C99/POSIX conversions) `strptime difftime clock clock_gettime clock_getres gettimeofday nanosleep clock_nanosleep sleep usleep times getrusage` | the wall clock is the RTC second advanced by the monotonic timer (ms resolution) | `tzset` (TZ is ignored, the zone is always UTC), `getitimer` | `setitimer`, `settimeofday` (`EPERM`) |
+| polling | `select pselect poll`: files and `/dev/null` always ready, pipes ready when they hold data or have no writer, the console when a key is waiting | waits by polling the keyboard; with nothing that could ever become ready an infinite wait returns 0 instead of hanging | | |
+| terminal | `tcgetattr tcsetattr cfmakeraw cfsetspeed ...` (clearing `ICANON` makes `read(0)` return single keys, arrows as ANSI sequences), `ioctl(TIOCGWINSZ)` | | `tcflush tcdrain tcflow tcsendbreak` | other ioctls (`ENOTTY`) |
+| system | `uname` ("Nova", "aarch64") `sysconf pathconf confstr getrlimit gethostname getlogin getopt getopt_long getopt_long_only` (GNU permutation; `+ - :` optstrings) `setlocale` ("C" only) `localeconv nl_langinfo strerror strerror_r strsignal` (every POSIX errno, numbered as on Linux) | | `setrlimit setuid setgid` (accepted), `sethostname` (`EPERM`) | `brk sbrk` (`ENOMEM`: use `malloc`) |
+| headers | `<dirent.h> <fcntl.h> <sys/stat.h> <sys/types.h> <unistd.h> <sys/wait.h> <spawn.h> <sys/utsname.h> <sys/time.h> <sys/select.h> <poll.h> <termios.h> <langinfo.h> <locale.h> <limits.h> <libgen.h> <fnmatch.h> <glob.h> <getopt.h> <signal.h> <setjmp.h> <sys/resource.h> <sys/times.h> <sys/uio.h> <sys/ioctl.h> <sys/param.h> <utime.h>` | | | sockets, `<pthread.h>`, `<sys/mman.h>`, `<netdb.h>` |
+
+**Process model in practice.** `system("cmd")` and `popen("cmd", "r")` run the command line in the kernel shell with this
+program's directory and environment; the result is the shell's exit status in wait-status encoding (`127` = no such command,
+a native program's status otherwise). `popen(.., "w")` collects what you write and runs the command at `pclose` with it as
+standard input (`sort`, `find` work). If your stdout is redirected (`dup2` onto a file or pipe) the output of every program you
+start is captured and written there. `vfork()` + `execv("/apps/hello", ...)` + `waitpid()` works as on Linux (a `dup2` before
+`exec` redirects only the child); `execvp` searches `PATH` (`:` or `;`) and adds `.efi`. Arguments travel in the UCS-2 command
+line, split on blanks with `"quotes"` grouping (a `"` inside an argument becomes `'`). `fork()` fails with `ENOSYS`.
+
+**Tests.** `make test` (check its exit code) builds the POSIX modules natively with generated `nova_` prefixes and checks them
+against the host's libc with TZ=UTC: `strftime`/`gmtime`/`mktime`/`timegm`/`strptime`/`asctime` (400 timestamps x 46 formats,
+3000 random out-of-range `mktime` inputs), `getopt`/`getopt_long` argument sequences, `fnmatch` (all pattern/flag combinations
+plus 200,000 random patterns), `setenv`/`putenv`/`unsetenv`, the errno message table. Against a fake in-memory file system
+(`tests/host_posix.c`): the descriptor table (dup/dup2/fcntl/`EMFILE`, no leaked handles), pipes (ring wrap-around, growth to
+1 MB, EOF/EPIPE/EAGAIN), stat/mkdir/rmdir/rename/truncate and their errno values, path normalisation, `chdir`/`getcwd`/`realpath`,
+`basename`/`dirname`, `opendir`/`readdir`/`seekdir`/`scandir`/`glob`, the vfork descriptor snapshot, readiness, and
+`setjmp`/`longjmp` (the AArch64 assembly runs natively on Apple Silicon and is checked to preserve x19-x28 and d8-d15 across a
+jump out of a clobbering callee). `tests/host_dos.c --services` checks the shell side of the protocol (environment blocks,
+captured and piped commands, exit statuses, nested captures); `tests/check_symbols.sh` fails the build if a host-test object
+defines a symbol without the `nova_` prefix. **In Nova**, run `apps/posixtest` (needs `apps/hello`; uses a scratch directory
+`ptest_d` in the current directory): PASS/FAIL per group, exit status 0 only if everything passed.
 
 ## Doom
 The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as a native program, with the free

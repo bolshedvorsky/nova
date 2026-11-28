@@ -52,6 +52,8 @@ void __nova_fd_closeall(void);                              /* at exit: close ba
 int  __nova_fd_poll(int fd, int events);                    /* revents (POLLIN/POLLOUT/POLLHUP/POLLNVAL) without waiting */
 int  __nova_fd_readdir(int fd, char *name, size_t max, int *isdir);   /* "." and ".." first; 1, 0 at end, -1 + errno */
 int  __nova_fd_rewinddir(int fd);
+void *__nova_fd_snapshot(void);                             /* vfork: remember the descriptor table and cwd... */
+void __nova_fd_restore(void *snap);                         /* ...and put them back when the child is done */
 int  __nova_fd_isdir(int fd);                               /* 1 if fd is an open directory */
 const char *__nova_fd_path(int fd);                         /* the path it was opened with (absolute), or NULL */
 long long __nova_fd_pipe_pending(int fd);                   /* bytes waiting in the pipe behind fd, -1 if not a pipe read end */

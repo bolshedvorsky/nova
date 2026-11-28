@@ -74,12 +74,20 @@ static int status_to_code(unsigned long long st) {
 static int vfork_active;
 static long long vfork_jb[24];
 static pid_t vfork_pid;
-int __nova_vfork_begin(void) { if (vfork_active) { errno = EAGAIN; return 1; } vfork_active = 1; return 0; }
+static void *vfork_snap;                    /* the parent's descriptors, restored when the child ends */
+int __nova_vfork_begin(void) {
+    if (vfork_active) { errno = EAGAIN; return 1; }
+    vfork_snap = __nova_fd_snapshot();
+    if (!vfork_snap) { errno = ENOMEM; return 1; }
+    vfork_active = 1;
+    return 0;
+}
 long long *__nova_vfork_jmpbuf(void) { return vfork_jb; }
 pid_t __nova_vfork_result(void) { return vfork_pid; }
 int __nova_in_vfork(void) { return vfork_active; }
 static void vfork_return(int wstatus) __attribute__((noreturn));
 static void vfork_return(int wstatus) {
+    __nova_fd_restore(vfork_snap); vfork_snap = NULL;           /* the child's dup2/open/chdir were its own */
     vfork_pid = record_child(wstatus);
     vfork_active = 0;
     longjmp(vfork_jb, 1);

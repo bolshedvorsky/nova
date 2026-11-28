@@ -34,6 +34,55 @@ void disk_delete(const char *n) { (void)n; }
 const Module modules[] = { { "dos", "dos", dos_init }, { "cc", "cc", cc_cmds_init } };
 const int n_modules = 2;
 
+/* ---- the pieces the kernel's services protocol is built from (src/kernel/services.c): environment blocks,
+ * commands run for a program with captured output / piped input, exit statuses, nested captures ---- */
+static int svc_fail;
+#define SCHECK(c) do { if (!(c)) { svc_fail++; printf("services FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+static char nested_out[128]; static UINTN nested_n;
+static void nested_job(void *arg) { (void)arg; dos_exec_ex("echo inner", NULL, 0, nested_out, sizeof nested_out, &nested_n); puts_("outer text\n"); }
+static int services_checks(void) {
+    char blk[2048], out[256]; UINTN n = 0;
+    dos_exec("set FOO=bar");
+    int sz = dos_env_export(blk, sizeof blk);
+    SCHECK(sz == 9 && !memcmp(blk, "FOO=bar\0\0", 9));
+    dos_env_import("A=1\0b=two words\0\0");
+    SCHECK(dos_env_get("a", out, sizeof out) == 1 && !strcmp(out, "1"));          /* names are upper-case, lookups ignore case */
+    SCHECK(dos_env_get("B", out, sizeof out) == 9 && !strcmp(out, "two words"));
+    SCHECK(dos_env_get("FOO", out, sizeof out) < 0);                              /* import replaces everything */
+    dos_env_set("C", "3"); dos_env_set("A", NULL);
+    sz = dos_env_export(blk, sizeof blk);
+    SCHECK(sz == (int)(strlen("B=two words") + strlen("C=3") + 3) && !memcmp(blk, "B=two words\0C=3\0\0", (size_t)sz));
+    SCHECK(dos_env_export(blk, 5) < 0);                                           /* does not fit */
+    dos_exec_ex("echo %B%", NULL, 0, out, sizeof out, &n);
+    SCHECK(n == 10 && !memcmp(out, "two words\n", 10));
+    dos_exec_ex("echo hi", NULL, 0, out, sizeof out, &n);
+    SCHECK(n == 3 && !memcmp(out, "hi\n", 3) && dos_status == 0);
+    dos_exec_ex("sort", "pear\napple\nfig\n", 15, out, sizeof out, &n);           /* input text acts like the left side of a pipe */
+    SCHECK(n == 15 && !memcmp(out, "apple\nfig\npear\n", 15));
+    dos_exec_ex("type notes.txt | find /i \"an\"", NULL, 0, out, sizeof out, &n);
+    out[n] = 0;
+    SCHECK(n > 0 && strstr(out, "banana") && !strstr(out, "pear"));
+    dos_exec_ex("no_such_command", NULL, 0, out, sizeof out, &n);
+    out[n] = 0;
+    SCHECK(dos_status == 127 && strstr(out, "Bad command"));
+    dos_exec_ex("tool", NULL, 0, out, sizeof out, &n);                            /* a native program: the status comes from exec */
+    out[n] = 0;
+    SCHECK(dos_status == 0);
+    dos_exec_ex("echo to-file> svc.txt", NULL, 0, NULL, 0, NULL);
+    dos_exec_ex("type svc.txt", NULL, 0, out, sizeof out, &n);
+    SCHECK(n == 8 && !memcmp(out, "to-file\n", 8));
+    dos_exec_ex("echo   ", NULL, 0, out, 3, &n);                                  /* capture buffer too small: truncated, no overrun */
+    SCHECK(n <= 2);
+    /* nested: a command run (with its own buffer) while an outer capture is active leaves the outer text alone */
+    UINTN on = 0; char outer[128];
+    dos_capture(nested_job, NULL, outer, sizeof outer, &on);
+    SCHECK(on == 11 && !memcmp(outer, "outer text\n", 11));
+    SCHECK(nested_n == 6 && !memcmp(nested_out, "inner\n", 6));
+    SCHECK(!dos_capturing());
+    printf("services: %s\n", svc_fail ? "FAILED" : "OK");
+    return svc_fail != 0;
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     cmd_set_module("dos"); dos_init(); cmd_set_module("cc"); cc_cmds_init(); cmd_set_module("exec"); exec_init();
@@ -46,6 +95,7 @@ int main(int argc, char **argv) {
         "@echo off\nset N=a\n:again\nif %N%==aaa goto done\necho N is %N%\nset N=%N%a\ngoto again\n:done\necho finished %1\n");
     { File *big = fs_create("big.txt");               /* 12000 lines, 120 KB: far beyond the old 4 KB limit */
       for (int i = 11999; i >= 0; i--) { char b[24]; snprintf(b, sizeof b, "row %05d\n", i); fs_put(big, b); } }
+    if (!strcmp(argv[1], "--services")) return services_checks();
     FILE *f = fopen(argv[1], "r"); if (!f) return 2;
     char line[256];
     while (fgets(line, sizeof line, f)) {

@@ -332,6 +332,22 @@ static void t_dup_fcntl(void) {
     CHECK(isatty(1) && write(1, "tty", 3) == 3 && con_outn == 3);
     struct stat st;
     CHECK(stat("/out", &st) == 0 && st.st_size == 7);
+    /* vfork's snapshot/restore: whatever the "child" does to descriptors and the cwd is undone */
+    {
+        fput("/vd", NULL);
+        void *snap = __nova_fd_snapshot();
+        int extra, closed_fd = open("/f", O_RDONLY);
+        CHECK(snap != NULL && closed_fd >= 0);
+        close(closed_fd);
+        CHECK(dup2(w, 1) == 1 && !isatty(1));
+        extra = open("/f", O_RDONLY);
+        close(0);
+        chdir("/vd");
+        __nova_fd_restore(snap);
+        CHECK(isatty(0) && isatty(1) && write(1, "back", 4) == 4);
+        CHECK_ERR(read(extra, c, 1), EBADF);                      /* opened by the child: gone */
+        CHECK_STR(__nova_cwd, "/");
+    }
     /* dup3 */
     CHECK_ERR(dup3(w, w, 0), EINVAL);
     CHECK(dup3(w, 40, O_CLOEXEC) == 40 && fcntl(40, F_GETFD) == FD_CLOEXEC);

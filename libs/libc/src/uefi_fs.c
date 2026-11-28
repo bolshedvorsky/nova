@@ -91,6 +91,7 @@ static EFI_FILE_INFO *get_info(EFI_FILE *h, u64 *buf) {         /* buf: 96 u64 =
 }
 
 /* ------------------------------------------------------------------ backend: files */
+static int u_truncate(void *h, long long len);
 static int u_open(const char *path, int oflags, void **hp, int *isdir) {
     EFI_FILE *h; int err = 0; u64 info[96];
     int acc = oflags & O_ACCMODE;
@@ -110,6 +111,11 @@ static int u_open(const char *path, int oflags, void **hp, int *isdir) {
     if ((oflags & O_CREAT) && (oflags & O_EXCL)) { h->Close(h); return -EEXIST; }
     EFI_FILE_INFO *fi = get_info(h, info);
     *isdir = fi && (fi->Attribute & EFI_FILE_DIRECTORY) != 0;
+    if ((oflags & O_TRUNC) && acc != O_RDONLY && !*isdir && fi && fi->FileSize && u_truncate(h, 0) < 0) {
+        /* the firmware cannot shrink a file through SetInfo: delete it and create it afresh (as the old fopen("w") did) */
+        if (h->Delete(h)) return -EACCES;
+        if (open_path(path, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0, &h, &err) < 0) return -err;
+    }
     *hp = h;
     return 0;
 }
@@ -140,9 +146,19 @@ static int u_truncate(void *h, long long len) {
     EFI_FILE_INFO *fi = get_info(f, info);
     if (!fi) return -EIO;
     u64 pos = 0; f->GetPosition(f, &pos);
-    if ((u64)len == fi->FileSize) return 0;
+    u64 old = fi->FileSize;
+    if ((u64)len == old) return 0;
     fi->FileSize = (u64)len;
     EFI_STATUS s = f->SetInfo(f, &NOVA_FILE_INFO_GUID, fi->Size, fi);
+    if (s && (u64)len > old) {                                   /* firmware without size changes in SetInfo: extend by writing zeros */
+        static const u8 zeros[512];
+        f->SetPosition(f, ~0ULL);
+        for (u64 left = (u64)len - old; left; ) {
+            u64 n = left < sizeof zeros ? left : sizeof zeros;
+            if (f->Write(f, &n, (void *)zeros) || !n) { s = E(11); break; }
+            left -= n; s = 0;
+        }
+    }
     if (s) return -map_error(s);
     f->SetPosition(f, pos);
     return 0;

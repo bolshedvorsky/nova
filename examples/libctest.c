@@ -336,10 +336,14 @@ static void test_files(void) {
 
     f = fopen("./libctest.tmp", "w"); CHECK(f != NULL);       /* path forms */
     if (f) { fclose(f); }
-    f = fopen("\\libctest.tmp", "r"); CHECK(f != NULL);
-    if (f) fclose(f);
-    f = fopen("/libctest.tmp", "r"); CHECK(f != NULL);
-    if (f) fclose(f);
+    {                                                         /* absolute forms: the current directory + name, with '/' or '\\' */
+        char abs[300], bs[300]; getcwd(abs, 280); if (abs[1]) strcat(abs, "/"); strcat(abs, "libctest.tmp");
+        strcpy(bs, abs); for (char *c = bs; *c; c++) if (*c == '/') *c = '\\';
+        f = fopen(bs, "r"); CHECK(f != NULL);
+        if (f) fclose(f);
+        f = fopen(abs, "r"); CHECK(f != NULL);
+        if (f) fclose(f);
+    }
     CHECK(remove("libctest.tmp") == 0);
 
     CHECK(mkdir("libctest.d", 0755) == 0);
@@ -364,7 +368,7 @@ static void test_misc(int argc, char **argv) {
     struct tm k = *tm; CHECK(mktime(&k) == t2);
     char b[40]; CHECK(strftime(b, sizeof b, "%Y-%m-%d %H:%M:%S", tm) == 19 && !strcmp(b, "2000-02-29 00:00:00"));
     srand(1); int r1 = rand(); srand(1); CHECK(r1 == rand() && r1 >= 0 && r1 <= RAND_MAX);
-    CHECK(getenv("PATH") == NULL && system("echo") == -1);
+    CHECK(getenv("LIBCTEST_SURELY_NOT_SET") == NULL && system("rem") == 0);      /* see posixtest for the shell/environment details */
     end();
 }
 
