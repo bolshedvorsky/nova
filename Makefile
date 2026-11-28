@@ -14,7 +14,7 @@ HDRS := $(wildcard src/*/*.h)
 OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
 INC  := $(addprefix -I,$(wildcard src/*))
 
-# Sample native programs (examples/*.c): freestanding UEFI apps, copied to /apps on the disk
+# Sample native programs (examples/*.c): UEFI apps linked with libs/libc, copied to /apps on the disk
 EXAMPLES := $(patsubst examples/%.c,$(BUILD)/examples/%.efi,$(wildcard examples/*.c))
 
 .PHONY: all disk run clean test
@@ -26,13 +26,6 @@ $(BUILD)/%.o: src/%.c $(HDRS)
 
 $(EFI): $(OBJS)
 	$(LLD) $(LDFLAGS) /out:$@ $(OBJS)
-
-$(BUILD)/examples/%.o: examples/%.c
-	@mkdir -p $(@D)
-	$(CLANG) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/examples/%.efi: $(BUILD)/examples/%.o
-	$(LLD) $(LDFLAGS) /out:$@ $<
 
 HOSTCC := clang -O1 -Wno-missing-field-initializers $(INC)
 test:
@@ -55,13 +48,60 @@ run: disk
 clean:
 	rm -rf $(BUILD)
 
+# ---- C library (libs/libc) --------------------------------------------------------------------------------------
+# A static archive for native programs: `make libc`. Programs provide `int main(int, char **)`; the library's crt0
+# provides efi_main. Link:  $(LLD) $(LDFLAGS) /out:prog.efi prog.o build/libc/libc.a   (only needed objects are pulled in)
+LLVM_AR   ?= /opt/homebrew/opt/llvm/bin/llvm-ar
+LIBC_RES  := $(shell $(CLANG) -print-resource-dir 2>/dev/null)/include
+LIBC_INC  := libs/libc/include
+LIBC_CFLAGS := --target=aarch64-unknown-windows-msvc -ffreestanding -fno-stack-protector -fno-builtin -fshort-wchar -mno-red-zone \
+               -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -U_WIN32 -U_MSC_VER -Wall -Wextra -O2 -std=c11
+LIBC_SRCS := $(wildcard libs/libc/src/*.c)
+LIBC_OBJS := $(patsubst libs/libc/src/%.c,$(BUILD)/libc/%.o,$(LIBC_SRCS))
+LIBC_HDRS := $(wildcard libs/libc/include/*.h libs/libc/include/*/*.h libs/libc/src/*.h)
+LIBC      := $(BUILD)/libc/libc.a
+
+.PHONY: libc
+libc: $(LIBC)
+
+$(BUILD)/libc/%.o: libs/libc/src/%.c $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) -c $< -o $@
+
+$(LIBC): $(LIBC_OBJS)
+	@rm -f $@
+	$(LLVM_AR) rcs $@ $(LIBC_OBJS)
+
+# examples/*.c: compiled against the library headers and linked with it
+$(BUILD)/examples/%.o: examples/%.c $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) -c $< -o $@
+
+$(BUILD)/examples/%.efi: $(BUILD)/examples/%.o $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $< $(LIBC)
+
+# Host unit tests: the library's pure parts (string, ctype, strconv, sort, printf, scanf, math) are compiled natively
+# with every public name prefixed by nova_ (tests/libc_rename.h) and compared with the host's C library.
+HOST_LIBC_MODS := string ctype strconv sort printf scanf math
+HOST_LIBC_OBJS := $(patsubst %,$(BUILD)/hostlibc/%.o,$(HOST_LIBC_MODS))
+.PHONY: test-libc
+test: test-libc
+test-libc: $(BUILD)/hostlibc/host_libc
+	$(BUILD)/hostlibc/host_libc
+
+$(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) tests/libc_rename.h
+	@mkdir -p $(@D)
+	clang -O1 -g -Wall -Wextra -ffreestanding -fno-builtin -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -include tests/libc_rename.h -c $< -o $@
+$(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/libc_nova.h $(HOST_LIBC_OBJS)
+	clang -O1 -g -Wall -Wno-format -Wno-format-security -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) -lm
+
 # ---- Doom (optional): `scripts/fetch-doom.sh` once, then `make doom` -------------------------------------------
 DG        := third_party/doomgeneric/doomgeneric
 DOOM_SRCS := dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loop d_main d_mode d_net f_finale f_wipe g_game hu_lib hu_stuff info i_cdmus i_endoom i_joystick i_scale i_sound i_system i_timer memio m_argv m_bbox m_cheat m_config m_controls m_fixed m_menu m_misc m_random p_ceilng p_doors p_enemy p_floor p_inter p_lights p_map p_maputl p_mobj p_plats p_pspr p_saveg p_setup p_sight p_spec p_switch p_telept p_tick p_user r_bsp r_data r_draw r_main r_plane r_segs r_sky r_things sha1 sounds statdump st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc i_input i_video doomgeneric mus2mid
-DOOM_OBJS := $(addprefix $(BUILD)/doom/,$(addsuffix .o,$(DOOM_SRCS))) $(BUILD)/doom/libc.o $(BUILD)/doom/doomgeneric_uefi.o
+DOOM_OBJS := $(addprefix $(BUILD)/doom/,$(addsuffix .o,$(DOOM_SRCS))) $(BUILD)/doom/doomgeneric_uefi.o
 RESDIR    := $(shell $(CLANG) -print-resource-dir 2>/dev/null)/include
 DOOM_CFLAGS := --target=aarch64-unknown-windows-msvc -ffreestanding -fno-stack-protector -fno-builtin -nostdinc -isystem $(RESDIR) \
-               -Iports/doom -Iports/doom/include -I$(DG) -U_WIN32 -U_MSC_VER -O2 -w
+               -Iports/doom -I$(DG) -Ilibs/libc/include -U_WIN32 -U_MSC_VER -O2 -w
 
 .PHONY: doom
 doom: $(BUILD)/doom/doom.efi
@@ -69,11 +109,8 @@ doom: $(BUILD)/doom/doom.efi
 $(BUILD)/doom/%.o: $(DG)/%.c
 	@mkdir -p $(@D)
 	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
-$(BUILD)/doom/libc.o: ports/doom/libc.c ports/doom/uefi.h
+$(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c $(LIBC_HDRS)
 	@mkdir -p $(@D)
 	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
-$(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c ports/doom/uefi.h
-	@mkdir -p $(@D)
-	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
-$(BUILD)/doom/doom.efi: $(DOOM_OBJS)
-	$(LLD) /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$@ $(DOOM_OBJS)
+$(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)
+	$(LLD) /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$@ $(DOOM_OBJS) $(LIBC)
