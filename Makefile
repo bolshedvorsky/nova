@@ -166,3 +166,29 @@ test-realms:
 	$(BUILD)/games/test_sim
 	$(REALMS_HOST) -o $(BUILD)/games/test_ui games/realms/test/test_ui.c games/realms/app.c games/realms/render.c games/realms/game.c games/realms/ai.c games/realms/platform_host.c
 	$(BUILD)/games/test_ui $(BUILD)/games/shots
+
+# ---- Minesweeper (games/minesweeper): `make winmine` builds build/games/winmine.efi, `make test-winmine` runs the host tests ----
+# Linked with libs/libc (not freestanding like Realms) because it keeps its best times in winmine.ini through fopen.
+WINMINE_SRCS := games/minesweeper/mine.c games/minesweeper/render.c games/minesweeper/app.c games/minesweeper/platform_uefi.c
+WINMINE_HDRS := $(wildcard games/minesweeper/*.h)
+WINMINE_OBJS := $(patsubst games/minesweeper/%.c,$(BUILD)/games/winmine/%.o,$(WINMINE_SRCS))
+
+.PHONY: winmine test-winmine
+winmine: $(BUILD)/games/winmine.efi
+disk: $(BUILD)/games/winmine.efi
+
+$(BUILD)/games/winmine/%.o: games/minesweeper/%.c $(WINMINE_HDRS) $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) -Wno-unused-function -c $< -o $@
+
+$(BUILD)/games/winmine.efi: $(WINMINE_OBJS) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $(WINMINE_OBJS) $(LIBC)
+
+WINMINE_HOST := clang -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-function -Wno-missing-field-initializers
+test: test-winmine
+test-winmine:
+	@mkdir -p $(BUILD)/games
+	$(WINMINE_HOST) -o $(BUILD)/games/test_mlogic games/minesweeper/test/test_logic.c games/minesweeper/mine.c
+	$(BUILD)/games/test_mlogic
+	$(WINMINE_HOST) -o $(BUILD)/games/test_mui games/minesweeper/test/test_ui.c games/minesweeper/app.c games/minesweeper/render.c games/minesweeper/mine.c games/minesweeper/platform_host.c
+	$(BUILD)/games/test_mui $(BUILD)/games/mshots

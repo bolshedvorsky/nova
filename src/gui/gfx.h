@@ -27,5 +27,5 @@ void gfx_text_bold(int x, int y, const char *s, u32 c);
 void gfx_text_clip(int x, int y, int maxw, const char *s, u32 c); /* stops before maxw pixels */
 void gfx_icon(int kind, int x, int y);                            /* 32x32 program icon */
 void gfx_cursor(int x, int y);                                    /* arrow pointer */
-enum { IC_FILES, IC_PROMPT, IC_NOTEPAD, IC_CLOCK, IC_CALC, IC_DOOM, IC_PROGRAM, IC_NATIVE, IC_GROUP, IC_HELP, IC_C, IC_NCOUNT };
+enum { IC_FILES, IC_PROMPT, IC_NOTEPAD, IC_CLOCK, IC_CALC, IC_DOOM, IC_PROGRAM, IC_NATIVE, IC_GROUP, IC_HELP, IC_C, IC_MINE, IC_NCOUNT };
 #endif
