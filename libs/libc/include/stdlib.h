@@ -8,7 +8,7 @@ void *malloc(size_t n);
 void *calloc(size_t n, size_t m);
 void *realloc(void *p, size_t n);
 void  free(void *p);
-void exit(int code) __attribute__((noreturn));   /* runs atexit handlers, flushes files, leaves the program */
+void exit(int code) __attribute__((noreturn));   /* runs atexit handlers, flushes files, leaves the program (in a vfork child: like _exit) */
 void abort(void) __attribute__((noreturn));
 int  atexit(void (*fn)(void));                   /* up to 32 handlers */
 int  atoi(const char *s);
@@ -30,8 +30,20 @@ div_t div(int a, int b);
 ldiv_t ldiv(long a, long b);
 int  rand(void);
 void srand(unsigned seed);
-char *getenv(const char *name);                  /* always NULL */
-int  system(const char *cmd);                    /* always -1 */
+extern char **environ;
+char *getenv(const char *name);                  /* the environment the program was started with (see README) */
+int  setenv(const char *name, const char *value, int overwrite);
+int  unsetenv(const char *name);
+int  putenv(char *string);
+int  clearenv(void);
+int  system(const char *cmd);                    /* runs a shell command line synchronously; system(NULL) = 1 */
+void _Exit(int code) __attribute__((noreturn));
+char *realpath(const char *path, char *resolved);   /* resolved may be NULL (malloc'd); the path must exist */
+int  mkstemp(char *tmpl);                        /* tmpl ends in XXXXXX */
+char *mkdtemp(char *tmpl);
+int  rand_r(unsigned *seed);
+long random(void);
+void srandom(unsigned seed);
 void qsort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *));
 void *bsearch(const void *key, const void *base, size_t n, size_t size, int (*cmp)(const void *, const void *));
 #endif

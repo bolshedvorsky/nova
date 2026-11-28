@@ -84,20 +84,32 @@ $(BUILD)/examples/%.o: examples/%.c $(LIBC_HDRS)
 $(BUILD)/examples/%.efi: $(BUILD)/examples/%.o $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $< $(LIBC)
 
-# Host unit tests: the library's pure parts (string, ctype, strconv, sort, printf, scanf, math) are compiled natively
-# with every public name prefixed by nova_ (tests/libc_rename.h) and compared with the host's C library.
-HOST_LIBC_MODS := string ctype strconv sort printf scanf math
+# Host unit tests: the library's pure parts (strings, printf, math, fd table + pipes, paths, directories, glob, getopt,
+# time conversion, environment, setjmp, ...) are compiled natively. tests/libc_rename.h gives every public name a nova_
+# prefix (the list is generated from the modules' own symbols, see rename_gen.h) so they can be compared with the host's
+# C library; the file system under the fd layer is a fake in-memory backend (tests/host_posix.c).
+HOST_LIBC_MODS := string ctype strconv sort printf scanf math errno path fd dir env timeconv getopt setjmp
 HOST_LIBC_OBJS := $(patsubst %,$(BUILD)/hostlibc/%.o,$(HOST_LIBC_MODS))
+HOST_LIBC_RAW  := $(patsubst %,$(BUILD)/hostlibc/raw/%.o,$(HOST_LIBC_MODS))
+HOST_CFLAGS    := -O1 -g -Wall -Wextra -ffreestanding -fno-builtin -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -Ilibs/libc/src
 .PHONY: test-libc
 test: test-libc
 test-libc: $(BUILD)/hostlibc/host_libc
 	$(BUILD)/hostlibc/host_libc
 
-$(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) tests/libc_rename.h
+$(BUILD)/hostlibc/raw/%.o: libs/libc/src/%.c $(LIBC_HDRS)
 	@mkdir -p $(@D)
-	clang -O1 -g -Wall -Wextra -ffreestanding -fno-builtin -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -include tests/libc_rename.h -c $< -o $@
-$(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/libc_nova.h $(HOST_LIBC_OBJS)
-	clang -O1 -g -Wall -Wno-format -Wno-format-security -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) -lm
+	clang $(HOST_CFLAGS) -c $< -o $@
+$(BUILD)/hostlibc/rename_gen.h: $(HOST_LIBC_RAW)
+	@nm -gU $(HOST_LIBC_RAW) | awk '$$2 ~ /^[TDBSC]$$/ { n = substr($$3, 2); if (n !~ /^__/ && n !~ /^nova_/ && n != "main") print "#define " n " nova_" n }' | sort -u > $@
+$(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h
+	@mkdir -p $(@D)
+	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include tests/libc_rename.h -c $< -o $@
+$(BUILD)/hostlibc/host_posix.o: tests/host_posix.c tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h $(LIBC_HDRS)
+	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include tests/libc_rename.h -c $< -o $@
+$(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/libc_nova.h $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
+	bash tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
+	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
 
 # ---- Doom (optional): `scripts/fetch-doom.sh` once, then `make doom` -------------------------------------------
 DG        := third_party/doomgeneric/doomgeneric

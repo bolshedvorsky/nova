@@ -1,9 +1,11 @@
-/* exit / abort / atexit, plus the stubs for getenv and system. */
+/* exit / atexit and the assert failure hook (abort is in signal.c, _exit in proc.c). */
 #include <stdlib.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <assert.h>
 #include <nova/uefi.h>
 #include "internal.h"
+#include "posix.h"
 
 #define MAX_ATEXIT 32
 static void (*handlers[MAX_ATEXIT])(void);
@@ -18,23 +20,16 @@ int atexit(void (*fn)(void)) {
 void __nova_run_exit(void) {
     while (nhandlers > 0) { void (*fn)(void) = handlers[--nhandlers]; fn(); }
     __nova_fclose_all();
+    __nova_fd_closeall();
 }
 
 void exit(int code) {
+    if (__nova_in_vfork()) _exit(code);          /* undefined by POSIX in a vfork child; we treat it like _exit */
     __nova_run_exit();
-    ((EFI_STATUS (*)(EFI_HANDLE, EFI_STATUS, u64, void *))nova_st->bs->fn[BS_EXIT])(nova_image, (EFI_STATUS)(long long)code, 0, NULL);
-    for (;;) {}
-}
-
-void abort(void) {
-    __nova_console_write("abort()\n", 8);
-    exit(1);
+    _exit(code);
 }
 
 void __nova_assert_fail(const char *expr, const char *file, int line) {
     fprintf(stderr, "assertion failed: %s (%s:%d)\n", expr, file, line);
     abort();
 }
-
-char *getenv(const char *name) { (void)name; return NULL; }
-int system(const char *cmd) { (void)cmd; return -1; }

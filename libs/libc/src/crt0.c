@@ -1,7 +1,8 @@
 /*
  * crt0: the program entry point. The linker entry is efi_main (/entry:efi_main); it records the system table
  * and image handle, disables the firmware watchdog, splits the UCS-2 load options (the command line) into
- * argc/argv and calls the program's `int main(int argc, char **argv)`. main's return value is the EFI exit status.
+ * argc/argv, takes over the current directory and environment the kernel passes (nova/services.h) and calls the
+ * program's `int main(int argc, char **argv)`. main's return value is the EFI exit status.
  */
 #include <stdlib.h>
 #include <stdint.h>
@@ -10,7 +11,6 @@
 
 EFI_SYSTEM_TABLE *nova_st;
 EFI_HANDLE nova_image;
-int errno;
 
 /* clang emits calls to __chkstk for big stack frames on Windows targets; UEFI stacks are already committed. */
 __asm__(".text\n.globl __chkstk\n__chkstk:\n    ret\n");
@@ -53,6 +53,7 @@ EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     nova_image = image; nova_st = st;
     ((EFI_STATUS (*)(u64, u64, u64, void *))st->bs->fn[BS_WATCHDOG])(0, 0, 0, NULL);
     (void)__nova_t0();
+    __nova_start_context();                                   /* cwd and environment from the kernel (svc.c) */
 
     int argc = 0;
     EFI_LOADED_IMAGE *li = NULL;
