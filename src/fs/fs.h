@@ -15,7 +15,10 @@
 #define FILESZ   (256 * 1024)   /* max bytes per file */
 #define PATHMAX  96             /* max path length is PATHMAX-1 */
 /* data is heap-allocated for files (NULL for directories) and always NUL-terminated: data[len] == 0. */
-typedef struct { char name[PATHMAX]; char *data; UINTN len, cap; int used; int isdir; } File;
+/* Files bigger than FILESZ are "big": listed (disksize = real size) but never loaded: len == 0 and data points to a
+ * 1-byte stub, so content commands see an empty file. They can be deleted and executed (exec), nothing else. */
+typedef struct { char name[PATHMAX]; char *data; UINTN len, cap; int used; int isdir; int big; UINTN disksize; } File;
+#define fs_size(f) ((f)->big ? (f)->disksize : (f)->len)
 extern File files[MAXFILES];
 
 /* paths */
@@ -33,6 +36,7 @@ File *fs_find(const char *name);
 File *fs_find_abs(const char *abs);
 File *fs_create(const char *name);                   /* file; existing one if present; NULL if parent missing/full */
 File *fs_create_abs(const char *abs, int isdir);
+File *fs_create_big(const char *abs, UINTN size);     /* a disk-only entry for a file too big to load */
 File *fs_mkdir(const char *name);                    /* also creates it on disk */
 void  fs_put(File *f, const char *text);             /* append text */
 int   fs_reserve(File *f, UINTN need);               /* make room for `need` bytes (+NUL); 0 if too big / out of memory */

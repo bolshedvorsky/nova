@@ -142,7 +142,7 @@ static void draw_list(Panel *p, int pi, int x, int w, int nvis) {
             const char *nm = e->up ? ".." : fs_base(e->f->name);
             const char *right = e->up ? "<UP-DIR>" : (e->f->isdir ? "<DIR>" : 0);
             char num[24]; int rl;
-            if (right) rl = slen(right); else rl = fmt(num, e->f->len);
+            if (right) rl = slen(right); else rl = fmt(num, fs_size(e->f));
             int at = inner - 1 - rl; if (at < 14) at = 14;
             scpy(buf + 1, nm, at - 2); buf[1 + slen(nm) > at - 1 ? at - 1 : 1 + slen(nm)] = ' ';
             for (int k = 0; k < rl; k++) buf[at + k] = right ? right[k] : num[k];
@@ -161,6 +161,7 @@ static void draw_quick(File *cur, int x, int w, int nvis) {
             while (p < end && *p != '\n') p++;
             p++;
         } else if (r == 0 && cur && cur->isdir) prow(x, 1 + r, w, " (directory)", 12, 0);
+        else if (r == 0 && cur && cur->big) prow(x, 1 + r, w, " (large file - not loaded)", 26, 0);
         else prow(x, 1 + r, w, "", 0, 0);
     }
 }
@@ -190,7 +191,7 @@ static void draw_all(void) {
         char s[120]; int k = 0;
         if (ce && !ce->up) {
             scpy(s, fs_base(ce->f->name), 40); k = slen(s); s[k++] = ' '; s[k++] = ' ';
-            if (ce->f->isdir) scpy(s + k, "<DIR>", 8); else { k += fmt(s + k, ce->f->len); scpy(s + k, " bytes", 8); }
+            if (ce->f->isdir) scpy(s + k, "<DIR>", 8); else { k += fmt(s + k, fs_size(ce->f)); scpy(s + k, " bytes", 8); }
         } else scpy(s, ce ? "up one directory" : "(empty)", 120);
         line(0, rows - 2, cols - 1, A_STAT, s);
     }
@@ -391,6 +392,7 @@ void nc_main(void) {
         if (!cur) continue;
         if (a == 'v' || a == 'e' || a == 'x') {
             if (cur->isdir) { scpy(msg, "that is a directory - press Enter to open it", 80); continue; }
+            if (cur->big && a != 'x') { scpy(msg, "large file: it can be run (F9) or deleted, not viewed or edited", 80); continue; }
             if (a == 'v') view(cur); else if (a == 'e') edit_file(cur); else run_file(cur);
         }
         else if (a == 'd') {

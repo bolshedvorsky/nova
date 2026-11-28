@@ -87,3 +87,16 @@ exec nothere
 md apps
 copy tool.efi apps
 apps/tool gamma
+echo ---- big files stay on disk ----
+dir huge*
+huge go
+type huge.efi
+wc huge.efi
+copy huge.efi x.efi
+copy tool.efi huge.efi
+echo oops > huge.efi
+xcopy huge.efi apps
+ren huge.efi big.efi
+dir *.efi
+del huge.efi
+dir *.efi

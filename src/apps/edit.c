@@ -68,6 +68,7 @@ static int ask(const char *label, char *buf, int max) {
 static int is_ctrl(CHAR16 c, char letter) { return c == (CHAR16)(letter - 'a' + 1); }
 
 int edit_file(File *f) {
+    if (f->big) { puts_("that file is too large to edit\n"); return 0; }
     os_size(&cols, &rows);
     if (cols > 200) cols = 200;
     if (cols < 40 || rows < 8) { puts_("screen too small for the editor (need 40x8)\n"); return 0; }

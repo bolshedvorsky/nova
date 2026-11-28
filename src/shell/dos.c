@@ -171,6 +171,7 @@ static int get_input(const char *arg, const char **d, UINTN *n) {
         File *f = ffind(name);
         if (!f) { msg("File not found - ", name); return 0; }
         if (f->isdir) { msg("Access denied - ", name); return 0; }
+        if (f->big) { msg("File too large for this command - ", name); return 0; }
         *d = f->data; *n = f->len; return 1;
     }
     if (has_in) { *d = in_text; *n = in_len; return 1; }
@@ -206,9 +207,9 @@ static void t_dir(const char *args) {
     if (!n) { puts_("File not found\n"); return; }
     for (int i = 0; i < n; i++) {
         const char *nm = fs_base(list[i]->name);
-        if (list[i]->isdir) nd++; else { nf++; total += list[i]->len; }
+        if (list[i]->isdir) nd++; else { nf++; total += fs_size(list[i]); }
         if (wide) { pad(nm, 26); if (i % 3 == 2) putc16('\n'); }
-        else { pad(nm, 26); if (list[i]->isdir) puts_("   <DIR>"); else numw(list[i]->len, 8); putc16('\n'); }
+        else { pad(nm, 26); if (list[i]->isdir) puts_("   <DIR>"); else numw(fs_size(list[i]), 8); putc16('\n'); }
     }
     if (wide && n % 3) putc16('\n');
     numw((u64)nf, 9); puts_(" file(s)"); numw(total, 10); puts_(" bytes\n");
@@ -223,6 +224,7 @@ static void t_type(const char *args) {
         File *f = ffind(name);
         if (!f) { msg("File not found - ", name); continue; }
         if (f->isdir) { msg("Access denied - ", name); continue; }
+        if (f->big) { msg("File too large to display - ", name); continue; }
         outn(f->data, f->len); if (f->len && f->data[f->len - 1] != '\n') putc16('\n');
     }
 }
@@ -241,6 +243,7 @@ static void t_copy(const char *args) {
         File *f = ffind(part);
         if (!f) { msg("File not found - ", part); return; }
         if (f->isdir) { msg("Is a directory (use xcopy) - ", part); return; }
+        if (f->big) { msg("File too large to copy - ", part); return; }
         if (!firstname[0]) scpy(firstname, fs_base(f->name), PATHMAX);
         if (nsf < 16) sf[nsf++] = f;
         if (len + f->len > FILESZ) { puts_("Result too large\n"); return; }
@@ -258,6 +261,7 @@ static void t_copy(const char *args) {
         scpy(dabs + l, firstname, PATHMAX - l);
     }
     File *d = fs_create_abs(dabs, 0);
+    if (d && d->big) { puts_("Destination is a large file: not overwritten\n"); return; }
     if (!d) { puts_("Cannot create destination (missing directory, bad name or disk full)\n"); return; }
     for (int i = 0; i < nsf; i++) if (sf[i] == d) { puts_("The file cannot be copied onto itself\n"); return; }
     if (!fs_reserve(d, len)) { puts_("Out of memory\n"); return; }
@@ -437,7 +441,7 @@ static void t_find(const char *args) {
         File *list[MAXFILES]; int n = match(w, list, MAXFILES);
         if (!n) msg("File not found - ", w);
         for (int i = 0; i < n; i++) {
-            if (list[i]->isdir) continue;
+            if (list[i]->isdir || list[i]->big) continue;
             msg("---------- ", list[i]->name);
             find_in(list[i]->data, list[i]->len, pat, ci, nums, inv, cnt);
         }
@@ -512,6 +516,7 @@ static void t_fc(const char *args) {
     File *a = ffind(an), *b = ffind(bn);
     if (!a) { msg("File not found - ", an); return; }
     if (!b) { msg("File not found - ", bn); return; }
+    if (a->big || b->big) { puts_("File too large to compare\n"); return; }
     puts_("Comparing files "); puts_(a->name); puts_(" and "); puts_(b->name); putc16('\n');
     UINTN ia = 0, ib = 0; u64 ln = 0; int diffs = 0;
     while (ia < a->len || ib < b->len) {
@@ -542,7 +547,7 @@ static void t_set(const char *args) {
 
 static void t_chkdsk(void) {
     int n = 0, d = 0; u64 bytes = 0;
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used) { if (files[i].isdir) d++; else { n++; bytes += files[i].len; } }
+    for (int i = 0; i < MAXFILES; i++) if (files[i].used) { if (files[i].isdir) d++; else { n++; bytes += fs_size(&files[i]); } }
     puts_(" MiniOS disk status\n\n");
     numw(bytes, 10); puts_(" bytes in "); numw((u64)n, 0); puts_(" file(s) and "); numw((u64)d, 0); puts_(" dir(s)\n");
     numw((u64)(MAXFILES - n - d), 10); puts_(" entries free of "); numw(MAXFILES, 0); puts_("\n");
@@ -708,6 +713,7 @@ static void run_segment(char *seg) {               /* a command with optional > 
     UINTN n; run_captured(seg, redirbuf, CAPSZ, &n);
     File *f = fs_create(fname);
     if (!f) { puts_("Cannot create output file\n"); return; }
+    if (f->big) { puts_("Output file is a large file: not overwritten\n"); return; }
     if (!app) { f->len = 0; f->data[0] = 0; }
     if (!fs_reserve(f, f->len + n)) { puts_("Output too large for a file\n"); n = 0; }
     for (UINTN i = 0; i < n; i++) f->data[f->len + i] = redirbuf[i];

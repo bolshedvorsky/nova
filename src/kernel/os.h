@@ -24,6 +24,7 @@ void console_putc(CHAR16 c);                              /* kernel.c: write to 
 void dos_exec(const char *line);                          /* dos.c: run a command line (pipes, >, batch) */
 void os_reset_color(void);
 int   os_exec(const void *image, UINTN size, const char *cmdline, u64 *status);   /* run a native UEFI program from memory */
+int   os_exec_file(const char *abs, UINTN size, const char *cmdline, u64 *status);   /* same, reading the program from the disk */
 void *os_alloc(UINTN n);                                  /* heap (UEFI pool); NULL on failure */
 void  os_free(void *p);                                /* back to the user's chosen base colour */
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);

@@ -23,7 +23,8 @@ static void c_exec(const char *args) {
     if (*args) { cmdline[k++] = ' '; for (; *args && k < 299; args++) cmdline[k++] = *args; }
     cmdline[k] = 0;
     u64 status = 0;
-    if (!os_exec(f->data, f->len, cmdline, &status)) {
+    int ran = f->big ? os_exec_file(f->name, f->disksize, cmdline, &status) : os_exec(f->data, f->len, cmdline, &status);
+    if (!ran) {
         os_color(0x0C); puts_("cannot start program: not a valid ARM64 UEFI application (firmware status 0x");
         for (int i = 15; i >= 0; i--) putc16("0123456789abcdef"[(status >> (4 * i)) & 15]);
         puts_(")\n"); os_reset_color(); return;

@@ -2,6 +2,7 @@
 #include "fs.h"
 
 File files[MAXFILES];
+static char big_stub[2];                      /* data of big files: writable, always empty */
 static char cwd[PATHMAX];
 
 static UINTN len_(const char *s) { UINTN n = 0; while (s[n]) n++; return n; }
@@ -106,7 +107,7 @@ File *fs_create_abs(const char *abs, int isdir) {
     }
     if (!b[0] || len_(abs) >= PATHMAX) return NULL;
     for (int i = 0; i < MAXFILES; i++) if (!files[i].used) {
-        f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->cap = 0; f->data = NULL;
+        f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->cap = 0; f->data = NULL; f->big = 0; f->disksize = 0;
         if (!isdir) {
             f->data = os_alloc(256);
             if (!f->data) { f->used = 0; return NULL; }
@@ -116,6 +117,14 @@ File *fs_create_abs(const char *abs, int isdir) {
         return f;
     }
     return NULL;
+}
+
+File *fs_create_big(const char *abs, UINTN size) {
+    File *f = fs_create_abs(abs, 0);
+    if (!f) return NULL;
+    if (f->data) os_free(f->data);
+    f->data = big_stub; big_stub[0] = 0; f->len = 0; f->cap = 0; f->big = 1; f->disksize = size;
+    return f;
 }
 
 File *fs_create(const char *name) {
@@ -141,7 +150,7 @@ int fs_chdir(const char *path) {
 }
 
 int fs_reserve(File *f, UINTN need) {
-    if (need > FILESZ) return 0;
+    if (need > FILESZ || f->big) return 0;
     if (f->data && need + 1 <= f->cap) return 1;
     UINTN cap = f->cap ? f->cap * 2 : 256;
     if (cap < need + 1) cap = need + 1;
@@ -167,8 +176,8 @@ void fs_put(File *f, const char *text) {
 void fs_remove(File *f) {
     char n[PATHMAX]; cpy_(n, f->name, PATHMAX);
     f->used = 0;
-    if (f->data) os_free(f->data);
-    f->data = NULL; f->cap = 0; f->len = 0;
+    if (f->data && !f->big) os_free(f->data);
+    f->data = NULL; f->cap = 0; f->len = 0; f->big = 0; f->disksize = 0;
     disk_delete(n);
 }
 
@@ -190,7 +199,7 @@ static int is_inside(const char *path, const char *dir) {        /* path == dir 
 
 static int tree_op(const char *src, const char *dst, int move, int depth) {
     File *f = fs_find_abs(src);
-    if (!f || depth >= 12 || eq_(src, dst)) return 0;
+    if (!f || depth >= 12 || eq_(src, dst) || f->big) return 0;           /* big files cannot be copied or moved */
     File *same = fs_find_abs(dst);
     if (same == f) {                                      /* only the letter case changes: rename in place */
         if (f->isdir) return 0;

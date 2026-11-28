@@ -327,6 +327,7 @@ static int widen(const char *n, CHAR16 *w) {          /* "a/b" -> L"a\b" */
 
 int disk_save(File *f) {
     CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
+    if (f->big) return 0;                                 /* never overwrite a big file with its empty stub */
     if (!root || !widen(f->name, w)) return 0;
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);  /* start from empty */
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, 0)) return 0;
@@ -376,8 +377,8 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
         if (fi->Attribute & ATTR_DIR) {
             if (fs_create_abs(path, 1) && depth < 12) load_dir(h, path, depth + 1);
         } else {
-            if (fi->FileSize > FILESZ) {          /* too big for the RAM store: leave it alone rather than truncate it */
-                color(C_YELLOW); puts_("note: skipped "); puts_(path); puts_(" (larger than "); putnum(FILESZ); puts_(" bytes)\n"); color(C_WHITE);
+            if (fi->FileSize > FILESZ) {          /* too big for the RAM store: list it, but never load (or rewrite) it */
+                fs_create_big(path, (UINTN)fi->FileSize);
                 h->Close(h); continue;
             }
             UINTN want = (UINTN)fi->FileSize;
@@ -389,6 +390,22 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
     }
 }
 static void disk_load(void) { if (root) load_dir(root, "", 0); }
+
+/* Like os_exec, but the program is read from the disk (for programs too big for the file store). */
+int os_exec_file(const char *abs, UINTN size, const char *cmdline, u64 *status) {
+    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
+    *status = 1;
+    if (!root || !widen(abs, w) || root->Open(root, &h, w, FILE_READ, 0)) return 0;
+    void *buf = os_alloc(size);
+    if (!buf) { h->Close(h); *status = 9; return 0; }
+    UINTN n = size;
+    EFI_STATUS r = h->Read(h, &n, buf);
+    h->Close(h);
+    if (r || n != size) { os_free(buf); *status = r ? r : 4; return 0; }
+    int ran = os_exec(buf, size, cmdline, status);
+    os_free(buf);
+    return ran;
+}
 
 static const char S_HELLO[] =
     "int main() {\n"

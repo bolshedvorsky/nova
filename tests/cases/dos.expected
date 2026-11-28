@@ -12,10 +12,11 @@ Hello World!
 big.txt                     120000
 fib.c                          105
 hello.c                         53
+huge.efi                   5000000
 loop.bat                       106
 notes.txt                       22
 tool.efi                        17
-        6 file(s)    120303 bytes
+        7 file(s)   5120303 bytes
         0 dir(s)
 > dir *.c
  Volume in drive A is MINIOS
@@ -46,9 +47,9 @@ Apple
  Directory of /
 
 all.c                     big.txt                   fib.c                     
-hello.c                   loop.bat                  notes.txt                 
-tool.efi                  
-        7 file(s)    120461 bytes
+hello.c                   huge.efi                  loop.bat                  
+notes.txt                 tool.efi                  
+        8 file(s)   5120461 bytes
         0 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
@@ -87,8 +88,8 @@ Current date is Sat 2026-11-28
 > chkdsk
  MiniOS disk status
 
-    120461 bytes in 7 file(s) and 0 dir(s)
-       505 entries free of 512
+   5120461 bytes in 8 file(s) and 0 dir(s)
+       504 entries free of 512
     262144 bytes max per file
 > type joined.c | more
 int main() {
@@ -125,6 +126,7 @@ main.c                          53
 +-- big.txt
 +-- fib.c
 +-- hello.c
++-- huge.efi
 +-- joined.c
 +-- loop.bat
 +-- notes.txt
@@ -166,6 +168,7 @@ pear
 +-- big.txt
 +-- fib.c
 +-- hello.c
++-- huge.efi
 +-- joined.c
 +-- loop.bat
 +-- notes.txt
@@ -281,3 +284,45 @@ no such program
 > apps/tool gamma
 [native program: 17 bytes, command line "tool.efi gamma"]
 [exit 0x0]
+> echo ---- big files stay on disk ----
+---- big files stay on disk ----
+> dir huge*
+ Volume in drive A is MINIOS
+ Directory of /
+
+huge.efi                   5000000
+        1 file(s)   5000000 bytes
+        0 dir(s)
+> huge go
+[native program from disk: huge.efi, 5000000 bytes, command line "huge.efi go"]
+[exit 0x0]
+> type huge.efi
+File too large to display - huge.efi
+> wc huge.efi
+File too large for this command - huge.efi
+> copy huge.efi x.efi
+File too large to copy - huge.efi
+> copy tool.efi huge.efi
+Destination is a large file: not overwritten
+> echo oops > huge.efi
+Output file is a large file: not overwritten
+> xcopy huge.efi apps
+Cannot copy (bad destination, directory into itself, or disk full)
+> ren huge.efi big.efi
+Cannot rename/move (bad destination, or a directory into itself)
+> dir *.efi
+ Volume in drive A is MINIOS
+ Directory of /
+
+huge.efi                   5000000
+tool.efi                        17
+        2 file(s)   5000017 bytes
+        0 dir(s)
+> del huge.efi
+> dir *.efi
+ Volume in drive A is MINIOS
+ Directory of /
+
+tool.efi                        17
+        1 file(s)        17 bytes
+        0 dir(s)
