@@ -43,6 +43,11 @@ test:
 	@for t in look launch win calc clock menu; do $(BUILD)/hostgui tests/cases/gui_$$t.in $(BUILD)/gui | diff - tests/cases/gui_$$t.expected || exit 1; done
 	@$(BUILD)/hostgui tests/cases/gui_ini.in $(BUILD)/gui tests/cases/gui_progman.ini | diff - tests/cases/gui_ini.expected && echo "gui (desktop, mouse, menus, calculator, clock): OK"
 
+# Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
+# Typical use:   make everything && make run
+.PHONY: everything
+everything: all doom quine realms
+
 disk: $(EFI) $(EXAMPLES)
 	./scripts/make-disk.sh
 
