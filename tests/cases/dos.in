@@ -54,3 +54,18 @@ cd \
 xcopy src src/lib/inside
 move backup bk
 tree bk
+echo ---- bug probes ----
+copy hello.c HELLO.C
+dir hello.c
+ren hello.c Hello.C
+dir *.c
+type HELLO.C | find /c main
+md Proj
+cd proj
+cd
+cd ..
+md src
+echo int main() { prints("in subdir\n"); return 0; } > src/hi.c
+src/hi
+src\hi
+dir/w src

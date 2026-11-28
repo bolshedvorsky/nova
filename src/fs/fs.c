@@ -7,6 +7,8 @@ static char cwd[PATHMAX];
 static UINTN len_(const char *s) { UINTN n = 0; while (s[n]) n++; return n; }
 static int   eq_(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 static void  cpy_(char *d, const char *s, int max) { int i = 0; while (s[i] && i < max - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+static int   lowc_(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static int   eqi_(const char *a, const char *b) { while (*a && lowc_(*a) == lowc_(*b)) a++, b++; return lowc_(*a) == lowc_(*b); }
 static int   issep(char c) { return c == '/' || c == '\\'; }
 
 /* ---------------------------------------------------------------- paths */
@@ -20,7 +22,23 @@ const char *fs_base(const char *abs) {
 }
 
 /* Normalise `in` (relative to the cwd unless it starts with a separator) into `out`. */
-int fs_resolve(const char *in, char *out) {
+/* Rewrite each path prefix in `t` with the exact case of the stored entry (same length, in place). */
+static void canonicalize(char *t) {
+    for (int end = 0; ; end++) {
+        if (t[end] == '/' || t[end] == 0) {
+            for (int i = 0; i < MAXFILES; i++) {
+                File *f = &files[i];
+                if (!f->used || (int)len_(f->name) != end) continue;
+                int same = 1;
+                for (int k = 0; k < end; k++) if (lowc_(f->name[k]) != lowc_(t[k])) { same = 0; break; }
+                if (same) { for (int k = 0; k < end; k++) t[k] = f->name[k]; break; }
+            }
+            if (!t[end]) break;
+        }
+    }
+}
+
+static int resolve_ex(const char *in, char *out, int canon) {
     char t[PATHMAX * 2]; int n = 0;
     if (issep(*in)) { t[0] = 0; }
     else { cpy_(t, cwd, sizeof t); n = (int)len_(t); }
@@ -41,9 +59,12 @@ int fs_resolve(const char *in, char *out) {
         for (int i = 0; i < c; i++) t[n++] = comp[i];
         t[n] = 0;
     }
+    if (canon) canonicalize(t);
     cpy_(out, t, PATHMAX);
     return 1;
 }
+int fs_resolve(const char *in, char *out) { return resolve_ex(in, out, 1); }
+int fs_resolve_raw(const char *in, char *out) { return resolve_ex(in, out, 0); }
 
 /* is `f` directly inside directory `dir`? */
 int fs_parent_is(const File *f, const char *dir) {
@@ -62,7 +83,7 @@ int fs_dir_empty(const char *dir) {
 
 /* ---------------------------------------------------------------- lookup / create */
 File *fs_find_abs(const char *abs) {
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used && eq_(files[i].name, abs)) return &files[i];
+    for (int i = 0; i < MAXFILES; i++) if (files[i].used && eqi_(files[i].name, abs)) return &files[i];
     return NULL;
 }
 File *fs_find(const char *name) {
@@ -145,6 +166,14 @@ static int is_inside(const char *path, const char *dir) {        /* path == dir 
 static int tree_op(const char *src, const char *dst, int move, int depth) {
     File *f = fs_find_abs(src);
     if (!f || depth >= 8 || eq_(src, dst)) return 0;
+    File *same = fs_find_abs(dst);
+    if (same == f) {                                      /* only the letter case changes: rename in place */
+        if (f->isdir) return 0;
+        char old[PATHMAX]; cpy_(old, f->name, PATHMAX);
+        disk_delete(old);
+        cpy_(f->name, dst, PATHMAX);
+        return disk_save(f);
+    }
     if (!f->isdir) {
         File *d = fs_create_abs(dst, 0);
         if (!d) return 0;

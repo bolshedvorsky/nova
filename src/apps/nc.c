@@ -30,7 +30,9 @@ static CHAR16 lb[256];
 
 /* ---------- small helpers ---------- */
 static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
-static int scmp(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return (u8)*a - (u8)*b; }
+static int lowc(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static int scmp(const char *a, const char *b) { while (*a && lowc(*a) == lowc(*b)) a++, b++; return lowc((u8)*a) - lowc((u8)*b); }   /* names are case-insensitive, like the disk */
+static int sexact(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 static void scpy(char *d, const char *s, int max) { int i = 0; while (s[i] && i < max - 1) { d[i] = s[i]; i++; } d[i] = 0; }
 static int fmt(char *b, u64 n) {
     char t[24]; int i = 0, k = 0;
@@ -494,8 +496,8 @@ void nc_main(void) {
         } else if (a == 'c' || a == 'r') {
             char src[PATHMAX], dst[PATHMAX]; scpy(src, cur->name, PATHMAX);
             if (ask_dest(a == 'c' ? "Copy to: " : "Move/rename to: ", src, dst)) {
-                if (!scmp(src, dst)) scpy(msg, "same name - nothing done", 80);
-                else if (fs_find_abs(dst)) scpy(msg, "destination already exists", 80);
+                if (sexact(src, dst)) scpy(msg, "same name - nothing done", 80);
+                else if (fs_find_abs(dst) && fs_find_abs(dst) != fs_find_abs(src)) scpy(msg, "destination already exists", 80);
                 else if (!(a == 'c' ? fs_copy(src, dst) : fs_move(src, dst))) scpy(msg, "failed (bad destination, or a directory into itself)", 80);
                 else { scpy(msg, a == 'c' ? "copied" : "moved", 80); if (a == 'r') scpy(want, fs_base(dst), PATHMAX); }
             }

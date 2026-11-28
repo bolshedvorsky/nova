@@ -139,9 +139,13 @@ void os_reset_color(void) { color(base_attr); }
 #define C_CYAN   0x0B
 #define C_YELLOW 0x0E
 
+/* Keys that os_interrupted() had to read while looking for Ctrl-C are queued here (FIFO), not lost. */
+static CHAR16 kq_c[64]; static u16 kq_s[64]; static int kq_h, kq_t;
+
 static CHAR16 getkey(u16 *scan) {
     EFI_INPUT_KEY k;
     for (;;) {
+        if (kq_h != kq_t) { *scan = kq_s[kq_h]; CHAR16 c = kq_c[kq_h]; kq_h = (kq_h + 1) & 63; return c; }
         UINTN idx;
         ST->BootServices->WaitForEvent(1, &ST->ConIn->WaitForEvent, &idx);
         if (ST->ConIn->ReadKeyStroke(ST->ConIn, &k) == 0) { *scan = k.ScanCode; return k.Unicode; }
@@ -150,10 +154,12 @@ static CHAR16 getkey(u16 *scan) {
 
 /* Non-blocking: true if Ctrl-C or Esc is waiting in the keyboard buffer. */
 int os_interrupted(void) {
-    EFI_INPUT_KEY k;
-    while (ST->ConIn->ReadKeyStroke(ST->ConIn, &k) == 0)
-        if (k.Unicode == 3 || k.ScanCode == 0x17) return 1;
-    return 0;
+    EFI_INPUT_KEY k; int hit = 0;
+    while (ST->ConIn->ReadKeyStroke(ST->ConIn, &k) == 0) {
+        if (k.Unicode == 3 || k.ScanCode == 0x17) hit = 1;                 /* Ctrl-C / Esc */
+        else if (((kq_t + 1) & 63) != kq_h) { kq_c[kq_t] = k.Unicode; kq_s[kq_t] = k.ScanCode; kq_t = (kq_t + 1) & 63; }
+    }
+    return hit;
 }
 int os_time(int *y, int *mo, int *d, int *h, int *mi, int *sec) {
     EFI_TIME t;
@@ -179,7 +185,7 @@ long long os_getchar(void) {
 
 /* Read a line: backspace, and (when hist_on) Up/Down recall earlier commands. */
 #define HIST_N 16
-static char hist[HIST_N][128];
+static char hist[HIST_N][256];
 static int  hist_count, hist_on;
 
 static void erase_chars(UINTN n) { while (n--) puts_("\b \b"); }
@@ -204,7 +210,7 @@ static void readline(char *buf, UINTN max) {
     }
     buf[len] = 0;
     if (hist_on && len && !(hist_count && seq(hist[(hist_count - 1) % HIST_N], buf))) {
-        UINTN k = 0; for (; buf[k] && k < 127; k++) hist[hist_count % HIST_N][k] = buf[k];
+        UINTN k = 0; for (; buf[k] && k < 255; k++) hist[hist_count % HIST_N][k] = buf[k];
         hist[hist_count % HIST_N][k] = 0; hist_count++;
     }
 }
@@ -334,7 +340,11 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
         if (fi->Attribute & ATTR_DIR) {
             if (fs_create_abs(path, 1) && depth < 6) load_dir(h, path, depth + 1);
         } else {
-            UINTN want = fi->FileSize > FILESZ ? FILESZ : (UINTN)fi->FileSize;
+            if (fi->FileSize > FILESZ) {          /* too big for the RAM store: leave it alone rather than truncate it */
+                color(C_YELLOW); puts_("note: skipped "); puts_(path); puts_(" (larger than "); putnum(FILESZ); puts_(" bytes)\n"); color(C_WHITE);
+                h->Close(h); continue;
+            }
+            UINTN want = (UINTN)fi->FileSize;
             File *f = fs_create_abs(path, 0);
             if (f) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; } }
         }
@@ -564,7 +574,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
 #include "autocmd.inc"
 #endif
 
-    char line[128];
+    char line[256];
     for (;;) {
         color(C_GREEN); puts_("minios"); color(C_WHITE); puts_(":/"); puts_(fs_cwd()); puts_("> ");
         hist_on = 1; readline(line, sizeof line); hist_on = 0;

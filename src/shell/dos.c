@@ -232,7 +232,7 @@ static void t_copy(const char *args) {
     char src[100], dst[PATHMAX];
     args = token(args, src, 100); token(args, dst, PATHMAX);
     if (!src[0] || !dst[0]) { puts_("Usage: copy file[+file...] newname|directory     (directories: xcopy)\n"); return; }
-    UINTN len = 0; char *p = src; char firstname[PATHMAX] = "";
+    UINTN len = 0; char *p = src; char firstname[PATHMAX] = ""; File *sf[16]; int nsf = 0;
     for (;;) {
         char *plus = p; while (*plus && *plus != '+') plus++;
         char part[PATHMAX]; int pl = (int)(plus - p); if (pl > PATHMAX - 1) pl = PATHMAX - 1;
@@ -242,6 +242,7 @@ static void t_copy(const char *args) {
         if (!f) { msg("File not found - ", part); return; }
         if (f->isdir) { msg("Is a directory (use xcopy) - ", part); return; }
         if (!firstname[0]) scpy(firstname, fs_base(f->name), PATHMAX);
+        if (nsf < 16) sf[nsf++] = f;
         if (len + f->len > FILESZ) { puts_("Result too large\n"); return; }
         for (UINTN i = 0; i < f->len; i++) tmpbuf[len + i] = f->data[i];
         len += f->len;
@@ -258,6 +259,7 @@ static void t_copy(const char *args) {
     }
     File *d = fs_create_abs(dabs, 0);
     if (!d) { puts_("Cannot create destination (missing directory, bad name or disk full)\n"); return; }
+    for (int i = 0; i < nsf; i++) if (sf[i] == d) { puts_("The file cannot be copied onto itself\n"); return; }
     for (UINTN i = 0; i < len; i++) d->data[i] = tmpbuf[i];
     d->len = len; d->data[len] = 0;
     if (!disk_save(d)) puts_("Warning: could not write to disk\n");
@@ -289,7 +291,8 @@ static void t_ren(const char *args) {
     if (!f) { msg("File not found - ", a); return; }
     char src[PATHMAX], dst[PATHMAX]; scpy(src, f->name, PATHMAX);
     if (!dest_path(src, b, 1, dst)) { puts_("Invalid destination\n"); return; }
-    if (fs_find_abs(dst)) { puts_("Duplicate file name or file not found\n"); return; }
+    File *ex = fs_find_abs(dst);
+    if (ex && ex != f) { puts_("Duplicate file name or file not found\n"); return; }
     if (!fs_move(src, dst)) puts_("Cannot rename/move (bad destination, or a directory into itself)\n");
 }
 
@@ -484,7 +487,7 @@ static void t_wc(const char *args) {
 static void t_hex(const char *args) {
     const char *d; UINTN n; if (!get_input(args, &d, &n)) return;
     for (UINTN off = 0; off < n; off += 16) {
-        puthex((u32)off, 4); puts_("  ");
+        puthex((u32)off, n > 0xFFFF ? 8 : 4); puts_("  ");
         for (UINTN i = 0; i < 16; i++) {
             if (off + i < n) { puthex((u8)d[off + i], 2); putc16(' '); } else puts_("   ");
             if (i == 7) putc16(' ');
@@ -502,7 +505,7 @@ static void t_fc(const char *args) {
     File *a = ffind(an), *b = ffind(bn);
     if (!a) { msg("File not found - ", an); return; }
     if (!b) { msg("File not found - ", bn); return; }
-    msg("Comparing files ", a->name); /* header line */
+    puts_("Comparing files "); puts_(a->name); puts_(" and "); puts_(b->name); putc16('\n');
     UINTN ia = 0, ib = 0; u64 ln = 0; int diffs = 0;
     while (ia < a->len || ib < b->len) {
         ln++;
@@ -636,7 +639,10 @@ static void exec_cmd(char *cmdline) {
     while (*s == '@') s = skipws(s + 1);
     if (!*s) return;
     char cmd[32]; int n = 0;
-    while (*s && *s != ' ' && *s != '\t' && !(*s == '/' && n > 0) && n < 31) { cmd[n++] = (char)lc(*s); s++; }
+    while (*s && *s != ' ' && *s != '\t' && n < 31) {
+        if (*s == '/' && n > 0) { cmd[n] = 0; if (cmd_find(cmd)) break; }   /* dir/w  - but src/prog is a path */
+        cmd[n++] = (char)lc(*s); s++;
+    }
     cmd[n] = 0;
     const char *args = skipws(s);
     if (cmd[0] == ':') return;                         /* batch label */

@@ -18,7 +18,8 @@ typedef struct { char name[PATHMAX]; char data[FILESZ + 1]; UINTN len; int used;
 extern File files[MAXFILES];
 
 /* paths */
-int         fs_resolve(const char *in, char *out);   /* user name -> absolute path; 0 if invalid */
+int         fs_resolve(const char *in, char *out);   /* user name -> absolute path (case matches stored names); 0 if invalid */
+int         fs_resolve_raw(const char *in, char *out); /* same, but keeps the case the user typed */
 const char *fs_cwd(void);                            /* current directory ("" = root) */
 void        fs_setcwd_abs(const char *abs);          /* no validation: caller knows it exists */
 int         fs_chdir(const char *path);              /* 1 ok, 0 if not a directory */

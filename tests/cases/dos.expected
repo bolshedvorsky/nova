@@ -49,7 +49,7 @@ loop.bat                  notes.txt
         0 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
-Comparing files hello.c
+Comparing files hello.c and joined.c
 ***** line 5
   hello.c: (end of file)
   joined.c: int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
@@ -185,3 +185,47 @@ Cannot copy (bad destination, directory into itself, or disk full)
 +-- lib/
 +-- app.c
 `-- notes.txt
+> echo ---- bug probes ----
+---- bug probes ----
+> copy hello.c HELLO.C
+The file cannot be copied onto itself
+> dir hello.c
+ Volume in drive A is MINIOS
+ Directory of /
+
+hello.c                         53
+        1 file(s)        53 bytes
+        0 dir(s)
+> ren hello.c Hello.C
+> dir *.c
+ Volume in drive A is MINIOS
+ Directory of /
+
+fib.c                          105
+Hello.C                         53
+joined.c                       158
+        3 file(s)       316 bytes
+        0 dir(s)
+> type HELLO.C | find /c main
+1
+> md Proj
+> cd proj
+> cd
+/Proj
+> cd ..
+> md src
+Cannot create directory (exists, bad path or disk full) - src
+> echo int main() { prints("in subdir\n"); return 0; } > src/hi.c
+> src/hi
+in subdir
+[exit 0]
+> src\hi
+in subdir
+[exit 0]
+> dir/w src
+ Volume in drive A is MINIOS
+ Directory of /src
+
+hi.c                      notes.txt                 
+        2 file(s)        71 bytes
+        0 dir(s)
