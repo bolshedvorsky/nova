@@ -5,9 +5,9 @@
 #include "cmd.h"
 
 static File *find_src(const char *args) {
-    char name[24]; int n = 0;
+    char name[PATHMAX]; int n = 0;
     while (*args == ' ') args++;
-    while (*args && *args != ' ' && n < 20) name[n++] = *args++;
+    while (*args && *args != ' ' && n < PATHMAX - 4) name[n++] = *args++;
     name[n] = 0;
     if (!n) { puts_("usage: cc <file.c>   (the .c is optional)\n"); return NULL; }
     File *f = fs_find(name);

@@ -41,7 +41,7 @@ static const char *token(const char *s, char *out, int max) {
 }
 static void pad(const char *s, int w) { int n = slen(s); puts_(s); for (; n < w; n++) putc16(' '); }
 static void numw(u64 v, int w) {
-    char t[24]; int i = 23; t[i] = 0;
+    char t[PATHMAX]; int i = 23; t[i] = 0;
     do { t[--i] = '0' + v % 10; v /= 10; } while (v);
     for (int n = 23 - i; n < w; n++) putc16(' ');
     puts_(t + i);
@@ -65,25 +65,43 @@ static int wild(const char *p, const char *s) {
 static int has_wild(const char *s) { for (; *s; s++) if (*s == '*' || *s == '?') return 1; return 0; }
 
 static File *ffind(const char *n) {
-    File *f = fs_find(n);
+    char a[PATHMAX];
+    if (!fs_resolve(n, a)) return NULL;
+    File *f = fs_find_abs(a);
     if (f) return f;
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used && seqi(files[i].name, n)) return &files[i];
+    for (int i = 0; i < MAXFILES; i++) if (files[i].used && seqi(files[i].name, a)) return &files[i];
     return NULL;
 }
-static int match(const char *pat, File **out, int max) {
-    int n = 0;
-    for (int i = 0; i < MAXFILES && n < max; i++) if (files[i].used && wild(pat, files[i].name)) {
-        out[n++] = &files[i];
+static int split_pat(const char *pat, char *dirabs, char *base) {
+    const char *slash = NULL;
+    for (const char *c = pat; *c; c++) if (*c == '/' || *c == '\\') slash = c;
+    if (!slash) { scpy(dirabs, fs_cwd(), PATHMAX); scpy(base, pat, PATHMAX); }
+    else {
+        char dp[PATHMAX]; int n = (int)(slash - pat);
+        if (n >= PATHMAX - 1) return 0;
+        if (n == 0) { dp[0] = '/'; dp[1] = 0; } else { for (int i = 0; i < n; i++) dp[i] = pat[i]; dp[n] = 0; }
+        if (!fs_resolve(dp, dirabs)) return 0;
+        scpy(base, slash + 1, PATHMAX);
     }
-    for (int a = 1; a < n; a++) {                    /* insertion sort, case-insensitive */
+    if (!base[0]) { base[0] = '*'; base[1] = 0; }
+    return 1;
+}
+
+static int entry_before(const File *a, const File *b) {          /* directories first, then by name */
+    if (a->isdir != b->isdir) return a->isdir;
+    const char *x = fs_base(a->name), *y = fs_base(b->name);
+    while (*x && lc(*x) == lc(*y)) x++, y++;
+    return lc(*x) < lc(*y);
+}
+
+static int match(const char *pat, File **out, int max) {
+    char dir[PATHMAX], base[PATHMAX]; int n = 0;
+    if (!split_pat(pat, dir, base)) return 0;
+    for (int i = 0; i < MAXFILES && n < max; i++)
+        if (files[i].used && fs_parent_is(&files[i], dir) && wild(base, fs_base(files[i].name))) out[n++] = &files[i];
+    for (int a = 1; a < n; a++) {
         File *k = out[a]; int b = a - 1;
-        while (b >= 0) {
-            const char *x = out[b]->name, *y = k->name; int cmp = 0;
-            while (*x && lc(*x) == lc(*y)) x++, y++;
-            cmp = lc(*x) - lc(*y);
-            if (cmp <= 0) break;
-            out[b + 1] = out[b]; b--;
-        }
+        while (b >= 0 && entry_before(k, out[b])) { out[b + 1] = out[b]; b--; }
         out[b + 1] = k;
     }
     return n;
@@ -110,7 +128,7 @@ static void env_set(const char *k, const char *v) {
 
 /* ------------------------------------------------------------------ batch state */
 static int   bat_depth, batch_abort, goto_req;
-static char  goto_lbl[24];
+static char  goto_lbl[PATHMAX];
 static const char *bargv[10];       /* %0..%9 of the running batch file */
 
 static void expand(const char *in, char *out, int max) {
@@ -148,10 +166,11 @@ static char *find_unquoted(char *s, char ch) {
 
 /* ------------------------------------------------------------------ input helpers for filters */
 static int get_input(const char *arg, const char **d, UINTN *n) {
-    char name[24]; token(arg, name, 24);
+    char name[PATHMAX]; token(arg, name, PATHMAX);
     if (name[0]) {
         File *f = ffind(name);
         if (!f) { msg("File not found - ", name); return 0; }
+        if (f->isdir) { msg("Access denied - ", name); return 0; }
         *d = f->data; *n = f->len; return 1;
     }
     if (has_in) { *d = in_text; *n = in_len; return 1; }
@@ -169,84 +188,180 @@ static UINTN lnext(const char *d, UINTN i, UINTN n) { while (i < n && d[i] != '\
 
 /* ------------------------------------------------------------------ tools */
 static void t_dir(const char *args) {
-    int wide = 0; char pat[24] = "*";
+    int wide = 0; char pat[PATHMAX + 4] = "*";
     for (;;) {
-        char t[24]; const char *r = token(args, t, 24);
+        char t[PATHMAX]; const char *r = token(args, t, PATHMAX);
         if (!t[0]) break;
-        if (t[0] == '/') { if (lc(t[1]) == 'w') wide = 1; } else scpy(pat, t, 24);
+        if (t[0] == '/' && t[1] && !t[2] && (lc(t[1]) == 'w')) wide = 1; else scpy(pat, t, PATHMAX);
         args = r;
     }
-    File *list[MAXFILES]; int n = match(pat, list, MAXFILES); u64 total = 0;
-    puts_(" Volume in drive A is MINIOS\n\n");
+    if (!has_wild(pat)) {                                   /* "dir src" lists that directory */
+        File *d = ffind(pat);
+        if (d && d->isdir) { int l = slen(d->name); scpy(pat, "/", 2); scpy(pat + 1, d->name, PATHMAX); pat[1 + l] = '/'; pat[2 + l] = '*'; pat[3 + l] = 0; }
+    }
+    char dir[PATHMAX], base[PATHMAX];
+    if (!split_pat(pat, dir, base)) { puts_("Invalid path\n"); return; }
+    File *list[MAXFILES]; int n = match(pat, list, MAXFILES); u64 total = 0; int nf = 0, nd = 0;
+    puts_(" Volume in drive A is MINIOS\n Directory of /"); puts_(dir); puts_("\n\n");
     if (!n) { puts_("File not found\n"); return; }
     for (int i = 0; i < n; i++) {
-        total += list[i]->len;
-        if (wide) { pad(list[i]->name, 26); if (i % 3 == 2) putc16('\n'); }
-        else { pad(list[i]->name, 26); numw(list[i]->len, 8); putc16('\n'); }
+        const char *nm = fs_base(list[i]->name);
+        if (list[i]->isdir) nd++; else { nf++; total += list[i]->len; }
+        if (wide) { pad(nm, 26); if (i % 3 == 2) putc16('\n'); }
+        else { pad(nm, 26); if (list[i]->isdir) puts_("   <DIR>"); else numw(list[i]->len, 8); putc16('\n'); }
     }
     if (wide && n % 3) putc16('\n');
-    numw((u64)n, 9); puts_(" file(s)"); numw(total, 10); puts_(" bytes\n");
+    numw((u64)nf, 9); puts_(" file(s)"); numw(total, 10); puts_(" bytes\n");
+    numw((u64)nd, 9); puts_(" dir(s)\n");
 }
 
 static void t_type(const char *args) {
     if (!skipws(args)[0]) { const char *d; UINTN n; if (!get_input(args, &d, &n)) return; outn(d, n); if (n && d[n - 1] != '\n') putc16('\n'); return; }
     for (;;) {
-        char name[24]; args = token(args, name, 24);
+        char name[PATHMAX]; args = token(args, name, PATHMAX);
         if (!name[0]) break;
         File *f = ffind(name);
         if (!f) { msg("File not found - ", name); continue; }
+        if (f->isdir) { msg("Access denied - ", name); continue; }
         outn(f->data, f->len); if (f->len && f->data[f->len - 1] != '\n') putc16('\n');
     }
 }
 
 static char tmpbuf[FILESZ + 1];
 static void t_copy(const char *args) {
-    char src[100], dst[24];
-    args = token(args, src, 100); token(args, dst, 24);
-    if (!src[0] || !dst[0]) { puts_("Usage: copy file[+file...] newname\n"); return; }
-    UINTN len = 0; char *p = src;
+    char src[100], dst[PATHMAX];
+    args = token(args, src, 100); token(args, dst, PATHMAX);
+    if (!src[0] || !dst[0]) { puts_("Usage: copy file[+file...] newname|directory     (directories: xcopy)\n"); return; }
+    UINTN len = 0; char *p = src; char firstname[PATHMAX] = "";
     for (;;) {
         char *plus = p; while (*plus && *plus != '+') plus++;
-        char part[24]; int pl = (int)(plus - p); if (pl > 23) pl = 23;
+        char part[PATHMAX]; int pl = (int)(plus - p); if (pl > PATHMAX - 1) pl = PATHMAX - 1;
         for (int i = 0; i < pl; i++) part[i] = p[i];
         part[pl] = 0;
         File *f = ffind(part);
         if (!f) { msg("File not found - ", part); return; }
+        if (f->isdir) { msg("Is a directory (use xcopy) - ", part); return; }
+        if (!firstname[0]) scpy(firstname, fs_base(f->name), PATHMAX);
         if (len + f->len > FILESZ) { puts_("Result too large\n"); return; }
         for (UINTN i = 0; i < f->len; i++) tmpbuf[len + i] = f->data[i];
         len += f->len;
         if (!*plus) break;
         p = plus + 1;
     }
-    File *d = fs_create(dst);
-    if (!d) { puts_("Cannot create destination (disk full or bad name)\n"); return; }
+    char dabs[PATHMAX];
+    if (!fs_resolve(dst, dabs)) { puts_("Invalid destination\n"); return; }
+    File *df = fs_find_abs(dabs);
+    if (!dabs[0] || (df && df->isdir)) {                    /* copy into a directory, keep the name */
+        int l = slen(dabs);
+        if (l) dabs[l++] = '/';
+        scpy(dabs + l, firstname, PATHMAX - l);
+    }
+    File *d = fs_create_abs(dabs, 0);
+    if (!d) { puts_("Cannot create destination (missing directory, bad name or disk full)\n"); return; }
     for (UINTN i = 0; i < len; i++) d->data[i] = tmpbuf[i];
     d->len = len; d->data[len] = 0;
     if (!disk_save(d)) puts_("Warning: could not write to disk\n");
     puts_("        1 file(s) copied\n");
 }
 
+/* Work out where `new` should go for a rename/move/xcopy of `srcabs`. Returns 0 if invalid. */
+static int dest_path(const char *srcabs, const char *nw, int sibling_ok, char *out) {
+    File *d = ffind(nw);
+    if (d && d->isdir) {                                    /* into an existing directory */
+        int l = slen(d->name); scpy(out, d->name, PATHMAX);
+        if (l) out[l++] = '/';
+        scpy(out + l, fs_base(srcabs), PATHMAX - l); return 1;
+    }
+    int sep = 0; for (const char *c = nw; *c; c++) if (*c == '/' || *c == '\\') sep = 1;
+    if (sibling_ok && !sep) {                               /* plain name: stays in the same directory */
+        const char *b = fs_base(srcabs); int pl = (int)(b - srcabs);
+        for (int i = 0; i < pl; i++) out[i] = srcabs[i];
+        scpy(out + pl, nw, PATHMAX - pl); return 1;
+    }
+    return fs_resolve(nw, out);
+}
+
 static void t_ren(const char *args) {
-    char a[24], b[24];
-    args = token(args, a, 24); token(args, b, 24);
-    if (!a[0] || !b[0]) { puts_("Usage: ren oldname newname\n"); return; }
+    char a[PATHMAX], b[PATHMAX];
+    args = token(args, a, PATHMAX); token(args, b, PATHMAX);
+    if (!a[0] || !b[0]) { puts_("Usage: ren old new     (also moves: move file directory)\n"); return; }
     File *f = ffind(a);
     if (!f) { msg("File not found - ", a); return; }
-    if (ffind(b)) { puts_("Duplicate file name\n"); return; }
-    File *d = fs_create(b);
-    if (!d) { puts_("Cannot create new name\n"); return; }
-    for (UINTN i = 0; i < f->len; i++) d->data[i] = f->data[i];
-    d->len = f->len; d->data[d->len] = 0;
-    disk_save(d); fs_remove(f);
+    char src[PATHMAX], dst[PATHMAX]; scpy(src, f->name, PATHMAX);
+    if (!dest_path(src, b, 1, dst)) { puts_("Invalid destination\n"); return; }
+    if (fs_find_abs(dst)) { puts_("Duplicate file name or file not found\n"); return; }
+    if (!fs_move(src, dst)) puts_("Cannot rename/move (bad destination, or a directory into itself)\n");
+}
+
+static void t_xcopy(const char *args) {
+    char a[PATHMAX], b[PATHMAX];
+    args = token(args, a, PATHMAX); token(args, b, PATHMAX);
+    if (!a[0] || !b[0]) { puts_("Usage: xcopy file|directory destination\n"); return; }
+    File *f = ffind(a);
+    if (!f) { msg("File not found - ", a); return; }
+    char src[PATHMAX], dst[PATHMAX]; scpy(src, f->name, PATHMAX);
+    if (!dest_path(src, b, 0, dst)) { puts_("Invalid destination\n"); return; }
+    if (!fs_copy(src, dst)) puts_("Cannot copy (bad destination, directory into itself, or disk full)\n");
+}
+
+static void t_cd(const char *args) {
+    char a[PATHMAX]; token(args, a, PATHMAX);
+    if (!a[0]) { puts_("/"); puts_(fs_cwd()); putc16('\n'); return; }
+    if (!fs_chdir(a)) puts_("The system cannot find the path specified\n");
+}
+
+static void t_md(const char *args) {
+    for (;;) {
+        char a[PATHMAX]; args = token(args, a, PATHMAX);
+        if (!a[0]) break;
+        if (!fs_mkdir(a)) msg("Cannot create directory (exists, bad path or disk full) - ", a);
+    }
+}
+
+static void t_rd(const char *args) {
+    for (;;) {
+        char a[PATHMAX]; args = token(args, a, PATHMAX);
+        if (!a[0]) break;
+        File *f = ffind(a);
+        if (!f || !f->isdir) { msg("Directory not found - ", a); continue; }
+        if (!fs_rmdir(f)) msg("Directory not empty - ", a);
+    }
+}
+
+static void tree_print(const char *dirabs, int depth) {
+    if (depth > 6) return;
+    char pat[PATHMAX + 4]; int l = slen(dirabs);
+    pat[0] = '/'; scpy(pat + 1, dirabs, PATHMAX); if (l) pat[1 + l++] = '/';
+    pat[1 + l] = '*'; pat[2 + l] = 0;
+    File *list[MAXFILES]; int n = match(pat, list, MAXFILES);
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < depth; k++) puts_("|   ");
+        puts_(i == n - 1 ? "`-- " : "+-- ");
+        puts_(fs_base(list[i]->name));
+        if (list[i]->isdir) { putc16('/'); putc16('\n'); char sub[PATHMAX]; scpy(sub, list[i]->name, PATHMAX); tree_print(sub, depth + 1); }
+        else putc16('\n');
+    }
+}
+
+static void t_tree(const char *args) {
+    char a[PATHMAX]; token(args, a, PATHMAX);
+    char dir[PATHMAX];
+    if (a[0]) {
+        if (!fs_resolve(a, dir)) { msg("Directory not found - ", a); return; }
+        if (dir[0]) { File *f = fs_find_abs(dir); if (!f || !f->isdir) { msg("Directory not found - ", a); return; } }
+    } else scpy(dir, fs_cwd(), PATHMAX);
+    puts_("/"); puts_(dir); putc16('\n');
+    tree_print(dir, 0);
 }
 
 static void t_del(const char *args) {
     int total = 0;
     for (;;) {
-        char pat[24]; args = token(args, pat, 24);
+        char pat[PATHMAX]; args = token(args, pat, PATHMAX);
         if (!pat[0]) break;
-        File *list[MAXFILES]; int n = match(pat, list, MAXFILES);
-        if (!n) { msg("File not found - ", pat); continue; }
+        File *all[MAXFILES], *list[MAXFILES]; int na = match(pat, all, MAXFILES), n = 0;
+        for (int i = 0; i < na; i++) if (!all[i]->isdir) list[n++] = all[i];
+        if (!n) { msg(na ? "Not a file (use rd for directories) - " : "File not found - ", pat); continue; }
         if (has_wild(pat)) {
             puts_("All files matching "); puts_(pat); puts_(" will be deleted! Are you sure (Y/N)? ");
             u16 sc; CHAR16 c = os_readkey(&sc); putc16(c); putc16('\n');
@@ -313,11 +428,12 @@ static void t_find(const char *args) {
         find_in(in_text, in_len, pat, ci, nums, inv, cnt); return;
     }
     for (;;) {
-        char w[24]; args = token(args, w, 24);
+        char w[PATHMAX]; args = token(args, w, PATHMAX);
         if (!w[0]) break;
         File *list[MAXFILES]; int n = match(w, list, MAXFILES);
         if (!n) msg("File not found - ", w);
         for (int i = 0; i < n; i++) {
+            if (list[i]->isdir) continue;
             msg("---------- ", list[i]->name);
             find_in(list[i]->data, list[i]->len, pat, ci, nums, inv, cnt);
         }
@@ -380,8 +496,8 @@ static void t_hex(const char *args) {
 }
 
 static void t_fc(const char *args) {
-    char an[24], bn[24];
-    args = token(args, an, 24); token(args, bn, 24);
+    char an[PATHMAX], bn[PATHMAX];
+    args = token(args, an, PATHMAX); token(args, bn, PATHMAX);
     if (!an[0] || !bn[0]) { puts_("Usage: fc file1 file2\n"); return; }
     File *a = ffind(an), *b = ffind(bn);
     if (!a) { msg("File not found - ", an); return; }
@@ -415,12 +531,12 @@ static void t_set(const char *args) {
 }
 
 static void t_chkdsk(void) {
-    int n = 0; u64 bytes = 0;
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used) { n++; bytes += files[i].len; }
+    int n = 0, d = 0; u64 bytes = 0;
+    for (int i = 0; i < MAXFILES; i++) if (files[i].used) { if (files[i].isdir) d++; else { n++; bytes += files[i].len; } }
     puts_(" MiniOS disk status\n\n");
-    numw(bytes, 10); puts_(" bytes in "); numw((u64)n, 0); puts_(" file(s)\n");
-    numw((u64)(MAXFILES - n), 10); puts_(" file slots free of "); numw(MAXFILES, 0); puts_("\n");
-    numw((u64)MAXFILES * FILESZ - bytes, 10); puts_(" bytes of space free (max file size "); numw(FILESZ, 0); puts_(")\n");
+    numw(bytes, 10); puts_(" bytes in "); numw((u64)n, 0); puts_(" file(s) and "); numw((u64)d, 0); puts_(" dir(s)\n");
+    numw((u64)(MAXFILES - n - d), 10); puts_(" entries free of "); numw(MAXFILES, 0); puts_("\n");
+    numw(FILESZ, 10); puts_(" bytes max per file\n");
 }
 
 static void t_date(void) {
@@ -451,13 +567,13 @@ static void c_exit(const char *a)   { (void)a; if (bat_depth) batch_abort = 1; }
 static void c_goto(const char *a) {
     if (!bat_depth) { puts_("goto only works inside a batch file\n"); return; }
     const char *l = skipws(a); if (*l == ':') l++;
-    scpy(goto_lbl, l, 24); goto_req = 1;
+    scpy(goto_lbl, l, PATHMAX); goto_req = 1;
 }
 static void c_if(const char *args) {
     const char *a = skipws(args); int neg = 0, cond;
     if (lc(a[0]) == 'n' && lc(a[1]) == 'o' && lc(a[2]) == 't' && a[3] == ' ') { neg = 1; a = skipws(a + 3); }
     if (lc(a[0]) == 'e' && lc(a[1]) == 'x' && lc(a[2]) == 'i' && lc(a[3]) == 's' && lc(a[4]) == 't' && a[5] == ' ') {
-        char name[24]; a = token(a + 5, name, 24); cond = ffind(name) != NULL;
+        char name[PATHMAX]; a = token(a + 5, name, PATHMAX); cond = ffind(name) != NULL;
     } else {
         char l[64], r[64]; int n = 0;
         while (*a && !(a[0] == '=' && a[1] == '=') && n < 63) l[n++] = *a++;
@@ -475,11 +591,20 @@ void dos_init(void) {
         { "ls",     0, "", "", t_dir },
         { "type",   "Files",    "type <file>...",           "show files",                                t_type },
         { "copy",   "Files",    "copy a[+b...] new",        "copy or join files",                        t_copy },
-        { "ren",    "Files",    "ren old new",              "rename a file",                             t_ren },
+        { "ren",    "Files",    "ren old new",              "rename a file or directory",                             t_ren },
         { "rename", 0, "", "", t_ren },
         { "del",    "Files",    "del <pattern>...",         "delete files (asks when wildcards used)",   t_del },
         { "erase",  0, "", "", t_del },
         { "rm",     0, "", "", t_del },
+        { "cd",     "Files",    "cd [directory]",           "change / show the current directory",       t_cd },
+        { "chdir",  0, "", "", t_cd },
+        { "md",     "Files",    "md <directory>...",        "make directories",                          t_md },
+        { "mkdir",  0, "", "", t_md },
+        { "rd",     "Files",    "rd <directory>...",        "remove empty directories",                  t_rd },
+        { "rmdir",  0, "", "", t_rd },
+        { "tree",   "Files",    "tree [directory]",         "show the directory tree",                   t_tree },
+        { "xcopy",  "Files",    "xcopy <src> <dest>",       "copy a file or a whole directory tree",     t_xcopy },
+        { "move",   "Files",    "move <src> <dest>",        "move or rename files and directories",      t_ren },
         { "chkdsk", "Files",    "chkdsk",                   "disk usage summary",                        c_chkdsk },
         { "df",     0, "", "", c_chkdsk },
         { "more",   "Filters",  "more [file]",              "show text a page at a time",                c_more },
@@ -515,6 +640,10 @@ static void exec_cmd(char *cmdline) {
     cmd[n] = 0;
     const char *args = skipws(s);
     if (cmd[0] == ':') return;                         /* batch label */
+    char cdarg[PATHMAX];
+    if (cmd[0] == 'c' && cmd[1] == 'd' && (cmd[2] == '.' || cmd[2] == '\\')) {   /* DOS: cd.. and cd\ */
+        scpy(cdarg, cmd + 2, PATHMAX); cmd[2] = 0; args = cdarg;
+    }
     const Command *c = cmd_find(cmd);
     if (c) { c->fn(args); return; }
 
@@ -552,7 +681,7 @@ static void run_segment(char *seg) {               /* a command with optional > 
     if (!gt) { exec_cmd(seg); return; }
     int app = gt[1] == '>';
     *gt = 0;
-    char fname[24]; token(gt + 1 + app, fname, 24);
+    char fname[PATHMAX]; token(gt + 1 + app, fname, PATHMAX);
     if (!fname[0]) { puts_("Missing file name after >\n"); return; }
     UINTN n; run_captured(seg, redirbuf, CAPSZ, &n);
     File *f = fs_create(fname);

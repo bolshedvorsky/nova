@@ -28,6 +28,7 @@ void os_draw(const CHAR16 *s) {
     for (; *s; s++) { if (cy < ROWS && cx < COLS) scr[cy][cx] = *s; cx++; if (cx >= COLS) { cx = 0; cy++; } }
 }
 int disk_save(File *f) { fprintf(stderr, "  [disk_save %s %zu bytes]\n", f->name, (size_t)f->len); return 1; }
+int  disk_mkdir(const char *n) { fprintf(stderr, "  [disk_mkdir %s]\n", n); return 1; }
 void disk_delete(const char *n) { fprintf(stderr, "  [disk_delete %s]\n", n); }
 
 static void dump(void) {
@@ -46,7 +47,7 @@ static const struct { const char *t; u16 sc; CHAR16 ch; } toks[] = {
     {"<up>",1,0},{"<down>",2,0},{"<right>",3,0},{"<left>",4,0},{"<home>",5,0},{"<end>",6,0},{"<del>",8,0},
     {"<pgup>",9,0},{"<pgdn>",10,0},{"<f1>",11,0},{"<f2>",12,0},{"<f3>",13,0},{"<f4>",14,0},{"<f5>",15,0},
     {"<f6>",16,0},{"<f7>",17,0},{"<f8>",18,0},{"<f9>",19,0},{"<f10>",20,0},{"<esc>",0x17,0},
-    {"<enter>",0,13},{"<bs>",0,8},
+    {"<enter>",0,13},{"<bs>",0,8},{"<tab>",0,9},
 };
 CHAR16 os_readkey(u16 *scan) {
     for (;;) {
@@ -66,6 +67,7 @@ int main(int argc, char **argv) {
     fs_put(fs_create("hello.c"), "int main() {\n    prints(\"Hello!\\n\");\n    return 7;\n}\n");
     fs_put(fs_create("fib.c"), "int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
     fs_put(fs_create("notes.txt"), "line one\nline two\n");
+    fs_mkdir("src"); fs_put(fs_create("src/a.c"), "int main() { return 3; }\n");
     nc_main();
     return 0;
 }

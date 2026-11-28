@@ -23,6 +23,7 @@ void os_draw(const CHAR16 *s) { (void)s; }
 CHAR16 os_readkey(u16 *scan) { *scan = 0; return 'y'; }
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s) { *y = 2026; *mo = 11; *d = 28; *h = 12; *mi = 0; *s = 0; return 1; }
 int  disk_save(File *f) { (void)f; return 1; }
+int  disk_mkdir(const char *n) { fprintf(stderr, "  [disk_mkdir %s]\n", n); return 1; }
 void disk_delete(const char *n) { (void)n; }
 
 const Module modules[] = { { "dos", "dos", dos_init }, { "cc", "cc", cc_cmds_init } };

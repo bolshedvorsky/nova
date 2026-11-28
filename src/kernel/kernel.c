@@ -277,14 +277,14 @@ static void disk_init(EFI_HANDLE image) {
     if (sfs->OpenVolume(sfs, &root)) root = NULL;
 }
 
-static int widen(const char *n, CHAR16 *w) {
+static int widen(const char *n, CHAR16 *w) {          /* "a/b" -> L"a\b" */
     UINTN i = 0;
-    for (; n[i]; i++) { if (i >= 30) return 0; w[i] = (u8)n[i]; }
+    for (; n[i]; i++) { if (i >= PATHMAX + 1) return 0; w[i] = n[i] == '/' ? '\\' : (u8)n[i]; }
     w[i] = 0; return 1;
 }
 
 int disk_save(File *f) {
-    CHAR16 w[32]; EFI_FILE *h;
+    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
     if (!root || !widen(f->name, w)) return 0;
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);  /* start from empty */
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, 0)) return 0;
@@ -294,32 +294,54 @@ int disk_save(File *f) {
     return ok;
 }
 
-void disk_delete(const char *name) {
-    CHAR16 w[32]; EFI_FILE *h;
-    if (!root || !widen(name, w)) return;
+int disk_mkdir(const char *abs) {
+    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
+    if (!root || !widen(abs, w)) return 0;
+    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, ATTR_DIR)) return 0;
+    h->Close(h);
+    return 1;
+}
+
+void disk_delete(const char *abs) {                    /* file or empty directory */
+    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
+    if (!root || !widen(abs, w)) return;
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);
 }
 
-static u64 infobuf[128];   /* 1 KiB, 8-byte aligned, holds one EFI_FILE_INFO */
-static void disk_load(void) {
-    if (!root) return;
+static int pathcat(char *out, const char *prefix, const char *name) {
+    int n = 0;
+    for (; prefix[n]; n++) out[n] = prefix[n];
+    if (n) out[n++] = '/';
+    for (int k = 0; name[k]; k++) { if (n >= PATHMAX - 1) return 0; out[n++] = name[k]; }
+    out[n] = 0; return 1;
+}
+
+/* Recursively mirror the boot volume into the RAM store. The firmware's own "EFI" directory is skipped. */
+static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
+    u64 info[96];                                       /* one EFI_FILE_INFO, 8-byte aligned */
     for (;;) {
-        UINTN sz = sizeof infobuf;
-        if (root->Read(root, &sz, infobuf) || sz == 0) break;
-        EFI_FILE_INFO *fi = (EFI_FILE_INFO *)infobuf;
-        if ((fi->Attribute & ATTR_DIR) || fi->FileName[0] == '.') continue;
-        char name[24]; UINTN k = 0; int ok = 1;
-        for (; fi->FileName[k]; k++) { if (k >= 23 || fi->FileName[k] > 127) { ok = 0; break; } name[k] = (char)fi->FileName[k]; }
+        UINTN sz = sizeof info;
+        if (dir->Read(dir, &sz, info) || sz == 0) break;
+        EFI_FILE_INFO *fi = (EFI_FILE_INFO *)info;
+        if (fi->FileName[0] == '.') continue;
+        char name[PATHMAX]; UINTN k = 0; int ok = 1;
+        for (; fi->FileName[k]; k++) { if (k >= 30 || fi->FileName[k] > 127) { ok = 0; break; } name[k] = (char)fi->FileName[k]; }
         name[k] = 0;
         if (!ok) continue;
-        UINTN want = fi->FileSize > FILESZ ? FILESZ : (UINTN)fi->FileSize;
-        CHAR16 w[32]; EFI_FILE *h;
-        if (!widen(name, w) || root->Open(root, &h, w, FILE_READ, 0)) continue;
-        File *f = fs_create(name);
-        if (f) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; } }
+        if (depth == 0 && (name[0] | 32) == 'e' && (name[1] | 32) == 'f' && (name[2] | 32) == 'i' && !name[3]) continue;
+        char path[PATHMAX]; CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
+        if (!pathcat(path, prefix, name) || !widen(path, w) || root->Open(root, &h, w, FILE_READ, 0)) continue;
+        if (fi->Attribute & ATTR_DIR) {
+            if (fs_create_abs(path, 1) && depth < 6) load_dir(h, path, depth + 1);
+        } else {
+            UINTN want = fi->FileSize > FILESZ ? FILESZ : (UINTN)fi->FileSize;
+            File *f = fs_create_abs(path, 0);
+            if (f) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; } }
+        }
         h->Close(h);
     }
 }
+static void disk_load(void) { if (root) load_dir(root, "", 0); }
 
 static const char S_HELLO[] =
     "int main() {\n"
@@ -392,9 +414,10 @@ static const char *word(const char *s, char *out, UINTN max) {
 }
 
 static void cmd_cat(const char *args) {
-    char name[24]; word(args, name, sizeof name);
+    char name[PATHMAX]; word(args, name, sizeof name);
     File *f = fs_find(name);
     if (!f) { puts_("no such file\n"); return; }
+    if (f->isdir) { puts_("is a directory\n"); return; }
     UINTN ln = 1; int bol = 1;
     for (UINTN i = 0; i < f->len; i++) {
         if (bol) { color(C_CYAN); if (ln < 10) putc16(' '); putnum(ln++); puts_("  "); color(C_WHITE); bol = 0; }
@@ -404,13 +427,13 @@ static void cmd_cat(const char *args) {
 }
 
 static void cmd_edit(const char *args) {
-    char a[24], name[24];
+    char a[PATHMAX], name[PATHMAX];
     const char *rest = word(args, a, sizeof a);
     int append = seq(a, "-a");
     if (append) word(rest, name, sizeof name); else for (UINTN k = 0; (name[k] = a[k]); k++) {}
     if (!name[0]) { puts_("usage: edit [-a] <file>\n"); return; }
     File *f = fs_create(name);
-    if (!f) { puts_("cannot create file (name too long or disk full)\n"); return; }
+    if (!f) { puts_("cannot create file (bad name, missing directory, or disk full)\n"); return; }
     if (!append) { f->len = 0; f->data[0] = 0; }
     color(C_YELLOW);
     puts_(append ? "Appending" : "Writing"); puts_(" "); puts_(name);
@@ -543,7 +566,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
 
     char line[128];
     for (;;) {
-        color(C_GREEN); puts_("minios"); color(C_WHITE); puts_("> ");
+        color(C_GREEN); puts_("minios"); color(C_WHITE); puts_(":/"); puts_(fs_cwd()); puts_("> ");
         hist_on = 1; readline(line, sizeof line); hist_on = 0;
         dos_exec(line);
     }

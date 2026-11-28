@@ -7,18 +7,22 @@ Hello World!
 
 > dir
  Volume in drive A is MINIOS
+ Directory of /
 
 fib.c                          105
 hello.c                         53
 loop.bat                       106
 notes.txt                       22
         4 file(s)       286 bytes
+        0 dir(s)
 > dir *.c
  Volume in drive A is MINIOS
+ Directory of /
 
 fib.c                          105
 hello.c                         53
         2 file(s)       158 bytes
+        0 dir(s)
 > type hello.c | find /n main
 [1]int main() {
 > type notes.txt | sort
@@ -37,10 +41,12 @@ Apple
         1 file(s) copied
 > dir /w
  Volume in drive A is MINIOS
+ Directory of /
 
 all.c                     fib.c                     hello.c                   
 loop.bat                  notes.txt                 
         5 file(s)       444 bytes
+        0 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
 Comparing files hello.c
@@ -78,9 +84,9 @@ Current date is Sat 2026-11-28
 > chkdsk
  MiniOS disk status
 
-       444 bytes in 5 file(s)
-        59 file slots free of 64
-    261700 bytes of space free (max file size 4096)
+       444 bytes in 5 file(s) and 0 dir(s)
+       123 entries free of 128
+      4096 bytes max per file
 > type joined.c | more
 int main() {
     prints("Hello!\n");
@@ -90,3 +96,92 @@ int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
 int main() { print(fib(10)); return 0; }
 > nosuchcmd
 Bad command or file name
+> md src
+> md src/lib
+> cd src
+> cd
+/src
+> copy ..\hello.c main.c
+        1 file(s) copied
+> copy ../notes.txt lib
+        1 file(s) copied
+> dir
+ Volume in drive A is MINIOS
+ Directory of /src
+
+lib                          <DIR>
+main.c                          53
+        1 file(s)        53 bytes
+        1 dir(s)
+> tree /
+/
++-- src/
+|   +-- lib/
+|   |   `-- notes.txt
+|   `-- main.c
++-- fib.c
++-- hello.c
++-- joined.c
++-- loop.bat
+`-- notes.txt
+> cd ..
+> dir src
+ Volume in drive A is MINIOS
+ Directory of /src
+
+lib                          <DIR>
+main.c                          53
+        1 file(s)        53 bytes
+        1 dir(s)
+> dir src/*.c
+ Volume in drive A is MINIOS
+ Directory of /src
+
+main.c                          53
+        1 file(s)        53 bytes
+        0 dir(s)
+> type src/lib/notes.txt | sort
+Apple
+banana
+fig
+pear
+> ren src/main.c app.c
+> move src/lib/notes.txt src
+> xcopy src backup
+> tree
+/
++-- backup/
+|   +-- lib/
+|   +-- app.c
+|   `-- notes.txt
++-- src/
+|   +-- lib/
+|   +-- app.c
+|   `-- notes.txt
++-- fib.c
++-- hello.c
++-- joined.c
++-- loop.bat
+`-- notes.txt
+> rd src
+Directory not empty - src
+> del src/*.c
+All files matching src/*.c will be deleted! Are you sure (Y/N)? y
+> cd src
+> cd..
+> rd src\lib
+> cd
+/
+> fib
+55
+[exit 0]
+> cd /src
+> cd \
+> xcopy src src/lib/inside
+Cannot copy (bad destination, directory into itself, or disk full)
+> move backup bk
+> tree bk
+/bk
++-- lib/
++-- app.c
+`-- notes.txt

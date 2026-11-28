@@ -11,7 +11,7 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
 
     src/kernel/   the kernel: boot + console + keyboard + disk driver (kernel.c), command registry (cmd.c),
                   module list (modules.c), shared interfaces (os.h, cmd.h)
-    src/fs/       file store, mirrored to the boot disk
+    src/fs/       file/directory store (paths, cwd, copy/move trees), mirrored to the boot disk
     src/shell/    "dos" module: dir type copy ren del more find sort wc hex fc set ..., pipes (|),
                   redirection (> >>), %VAR% expansion, batch files
     src/lang/     MiniC compiler + VM (cc.c) and its "cc" module commands (cccmd.c)
@@ -47,12 +47,17 @@ toupper tolower readline` (a program may redefine any of them).
 Builtins: `print(n)` `putchar(c)` `prints(str)` `getchar()`. No structs, `#include` or `printf`.
 
 ## nc - MiniOS Commander
-`F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` rename · `F7` new · `F8` delete ·
-`F9`/Enter run · `F10`/Esc quit. Letters `v e c r n d x q` also work (handy when F-keys need Fn).
+Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c` file / views any other file),
+`Backspace` goes up. `F2` new file · `F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` move/rename ·
+`F7` mkdir · `F8` delete · `F9` run · `F10`/Esc quit. `F5`/`F6` default to the *other* panel's directory and work
+on whole directory trees. `p` previews the selected file in the other panel.
+Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
 
 ## Files and persistence
-Files live in the root of the boot disk (`disk/minios.vdi`) and survive reboots. `make run` only swaps
-the OS binary on that disk; `FRESH=1 make disk` wipes it. Flat disk (no sub-directories), 64 files x 4 KB.
+Files and directories live on the boot disk (`disk/minios.vdi`, a FAT volume) and survive reboots.
+`make run` only swaps the OS binary on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
+relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 128 entries, 4 KB per file,
+paths up to 47 characters, 6 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
 
 ## Headless checks
 `make EXTRA=-DAUTONC` starts nc at boot; `make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot

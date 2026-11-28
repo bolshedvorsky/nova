@@ -26,3 +26,31 @@ date
 chkdsk
 type joined.c | more
 nosuchcmd
+md src
+md src/lib
+cd src
+cd
+copy ..\hello.c main.c
+copy ../notes.txt lib
+dir
+tree /
+cd ..
+dir src
+dir src/*.c
+type src/lib/notes.txt | sort
+ren src/main.c app.c
+move src/lib/notes.txt src
+xcopy src backup
+tree
+rd src
+del src/*.c
+cd src
+cd..
+rd src\lib
+cd
+fib
+cd /src
+cd \
+xcopy src src/lib/inside
+move backup bk
+tree bk

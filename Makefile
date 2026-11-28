@@ -31,7 +31,7 @@ test:
 	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/lang/cccmd.c src/lang/cc.c
 	$(BUILD)/hostdos tests/cases/dos.in | diff - tests/cases/dos.expected && echo "dos layer: OK"
 	$(HOSTCC) -o $(BUILD)/hostnc tests/host_nc.c src/apps/nc.c src/fs/fs.c src/lang/cc.c src/kernel/cmd.c
-	$(BUILD)/hostnc '<down><f5><bs><bs><bs><bs><bs><bs><bs>x.c<enter><f10>' 2>&1 | grep -q "disk_save x.c" && echo "nc: OK"
+	$(BUILD)/hostnc '<enter><tab><down><f5><enter><f7>tmp<enter><home><f6><bs><bs><bs><bs>tmp<enter>' 2>&1 | tee $(BUILD)/nc.log | grep -q "disk_mkdir tmp/src" && grep -q "disk_delete src$$" $(BUILD)/nc.log && echo "nc (two panels, dirs): OK"
 
 disk: $(EFI)
 	./scripts/make-disk.sh

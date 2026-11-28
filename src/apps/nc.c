@@ -77,17 +77,11 @@ static void prow(int x, int y, int w, const char *s, int n, int hl) {
     }
 }
 
-/* ---------- file list ---------- */
-static int idx[MAXFILES], nfiles;
-
-static void rebuild(void) {
-    nfiles = 0;
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used) {
-        int j = nfiles++;
-        while (j > 0 && scmp(files[idx[j - 1]].name, files[i].name) > 0) { idx[j] = idx[j - 1]; j--; }
-        idx[j] = i;
-    }
-}
+/* ---------- panels ---------- */
+typedef struct { File *f; int up; } Ent;              /* up = the ".." entry */
+typedef struct { char cwd[PATHMAX]; int sel, top, quick, n; Ent e[MAXFILES + 1]; } Panel;
+static Panel P[2];
+static int act;                                       /* active panel */
 
 static int ends_c(const char *n) { int l = slen(n); return l > 2 && n[l - 2] == '.' && n[l - 1] == 'c'; }
 
@@ -103,52 +97,101 @@ static int line_len(const char *p, const char *end) {
     return n;
 }
 
+static void parent_of(const char *path, char *out) {
+    int n = slen(path);
+    while (n > 0 && path[n - 1] != '/') n--;
+    if (n > 0) n--;
+    for (int i = 0; i < n; i++) out[i] = path[i];
+    out[n] = 0;
+}
+
+/* rebuild a panel's entry list: ".." first, then directories, then files, each sorted by name */
+static void build(Panel *p) {
+    while (p->cwd[0] && !(fs_find_abs(p->cwd) && fs_find_abs(p->cwd)->isdir)) parent_of(p->cwd, p->cwd);   /* dir vanished */
+    p->n = 0;
+    if (p->cwd[0]) { p->e[p->n].f = 0; p->e[p->n].up = 1; p->n++; }
+    for (int pass = 0; pass < 2; pass++) {
+        int start = p->n;
+        for (int i = 0; i < MAXFILES; i++) {
+            File *f = &files[i];
+            if (!f->used || f->isdir != (pass == 0) || !fs_parent_is(f, p->cwd)) continue;
+            int j = p->n++;
+            while (j > start && scmp(fs_base(p->e[j - 1].f->name), fs_base(f->name)) > 0) { p->e[j] = p->e[j - 1]; j--; }
+            p->e[j].f = f; p->e[j].up = 0;
+        }
+    }
+    if (p->sel >= p->n) p->sel = p->n - 1;
+    if (p->sel < 0) p->sel = 0;
+}
+
+static Ent *cur_ent(Panel *p) { return p->n ? &p->e[p->sel] : 0; }
+static File *cur_file(Panel *p) { Ent *e = cur_ent(p); return e && !e->up ? e->f : 0; }
+
 static char msg[80];
 
-static void draw_all(File *cur, int sel, int top) {
-    int lw = cols / 2, rw = cols - lw, nvis = rows - 4;
-    char buf[256], title[48] = "Quick view";
-    if (cur) { scpy(title, "View: ", 48); scpy(title + 6, cur->name, 40); }
-    frame(0, 0, lw, 1, "Files");
-    frame(lw, 0, rw, 1, title);
-    int inner = lw - 2;
+static void draw_list(Panel *p, int pi, int x, int w, int nvis) {
+    char buf[256]; int inner = w - 2;
     for (int r = 0; r < nvis; r++) {
-        int i = top + r, n = 0;
-        if (i < nfiles) {
-            File *f = &files[idx[i]];
+        int i = p->top + r, n = 0;
+        if (i < p->n) {
+            Ent *e = &p->e[i];
             for (int k = 0; k < inner && k < 255; k++) buf[k] = ' ';
-            scpy(buf + 1, f->name, 24); buf[1 + slen(f->name)] = ' ';
-            char num[24]; int nl = fmt(num, f->len);
-            int at = inner - 1 - nl; if (at < 26) at = 26;
-            for (int k = 0; k < nl; k++) buf[at + k] = num[k];
-            n = at + nl; if (n > 255) n = 255;
+            const char *nm = e->up ? ".." : fs_base(e->f->name);
+            const char *right = e->up ? "<UP-DIR>" : (e->f->isdir ? "<DIR>" : 0);
+            char num[24]; int rl;
+            if (right) rl = slen(right); else rl = fmt(num, e->f->len);
+            int at = inner - 1 - rl; if (at < 14) at = 14;
+            scpy(buf + 1, nm, at - 2); buf[1 + slen(nm) > at - 1 ? at - 1 : 1 + slen(nm)] = ' ';
+            for (int k = 0; k < rl; k++) buf[at + k] = right ? right[k] : num[k];
+            n = at + rl; if (n > 255) n = 255;
         }
-        prow(0, 1 + r, lw, buf, n, i < nfiles && i == sel);
+        prow(x, 1 + r, w, buf, n, pi == act && i == p->sel && i < p->n);
     }
-    const char *p = cur ? cur->data : 0, *end = cur ? cur->data + cur->len : 0;
+}
+
+static void draw_quick(File *cur, int x, int w, int nvis) {
+    const char *p = cur && !cur->isdir ? cur->data : 0, *end = cur ? cur->data + cur->len : 0;
     for (int r = 0; r < nvis; r++) {
-        int n = 0;
         if (p && p < end) {
-            n = line_len(p, end); if (n > rw - 2) n = rw - 2;
-            prow(lw, 1 + r, rw, p, n, 0);
+            int n = line_len(p, end); if (n > w - 2) n = w - 2;
+            prow(x, 1 + r, w, p, n, 0);
             while (p < end && *p != '\n') p++;
             p++;
-        } else prow(lw, 1 + r, rw, "", 0, 0);
+        } else if (r == 0 && cur && cur->isdir) prow(x, 1 + r, w, " (directory)", 12, 0);
+        else prow(x, 1 + r, w, "", 0, 0);
     }
-    frame(0, rows - 3, lw, 0, 0);
-    frame(lw, rows - 3, rw, 0, 0);
+}
 
+static void draw_all(void) {
+    int lw = cols / 2, rw = cols - lw, nvis = rows - 4;
+    for (int pi = 0; pi < 2; pi++) {
+        Panel *p = &P[pi];
+        int x = pi ? lw : 0, w = pi ? rw : lw;
+        char title[PATHMAX + 12];
+        if (p->quick) {
+            File *q = cur_file(&P[1 - pi]);
+            scpy(title, "View: ", 8); if (q) scpy(title + 6, fs_base(q->name), 40);
+            frame(x, 0, w, 1, title);
+            draw_quick(q, x, w, nvis);
+        } else {
+            title[0] = '/'; scpy(title + 1, p->cwd, PATHMAX);
+            frame(x, 0, w, 1, title);
+            draw_list(p, pi, x, w, nvis);
+        }
+        frame(x, rows - 3, w, 0, 0);
+    }
     /* status line */
+    Ent *ce = cur_ent(&P[act]);
     if (msg[0]) line(0, rows - 2, cols - 1, A_MSG, msg);
     else {
         char s[120]; int k = 0;
-        if (cur) { scpy(s, cur->name, 30); k = slen(s); s[k++] = ' '; s[k++] = ' '; k += fmt(s + k, cur->len); scpy(s + k, " bytes", 8); }
-        else scpy(s, "(no files - press F7 to create one)", 120);
+        if (ce && !ce->up) {
+            scpy(s, fs_base(ce->f->name), 40); k = slen(s); s[k++] = ' '; s[k++] = ' ';
+            if (ce->f->isdir) scpy(s + k, "<DIR>", 8); else { k += fmt(s + k, ce->f->len); scpy(s + k, " bytes", 8); }
+        } else scpy(s, ce ? "up one directory" : "(empty)", 120);
         line(0, rows - 2, cols - 1, A_STAT, s);
     }
-
-    /* function key bar */
-    static const char *fl[10] = {"Help", "", "View", "Edit", "Copy", "RenMov", "NewFile", "Delete", "Run", "Quit"};
+    static const char *fl[10] = {"Help", "NewFile", "View", "Edit", "Copy", "RenMov", "MkDir", "Delete", "Run", "Quit"};
     int sw = cols / 10;
     for (int i = 0; i < 10; i++) {
         int x = i * sw, w = (i == 9) ? cols - 1 - x : sw;
@@ -325,20 +368,22 @@ static void help(void) {
     line(0, 0, cols, A_HEAD, "  MiniOS Commander - help");
     static const char *t[] = {
         "",
-        "  Up/Down PgUp/PgDn Home/End   move the selection bar",
+        "  Up/Down PgUp/PgDn Home/End   move the selection bar;  Tab switches panel",
+        "  Enter / Backspace            open a directory / go up one level",
+        "  p                            show a preview of the selected file in the other panel",
         "  Enter                        run a .c file, view anything else",
         "  F3  (v)  View    full-screen viewer (Esc closes)",
         "  F4  (e)  Edit    full-screen editor: F2 saves, Esc exits",
-        "  F5  (c)  Copy    copy the file under a new name",
-        "  F6  (r)  RenMov  rename the file",
-        "  F7  (n)  NewFile create a file and open it in the editor",
-        "  F8  (d)  Delete  delete the file (asks first)",
+        "  F2  (n)  NewFile create a file in this panel's directory and edit it",
+        "  F5  (c)  Copy    copy file or directory to the other panel's directory (or type a path)",
+        "  F6  (r)  RenMov  move or rename (directories too)",
+        "  F7  (m)  MkDir   create a directory",
+        "  F8  (d)  Delete  delete a file or an empty directory (asks first)",
         "  F9  (x)  Run     compile and run a C program",
         "  F10 (q)  Quit    back to the shell (Esc also quits)",
         "",
         "  Letters in () work as shortcuts - handy when F-keys need the Fn key.",
         "  All changes are written to the disk immediately.",
-        "  The disk is flat: it has files but no sub-directories yet.",
         "",
         "  Press any key to return.",
     };
@@ -348,77 +393,115 @@ static void help(void) {
 }
 
 /* ---------- main loop ---------- */
+static void join_path(const char *dir, const char *name, char *out) {
+    int n = slen(dir);
+    scpy(out, dir, PATHMAX);
+    if (n) out[n++] = '/';
+    scpy(out + n, name, PATHMAX - n);
+}
+
+/* ask for a destination (prefilled with the other panel's directory) and work out the final path */
+static int ask_dest(const char *label, const char *srcabs, char *dstabs) {
+    char in[PATHMAX]; in[0] = '/'; scpy(in + 1, P[1 - act].cwd, PATHMAX - 1);
+    if (!prompt(label, in, PATHMAX)) return 0;
+    char r[PATHMAX];
+    if (!fs_resolve(in, r)) { scpy(msg, "invalid path", 80); return 0; }
+    File *d = fs_find_abs(r);
+    if (!r[0] || (d && d->isdir)) join_path(r, fs_base(srcabs), dstabs); else scpy(dstabs, r, PATHMAX);
+    return 1;
+}
+
+static void go_up(Panel *p, char *left) {
+    scpy(left, fs_base(p->cwd), PATHMAX);
+    parent_of(p->cwd, p->cwd);
+}
+
 void nc_main(void) {
     os_size(&cols, &rows);
     if (cols > 200) cols = 200;
     if (cols < 60 || rows < 12) { puts_("screen too small for nc (need 60x12)\n"); return; }
-    int sel = 0, top = 0;
-    char want[24] = "";
+    char saved[PATHMAX]; scpy(saved, fs_cwd(), PATHMAX);
+    for (int i = 0; i < 2; i++) { scpy(P[i].cwd, saved, PATHMAX); P[i].sel = P[i].top = P[i].quick = 0; }
+    act = 0;
+    char want[PATHMAX] = "";
     msg[0] = 0;
     os_cursor(0); os_clear();
     for (;;) {
-        rebuild();
-        if (want[0]) { for (int i = 0; i < nfiles; i++) if (!scmp(files[idx[i]].name, want)) sel = i; want[0] = 0; }
         int nvis = rows - 4;
-        if (sel >= nfiles) sel = nfiles - 1;
-        if (sel < 0) sel = 0;
-        if (sel < top) top = sel;
-        if (sel >= top + nvis) top = sel - nvis + 1;
-        File *cur = nfiles ? &files[idx[sel]] : 0;
-        draw_all(cur, sel, top);
+        for (int i = 0; i < 2; i++) {
+            build(&P[i]);
+            if (i == act && want[0]) { for (int k = 0; k < P[i].n; k++) if (!P[i].e[k].up && !scmp(fs_base(P[i].e[k].f->name), want)) P[i].sel = k; want[0] = 0; }
+            if (P[i].sel < P[i].top) P[i].top = P[i].sel;
+            if (P[i].sel >= P[i].top + nvis) P[i].top = P[i].sel - nvis + 1;
+        }
+        Panel *pa = &P[act];
+        fs_setcwd_abs(pa->cwd);                    /* names typed in dialogs are relative to the active panel */
+        draw_all();
         msg[0] = 0;
+        Ent *ce = cur_ent(pa); File *cur = cur_file(pa);
 
         u16 sc; CHAR16 c = os_readkey(&sc);
-        int act = 0;
-        if (sc == K_UP) sel--; else if (sc == K_DOWN) sel++;
-        else if (sc == K_PGUP) sel -= nvis; else if (sc == K_PGDN) sel += nvis;
-        else if (sc == K_HOME) sel = 0; else if (sc == K_END) sel = nfiles - 1;
-        else if (sc == K_F1) act = 'h'; else if (sc == K_F3) act = 'v'; else if (sc == K_F4) act = 'e';
-        else if (sc == K_F5) act = 'c'; else if (sc == K_F6) act = 'r'; else if (sc == K_F7) act = 'n';
-        else if (sc == K_F8) act = 'd'; else if (sc == K_F9) act = 'x';
-        else if (sc == K_F10 || sc == K_ESC) act = 'q';
-        else if (c == 13) act = cur && ends_c(cur->name) ? 'x' : 'v';
-        else if (c >= 'A' && c <= 'Z') act = c + 32;
-        else if (c >= 'a' && c <= 'z') act = c;
+        int a = 0;
+        if (sc == K_UP) pa->sel--; else if (sc == K_DOWN) pa->sel++;
+        else if (sc == K_PGUP) pa->sel -= nvis; else if (sc == K_PGDN) pa->sel += nvis;
+        else if (sc == K_HOME) pa->sel = 0; else if (sc == K_END) pa->sel = pa->n - 1;
+        else if (c == 9) act ^= 1;                                  /* Tab: switch panel */
+        else if (c == 8) { if (pa->cwd[0]) { go_up(pa, want); pa->sel = pa->top = 0; } }
+        else if (sc == K_F1) a = 'h'; else if (sc == K_F2) a = 'n'; else if (sc == K_F3) a = 'v'; else if (sc == K_F4) a = 'e';
+        else if (sc == K_F5) a = 'c'; else if (sc == K_F6) a = 'r'; else if (sc == K_F7) a = 'm'; else if (sc == K_F8) a = 'd';
+        else if (sc == K_F9) a = 'x'; else if (sc == K_F10 || sc == K_ESC) a = 'q';
+        else if (c == 13) {
+            if (ce && ce->up) { go_up(pa, want); pa->sel = pa->top = 0; }
+            else if (cur && cur->isdir) { scpy(pa->cwd, cur->name, PATHMAX); pa->sel = pa->top = 0; }
+            else a = cur && ends_c(cur->name) ? 'x' : 'v';
+        }
+        else if (c >= 'A' && c <= 'Z') a = c + 32;
+        else if (c >= 'a' && c <= 'z') a = c;
 
-        if (act == 'q') break;
-        if (act == 'h') { help(); continue; }
-        if (act == 'n') {
-            char nm[24] = "";
-            if (prompt("New file name: ", nm, 24)) {
+        if (a == 'q') break;
+        if (a == 'h') { help(); continue; }
+        if (a == 'p') { P[1 - act].quick ^= 1; continue; }
+        if (a == 'n') {
+            char nm[PATHMAX] = "";
+            if (prompt("New file name: ", nm, PATHMAX)) {
                 File *f = fs_create(nm);
-                if (!f) scpy(msg, "cannot create file (disk full or name too long)", 80);
-                else { disk_save(f); scpy(want, nm, 24); edit(f); }
+                if (!f) scpy(msg, "cannot create file (bad name or disk full)", 80);
+                else { disk_save(f); scpy(want, fs_base(f->name), PATHMAX); edit(f); }
+            }
+            continue;
+        }
+        if (a == 'm') {
+            char nm[PATHMAX] = "";
+            if (prompt("Make directory: ", nm, PATHMAX)) {
+                File *d = fs_mkdir(nm);
+                if (!d) scpy(msg, "cannot create directory (exists, bad name or disk full)", 80);
+                else scpy(want, fs_base(d->name), PATHMAX);
             }
             continue;
         }
         if (!cur) continue;
-        if (act == 'v') view(cur);
-        else if (act == 'e') edit(cur);
-        else if (act == 'x') run_file(cur);
-        else if (act == 'd') {
-            char q[60]; scpy(q, "Delete ", 10); scpy(q + 7, cur->name, 30);
-            if (confirm(q)) { scpy(msg, "deleted ", 10); scpy(msg + 8, cur->name, 30); fs_remove(cur); }
-        } else if (act == 'c' || act == 'r') {
-            char nm[24]; scpy(nm, cur->name, 24);
-            if (prompt(act == 'c' ? "Copy to: " : "Rename to: ", nm, 24)) {
-                if (!scmp(nm, cur->name)) scpy(msg, "same name - nothing done", 80);
-                else if (fs_find(nm)) scpy(msg, "a file with that name already exists", 80);
-                else {
-                    File *d = fs_create(nm);
-                    if (!d) scpy(msg, "cannot create file (disk full or name too long)", 80);
-                    else {
-                        for (UINTN i = 0; i < cur->len; i++) d->data[i] = cur->data[i];
-                        d->len = cur->len; d->data[d->len] = 0;
-                        if (!disk_save(d)) scpy(msg, "warning: could not write to disk", 80);
-                        else scpy(msg, act == 'c' ? "copied" : "renamed", 80);
-                        if (act == 'r') fs_remove(cur);
-                        scpy(want, nm, 24);
-                    }
-                }
+        if (a == 'v' || a == 'e' || a == 'x') {
+            if (cur->isdir) { scpy(msg, "that is a directory - press Enter to open it", 80); continue; }
+            if (a == 'v') view(cur); else if (a == 'e') edit(cur); else run_file(cur);
+        }
+        else if (a == 'd') {
+            char q[PATHMAX + 12]; scpy(q, cur->isdir ? "Delete directory " : "Delete ", 20); scpy(q + slen(q), fs_base(cur->name), 40);
+            if (confirm(q)) {
+                char nm[PATHMAX]; scpy(nm, fs_base(cur->name), PATHMAX);
+                if (cur->isdir) { if (fs_rmdir(cur)) { scpy(msg, "deleted ", 10); scpy(msg + 8, nm, 40); } else scpy(msg, "directory is not empty", 80); }
+                else { fs_remove(cur); scpy(msg, "deleted ", 10); scpy(msg + 8, nm, 40); }
+            }
+        } else if (a == 'c' || a == 'r') {
+            char src[PATHMAX], dst[PATHMAX]; scpy(src, cur->name, PATHMAX);
+            if (ask_dest(a == 'c' ? "Copy to: " : "Move/rename to: ", src, dst)) {
+                if (!scmp(src, dst)) scpy(msg, "same name - nothing done", 80);
+                else if (fs_find_abs(dst)) scpy(msg, "destination already exists", 80);
+                else if (!(a == 'c' ? fs_copy(src, dst) : fs_move(src, dst))) scpy(msg, "failed (bad destination, or a directory into itself)", 80);
+                else { scpy(msg, a == 'c' ? "copied" : "moved", 80); if (a == 'r') scpy(want, fs_base(dst), PATHMAX); }
             }
         }
     }
+    fs_setcwd_abs(saved);
     os_reset_color(); os_cursor(1); os_clear();
 }
 
