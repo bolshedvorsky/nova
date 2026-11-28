@@ -1,8 +1,8 @@
 /* Host-side harness: compiles src/cc.c natively and runs a .c file given as argv[1]. */
 #include <stdio.h>
 #include <stdlib.h>
-#include "../src/os.h"
-#include "../src/cc.h"
+#include "os.h"
+#include "cc.h"
 void putc16(CHAR16 c) { putchar((int)c); }
 void puts_(const char *s) { fputs(s, stdout); }
 void putnum(u64 n) { printf("%llu", n); }

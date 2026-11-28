@@ -3,10 +3,10 @@
  * <del> <esc> <enter> <bs> <f1>..<f10> <dump>  (<dump> prints the screen). */
 #include <stdio.h>
 #include <string.h>
-#include "../src/os.h"
-#include "../src/fs.h"
-#include "../src/cc.h"
-#include "../src/nc.h"
+#include "os.h"
+#include "fs.h"
+#include "cc.h"
+#include "nc.h"
 
 #define COLS 100
 #define ROWS 30

@@ -9,18 +9,19 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
 
 ## Architecture
 
-    src/kernel.c    boot (UEFI), console, keyboard, disk driver (FAT via UEFI), "core" commands
-    src/cmd.c       command registry: name, group, usage, help, handler  (+ module bookkeeping)
-    src/modules.c   THE MODULE LIST - one line per module
-    src/dos.c       "dos" module: dir type copy ren del more find sort wc hex fc set ...,
-                    plus pipes (|), redirection (> >>), %VAR% expansion, batch files
-    src/cccmd.c     "cc" module: cc, run        src/cc.c  the MiniC compiler + VM
-    src/nc.c        "nc" module: file manager
-    src/fs.c        RAM file store, mirrored to the boot disk
+    src/kernel/   the kernel: boot + console + keyboard + disk driver (kernel.c), command registry (cmd.c),
+                  module list (modules.c), shared interfaces (os.h, cmd.h)
+    src/fs/       file store, mirrored to the boot disk
+    src/shell/    "dos" module: dir type copy ren del more find sort wc hex fc set ..., pipes (|),
+                  redirection (> >>), %VAR% expansion, batch files
+    src/lang/     MiniC compiler + VM (cc.c) and its "cc" module commands (cccmd.c)
+    src/apps/     "nc" module: the file manager
+    tests/        host-side tests (`make test`) with fake console / keyboard
+    scripts/      VirtualBox disk + VM helpers
 
 **Adding a module**: write `foo.c` with `void foo_init(void)` that calls
 `cmd_register_all(table)` (see `cccmd.c` for a 40-line example), declare it in `cmd.h`,
-add one line to `modules.c`, add the object to `OBJS` in the Makefile. `help` and `mods`
+add one line to `modules.c`. (The Makefile picks up any `src/*/*.c` automatically.) `help` and `mods`
 pick it up automatically. Typing the name of a `.bat` or `.c` file also runs it, so MiniC
 programs and batch files are user-level extensions that need no rebuild.
 
@@ -38,9 +39,12 @@ Create `autoexec.bat` to run commands at every boot.
 
 ## Writing C programs inside MiniOS
     edit hello.c   (type lines; a single '.' saves)       run hello.c       or just:  hello
-Language: 64-bit `int`; globals, locals, `int a[N]`, functions, `if/else while for break continue return`;
+Language: `int`; globals, locals, `int a[N]`, functions, `if/else while for break continue return`;
 operators `+ - * / % < > <= >= == != && || !  = += -= *= /= ++ --`.
-Builtins: `print(n)` `putchar(c)` `prints("text")` `getchar()`. No pointers/structs/char/#include.
+Also `char`, pointers (`*p`, `&x`, `p[i]`, arrays decay to pointers; every value is one 64-bit slot, so `p+1` is the next element),
+string literals, and a built-in library: `strlen strcmp strcpy strcat atoi abs min max puts isdigit isalpha
+toupper tolower readline` (a program may redefine any of them).
+Builtins: `print(n)` `putchar(c)` `prints(str)` `getchar()`. No structs, `#include` or `printf`.
 
 ## nc - MiniOS Commander
 `F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` rename · `F7` new · `F8` delete ·
@@ -51,5 +55,5 @@ Files live in the root of the boot disk (`disk/minios.vdi`) and survive reboots.
 the OS binary on that disk; `FRESH=1 make disk` wipes it. Flat disk (no sub-directories), 64 files x 4 KB.
 
 ## Headless checks
-`make CFLAGS="... -DAUTONC"` starts nc at boot; `-DAUTOCMD -Itests` runs `tests/autocmd.inc` at boot
+`make EXTRA=-DAUTONC` starts nc at boot; `make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot
 (useful for screenshots, since VirtualBox cannot inject keys into the ARM guest).

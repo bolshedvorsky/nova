@@ -2,9 +2,9 @@
  * Uses the real registry (cmd.c), dos.c, fs.c and the compiler; console is stdout. */
 #include <stdio.h>
 #include <string.h>
-#include "../src/os.h"
-#include "../src/fs.h"
-#include "../src/cmd.h"
+#include "os.h"
+#include "fs.h"
+#include "cmd.h"
 
 void console_putc(CHAR16 c) { putchar((int)c); }
 /* like the kernel: everything goes through putc16 (defined in dos.c) so output capture works */
