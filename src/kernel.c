@@ -359,6 +359,18 @@ static const char S_DEMO[] =
     "echo Lines that mention main:\n"
     "type fib.c | find /n main\n";
 
+static const char S_STRINGS[] =
+    "/* strings, pointers and the built-in library */\n"
+    "char name[40];\n"
+    "int main() {\n"
+    "    prints(\"Your name? \");\n"
+    "    readline(name, 40);\n"
+    "    prints(\"Hello, \"); prints(name); prints(\"! (\");\n"
+    "    print(strlen(name));\n"
+    "    puts(\" letters)\");\n"
+    "    return 0;\n"
+    "}\n";
+
 static void seed_one(const char *name, const char *text) {
     if (fs_find(name)) return;            /* user's saved version wins */
     File *f = fs_create(name);
@@ -369,6 +381,7 @@ static void fs_seed(void) {
     seed_one("fib.c", S_FIB);
     seed_one("primes.c", S_PRIMES);
     seed_one("demo.bat", S_DEMO);
+    seed_one("strings.c", S_STRINGS);
 }
 
 /* copy first word of s into out, return pointer after it */

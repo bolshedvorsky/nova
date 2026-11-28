@@ -24,7 +24,7 @@ typedef long long i64;
 
 enum { T_EOF = 256, T_NUM, T_ID, T_STR, T_EQ, T_NE, T_LE, T_GE, T_AND, T_OR,
        T_INC, T_DEC, T_ADDEQ, T_SUBEQ, T_MULEQ, T_DIVEQ,
-       T_INT, T_VOID, T_IF, T_ELSE, T_WHILE, T_FOR, T_RET, T_BREAK, T_CONT };
+       T_INT, T_VOID, T_IF, T_ELSE, T_WHILE, T_FOR, T_RET, T_BREAK, T_CONT, T_CHAR };
 
 enum { O_PUSH, O_LADDR, O_LOAD, O_STORE, O_POP, O_DUP,
        O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_LT, O_GT, O_LE, O_GE, O_EQ, O_NE,
@@ -33,7 +33,7 @@ enum { O_PUSH, O_LADDR, O_LOAD, O_STORE, O_POP, O_DUP,
 
 typedef struct { int op; i64 a; } Ins;
 typedef struct { char name[32]; int global; int isarr; i64 off; } Sym;
-typedef struct { char name[32]; int addr; int nparams; int defined; } Fn;
+typedef struct { char name[32]; int addr; int nparams; int defined; int prel; } Fn;
 typedef struct { int pos; int fn; int nargs; int line; } Fix;
 typedef struct { int cont; int nbrk; int brk[MAXBRK]; } Loop;
 
@@ -46,6 +46,7 @@ static Fix   fixes[MAXFIX];  static int nfix;
 static Loop  loops[MAXLOOP]; static int nloops;
 static int   cur_nparams, nlocals;
 static int   lv_start, lv_end;
+static int   prelude_mode;
 
 static const char *p;
 static int  line, err, errline;
@@ -112,6 +113,7 @@ static void next(void) {
         tokname[n] = 0; tok = T_ID;
         if (str_eq(tokname, "int")) tok = T_INT;
         else if (str_eq(tokname, "void")) tok = T_VOID;
+        else if (str_eq(tokname, "char")) tok = T_CHAR;
         else if (str_eq(tokname, "if")) tok = T_IF;
         else if (str_eq(tokname, "else")) tok = T_ELSE;
         else if (str_eq(tokname, "while")) tok = T_WHILE;
@@ -144,7 +146,7 @@ static void next(void) {
     case '!': if (d == '=') { p++; tok = T_NE; } else tok = '!'; return;
     case '<': if (d == '=') { p++; tok = T_LE; } else tok = '<'; return;
     case '>': if (d == '=') { p++; tok = T_GE; } else tok = '>'; return;
-    case '&': if (d == '&') { p++; tok = T_AND; return; } error("unexpected '&'"); return;
+    case '&': if (d == '&') { p++; tok = T_AND; } else tok = '&'; return;
     case '|': if (d == '|') { p++; tok = T_OR; return; } error("unexpected '|'"); return;
     case '+': if (d == '+') { p++; tok = T_INC; } else if (d == '=') { p++; tok = T_ADDEQ; } else tok = '+'; return;
     case '-': if (d == '-') { p++; tok = T_DEC; } else if (d == '=') { p++; tok = T_SUBEQ; } else tok = '-'; return;
@@ -174,6 +176,18 @@ static int fn_find(const char *n) {
 }
 
 /* ---------- expressions ---------- */
+/* Copy a string literal into VM memory (global area, one slot per char); returns its address. */
+static i64 alloc_string(const char *str) {
+    i64 a = nglobals;
+    for (;;) {
+        if (nglobals >= MEMSZ / 2) { error("globals too large"); return 0; }
+        mem[nglobals++] = (u8)*str;
+        if (!*str) break;
+        str++;
+    }
+    return a;
+}
+
 static void parse_assign(void);
 
 static void incdec(int start, int d, int post) {
@@ -191,10 +205,7 @@ static void parse_call(const char *name) {
         emit(name[1] == 'r' ? O_PRINT : O_PUTC, 0); return;
     }
     if (str_eq(name, "getchar")) { expect(')'); emit(O_GETC, 0); return; }
-    if (str_eq(name, "prints")) {
-        if (tok != T_STR) { error("prints needs a string literal"); return; }
-        emit(O_PRINTS, tokval); next(); expect(')'); return;
-    }
+    if (str_eq(name, "prints")) { parse_assign(); expect(')'); emit(O_PRINTS, 0); return; }
     int nargs = 0;
     if (tok != ')') for (;;) { parse_assign(); nargs++; if (tok == ',') { next(); continue; } break; }
     expect(')');
@@ -207,7 +218,7 @@ static void parse_call(const char *name) {
 static void parse_primary(void) {
     if (tok == T_NUM) { emit(O_PUSH, tokval); next(); return; }
     if (tok == '(') { next(); parse_assign(); expect(')'); return; }
-    if (tok == T_STR) { error("strings only allowed inside prints()"); return; }
+    if (tok == T_STR) { emit(O_PUSH, alloc_string(strpool + tokval)); next(); return; }
     if (tok != T_ID) { error("expected expression"); return; }
     char name[32]; str_cpy(name, tokname, 32); next();
     if (tok == '(') { parse_call(name); return; }
@@ -215,10 +226,11 @@ static void parse_primary(void) {
     Sym *s = lookup(name);
     if (!s) { error("undeclared variable"); return; }
     emit(s->global ? O_PUSH : O_LADDR, s->off);
+    if (s->isarr && tok != '[') return;           /* array name decays to its address */
     if (tok == '[') {
-        if (!s->isarr) { error("not an array"); return; }
+        if (!s->isarr) emit(O_LOAD, 0);            /* pointer variable: index from its value */
         next(); parse_assign(); expect(']'); emit(O_ADD, 0);
-    } else if (s->isarr) { error("array needs an index"); return; }
+    }
     emit(O_LOAD, 0);
     lv_start = start; lv_end = ncode;
     if (tok == T_INC || tok == T_DEC) { incdec(start, tok == T_INC ? 1 : -1, 1); next(); }
@@ -228,6 +240,15 @@ static void parse_unary(void) {
     if (tok == '-') { next(); parse_unary(); emit(O_NEG, 0); return; }
     if (tok == '!') { next(); parse_unary(); emit(O_NOT, 0); return; }
     if (tok == '+') { next(); parse_unary(); return; }
+    if (tok == '*') {                              /* dereference: *p  (assignable) */
+        int start = ncode; next(); parse_unary(); emit(O_LOAD, 0);
+        lv_start = start; lv_end = ncode; return;
+    }
+    if (tok == '&') {                              /* address-of: &x, &a[i] */
+        int start = ncode; next(); parse_unary();
+        if (!(lv_start == start && lv_end == ncode)) { error("& needs a variable"); return; }
+        ncode--; lv_start = lv_end = -1; return;
+    }
     if (tok == T_INC || tok == T_DEC) {
         int d = tok == T_INC ? 1 : -1, start = ncode;
         next(); parse_unary(); incdec(start, d, 0); return;
@@ -304,8 +325,9 @@ static void parse_block(void) {
 }
 
 static void parse_local_decl(void) {
-    next();  /* int */
+    next();  /* int / char */
     for (;;) {
+        while (tok == '*') next();
         if (tok != T_ID) { error("expected variable name"); return; }
         char n[32]; str_cpy(n, tokname, 32); next();
         if (tok == '[') {
@@ -331,7 +353,7 @@ static void parse_stmt(void) {
     switch (tok) {
     case '{': parse_block(); return;
     case ';': next(); return;
-    case T_INT: parse_local_decl(); expect(';'); return;
+    case T_INT: case T_CHAR: parse_local_decl(); expect(';'); return;
     case T_IF: {
         next(); expect('('); parse_assign(); expect(')');
         int jz = emit(O_JZ, 0); parse_stmt();
@@ -354,7 +376,7 @@ static void parse_stmt(void) {
         if (nloops >= MAXLOOP) { error("loops nested too deeply"); return; }
         next(); expect('(');
         int mark = nsyms;
-        if (tok == T_INT) parse_local_decl();
+        if (tok == T_INT || tok == T_CHAR) parse_local_decl();
         else if (tok != ';') { parse_assign(); emit(O_POP, 0); }
         expect(';');
         int top = ncode, jz = -1;
@@ -394,11 +416,13 @@ static void parse_function(const char *name) {
     char pn[8][32]; int np = 0;
     if (tok == T_VOID) next();
     else if (tok != ')') for (;;) {
-        if (tok != T_INT) { error("expected 'int' in parameter list"); return; }
+        if (tok != T_INT && tok != T_CHAR) { error("expected 'int' or 'char' in parameter list"); return; }
         next();
+        while (tok == '*') next();
         if (tok != T_ID) { error("expected parameter name"); return; }
         if (np >= 8) { error("too many parameters"); return; }
         str_cpy(pn[np++], tokname, 32); next();
+        if (tok == '[') { next(); expect(']'); }       /* int a[] == pointer */
         if (tok == ',') { next(); continue; }
         break;
     }
@@ -406,7 +430,8 @@ static void parse_function(const char *name) {
     int fi = fn_find(name);
     if (err) return;
     if (tok == ';') { next(); if (!fns[fi].defined) fns[fi].nparams = np; return; }
-    if (fns[fi].defined) { error("function defined twice"); return; }
+    if (fns[fi].defined && !(fns[fi].prel && !prelude_mode)) { error("function defined twice"); return; }
+    fns[fi].prel = prelude_mode;                  /* library functions may be overridden by the program */
     fns[fi].defined = 1; fns[fi].nparams = np; fns[fi].addr = ncode;
     cur_nparams = np; nlocals = 0; nloops = 0;
     int mark = nsyms;
@@ -433,13 +458,17 @@ static void parse_global(const char *first) {
             int off = nglobals++; addsym(n, 1, 0, off);
             if (tok == '=') {
                 next(); int neg = 0;
-                if (tok == '-') { neg = 1; next(); }
-                if (tok != T_NUM) { error("global initializer must be a number"); return; }
-                mem[off] = neg ? -tokval : tokval; next();
+                if (tok == T_STR) { mem[off] = alloc_string(strpool + tokval); next(); }
+                else {
+                    if (tok == '-') { neg = 1; next(); }
+                    if (tok != T_NUM) { error("global initializer must be a number or string"); return; }
+                    mem[off] = neg ? -tokval : tokval; next();
+                }
             }
         }
         if (tok == ',') {
             next();
+            while (tok == '*') next();
             if (tok != T_ID) { error("expected variable name"); return; }
             str_cpy(n, tokname, 32); next(); continue;
         }
@@ -448,19 +477,45 @@ static void parse_global(const char *first) {
     expect(';');
 }
 
-int cc_compile(const char *src) {
-    for (int i = 0; i < MEMSZ; i++) mem[i] = 0;
-    ncode = nsyms = nfns = nfix = nstr = nglobals = nloops = 0;
-    err = 0; line = 1; p = src; lv_start = lv_end = -1;
-    emit(O_CALL, 0); emit(O_HALT, 0);          /* prelude: call main, then halt */
-    next();
+/* Library written in MiniC itself; compiled before every program. Programs may redefine any of it. */
+static const char prelude[] =
+    "int strlen(char *s) { int n = 0; while (s[n]) n++; return n; }\n"
+    "int strcmp(char *a, char *b) { int i = 0; while (a[i] && a[i] == b[i]) i++; return a[i] - b[i]; }\n"
+    "int strcpy(char *d, char *s) { int i = 0; while (s[i]) { d[i] = s[i]; i++; } d[i] = 0; return i; }\n"
+    "int strcat(char *d, char *s) { int n = strlen(d); return n + strcpy(d + n, s); }\n"
+    "int atoi(char *s) { int n = 0; int i = 0; int neg = 0; if (s[0] == '-') { neg = 1; i = 1; }\n"
+    "  while (s[i] >= '0' && s[i] <= '9') { n = n * 10 + s[i] - '0'; i++; } if (neg) return -n; return n; }\n"
+    "int abs(int x) { if (x < 0) return -x; return x; }\n"
+    "int min(int a, int b) { if (a < b) return a; return b; }\n"
+    "int max(int a, int b) { if (a > b) return a; return b; }\n"
+    "int puts(char *s) { prints(s); putchar(10); return 0; }\n"
+    "int isdigit(int c) { return c >= '0' && c <= '9'; }\n"
+    "int isalpha(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }\n"
+    "int toupper(int c) { if (c >= 'a' && c <= 'z') return c - 32; return c; }\n"
+    "int tolower(int c) { if (c >= 'A' && c <= 'Z') return c + 32; return c; }\n"
+    "int readline(char *buf, int max) { int n = 0; int c = getchar();\n"
+    "  while (c != 10 && n < max - 1) { if (c == 8) { if (n > 0) n--; } else { buf[n] = c; n++; } c = getchar(); }\n"
+    "  buf[n] = 0; return n; }\n";
+
+static void parse_unit(const char *text) {
+    p = text; line = 1; next();
     while (tok != T_EOF && !err) {
-        if (tok != T_INT && tok != T_VOID) { error("expected function or variable declaration"); break; }
+        if (tok != T_INT && tok != T_VOID && tok != T_CHAR) { error("expected function or variable declaration"); break; }
         next();
+        while (tok == '*') next();
         if (tok != T_ID) { error("expected a name"); break; }
         char name[32]; str_cpy(name, tokname, 32); next();
         if (tok == '(') parse_function(name); else parse_global(name);
     }
+}
+
+int cc_compile(const char *src) {
+    for (int i = 0; i < MEMSZ; i++) mem[i] = 0;
+    ncode = nsyms = nfns = nfix = nstr = nglobals = nloops = 0;
+    err = 0; lv_start = lv_end = -1;
+    emit(O_CALL, 0); emit(O_HALT, 0);          /* prelude: call main, then halt */
+    prelude_mode = 1; parse_unit(prelude);
+    prelude_mode = 0; if (!err) parse_unit(src);
     if (!err) {
         for (int i = 0; i < nfix; i++) {
             Fn *f = &fns[fixes[i].fn];
@@ -540,7 +595,11 @@ long long cc_run(void) {
             putc16('\n'); mem[sp - 1] = 0; break;
         }
         case O_PUTC:   putc16((CHAR16)mem[sp - 1]); mem[sp - 1] = 0; break;
-        case O_PRINTS: puts_(strpool + i->a); mem[sp++] = 0; break;
+        case O_PRINTS: {                       /* pop address, print NUL-terminated string from VM memory */
+            i64 a = mem[sp - 1];
+            while (a >= 0 && a < MEMSZ && mem[a]) { putc16((CHAR16)mem[a]); a++; }
+            mem[sp - 1] = 0; break;
+        }
         case O_GETC: { i64 c = os_getchar(); putc16((CHAR16)c); mem[sp++] = c; break; }
         case O_HALT: return mem[sp - 1];
         default: fault = "corrupt bytecode"; goto done;
