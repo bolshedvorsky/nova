@@ -1,0 +1,39 @@
+# windows: drag, clamp, minimise, restore, maximise, cascade, tile, Tab
+<state>
+<drag 160,48,200,100>
+<state>
+# dragging far off screen clamps so the window stays inside the workspace
+<drag 200,100,639,399>
+<state>
+# minimise Accessories with its button, then restore by double click on the icon
+<click 608,48>
+<state>
+<f10><right><right><down><enter>
+<png minimised>
+<dbl 38,365>
+<state>
+# maximise Accessories (button), then restore with the same button
+<click 626,48>
+<state>
+<png maximised>
+<click 626,48>
+<state>
+# window menu: Cascade, Tile
+<f10><right><right><enter>
+<state>
+<png cascade>
+<f10><right><right><down><enter>
+<state>
+# Tab cycles groups; PgUp goes back
+<tab><state><pgup><pgup><state>
+# Window menu lists the groups: 4 picks Applications and brings it to front
+<f10><right><right>4
+<state>
+# double click on a title bar maximises; system menu: F9 then Close iconises a group
+<dbl 100,48>
+<state>
+<f9><up><enter>
+<state>
+# Options: Auto Arrange off keeps slots by window number
+<f10><right><enter>
+<state>

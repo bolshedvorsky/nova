@@ -5,7 +5,7 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
 
     brew install lld          # one-time (needs llvm too)
     make run                  # build, create the VM "Nova", boot it
-    make test                 # run the host-side tests (compiler, DOS layer, nc)
+    make test                 # run the host-side tests (compiler, DOS layer, nc, editor, desktop)
 
 ## Architecture
 
@@ -16,6 +16,7 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
                   redirection (> >>), %VAR% expansion, batch files
     src/lang/     MiniC compiler + VM (cc.c) and its "cc" module commands (cccmd.c)
     src/apps/     "nc" module: the file manager
+    src/gui/      "gui" module: Program Manager desktop (gui.c) on a small 2D layer (gfx.c)
     tests/        host-side tests (`make test`) with fake console / keyboard
     scripts/      VirtualBox disk + VM helpers
 
@@ -59,6 +60,33 @@ game instead, copy `doom1.wad` to the disk and run `apps/doom -iwad doom1.wad`.
 The port is `ports/doom/`: a ~270-line C library on UEFI services, the platform layer (graphics output, timer,
 input, file access) and `uefi.h`. The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
+
+## Desktop (gui)
+`gui` opens a Windows 3.1 style **Program Manager** (needs a graphics output; mouse and keyboard). Group windows
+(Main, Accessories, Games, Applications) hold program icons; the built-in Clock and Calculator open as floating windows.
+
+    Mouse     click selects, double click launches an icon / restores a minimised group, drag title bars,
+              [v] [^] buttons minimise / maximise, double click a title bar to maximise, click the box at the left of a
+              title bar for the system menu (double click closes), click menus, hover highlights entries
+    Keyboard  arrows/Home/End select an icon, Enter launches, Tab / PgDn next group window, PgUp previous,
+              F10 menus (arrows, Enter, Esc, or the underlined letter), F9 system menu of the active window,
+              Esc closes dialogs and menus (Esc clears the calculator, closes the clock)
+    Menus     File: Open, Run..., Exit Nova...   Options: Auto Arrange   Window: Cascade, Tile, group list   Help: About
+    Calculator  buttons or keys 0-9 . + - * / = Enter, c / Esc clear, Del clear entry, Backspace, q sqrt, r 1/x, n +/-, % 
+    Programs  text-mode and native programs take over the screen like DOS apps under Windows 3.1: the desktop leaves
+              graphics, runs the command, says "Press any key to return to the desktop..." and comes back.
+              "Command Prompt" starts a nested shell (`command`; type `exit` to return).
+
+Extra groups and items come from an optional `/progman.ini` on the disk (`;` comments):
+
+    [Tools]
+    Notes=edit notes.txt
+    Memory=mem
+
+The icon is chosen from the command (`nc`, `edit`, `apps/...`, `run x.c`, ...); `@clock`, `@calc` and `@run` are built in.
+The picture is a 640x400 off-screen buffer (`src/gui/gfx.c`: 5x7 font, bevels, icons) that the kernel scales by an integer factor
+and blits with the Graphics Output Protocol (`os_gfx_*`); the pointer is the Absolute (tablet) or Simple (mouse) protocol, whichever reports.
+`tests/host_gui.c` runs the real desktop code on the host with a scripted mouse/keyboard and writes PNG snapshots to `build/gui/`.
 
 ## Text editors
 Two full-screen editors share one core (buffer, undo history, search, clipboard):

@@ -9,6 +9,7 @@ const Module modules[] = {
     { "exec", "run native ARM64 programs (.efi)",                         exec_init   },
     { "edit", "full-screen text editor",                                  edit_init   },
     { "nc",   "Nova Commander file manager",                            nc_init     },
+    { "gui",  "Program Manager desktop (mouse + keyboard)",             gui_init    },
 };
 const int n_modules = (int)(sizeof modules / sizeof modules[0]);
 
