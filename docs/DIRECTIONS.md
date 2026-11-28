@@ -1,0 +1,88 @@
+# Nova - directions
+
+A high-level map of where Nova is, where it is going and why. Details live in the README and the source; this file is
+about *direction*. Keep it short and update it when a decision changes.
+
+## What Nova is
+A small hand-built operating system for **ARM64 UEFI**, developed and run as a VirtualBox VM on Apple Silicon. It
+boots straight from the firmware into a DOS-flavoured command-line shell, has its own file system layer on top of a
+FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 3.1-style
+desktop, a C compiler, Doom, an original strategy game). It is a learning/hobby system: clarity and
+verifiability matter more than completeness.
+
+## Principles
+1. **Every application is its own program.** `nc`, the editors, the desktop, Doom, the compilers and the games are all
+   native programs in `/apps`, started the same way. There are no kernel-module exceptions. The kernel holds only
+   boot, the console shell and the small services interface programs need.
+2. **POSIX-style where it makes sense.** Nova runs one program at a time in one address space (no MMU processes, no
+   preemption), so we provide a *POSIX-style single-process* API on a reusable C library rather than pretending to be
+   a Unix. What is emulated, stubbed or unsupported is documented, never hidden.
+3. **Reusable libraries, thin programs.** Shared code lives in `libs/` (the C library, then the POSIX layer);
+   programs link it. Platform glue (graphics, pointer, timer, files) is isolated behind small interfaces so logic can be
+   tested on the host.
+4. **Verify on the real thing.** Host tests (fake console/screen/keyboard, golden outputs, sanitizers) catch logic
+   bugs; only the VM catches firmware and target bugs (32-bit `long`, compiler self-calls, GOP/pointer behaviour).
+   A feature is not "done" until it has run in the VM. Always check exit codes, never just grep for "OK".
+5. **Originality and licensing.** No proprietary assets or code. Third-party engines (doomgeneric, Freedoom) are
+   fetched by script and never committed; games use original art and names.
+6. **Commit as we go.** Small, tested commits with clear messages. Parallel work happens on agent branches in isolated
+   worktrees and is merged only after build + tests pass.
+
+## Architecture: today and target
+Today the kernel still contains some applications as built-in modules; the target removes them.
+
+| Layer | Today | Target |
+|---|---|---|
+| Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
+| Kernel (`src/kernel`) | boot, console, disk driver, command registry, shell dispatch | boot, console, shell, **services protocol** (run command, cwd/env, file resync, spawn) |
+| File store (`src/fs`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the POSIX file API; kernel resyncs after programs run |
+| Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
+| Libraries (`libs/`) | `libc` (freestanding, tested against the host libc) | + `posix` (fds, dirs, stat, process emulation) |
+| Applications | **in kernel:** nc, edit/nano, gui, MiniC `cc` - **separate:** Doom, Quine `qcc`, Realms, samples | **all separate programs** in `/apps` |
+
+## Roadmap
+**Now**
+- POSIX Tier 1 (in progress): kernel services protocol, file descriptors, pipes, stat/dirent, cwd/env, time, `errno`,
+  `popen`/`system`, `posix_spawn`, `vfork`+`exec` emulation via `setjmp`/`longjmp`, minimal signals, a conformance
+  self-test program.
+- Verify in the VM the pieces merged but not yet run there: Doom on the shared C library, Nova Realms (display, mouse,
+  speed, keys), and the ported Quine compiler running *on* Nova.
+
+**Next**
+- **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano` first
+  (fewest dependencies), then `nc`, then the desktop (which launches other programs through the spawn service), then
+  the MiniC compiler. Add `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
+- Quine stage B: compile Quine with Quine on Nova and reach the self-hosting fixed point there; feed Nova's own
+  programs through it.
+- Add Nova Realms (and other apps) to the desktop's groups.
+
+**Later**
+- POSIX Tier 2: cooperative pthreads (green threads), signals delivered at safe points, `select`/`poll`, `termios`.
+- POSIX Tier 3: a POSIX `sh` and standard utilities (`ls`, `cat`, `cp`, `grep`, `sed`, `awk`, ...), then retire the
+  built-in shell tools.
+- Programs the system should be able to host: a larger set of ported software once the POSIX layer is solid.
+
+**Open questions**
+- Real Warcraft I via the War1gus/Stratagus engine: needs a freestanding C++ runtime and an SDL shim plus the user's own
+  game data. A feasibility spike would decide; the original game "Nova Realms" is the delivered alternative.
+- Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
+- Sound (none today), networking (none, out of scope for now), and real preemption (needs an MMU/scheduler design).
+
+## Status (what is verified where)
+| Area | Host tests | Real VM |
+|---|---|---|
+| Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
+| Editors (`edit`, `nano`), file manager (`nc`) | yes | yes |
+| MiniC compiler (struct, printf, pointers) | yes | yes |
+| C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
+| Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
+| Desktop (`gui`) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
+| Quine compiler port | yes (emulator, fixed point) | programs compiled on the Mac run in the VM; on-Nova compile pending |
+| Nova Realms | yes (sims + UI) | **not yet run** |
+| POSIX Tier 1 | in progress | - |
+
+## How we work
+- Work in small commits; keep `make` warning-free and `make test` at exit code 0.
+- Use isolated agent worktrees for parallel features; one owner of the VM for verification at a time.
+- Record decisions here (name: **Nova**, chosen over MiniOS; target: ARM64 UEFI because the host is Apple Silicon;
+  USB keyboard because the ARM firmware has no PS/2 driver; original game and art instead of porting proprietary titles).
