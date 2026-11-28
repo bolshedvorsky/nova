@@ -413,6 +413,22 @@ static const char S_STRINGS[] =
     "    return 0;\n"
     "}\n";
 
+static const char S_STRUCTS[] =
+    "/* structs and printf */\n"
+    "struct Point { int x; int y; };\n"
+    "struct Node { int val; struct Node *next; };\n"
+    "struct Node pool[3];\n"
+    "\n"
+    "int main() {\n"
+    "    struct Point p; p.x = 3; p.y = 4;\n"
+    "    printf(\"point (%d, %d), distance^2 = %d\\n\", p.x, p.y, p.x * p.x + p.y * p.y);\n"
+    "    for (int i = 0; i < 3; i++) { pool[i].val = i * 100; if (i < 2) pool[i].next = &pool[i + 1]; }\n"
+    "    struct Node *n = pool; int total = 0;\n"
+    "    while (n) { printf(\"node %3d\\n\", n->val); total += n->val; n = n->next; }\n"
+    "    printf(\"total = %d, hex = 0x%x\\n\", total, total);\n"
+    "    return 0;\n"
+    "}\n";
+
 static void seed_one(const char *name, const char *text) {
     if (fs_find(name)) return;            /* user's saved version wins */
     File *f = fs_create(name);
@@ -424,6 +440,7 @@ static void fs_seed(void) {
     seed_one("primes.c", S_PRIMES);
     seed_one("demo.bat", S_DEMO);
     seed_one("strings.c", S_STRINGS);
+    seed_one("structs.c", S_STRUCTS);
 }
 
 /* copy first word of s into out, return pointer after it */

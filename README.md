@@ -39,12 +39,21 @@ Create `autoexec.bat` to run commands at every boot.
 
 ## Writing C programs inside MiniOS
     edit hello.c   (type lines; a single '.' saves)       run hello.c       or just:  hello
-Language: `int`; globals, locals, `int a[N]`, functions, `if/else while for break continue return`;
-operators `+ - * / % < > <= >= == != && || !  = += -= *= /= ++ --`.
-Also `char`, pointers (`*p`, `&x`, `p[i]`, arrays decay to pointers; every value is one 64-bit slot, so `p+1` is the next element),
-string literals, and a built-in library: `strlen strcmp strcpy strcat atoi abs min max puts isdigit isalpha
-toupper tolower readline` (a program may redefine any of them).
-Builtins: `print(n)` `putchar(c)` `prints(str)` `getchar()`. No structs, `#include` or `printf`.
+
+MiniC is a C subset compiled to bytecode. Everything is one 64-bit slot (so `char` is just a small `int`).
+
+- **Types**: `int`, `char`, pointers (`*p`, `&x`, `p[i]`; arrays decay to pointers; `p+1` is the next *slot*),
+  `struct` (by value, nested, arrays of structs, self-referential pointers; `s.x`, `p->x`, `a[i].x`, `sizeof`).
+  Structs are passed by pointer, and struct variables cannot be initialised or assigned as a whole.
+- **Statements**: `if/else while for break continue return`, locals anywhere, globals with number/string initialisers.
+- **Operators**: `+ - * / % < > <= >= == != && || !  = += -= *= /= ++ --  * & . ->`.
+- **Output/input**: `printf` (`%d %i %u %x %X %c %s %%`, width, `-` and `0` flags), `print(n)`, `putchar(c)`,
+  `prints(str)`, `getchar()`.
+- **Library** (written in MiniC, overridable): `strlen strcmp strcpy strcat atoi abs min max puts isdigit isalpha
+  toupper tolower readline`.
+- **Limits**: 32768 instructions, 262144 slots of memory (arrays up to 65536 elements), 1024 symbols,
+  256 functions, 8 parameters. Address 0 is NULL: dereferencing it is a runtime error. No `#include`, `typedef`,
+  floats, or function pointers.
 
 ## nc - MiniOS Commander
 Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c` file / views any other file),
@@ -56,8 +65,8 @@ Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
 ## Files and persistence
 Files and directories live on the boot disk (`disk/minios.vdi`, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
-relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 128 entries, 4 KB per file,
-paths up to 47 characters, 6 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
+relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 256 KB per file,
+paths up to 95 characters, 12 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
 
 ## Headless checks
 `make EXTRA=-DAUTONC` starts nc at boot; `make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot

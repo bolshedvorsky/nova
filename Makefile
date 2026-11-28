@@ -27,7 +27,8 @@ $(EFI): $(OBJS)
 HOSTCC := clang -O1 -Wno-missing-field-initializers $(INC)
 test:
 	@mkdir -p $(BUILD)
-	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c src/lang/cc.c && $(BUILD)/hosttest tests/cases/a.c | diff - tests/cases/a.expected && $(BUILD)/hosttest tests/cases/b.c | diff - tests/cases/b.expected && echo "compiler: OK"
+	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c src/lang/cc.c
+	@for t in a b c d e; do $(BUILD)/hosttest tests/cases/$$t.c | diff - tests/cases/$$t.expected || exit 1; done; echo "compiler: OK"
 	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/lang/cccmd.c src/lang/cc.c
 	$(BUILD)/hostdos tests/cases/dos.in | diff - tests/cases/dos.expected && echo "dos layer: OK"
 	$(HOSTCC) -o $(BUILD)/hostnc tests/host_nc.c src/apps/nc.c src/fs/fs.c src/lang/cc.c src/kernel/cmd.c

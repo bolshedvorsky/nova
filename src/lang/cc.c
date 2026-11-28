@@ -13,26 +13,32 @@
 
 typedef long long i64;
 
-#define MAXCODE 8192
-#define MEMSZ   65536
-#define MAXSYM  256
-#define MAXFN   64
-#define MAXFIX  512
-#define STRPOOL 4096
-#define MAXLOOP 16
-#define MAXBRK  32
+#define MAXCODE 32768
+#define MEMSZ   262144
+#define MAXSYM  1024
+#define MAXFN   256
+#define MAXFIX  4096
+#define STRPOOL 16384
+#define MAXLOOP 32
+#define MAXBRK  64
+#define MAXSTRUCT 64
+#define MAXMEM  32
+#define MAXARR  65536
 
 enum { T_EOF = 256, T_NUM, T_ID, T_STR, T_EQ, T_NE, T_LE, T_GE, T_AND, T_OR,
        T_INC, T_DEC, T_ADDEQ, T_SUBEQ, T_MULEQ, T_DIVEQ,
-       T_INT, T_VOID, T_IF, T_ELSE, T_WHILE, T_FOR, T_RET, T_BREAK, T_CONT, T_CHAR };
+       T_INT, T_VOID, T_IF, T_ELSE, T_WHILE, T_FOR, T_RET, T_BREAK, T_CONT, T_CHAR,
+       T_STRUCT, T_SIZEOF, T_ARROW };
 
 enum { O_PUSH, O_LADDR, O_LOAD, O_STORE, O_POP, O_DUP,
        O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_LT, O_GT, O_LE, O_GE, O_EQ, O_NE,
        O_NEG, O_NOT, O_JMP, O_JZ, O_JNZ, O_CALL, O_RET, O_ENTER,
-       O_PRINT, O_PUTC, O_PRINTS, O_GETC, O_HALT };
+       O_PRINT, O_PUTC, O_PRINTS, O_GETC, O_HALT, O_PRINTF };
 
 typedef struct { int op; i64 a; } Ins;
-typedef struct { char name[32]; int global; int isarr; i64 off; } Sym;
+typedef struct { char name[32]; int global; int isarr; i64 off; int sidx; int ptr; i64 slots; } Sym;   /* sidx: struct type or -1 */
+typedef struct { char name[32]; int off, sidx, ptr, isarr; i64 count; } Mem;                      /* a struct member */
+typedef struct { char name[32]; int size, nmem, defined; Mem mem[MAXMEM]; } StructDef;
 typedef struct { char name[32]; int addr; int nparams; int defined; int prel; } Fn;
 typedef struct { int pos; int fn; int nargs; int line; } Fix;
 typedef struct { int cont; int nbrk; int brk[MAXBRK]; } Loop;
@@ -44,6 +50,8 @@ static Sym   syms[MAXSYM];   static int nsyms;
 static Fn    fns[MAXFN];     static int nfns;
 static Fix   fixes[MAXFIX];  static int nfix;
 static Loop  loops[MAXLOOP]; static int nloops;
+static StructDef structs[MAXSTRUCT]; static int nstructs;
+static int   sv_start, sv_end;        /* code range of an expression that is exactly a struct address */
 static int   cur_nparams, nlocals;
 static int   lv_start, lv_end;
 static int   prelude_mode;
@@ -114,6 +122,8 @@ static void next(void) {
         if (str_eq(tokname, "int")) tok = T_INT;
         else if (str_eq(tokname, "void")) tok = T_VOID;
         else if (str_eq(tokname, "char")) tok = T_CHAR;
+        else if (str_eq(tokname, "struct")) tok = T_STRUCT;
+        else if (str_eq(tokname, "sizeof")) tok = T_SIZEOF;
         else if (str_eq(tokname, "if")) tok = T_IF;
         else if (str_eq(tokname, "else")) tok = T_ELSE;
         else if (str_eq(tokname, "while")) tok = T_WHILE;
@@ -149,10 +159,10 @@ static void next(void) {
     case '&': if (d == '&') { p++; tok = T_AND; } else tok = '&'; return;
     case '|': if (d == '|') { p++; tok = T_OR; return; } error("unexpected '|'"); return;
     case '+': if (d == '+') { p++; tok = T_INC; } else if (d == '=') { p++; tok = T_ADDEQ; } else tok = '+'; return;
-    case '-': if (d == '-') { p++; tok = T_DEC; } else if (d == '=') { p++; tok = T_SUBEQ; } else tok = '-'; return;
+    case '-': if (d == '-') { p++; tok = T_DEC; } else if (d == '=') { p++; tok = T_SUBEQ; } else if (d == '>') { p++; tok = T_ARROW; } else tok = '-'; return;
     case '*': if (d == '=') { p++; tok = T_MULEQ; } else tok = '*'; return;
     case '/': if (d == '=') { p++; tok = T_DIVEQ; } else tok = '/'; return;
-    case '%': case '(': case ')': case '{': case '}': case '[': case ']': case ';': case ',':
+    case '%': case '(': case ')': case '{': case '}': case '[': case ']': case ';': case ',': case '.':
         tok = c; return;
     default: error("unexpected character");
     }
@@ -163,10 +173,75 @@ static Sym *lookup(const char *n) {
     for (int i = nsyms - 1; i >= 0; i--) if (str_eq(syms[i].name, n)) return &syms[i];
     return 0;
 }
-static void addsym(const char *n, int global, int isarr, i64 off) {
+static void addsym_t(const char *n, int global, int isarr, i64 off, int sidx, int ptr, i64 slots) {
     if (nsyms >= MAXSYM) { error("too many symbols"); return; }
     str_cpy(syms[nsyms].name, n, 32);
-    syms[nsyms].global = global; syms[nsyms].isarr = isarr; syms[nsyms].off = off; nsyms++;
+    syms[nsyms].global = global; syms[nsyms].isarr = isarr; syms[nsyms].off = off;
+    syms[nsyms].sidx = sidx; syms[nsyms].ptr = ptr; syms[nsyms].slots = slots; nsyms++;
+}
+
+/* ---- struct types ---- */
+static int struct_find(const char *n) {
+    for (int i = 0; i < nstructs; i++) if (str_eq(structs[i].name, n)) return i;
+    return -1;
+}
+static int struct_declare(const char *n) {
+    int i = struct_find(n);
+    if (i >= 0) return i;
+    if (nstructs >= MAXSTRUCT) { error("too many struct types"); return 0; }
+    str_cpy(structs[nstructs].name, n, 32); structs[nstructs].size = 0; structs[nstructs].nmem = 0; structs[nstructs].defined = 0;
+    return nstructs++;
+}
+static Mem *member_find(int si, const char *n) {
+    for (int i = 0; i < structs[si].nmem; i++) if (str_eq(structs[si].mem[i].name, n)) return &structs[si].mem[i];
+    return 0;
+}
+/* parse "int" / "char" / "void" / "struct Name"; *sidx = struct index or -1. Returns 0 if tok is not a type. */
+static int parse_type(int *sidx) {
+    if (tok == T_INT || tok == T_CHAR || tok == T_VOID) { *sidx = -1; next(); return 1; }
+    if (tok == T_STRUCT) {
+        next();
+        if (tok != T_ID) { error("expected a struct name"); return 0; }
+        *sidx = struct_declare(tokname); next(); return 1;
+    }
+    return 0;
+}
+static i64 type_slots(int sidx, int ptr) {                      /* slots one value of this type occupies */
+    if (sidx < 0 || ptr) return 1;
+    if (structs[sidx].size == 0) { error("struct is not defined (or contains itself)"); return 1; }
+    return structs[sidx].size;
+}
+static void parse_struct_def(int si) {                          /* tok == '{' */
+    next();
+    StructDef *sd = &structs[si];
+    if (sd->defined) { error("struct defined twice"); return; }
+    sd->defined = 1;
+    int off = 0;
+    while (tok != '}' && tok != T_EOF && !err) {
+        int msi;
+        if (!parse_type(&msi)) { error("expected a member type"); return; }
+        for (;;) {
+            int ptr = 0, isarr = 0; i64 count = 1;
+            while (tok == '*') { ptr = 1; next(); }
+            if (tok != T_ID) { error("expected a member name"); return; }
+            char mn[32]; str_cpy(mn, tokname, 32); next();
+            if (tok == '[') {
+                next();
+                if (tok != T_NUM || tokval <= 0 || tokval > MAXARR) { error("bad array size"); return; }
+                count = tokval; isarr = 1; next(); expect(']');
+            }
+            if (sd->nmem >= MAXMEM) { error("too many members"); return; }
+            if (msi == si && !ptr) { error("a struct cannot contain itself (use a pointer)"); return; }
+            Mem *m = &sd->mem[sd->nmem++];
+            str_cpy(m->name, mn, 32); m->off = off; m->sidx = msi; m->ptr = ptr; m->isarr = isarr; m->count = count;
+            off += (int)(type_slots(msi, ptr) * count);
+            if (tok == ',') { next(); continue; }
+            break;
+        }
+        expect(';');
+    }
+    expect('}');
+    sd->size = off ? off : 1;
 }
 static int fn_find(const char *n) {
     for (int i = 0; i < nfns; i++) if (str_eq(fns[i].name, n)) return i;
@@ -206,6 +281,13 @@ static void parse_call(const char *name) {
     }
     if (str_eq(name, "getchar")) { expect(')'); emit(O_GETC, 0); return; }
     if (str_eq(name, "prints")) { parse_assign(); expect(')'); emit(O_PRINTS, 0); return; }
+    if (str_eq(name, "printf")) {
+        int n = 0;
+        if (tok != ')') for (;;) { parse_assign(); n++; if (tok == ',') { next(); continue; } break; }
+        expect(')');
+        if (n < 1) { error("printf needs a format string"); return; }
+        emit(O_PRINTF, n); return;
+    }
     int nargs = 0;
     if (tok != ')') for (;;) { parse_assign(); nargs++; if (tok == ',') { next(); continue; } break; }
     expect(')');
@@ -213,6 +295,52 @@ static void parse_call(const char *name) {
     int pos = emit(O_CALL, 0);
     if (nfix >= MAXFIX) { error("too many calls"); return; }
     fixes[nfix].pos = pos; fixes[nfix].fn = fi; fixes[nfix].nargs = nargs; fixes[nfix].line = line; nfix++;
+}
+
+/* Variables of struct type (or pointer to struct, or array of structs), with member chains:
+ *   p.x   pp->x   a[i].x   r.tl.y   n->next->val   p->arr[3]
+ * On entry the variable's address is on the stack. A struct is addressed by its first slot. */
+static void parse_struct_expr(Sym *s, int start) {
+    int si = s->sidx, isptr = 0, ssz = structs[si].size;
+    if (!s->isarr && structs[si].size == 0 && !s->ptr) { error("struct is not defined"); return; }
+    if (s->ptr && !s->isarr) {                             /* pointer variable: its value is the struct address */
+        emit(O_LOAD, 0); isptr = 1;
+        lv_start = start; lv_end = ncode;                   /* still assignable: p = q */
+        if (tok == '[') {                                   /* p[i] == element i (scaled by the struct size) */
+            next(); parse_assign(); expect(']');
+            emit(O_PUSH, ssz); emit(O_MUL, 0); emit(O_ADD, 0); isptr = 0;
+        }
+    } else if (s->isarr && tok == '[') {
+        next(); parse_assign(); expect(']');
+        emit(O_PUSH, ssz); emit(O_MUL, 0); emit(O_ADD, 0);
+    }
+    while (tok == '.' || tok == T_ARROW) {
+        int arrow = tok == T_ARROW;
+        if (arrow != isptr) { error(arrow ? "-> needs a pointer to a struct" : ". needs a struct (use -> on a pointer)"); return; }
+        next();
+        if (tok != T_ID) { error("expected a member name"); return; }
+        Mem *m = member_find(si, tokname);
+        if (!m) { error("no such member"); return; }
+        next();
+        if (m->off) { emit(O_PUSH, m->off); emit(O_ADD, 0); }       /* address of the member */
+        if (m->sidx >= 0 && !m->ptr) {                              /* nested struct (or array of them) */
+            if (m->isarr && tok == '[') {
+                next(); parse_assign(); expect(']');
+                emit(O_PUSH, structs[m->sidx].size); emit(O_MUL, 0); emit(O_ADD, 0);
+            }
+            si = m->sidx; isptr = 0; continue;
+        }
+        if (m->isarr) {
+            if (tok != '[') { sv_start = sv_end = -1; return; }     /* array member decays to its address */
+            next(); parse_assign(); expect(']'); emit(O_ADD, 0);
+        }
+        emit(O_LOAD, 0);
+        lv_start = start; lv_end = ncode;
+        if (m->sidx >= 0 && m->ptr && !m->isarr) { si = m->sidx; isptr = 1; continue; }   /* pointer to struct: keep chaining */
+        if (tok == T_INC || tok == T_DEC) { incdec(start, tok == T_INC ? 1 : -1, 1); next(); }
+        return;
+    }
+    if (!isptr) { sv_start = start; sv_end = ncode; }              /* a struct value: its address, no LOAD */
 }
 
 static void parse_primary(void) {
@@ -226,6 +354,7 @@ static void parse_primary(void) {
     Sym *s = lookup(name);
     if (!s) { error("undeclared variable"); return; }
     emit(s->global ? O_PUSH : O_LADDR, s->off);
+    if (s->sidx >= 0) { parse_struct_expr(s, start); return; }
     if (s->isarr && tok != '[') return;           /* array name decays to its address */
     if (tok == '[') {
         if (!s->isarr) emit(O_LOAD, 0);            /* pointer variable: index from its value */
@@ -240,12 +369,24 @@ static void parse_unary(void) {
     if (tok == '-') { next(); parse_unary(); emit(O_NEG, 0); return; }
     if (tok == '!') { next(); parse_unary(); emit(O_NOT, 0); return; }
     if (tok == '+') { next(); parse_unary(); return; }
+    if (tok == T_SIZEOF) {                         /* sizeof(type) / sizeof(variable), in 64-bit slots */
+        next(); expect('(');
+        i64 sz = 1; int sidx;
+        if (parse_type(&sidx)) { int ptr = 0; while (tok == '*') { ptr = 1; next(); } sz = type_slots(sidx, ptr); }
+        else if (tok == T_ID) {
+            Sym *v = lookup(tokname);
+            if (!v) { error("undeclared variable"); return; }
+            sz = v->slots; next();
+        } else { error("sizeof needs a type or a variable"); return; }
+        expect(')'); emit(O_PUSH, sz); return;
+    }
     if (tok == '*') {                              /* dereference: *p  (assignable) */
         int start = ncode; next(); parse_unary(); emit(O_LOAD, 0);
         lv_start = start; lv_end = ncode; return;
     }
     if (tok == '&') {                              /* address-of: &x, &a[i] */
         int start = ncode; next(); parse_unary();
+        if (sv_start == start && sv_end == ncode) { sv_start = sv_end = -1; return; }     /* &structvar: already an address */
         if (!(lv_start == start && lv_end == ncode)) { error("& needs a variable"); return; }
         ncode--; lv_start = lv_end = -1; return;
     }
@@ -325,19 +466,25 @@ static void parse_block(void) {
 }
 
 static void parse_local_decl(void) {
-    next();  /* int / char */
+    int sidx;
+    if (!parse_type(&sidx)) { error("expected a type"); return; }
     for (;;) {
-        while (tok == '*') next();
+        int ptr = 0;
+        while (tok == '*') { ptr = 1; next(); }
         if (tok != T_ID) { error("expected variable name"); return; }
         char n[32]; str_cpy(n, tokname, 32); next();
+        i64 each = type_slots(sidx, ptr);
         if (tok == '[') {
             next();
-            if (tok != T_NUM || tokval <= 0 || tokval > 4096) { error("bad array size"); return; }
-            i64 sz = tokval; next(); expect(']');
-            addsym(n, 0, 1, nlocals); nlocals += (int)sz;
+            if (tok != T_NUM || tokval <= 0 || tokval > MAXARR) { error("bad array size"); return; }
+            i64 cnt = tokval; next(); expect(']');
+            addsym_t(n, 0, 1, nlocals, sidx, ptr, cnt * each); nlocals += (int)(cnt * each);
         } else {
-            int off = nlocals++; addsym(n, 0, 0, off);
-            if (tok == '=') { next(); emit(O_LADDR, off); parse_assign(); emit(O_STORE, 0); emit(O_POP, 0); }
+            int off = nlocals; nlocals += (int)each; addsym_t(n, 0, 0, off, sidx, ptr, each);
+            if (tok == '=') {
+                if (sidx >= 0 && !ptr) { error("struct variables cannot be initialised (assign the members)"); return; }
+                next(); emit(O_LADDR, off); parse_assign(); emit(O_STORE, 0); emit(O_POP, 0);
+            }
         }
         if (tok == ',') { next(); continue; }
         break;
@@ -353,7 +500,7 @@ static void parse_stmt(void) {
     switch (tok) {
     case '{': parse_block(); return;
     case ';': next(); return;
-    case T_INT: case T_CHAR: parse_local_decl(); expect(';'); return;
+    case T_INT: case T_CHAR: case T_STRUCT: parse_local_decl(); expect(';'); return;
     case T_IF: {
         next(); expect('('); parse_assign(); expect(')');
         int jz = emit(O_JZ, 0); parse_stmt();
@@ -376,7 +523,7 @@ static void parse_stmt(void) {
         if (nloops >= MAXLOOP) { error("loops nested too deeply"); return; }
         next(); expect('(');
         int mark = nsyms;
-        if (tok == T_INT || tok == T_CHAR) parse_local_decl();
+        if (tok == T_INT || tok == T_CHAR || tok == T_STRUCT) parse_local_decl();
         else if (tok != ';') { parse_assign(); emit(O_POP, 0); }
         expect(';');
         int top = ncode, jz = -1;
@@ -413,16 +560,18 @@ static void parse_stmt(void) {
 /* ---------- top level ---------- */
 static void parse_function(const char *name) {
     next();  /* '(' */
-    char pn[8][32]; int np = 0;
+    char pn[8][32]; int psi[8], pptr[8], np = 0;
     if (tok == T_VOID) next();
     else if (tok != ')') for (;;) {
-        if (tok != T_INT && tok != T_CHAR) { error("expected 'int' or 'char' in parameter list"); return; }
-        next();
-        while (tok == '*') next();
+        int sidx;
+        if (!parse_type(&sidx)) { error("expected a parameter type"); return; }
+        int ptr = 0;
+        while (tok == '*') { ptr = 1; next(); }
+        if (sidx >= 0 && !ptr) { error("structs are passed by pointer (struct S *p)"); return; }
         if (tok != T_ID) { error("expected parameter name"); return; }
         if (np >= 8) { error("too many parameters"); return; }
-        str_cpy(pn[np++], tokname, 32); next();
-        if (tok == '[') { next(); expect(']'); }       /* int a[] == pointer */
+        str_cpy(pn[np], tokname, 32); psi[np] = sidx; pptr[np] = ptr; np++; next();
+        if (tok == '[') { next(); expect(']'); pptr[np - 1] = 1; }       /* int a[] == pointer */
         if (tok == ',') { next(); continue; }
         break;
     }
@@ -435,7 +584,7 @@ static void parse_function(const char *name) {
     fns[fi].defined = 1; fns[fi].nparams = np; fns[fi].addr = ncode;
     cur_nparams = np; nlocals = 0; nloops = 0;
     int mark = nsyms;
-    for (int i = 0; i < np; i++) addsym(pn[i], 0, 0, -2 - (np - i));
+    for (int i = 0; i < np; i++) addsym_t(pn[i], 0, 0, -2 - (np - i), psi[i], pptr[i], 1);
     int en = emit(O_ENTER, 0);
     if (tok != '{') { error("expected '{'"); return; }
     parse_block();
@@ -444,19 +593,21 @@ static void parse_function(const char *name) {
     nsyms = mark;
 }
 
-static void parse_global(const char *first) {
+static void parse_global(const char *first, int sidx, int ptr) {
     char n[32]; str_cpy(n, first, 32);
     for (;;) {
+        i64 each = type_slots(sidx, ptr);
         if (tok == '[') {
             next();
             if (tok != T_NUM || tokval <= 0) { error("bad array size"); return; }
-            i64 sz = tokval; next(); expect(']');
+            i64 sz = tokval * each; next(); expect(']');
             if (nglobals + sz > MEMSZ / 2) { error("globals too large"); return; }
-            addsym(n, 1, 1, nglobals); nglobals += (int)sz;
+            addsym_t(n, 1, 1, nglobals, sidx, ptr, sz); nglobals += (int)sz;
         } else {
-            if (nglobals >= MEMSZ / 2) { error("globals too large"); return; }
-            int off = nglobals++; addsym(n, 1, 0, off);
+            if (nglobals + each > MEMSZ / 2) { error("globals too large"); return; }
+            int off = nglobals; nglobals += (int)each; addsym_t(n, 1, 0, off, sidx, ptr, each);
             if (tok == '=') {
+                if (sidx >= 0 && !ptr) { error("struct variables cannot be initialised (assign the members)"); return; }
                 next(); int neg = 0;
                 if (tok == T_STR) { mem[off] = alloc_string(strpool + tokval); next(); }
                 else {
@@ -467,8 +618,8 @@ static void parse_global(const char *first) {
             }
         }
         if (tok == ',') {
-            next();
-            while (tok == '*') next();
+            next(); ptr = 0;
+            while (tok == '*') { ptr = 1; next(); }
             if (tok != T_ID) { error("expected variable name"); return; }
             str_cpy(n, tokname, 32); next(); continue;
         }
@@ -500,19 +651,27 @@ static const char prelude[] =
 static void parse_unit(const char *text) {
     p = text; line = 1; next();
     while (tok != T_EOF && !err) {
-        if (tok != T_INT && tok != T_VOID && tok != T_CHAR) { error("expected function or variable declaration"); break; }
-        next();
-        while (tok == '*') next();
+        int sidx = -1;
+        if (tok == T_STRUCT) {
+            next();
+            if (tok != T_ID) { error("expected a struct name"); break; }
+            sidx = struct_declare(tokname); next();
+            if (tok == '{') { parse_struct_def(sidx); expect(';'); continue; }     /* struct Name { ... }; */
+        } else if (tok == T_INT || tok == T_VOID || tok == T_CHAR) next();
+        else { error("expected function or variable declaration"); break; }
+        int ptr = 0;
+        while (tok == '*') { ptr = 1; next(); }
         if (tok != T_ID) { error("expected a name"); break; }
         char name[32]; str_cpy(name, tokname, 32); next();
-        if (tok == '(') parse_function(name); else parse_global(name);
+        if (tok == '(') parse_function(name); else parse_global(name, sidx, ptr);
     }
 }
 
 int cc_compile(const char *src) {
     for (int i = 0; i < MEMSZ; i++) mem[i] = 0;
-    ncode = nsyms = nfns = nfix = nstr = nglobals = nloops = 0;
-    err = 0; lv_start = lv_end = -1;
+    ncode = nsyms = nfns = nfix = nstr = nloops = nstructs = 0;
+    nglobals = 1;                              /* address 0 stays unused: it is NULL */
+    err = 0; lv_start = lv_end = sv_start = sv_end = -1;
     emit(O_CALL, 0); emit(O_HALT, 0);          /* prelude: call main, then halt */
     prelude_mode = 1; parse_unit(prelude);
     prelude_mode = 0; if (!err) parse_unit(src);
@@ -541,6 +700,52 @@ int cc_compile(const char *src) {
 }
 
 /* ---------- virtual machine ---------- */
+/* Output one printf field: `n` characters from `ch` (each in its own slot), optional '-' sign, padded to `width`. */
+static i64 out_field(const i64 *ch, i64 n, int neg, i64 width, int left, int zero) {
+    i64 cnt = 0, pad = width > n + neg ? width - n - neg : 0;
+    if (!left && !zero) for (i64 i = 0; i < pad; i++) { putc16(' '); cnt++; }
+    if (neg) { putc16('-'); cnt++; }
+    if (!left && zero) for (i64 i = 0; i < pad; i++) { putc16('0'); cnt++; }
+    for (i64 i = 0; i < n; i++) putc16((CHAR16)ch[i]);
+    cnt += n;
+    if (left) for (i64 i = 0; i < pad; i++) { putc16(' '); cnt++; }
+    return cnt;
+}
+
+/* printf(fmt, ...): fmt is an address in VM memory, args are values. Supports %d %i %u %x %X %c %s %%,
+ * flags '-' and '0', a field width, and an ignored 'l' length modifier. Returns characters written. */
+static i64 vm_printf(i64 fmt, const i64 *args, int nargs) {
+    i64 count = 0; int ai = 0;
+    for (i64 a = fmt; a >= 0 && a < MEMSZ && mem[a]; a++) {
+        if (mem[a] != '%') { putc16((CHAR16)mem[a]); count++; continue; }
+        a++;
+        if (a >= MEMSZ || !mem[a]) break;
+        int left = 0, zero = 0; i64 width = 0;
+        while (mem[a] == '-' || mem[a] == '0') { if (mem[a] == '-') left = 1; else zero = 1; a++; }
+        while (mem[a] >= '0' && mem[a] <= '9') { width = width * 10 + (mem[a] - '0'); a++; }
+        while (mem[a] == 'l') a++;
+        int conv = (int)mem[a];
+        i64 v = 0;
+        if (conv == 'd' || conv == 'i' || conv == 'u' || conv == 'x' || conv == 'X' || conv == 'c' || conv == 's') v = ai < nargs ? args[ai++] : 0;
+        i64 digs[72]; i64 n = 0;
+        if (conv == 'd' || conv == 'i' || conv == 'u' || conv == 'x' || conv == 'X') {
+            int neg = (conv == 'd' || conv == 'i') && v < 0;
+            u64 u = neg ? (u64)0 - (u64)v : (u64)v; u64 base = (conv == 'x' || conv == 'X') ? 16 : 10;
+            i64 rev[72]; int k = 0;
+            do { int dg = (int)(u % base); rev[k++] = dg < 10 ? '0' + dg : (conv == 'X' ? 'A' : 'a') + dg - 10; u /= base; } while (u);
+            while (k) digs[n++] = rev[--k];
+            count += out_field(digs, n, neg, width, left, zero);
+        } else if (conv == 'c') { digs[0] = v; count += out_field(digs, 1, 0, width, left, 0); }
+        else if (conv == 's') {
+            i64 len = 0;
+            while (v >= 0 && v + len < MEMSZ && mem[v + len]) len++;
+            count += out_field(v >= 0 && v < MEMSZ ? &mem[v] : digs, v >= 0 && v < MEMSZ ? len : 0, 0, width, left, 0);
+        } else if (conv == '%') { putc16('%'); count++; }
+        else { putc16('%'); putc16((CHAR16)conv); count += 2; }
+    }
+    return count;
+}
+
 long long cc_run(void) {
     i64 sp = nglobals, fp = nglobals; int pc = 0; u64 steps = 0;
     const char *fault = 0;
@@ -553,11 +758,13 @@ long long cc_run(void) {
         case O_LADDR: mem[sp++] = fp + i->a; break;
         case O_LOAD: {
             i64 a = mem[sp - 1];
+            if (a == 0) { fault = "null pointer access"; goto done; }
             if (a < 0 || a >= MEMSZ) { fault = "bad memory access"; goto done; }
             mem[sp - 1] = mem[a]; break;
         }
         case O_STORE: {
             i64 v = mem[--sp], a = mem[sp - 1];
+            if (a == 0) { fault = "null pointer access"; goto done; }
             if (a < 0 || a >= MEMSZ) { fault = "bad memory access"; goto done; }
             mem[a] = v; mem[sp - 1] = v; break;
         }
@@ -599,6 +806,11 @@ long long cc_run(void) {
             i64 a = mem[sp - 1];
             while (a >= 0 && a < MEMSZ && mem[a]) { putc16((CHAR16)mem[a]); a++; }
             mem[sp - 1] = 0; break;
+        }
+        case O_PRINTF: {                         /* operands on the stack: fmt, arg1 .. argN-1 */
+            int n = (int)i->a; i64 base = sp - n;
+            i64 cnt = vm_printf(mem[base], &mem[base + 1], n - 1);
+            sp = base; mem[sp++] = cnt; break;
         }
         case O_GETC: { i64 c = os_getchar(); putc16((CHAR16)c); mem[sp++] = c; break; }
         case O_HALT: return mem[sp - 1];

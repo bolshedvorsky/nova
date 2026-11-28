@@ -1,0 +1,12 @@
+p = (30, 4)
+bumped = (32, 24)
+box area=50 slots=12
+sum=100
+second via chain: 30
+pts: 2 4 1
+[   42][42   ][00042][ff][FF][A][hi][   right][l   ][%][7]
+neg: -7 -0042
+no args
+count me
+printed 9 chars; sizeof(int)=1 sizeof(origin)=2
+[exit 2]

@@ -1,0 +1,5 @@
+node   0
+node 100
+node 200
+total = 300
+[exit 0]
