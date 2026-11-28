@@ -17,7 +17,7 @@ INC  := $(addprefix -I,$(wildcard src/*))
 # Sample native programs (examples/*.c): UEFI apps linked with libs/libc, copied to /apps on the disk
 EXAMPLES := $(patsubst examples/%.c,$(BUILD)/examples/%.efi,$(wildcard examples/*.c))
 
-.PHONY: all disk run clean test
+.PHONY: all disk run clean test quine
 all: $(EFI) $(EXAMPLES)
 
 $(BUILD)/%.o: src/%.c $(HDRS)
@@ -118,3 +118,8 @@ $(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c $(LIBC_HDRS)
 	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
 $(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)
 	$(LLD) /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$@ $(DOOM_OBJS) $(LIBC)
+
+# ---- Quine: self-hosting C compiler with a native Nova backend (ports/quine) ------------------------------------
+# builds build/quine/qcc (host compiler: `qcc prog.c -o prog.efi`), sample programs hello/fib/... .efi, runs its tests
+quine:
+	$(MAKE) -C ports/quine B=$(abspath $(BUILD))/quine all efi test
