@@ -46,18 +46,19 @@ static void end(void) { printf("%s %s\n", group_failed ? "FAIL" : "PASS", group)
 
 /* remove everything in the scratch directory (also leftovers of an earlier failed run) */
 static void rm_tree(const char *dir) {
-    DIR *d = opendir(dir);
-    struct dirent *e;
-    if (!d) return;
-    while ((e = readdir(d))) {
+    struct dirent **list;
+    int n = scandir(dir, &list, NULL, NULL);
+    if (n < 0) return;
+    for (int i = 0; i < n; i++) {
         char p[PATH_MAX]; struct stat st;
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) rm_tree(p);
-        remove(p);
-        rewinddir(d);                       /* the directory changed under us */
+        if (strcmp(list[i]->d_name, ".") && strcmp(list[i]->d_name, "..")) {
+            snprintf(p, sizeof p, "%s/%s", dir, list[i]->d_name);
+            if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) rm_tree(p);
+            remove(p);
+        }
+        free(list[i]);
     }
-    closedir(d);
+    free(list);
     rmdir(dir);
 }
 static int put_file(const char *path, const char *text) {
@@ -220,11 +221,11 @@ static void test_stdio(void) {
     CHECK((n = getline(&line, &cap, f)) == 6 && !strcmp(line, "alpha\n"));
     CHECK((n = getline(&line, &cap, f)) == 5);
     CHECK((n = getline(&line, &cap, f)) == 1 && !strcmp(line, "\n"));
-    CHECK((n = getline(&line, &cap, f)) == 24 && !strcmp(line, "gamma-without-newline"));
+    CHECK((n = getline(&line, &cap, f)) == 21 && !strcmp(line, "gamma-without-newline"));
     CHECK(getline(&line, &cap, f) == -1 && feof(f));
     free(line);
     CHECK(fseek(f, 6, SEEK_SET) == 0 && ftell(f) == 6 && fgetc(f) == 'b');
-    CHECK(fseek(f, 0, SEEK_END) == 0 && ftell(f) == 30);
+    CHECK(fseek(f, 0, SEEK_END) == 0 && ftell(f) == 33);
     fclose(f);
     /* descriptor and stream on the same file */
     int fd = open(DIR_ "/s.txt", O_RDWR);
@@ -352,7 +353,7 @@ static void test_dirs(void) {
     CHECK_STR(dirname(strcpy(b, "/usr/lib/x.so")), "/usr/lib");
     CHECK_STR(dirname(strcpy(b, "plain")), ".");
     char small[3];
-    CHECK(getcwd(small, sizeof small) == NULL && errno == ERANGE);
+    CHECK(getcwd(small, 1) == NULL && errno == ERANGE);
     rm_tree(DIR_);
     CHECK(access(DIR_, F_OK) == -1);
     CHECK(mkdir(DIR_, 0755) == 0);
@@ -609,7 +610,7 @@ static void test_getopt(void) {
     begin("getopt");
     char *argv[] = { "prog", "in1", "-a", "-b", "val", "in2", "-cx", "--", "-notopt", NULL };
     int argc = 9, c, seen_a = 0, seen_c = 0; char *bval = NULL;
-    optind = 0;
+    optind = 0; opterr = 0;                                      /* (no messages on the console) */
     while ((c = getopt(argc, argv, "ab:c")) != -1) {
         switch (c) { case 'a': seen_a = 1; break; case 'b': bval = optarg; break; case 'c': seen_c = 1; break; case '?': break; }
     }
