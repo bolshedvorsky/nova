@@ -68,6 +68,15 @@ Files and directories live on the boot disk (`disk/minios.vdi`, a FAT volume) an
 relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 256 KB per file,
 paths up to 95 characters, 12 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
 
+## Keyboard
+The ARM UEFI firmware has no PS/2 driver, so the VM must use a **USB keyboard** (`scripts/run-vbox.sh` sets
+`--usb-xhci on --keyboard usb --mouse usbtablet` every time). With a PS/2 keyboard nothing can be typed.
+This also lets you script the VM:
+
+    VBoxManage controlvm MiniOS keyboardputstring "dir"; VBoxManage controlvm MiniOS keyboardputscancode 1c 9c   # Enter
+
+(Shifted symbols can be mangled by this scripted typing; real typing is fine.)
+
 ## Headless checks
 `make EXTRA=-DAUTONC` starts nc at boot; `make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot
 (useful for screenshots, since VirtualBox cannot inject keys into the ARM guest).

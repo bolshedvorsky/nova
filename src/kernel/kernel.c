@@ -476,7 +476,7 @@ static void cmd_edit(const char *args) {
     puts_(append ? "Appending" : "Writing"); puts_(" "); puts_(name);
     puts_(". Type lines; a single '.' on its own line saves and exits.\n");
     color(C_WHITE);
-    char line[128];
+    char line[256];
     for (;;) {
         readline(line, sizeof line);
         if (seq(line, ".")) break;
