@@ -1,0 +1,92 @@
+> VER
+MiniOS [Version 0.4, arm64]
+> set NAME=World
+> echo Hello %NAME%!
+Hello World!
+> echo.
+
+> dir
+ Volume in drive A is MINIOS
+
+fib.c                          105
+hello.c                         53
+loop.bat                       106
+notes.txt                       22
+        4 file(s)       286 bytes
+> dir *.c
+ Volume in drive A is MINIOS
+
+fib.c                          105
+hello.c                         53
+        2 file(s)       158 bytes
+> type hello.c | find /n main
+[1]int main() {
+> type notes.txt | sort
+Apple
+banana
+fig
+pear
+> type notes.txt | sort /r
+pear
+fig
+banana
+Apple
+> type notes.txt | find /i /v A | wc
+      1 lines      1 words      4 bytes
+> copy hello.c+fib.c all.c
+        1 file(s) copied
+> dir /w
+ Volume in drive A is MINIOS
+
+all.c                     fib.c                     hello.c                   
+loop.bat                  notes.txt                 
+        5 file(s)       444 bytes
+> ren all.c joined.c
+> fc hello.c joined.c
+Comparing files hello.c
+***** line 5
+  hello.c: (end of file)
+  joined.c: int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
+***** line 6
+  hello.c: (end of file)
+  joined.c: int main() { print(fib(10)); return 0; }
+> hex notes.txt
+0000  70 65 61 72 0A 41 70 70  6C 65 0A 66 69 67 0A 62  pear.Apple.fig.b
+0010  61 6E 61 6E 61 0A                                 anana.
+> echo one > t.txt
+> echo two >> t.txt
+> type t.txt
+one 
+two 
+> type t.txt | find /c o
+2
+> del t.txt
+> type t.txt
+File not found - t.txt
+> loop X
+N is a
+N is aa
+finished X
+> hello
+Hello!
+[exit 7]
+> fib
+55
+[exit 0]
+> date
+Current date is Sat 2026-11-28
+> chkdsk
+ MiniOS disk status
+
+       444 bytes in 5 file(s)
+        59 file slots free of 64
+    261700 bytes of space free (max file size 4096)
+> type joined.c | more
+int main() {
+    prints("Hello!\n");
+    return 7;
+}
+int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
+int main() { print(fib(10)); return 0; }
+> nosuchcmd
+Bad command or file name

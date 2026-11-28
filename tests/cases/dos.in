@@ -1,0 +1,28 @@
+VER
+set NAME=World
+echo Hello %NAME%!
+echo.
+dir
+dir *.c
+type hello.c | find /n main
+type notes.txt | sort
+type notes.txt | sort /r
+type notes.txt | find /i /v A | wc
+copy hello.c+fib.c all.c
+dir /w
+ren all.c joined.c
+fc hello.c joined.c
+hex notes.txt
+echo one > t.txt
+echo two >> t.txt
+type t.txt
+type t.txt | find /c o
+del t.txt
+type t.txt
+loop X
+hello
+fib
+date
+chkdsk
+type joined.c | more
+nosuchcmd

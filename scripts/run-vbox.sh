@@ -1,0 +1,20 @@
+#!/bin/bash
+# Create (if needed) and start the MiniOS VM in VirtualBox.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VM=MiniOS
+VDI="$PWD/disk/minios.vdi"
+
+if VBoxManage showvminfo "$VM" >/dev/null 2>&1; then
+  # Rebuilt disk => detach old one, re-register the new file.
+  VBoxManage storageattach "$VM" --storagectl SATA --port 0 --device 0 --medium none 2>/dev/null || true
+else
+  VBoxManage createvm --name "$VM" --ostype Other_arm64 --register >/dev/null
+  VBoxManage modifyvm "$VM" --memory 512 --cpus 1 --firmware efi --graphicscontroller qemuramfb --nic1 none 2>/dev/null \
+    || VBoxManage modifyvm "$VM" --memory 512 --cpus 1 --firmware efi --nic1 none
+  VBoxManage storagectl "$VM" --name SATA --add sata --controller IntelAhci >/dev/null
+fi
+# Drop any stale registration of the (rebuilt) VDI before attaching.
+VBoxManage closemedium disk "$VDI" 2>/dev/null || true
+VBoxManage storageattach "$VM" --storagectl SATA --port 0 --device 0 --type hdd --medium "$VDI"
+VBoxManage startvm "$VM" --type gui

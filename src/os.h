@@ -1,0 +1,49 @@
+#ifndef OS_H
+#define OS_H
+typedef unsigned char      u8;
+typedef unsigned short     u16;
+typedef unsigned int       u32;
+typedef unsigned long long u64;
+typedef short              i16;
+typedef u64                UINTN;
+typedef u16                CHAR16;
+#ifndef NULL
+#define NULL ((void *)0)
+#endif
+
+/* full-screen text console helpers (used by nc.c) */
+void   os_size(int *cols, int *rows);
+void   os_goto(int col, int row);
+void   os_clear(void);
+void   os_cursor(int on);
+void   os_draw(const CHAR16 *s);      /* raw string output, no newline translation */
+CHAR16 os_readkey(u16 *scan);         /* blocking; returns unicode char, scan code in *scan */
+
+/* shell plumbing */
+void console_putc(CHAR16 c);                              /* kernel.c: write to the real console */
+void dos_exec(const char *line);                          /* dos.c: run a command line (pipes, >, batch) */
+void os_reset_color(void);                                /* back to the user's chosen base colour */
+int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);
+
+/* services the kernel provides (also implemented by tests/host_test.c) */
+void      putc16(CHAR16 c);
+void      puts_(const char *s);
+void      putnum(u64 n);
+void      os_color(UINTN attr);
+int       os_interrupted(void);   /* non-blocking: was Ctrl-C / Esc pressed? */
+long long os_getchar(void);       /* blocking key read */
+
+/* full-screen text console helpers (used by nc.c) */
+void   os_size(int *cols, int *rows);
+void   os_goto(int col, int row);
+void   os_clear(void);
+void   os_cursor(int on);
+void   os_draw(const CHAR16 *s);      /* raw string output, no newline translation */
+CHAR16 os_readkey(u16 *scan);         /* blocking; returns unicode char, scan code in *scan */
+
+/* shell plumbing */
+void console_putc(CHAR16 c);                              /* kernel.c: write to the real console */
+void dos_exec(const char *line);                          /* dos.c: run a command line (pipes, >, batch) */
+void os_reset_color(void);                                /* back to the user's chosen base colour */
+int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);
+#endif

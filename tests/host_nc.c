@@ -1,0 +1,71 @@
+/* Host harness for nc.c: fake screen + scripted keys. Usage: host_nc '<script>'
+ * Script: literal chars are typed; tokens: <up> <down> <left> <right> <home> <end> <pgup> <pgdn>
+ * <del> <esc> <enter> <bs> <f1>..<f10> <dump>  (<dump> prints the screen). */
+#include <stdio.h>
+#include <string.h>
+#include "../src/os.h"
+#include "../src/fs.h"
+#include "../src/cc.h"
+#include "../src/nc.h"
+
+#define COLS 100
+#define ROWS 30
+static CHAR16 scr[ROWS][COLS]; static int cx, cy;
+static const char *script;
+
+void putc16(CHAR16 c) { putchar((int)c); }
+void puts_(const char *s) { fputs(s, stdout); }
+void putnum(u64 n) { printf("%llu", n); }
+void os_color(UINTN a) { (void)a; }
+void os_reset_color(void) {}
+int  os_interrupted(void) { return 0; }
+long long os_getchar(void) { return 'x'; }
+void os_size(int *c, int *r) { *c = COLS; *r = ROWS; }
+void os_goto(int c, int r) { cx = c; cy = r; }
+void os_clear(void) { for (int y = 0; y < ROWS; y++) for (int x = 0; x < COLS; x++) scr[y][x] = ' '; cx = cy = 0; }
+void os_cursor(int on) { (void)on; }
+void os_draw(const CHAR16 *s) {
+    for (; *s; s++) { if (cy < ROWS && cx < COLS) scr[cy][cx] = *s; cx++; if (cx >= COLS) { cx = 0; cy++; } }
+}
+int disk_save(File *f) { fprintf(stderr, "  [disk_save %s %zu bytes]\n", f->name, (size_t)f->len); return 1; }
+void disk_delete(const char *n) { fprintf(stderr, "  [disk_delete %s]\n", n); }
+
+static void dump(void) {
+    for (int y = 0; y < ROWS; y++) {
+        char line[COLS * 3 + 1]; int n = 0;
+        for (int x = 0; x < COLS; x++) {
+            CHAR16 c = scr[y][x];
+            line[n++] = c == 0x2551 ? '|' : c == 0x2550 ? '=' : (c >= 0x2554 && c <= 0x255D) ? '+' : (c < 128 ? (char)c : '?');
+        }
+        while (n && line[n - 1] == ' ') n--;
+        line[n] = 0; printf("%2d %s\n", y, line);
+    }
+    printf("-----\n");
+}
+static const struct { const char *t; u16 sc; CHAR16 ch; } toks[] = {
+    {"<up>",1,0},{"<down>",2,0},{"<right>",3,0},{"<left>",4,0},{"<home>",5,0},{"<end>",6,0},{"<del>",8,0},
+    {"<pgup>",9,0},{"<pgdn>",10,0},{"<f1>",11,0},{"<f2>",12,0},{"<f3>",13,0},{"<f4>",14,0},{"<f5>",15,0},
+    {"<f6>",16,0},{"<f7>",17,0},{"<f8>",18,0},{"<f9>",19,0},{"<f10>",20,0},{"<esc>",0x17,0},
+    {"<enter>",0,13},{"<bs>",0,8},
+};
+CHAR16 os_readkey(u16 *scan) {
+    for (;;) {
+        *scan = 0;
+        if (!*script) { *scan = 20; return 0; }     /* out of keys: F10 */
+        if (!strncmp(script, "<dump>", 6)) { script += 6; dump(); continue; }
+        if (*script == '<') for (unsigned i = 0; i < sizeof toks / sizeof *toks; i++) {
+            size_t l = strlen(toks[i].t);
+            if (!strncmp(script, toks[i].t, l)) { script += l; *scan = toks[i].sc; return toks[i].ch; }
+        }
+        return (CHAR16)(unsigned char)*script++;
+    }
+}
+int main(int argc, char **argv) {
+    if (argc < 2) return 2;
+    script = argv[1]; os_clear();
+    fs_put(fs_create("hello.c"), "int main() {\n    prints(\"Hello!\\n\");\n    return 7;\n}\n");
+    fs_put(fs_create("fib.c"), "int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
+    fs_put(fs_create("notes.txt"), "line one\nline two\n");
+    nc_main();
+    return 0;
+}

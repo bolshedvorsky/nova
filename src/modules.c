@@ -1,0 +1,16 @@
+/* The module list. Add a line here to plug a new module into the kernel. */
+#include "os.h"
+#include "cmd.h"
+
+const Module modules[] = {
+    { "core", "kernel built-ins: help, edit, color, calc, system control", kernel_init },
+    { "dos",  "DOS-style tools, pipes, redirection, batch files",         dos_init    },
+    { "cc",   "MiniC compiler: cc, run",                                  cc_cmds_init },
+    { "nc",   "MiniOS Commander file manager",                            nc_init     },
+};
+const int n_modules = (int)(sizeof modules / sizeof modules[0]);
+
+void modules_init(void) {
+    for (int i = 0; i < n_modules; i++) { cmd_set_module(modules[i].name); modules[i].init(); }
+    cmd_set_module("");
+}

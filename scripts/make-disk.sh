@@ -1,0 +1,54 @@
+#!/bin/bash
+# Maintain disk/minios.vdi: GPT disk with one FAT32 partition.
+#  - first run (or FRESH=1): create the disk from scratch
+#  - otherwise: keep the disk (and the user's saved files) and only replace EFI/BOOT/BOOTAA64.EFI
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VM=MiniOS
+VDI="$PWD/disk/minios.vdi"
+TMP="$PWD/build/disk-work-$$"   # unique per run: a stale VirtualBox registration can never collide
+mkdir -p disk build
+mkdir -p "$TMP"
+cleanup() {  # VirtualBox registers every clone it makes: always unregister the scratch images
+  for img in "$TMP/work.img" "$TMP/work.cdr"; do VBoxManage closemedium disk "$img" >/dev/null 2>&1 || true; done
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+if VBoxManage showvminfo "$VM" --machinereadable 2>/dev/null | grep -q '^VMState="running"'; then
+  echo "error: VM '$VM' is running. Power it off first (VBoxManage controlvm $VM poweroff)." >&2; exit 1
+fi
+# release the disk from the VM / media registry so the file can be replaced
+VBoxManage storageattach "$VM" --storagectl SATA --port 0 --device 0 --medium none >/dev/null 2>&1 || true
+VBoxManage closemedium disk "$VDI" >/dev/null 2>&1 || true
+
+attach() {  # $1 = image file; sets DEV and MNT
+  local out; out=$(hdiutil attach "$1" 2>/dev/null)
+  DEV=$(echo "$out" | awk 'NR==1{print $1}')
+  MNT=$(echo "$out" | grep -o '/Volumes/.*' | head -1)
+}
+
+if [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ]; then
+  VBoxManage clonemedium disk "$VDI" "$TMP/work.img" --format RAW >/dev/null
+  attach "$TMP/work.img"
+  echo "updating OS on existing disk (your files are kept)"
+else
+  rm -f "$VDI"
+  hdiutil create -size 64m -layout GPTSPUD -fs "MS-DOS FAT32" -volname MINIOS "$TMP/work.img" >/dev/null 2>&1
+  attach "$TMP/work.img.dmg"
+  echo "creating a new disk"
+fi
+mkdir -p "$MNT/EFI/BOOT"
+cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
+sync
+hdiutil detach "$DEV" >/dev/null 2>&1
+
+RAW="$TMP/work.img"
+if [ ! -f "$RAW" ]; then   # fresh path: flatten the UDIF image to raw
+  hdiutil convert "$TMP/work.img.dmg" -format UDTO -o "$TMP/work.cdr" >/dev/null 2>&1
+  RAW="$TMP/work.cdr"
+fi
+VBoxManage closemedium disk "$TMP/work.img" >/dev/null 2>&1 || true
+rm -f "$VDI"
+VBoxManage convertfromraw "$RAW" "$VDI" --format VDI >/dev/null 2>&1
+echo "disk ready: disk/minios.vdi"
