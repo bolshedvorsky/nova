@@ -10,6 +10,7 @@
 #include "fs.h"
 #include "nc.h"
 #include "cmd.h"
+#include "version.h"
 
 typedef u64                EFI_STATUS;
 typedef void              *EFI_HANDLE;
@@ -654,7 +655,7 @@ static void banner(void) {
           "| |\\  || |_| |  \\ V /   / ___ \\ \n"
           "|_| \\_| \\___/    \\_/   /_/   \\_\\\n\n");
     color(C_WHITE);
-    puts_("Nova 0.5 (arm64) - type 'help' for commands, 'nc' for the file manager.\n\n");
+    puts_("Nova " NOVA_VERSION " (arm64) - type 'help' for commands, 'nc' for the file manager.\n\n");
 }
 
 /* color <bf>: DOS-style, b = background (0-7), f = foreground (0-F) in hex. "color" alone resets. */
@@ -678,7 +679,7 @@ static void cmd_color(const char *args) {
 static void c_time(const char *a)  { (void)a; cmd_time(); }
 static void c_mem(const char *a)   { (void)a; cmd_mem(); }
 static void c_clear(const char *a) { (void)a; ST->ConOut->ClearScreen(ST->ConOut); }
-static void c_about(const char *a) { (void)a; puts_("Nova: a tiny hobby OS. Kernel in C, boots via UEFI on ARM64.\n"); }
+static void c_about(const char *a) { (void)a; puts_("Nova " NOVA_VERSION ": a tiny hobby OS. Kernel in C, boots via UEFI on ARM64.\nBuilt from git " NOVA_GIT " after "); putnum(NOVA_PROMPTS); puts_(" prompts (see docs/PROMPTS.md).\n"); }
 static void c_reboot(const char *a)   { (void)a; ST->RuntimeServices->ResetSystem(RESET_COLD, 0, 0, NULL); }
 static void c_shutdown(const char *a) { (void)a; ST->RuntimeServices->ResetSystem(RESET_SHUTDOWN, 0, 0, NULL); }
 

@@ -11,6 +11,7 @@
 #include "os.h"
 #include "fs.h"
 #include "cmd.h"
+#include "version.h"
 
 #define CAPSZ FILESZ            /* pipe / redirect buffers */
 #define LINE  256
@@ -571,7 +572,7 @@ static void run_batch(File *f, const char *args);
 static void c_more(const char *a)   { const char *d; UINTN n; if (get_input(a, &d, &n)) more_text(d, n); }
 static void c_chkdsk(const char *a) { (void)a; t_chkdsk(); }
 static void c_date(const char *a)   { (void)a; t_date(); }
-static void c_ver(const char *a)    { (void)a; puts_("Nova [Version 0.5, arm64]\n"); }
+static void c_ver(const char *a)    { (void)a; puts_("Nova [Version " NOVA_VERSION ", arm64]  ("); putnum(NOVA_PROMPTS); puts_(" prompts, git " NOVA_GIT ")\n"); }
 static void c_cls(const char *a)    { (void)a; if (!cap) os_clear(); }
 static void c_rem(const char *a)    { (void)a; }
 static void c_pause(const char *a)  { (void)a; puts_("Press any key to continue . . ."); u16 sc; os_readkey(&sc); putc16('\n'); }

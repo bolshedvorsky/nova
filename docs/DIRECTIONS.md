@@ -93,6 +93,8 @@ Today the kernel still contains some applications as built-in modules; the targe
 
 ## How we work
 - Work in small commits; keep `make` warning-free and `make test` at exit code 0.
+- **Log every owner prompt** as a new numbered row in [PROMPTS.md](PROMPTS.md) and commit it with the work: the row count is the
+  prompt number in the version (`Nova 0.5.<prompts>`), so the running system shows how many prompts built it.
 - Use isolated agent worktrees for parallel features; one owner of the VM for verification at a time.
 - Record decisions here (name: **Nova**, chosen over MiniOS; target: ARM64 UEFI because the host is Apple Silicon;
   USB keyboard because the ARM firmware has no PS/2 driver; original game and art instead of porting proprietary titles).

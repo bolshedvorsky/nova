@@ -7,6 +7,8 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
     make run                  # build, create the VM "Nova", boot it
     make test                 # run the host-side tests (compiler, DOS layer, nc, editor, desktop)
 
+**Versioning:** the version is `Nova <VERSION>.<prompts>` (for example `0.5.42`): the second part is the number of prompts logged in [docs/PROMPTS.md](docs/PROMPTS.md). It is stamped into the build (`build/gen/version.h`) and shown by the boot banner, `ver` and `about`, together with the git commit.
+
 **Try it:** [docs/TESTING.md](docs/TESTING.md) (one command to build and boot everything, plus a checklist).
 
 **Where this is going:** see [docs/DIRECTIONS.md](docs/DIRECTIONS.md) (principles, architecture target, roadmap, status).

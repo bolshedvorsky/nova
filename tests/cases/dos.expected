@@ -1,5 +1,5 @@
 > VER
-Nova [Version 0.5, arm64]
+Nova [Version 0.5.0, arm64]  (0 prompts, git test)
 > set NAME=World
 > echo Hello %NAME%!
 Hello World!

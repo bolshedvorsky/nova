@@ -1,0 +1,53 @@
+# Prompt log
+
+Every request the owner has issued to build Nova, in order. The **number of rows in this table is the prompt count** that
+is stamped into the version (`Nova <base>.<prompts>`, e.g. `0.5.42`), shown by the boot banner, `ver` and `about`, so a
+running system tells you how many prompts it took to get there. Claude appends one row per new request and commits it
+with the work. (Early numbering was reconstructed from the conversation and may be off by one or two.)
+
+Columns: `#` | what was asked | delivered in (commits or notes).
+
+| # | Prompt | Delivered |
+|---|---|---|
+| 1 | Make a simple command-line OS that boots in VirtualBox on the Mac | 303fa97 (UEFI arm64 kernel, shell) |
+| 2 | Include a simple compiler so C programs can be written on it | 303fa97 (MiniC compiler + VM) |
+| 3 | Save files to disk | 303fa97 (FAT-backed persistence) |
+| 4 | A Norton-Commander-style program | 303fa97, 293896f (`nc`, later two panels) |
+| 5 | How can I test it? | answered; later docs/TESTING.md (74e5b64) |
+| 6 | Helper tools like MS-DOS had | 303fa97 (dir, type, copy, find, sort, pipes, batch, ...) |
+| 7 | Plugin/submodule kernel architecture; merge commands into the kernel | 303fa97 (command registry + modules) |
+| 8 | Make a git repo to commit versions | 303fa97 |
+| 9 | Do the next steps (strings/pointers, directories) | 828284f, 293896f |
+| 10 | Commit intermediate results when they pass | working rule, all later commits |
+| 11 | Organise sources into directories by key systems | 77d0ddc |
+| 12 | Fix bugs and start solving limits | 9f55b91, 864ad27 |
+| 13 | Support struct and printf in the compiler | 4a99321 |
+| 14 | How can I test these changes? | answered; TESTING.md |
+| 15 | "Keyboard failure": I can't type | 4cec98e (USB keyboard in the VM) |
+| 16 | Add an option to execute programs | 0b9123d, 8eec6ec (`exec`, native .efi programs) |
+| 17 | Run Doom as one of the programs | 55aa9e0 |
+| 18 | Add a text editor | 7335041 (`edit`) |
+| 19 | Windows 3.11-style graphical interface (mouse + keyboard) | 41f884a (Program Manager) |
+| 20 | Rename MiniOS to something... | asked |
+| 21 | ...cooler? | asked |
+| 22 | Any other, better name options? | options listed |
+| 23 | Port the Quine compiler (/Users/Sergey/Repositories/Compiler) | ports/quine (merged a3ef4b3) |
+| 24 | Propose 15 different names | list given |
+| 25 | Rename to Nova; finish off the compiler | 599c2c9, Quine merge a3ef4b3, on-Nova compile verified |
+| 26 | Make the C library reusable (Doom and other programs) | 5d8244a (libs/libc), 057d05d (sqrt fix) |
+| 27 | Finish Windows 3.11 support; use agents in parallel | 41f884a; agents for libc, Quine, Realms |
+| 28 | Can we port Warcraft I? | answered: original game "Nova Realms" instead |
+| 29 | Do option A (original Warcraft-style game) first | 69bc8d8 (Nova Realms) |
+| 30 | Add a nano-like editor | 02499b8 (`nano`, undo/redo) |
+| 31 | Let's carry on (resume interrupted agents) | agents resumed and merged |
+| 32 | What about Warcraft? Are you porting it? | status given (host-tested, VM pending) |
+| 33 | Implement all required POSIX features | scoped into tiers; docs/DIRECTIONS.md |
+| 34 | Start with Tier 1 and progress toward full POSIX | Tier 1 agent running (libs/posix + services) |
+| 35 | Keep committing changes as we go | working rule |
+| 36 | Treat nc, Doom, Quine... as separate programs, no exceptions | docs/DIRECTIONS.md principle 1 |
+| 37 | Keep high-level documentation about our directions | b043df5 (docs/DIRECTIONS.md) |
+| 38 | Is Windows 3.11 done? | status given |
+| 39 | Add Minesweeper for the Windows 3.11 desktop | Minesweeper agent running |
+| 40 | The GUI must be a system service, close to the kernel, not an app | 132d54d |
+| 41 | How can I test? Just boot the system and check everything | 74e5b64 (`make everything`, docs/TESTING.md) |
+| 42 | Build the number of prompts into the versioning | this change (docs/PROMPTS.md, version stamp) |

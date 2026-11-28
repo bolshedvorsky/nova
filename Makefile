@@ -20,14 +20,27 @@ EXAMPLES := $(patsubst examples/%.c,$(BUILD)/examples/%.efi,$(wildcard examples/
 .PHONY: all disk run clean test quine
 all: $(EFI) $(EXAMPLES)
 
+# Version stamp: VERSION (base) + the number of prompts logged in docs/PROMPTS.md + the git commit. Regenerated on every
+# build, but the file only changes (and so only rebuilds the files that print it) when a value changes.
+GEN := $(BUILD)/gen
+.PHONY: FORCE
+FORCE:
+$(GEN)/version.h: FORCE
+	@mkdir -p $(GEN)
+	@P=$$(grep -cE '^\| [0-9]+ \|' docs/PROMPTS.md); \
+	 G=$$(git rev-parse --short HEAD 2>/dev/null || echo nogit); git diff --quiet 2>/dev/null || G="$$G+"; \
+	 printf '#define NOVA_VERSION "%s.%s"\n#define NOVA_PROMPTS %s\n#define NOVA_GIT "%s"\n' "$$(cat VERSION)" "$$P" "$$P" "$$G" > $(GEN)/version.h.new; \
+	 cmp -s $(GEN)/version.h.new $@ || cp $(GEN)/version.h.new $@
+$(BUILD)/kernel/kernel.o $(BUILD)/shell/dos.o: $(GEN)/version.h
+
 $(BUILD)/%.o: src/%.c $(HDRS)
 	@mkdir -p $(@D)
-	$(CLANG) $(CFLAGS) $(INC) -c $< -o $@
+	$(CLANG) $(CFLAGS) $(INC) -I$(GEN) -c $< -o $@
 
 $(EFI): $(OBJS)
 	$(LLD) $(LDFLAGS) /out:$@ $(OBJS)
 
-HOSTCC := clang -O1 -Wno-missing-field-initializers $(INC)
+HOSTCC := clang -O1 -Wno-missing-field-initializers $(INC) -Itests/hostver
 test:
 	@mkdir -p $(BUILD)
 	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c src/lang/cc.c
