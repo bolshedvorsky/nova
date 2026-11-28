@@ -286,6 +286,7 @@ int os_display_set(int i) {
 
 void os_gfx_close(void) {
     gop = NULL;
+    gop_black();                                    /* the desktop covers more than the text console area */
     ST->ConOut->ClearScreen(ST->ConOut);
     ST->ConOut->EnableCursor(ST->ConOut, 1);
 }

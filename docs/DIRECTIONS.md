@@ -56,6 +56,14 @@ Today the kernel still contains some applications as built-in modules; the targe
 - **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano` first
   (fewest dependencies), then `nc`, then the MiniC compiler, and move Clock/Calculator out of the desktop. Add
   `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
+- **Terminal app:** today the desktop's "Command Prompt" runs the nested shell full-screen (verified: every console
+  command works in it, `exit` returns to the desktop). The target is a real **Terminal program** (`/apps/terminal.efi`)
+  that is a GUI-service client: a resizable window with its own text grid and scrollback that runs any command through
+  the services protocol (run command with captured output) and any program through spawn, so several terminals can
+  coexist with other windows. The nested shell stays as the fallback when no graphics are available.
+- **Own text console:** the UEFI text console is tied to the firmware's 1280x800 grid, so text stays small and in the
+  top-left corner at larger resolutions. The GUI service should provide a software console (our font, scalable, any
+  resolution, installed as ConOut so every program uses it) and that is also what the Terminal window reuses.
 - **Design the GUI service API:** windows as client-owned pixel surfaces (shared memory) plus an event queue
   (mouse, keys, focus, close), window management and z-order in the service, exclusive full-screen mode for games, and
   a text-mode "DOS box" for console programs. Then turn the current `gui` module into that service and the Program
