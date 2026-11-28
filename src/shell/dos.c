@@ -17,6 +17,8 @@
 
 /* ------------------------------------------------------------------ output capture */
 static char *cap; static UINTN cap_len, cap_max;
+int dos_status;                                  /* exit status of the last command: native program's code, 127 = not found */
+int dos_capturing(void) { return cap != NULL; }
 
 void putc16(CHAR16 c) {
     if (cap) { if (cap_len < cap_max - 1) cap[cap_len++] = (char)(c < 128 ? c : '?'); return; }
@@ -108,23 +110,64 @@ static int match(const char *pat, File **out, int max) {
 }
 
 /* ------------------------------------------------------------------ environment */
-static struct { char k[16]; char v[64]; } env[16];
+#define ENV_N 32
+#define ENV_K 32
+#define ENV_V 256
+static struct { char k[ENV_K]; char v[ENV_V]; } env[ENV_N];
 static const char *env_get(const char *k) {
-    for (int i = 0; i < 16; i++) if (env[i].k[0] && seqi(env[i].k, k)) return env[i].v;
+    for (int i = 0; i < ENV_N; i++) if (env[i].k[0] && seqi(env[i].k, k)) return env[i].v;
     return NULL;
 }
 static void env_set(const char *k, const char *v) {
-    for (int i = 0; i < 16; i++) if (env[i].k[0] && seqi(env[i].k, k)) {
-        if (*v) scpy(env[i].v, v, 64); else env[i].k[0] = 0;
+    for (int i = 0; i < ENV_N; i++) if (env[i].k[0] && seqi(env[i].k, k)) {
+        if (*v) scpy(env[i].v, v, ENV_V); else env[i].k[0] = 0;
         return;
     }
     if (!*v) return;
-    for (int i = 0; i < 16; i++) if (!env[i].k[0]) {
-        scpy(env[i].k, k, 16); for (char *c = env[i].k; *c; c++) *c = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
-        scpy(env[i].v, v, 64); return;
+    for (int i = 0; i < ENV_N; i++) if (!env[i].k[0]) {
+        scpy(env[i].k, k, ENV_K); for (char *c = env[i].k; *c; c++) *c = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+        scpy(env[i].v, v, ENV_V); return;
     }
     puts_("Out of environment space\n");
 }
+
+/* Environment for native programs (see nova/services.h): a block of "NAME=value\0" strings ended by an extra NUL.
+ * Names are upper-case (DOS style: lookups ignore case). Returns the block size, or -1 if it does not fit. */
+int dos_env_export(char *buf, UINTN max) {
+    UINTN n = 0;
+    for (int i = 0; i < ENV_N; i++) if (env[i].k[0]) {
+        UINTN kl = (UINTN)slen(env[i].k), vl = (UINTN)slen(env[i].v);
+        if (n + kl + vl + 3 > max) return -1;
+        for (UINTN j = 0; j < kl; j++) buf[n++] = env[i].k[j];
+        buf[n++] = '=';
+        for (UINTN j = 0; j < vl; j++) buf[n++] = env[i].v[j];
+        buf[n++] = 0;
+    }
+    if (n + 1 > max) return -1;
+    buf[n++] = 0;
+    return (int)n;
+}
+/* Replace the whole environment by a block in the same format. */
+void dos_env_import(const char *block) {
+    for (int i = 0; i < ENV_N; i++) env[i].k[0] = 0;
+    while (block && *block) {
+        char k[ENV_K]; int n = 0;
+        while (block[n] && block[n] != '=' && n < ENV_K - 1) { k[n] = block[n]; n++; }
+        k[n] = 0;
+        const char *eq = block; while (*eq && *eq != '=') eq++;
+        const char *v = *eq == '=' ? eq + 1 : eq;
+        if (n) env_set(k, v);
+        block = v; while (*block) block++;
+        block++;
+    }
+}
+int dos_env_get(const char *k, char *v, UINTN max) {
+    const char *e = env_get(k);
+    if (!e) return -1;
+    scpy(v, e, (int)max);
+    return slen(v);
+}
+void dos_env_set(const char *k, const char *v) { env_set(k, v ? v : ""); }
 
 /* ------------------------------------------------------------------ batch state */
 static int   bat_depth, batch_abort, goto_req;
@@ -537,9 +580,9 @@ static void t_fc(const char *args) {
 
 static void t_set(const char *args) {
     args = skipws(args);
-    if (!*args) { for (int i = 0; i < 16; i++) if (env[i].k[0]) { puts_(env[i].k); putc16('='); puts_(env[i].v); putc16('\n'); } return; }
-    char k[16]; int n = 0;
-    while (*args && *args != '=' && n < 15) k[n++] = *args++;
+    if (!*args) { for (int i = 0; i < ENV_N; i++) if (env[i].k[0]) { puts_(env[i].k); putc16('='); puts_(env[i].v); putc16('\n'); } return; }
+    char k[ENV_K]; int n = 0;
+    while (*args && *args != '=' && n < ENV_K - 1) k[n++] = *args++;
     k[n] = 0;
     if (*args != '=') { const char *v = env_get(k); if (v) { puts_(k); putc16('='); puts_(v); putc16('\n'); } else msg("Environment variable not defined: ", k); return; }
     env_set(k, args + 1);
@@ -647,6 +690,7 @@ void dos_init(void) {
 
 /* run one command (no pipes): tokenise, find tool / batch file / builtin */
 static void exec_cmd(char *cmdline) {
+    dos_status = 0;
     const char *s = skipws(cmdline);
     while (*s == '@') s = skipws(s + 1);
     if (!*s) return;
@@ -688,6 +732,7 @@ static void exec_cmd(char *cmdline) {
         const Command *x = cmd_find("exec");
         if (x) { char l[LINE]; scpy(l, ef->name, LINE); int k = slen(l); if (*args && k < LINE - 2) { l[k++] = ' '; scpy(l + k, args, LINE - k); } x->fn(l); return; }
     }
+    dos_status = 127;
     puts_("Bad command or file name\n");
 }
 
@@ -701,7 +746,8 @@ static void run_captured(char *cmd, char *buf, UINTN max, UINTN *outlen) {
 
 static char pipebuf[4][CAPSZ];
 static int  pipe_depth;
-static char redirbuf[CAPSZ];
+static char redirbuf[3][CAPSZ];                    /* indexed by nesting: a native program may run `cmd > file` inside `prog > file` */
+static int  redir_depth;
 
 static void run_segment(char *seg) {               /* a command with optional > / >> */
     char *gt = find_unquoted(seg, '>');
@@ -710,13 +756,15 @@ static void run_segment(char *seg) {               /* a command with optional > 
     *gt = 0;
     char fname[PATHMAX]; token(gt + 1 + app, fname, PATHMAX);
     if (!fname[0]) { puts_("Missing file name after >\n"); return; }
-    UINTN n; run_captured(seg, redirbuf, CAPSZ, &n);
+    if (redir_depth >= 3) { puts_("Redirection nested too deeply\n"); return; }
+    char *rb = redirbuf[redir_depth];
+    UINTN n; redir_depth++; run_captured(seg, rb, CAPSZ, &n); redir_depth--;
     File *f = fs_create(fname);
     if (!f) { puts_("Cannot create output file\n"); return; }
     if (f->big) { puts_("Output file is a large file: not overwritten\n"); return; }
     if (!app) { f->len = 0; f->data[0] = 0; }
     if (!fs_reserve(f, f->len + n)) { puts_("Output too large for a file\n"); n = 0; }
-    for (UINTN i = 0; i < n; i++) f->data[f->len + i] = redirbuf[i];
+    for (UINTN i = 0; i < n; i++) f->data[f->len + i] = rb[i];
     f->len += n; f->data[f->len] = 0;
     if (!disk_save(f)) puts_("Warning: could not write to disk\n");
 }
@@ -739,6 +787,31 @@ void dos_exec(const char *raw) {
     char line[LINE];
     expand(raw, line, LINE);
     exec_line(line);
+}
+
+/* Run a command line for a native program (nova/services.h run_command): optional stdin text (like the right side of a
+ * pipe), output captured into out[outmax] when out != NULL (else it goes to the console). The command runs in a clean
+ * batch/pipe context so it cannot disturb the command line that started the program. */
+void dos_exec_ex(const char *raw, const char *in, UINTN inlen, char *out, UINTN outmax, UINTN *outlen) {
+    char *oc = cap; UINTN ol = cap_len, om = cap_max;
+    const char *oi = in_text; UINTN oil = in_len; int oh = has_in;
+    int od = bat_depth, oa = batch_abort, og = goto_req;
+    cap = out; cap_len = 0; cap_max = outmax;
+    has_in = in != NULL; in_text = in; in_len = inlen;
+    bat_depth = 0; batch_abort = 0; goto_req = 0;
+    dos_exec(raw);
+    if (outlen) *outlen = out ? cap_len : 0;
+    cap = oc; cap_len = ol; cap_max = om;
+    in_text = oi; in_len = oil; has_in = oh;
+    bat_depth = od; batch_abort = oa; goto_req = og;
+}
+/* Run C code with the shell's output capture switched on (used to capture a native program's console output). */
+void dos_capture(void (*fn)(void *), void *arg, char *out, UINTN outmax, UINTN *outlen) {
+    char *oc = cap; UINTN ol = cap_len, om = cap_max;
+    cap = out; cap_len = 0; cap_max = outmax;
+    fn(arg);
+    if (outlen) *outlen = out ? cap_len : 0;
+    cap = oc; cap_len = ol; cap_max = om;
 }
 
 /* ------------------------------------------------------------------ batch files */

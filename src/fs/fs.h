@@ -17,7 +17,9 @@
 /* data is heap-allocated for files (NULL for directories) and always NUL-terminated: data[len] == 0. */
 /* Files bigger than FILESZ are "big": listed (disksize = real size) but never loaded: len == 0 and data points to a
  * 1-byte stub, so content commands see an empty file. They can be deleted and executed (exec), nothing else. */
-typedef struct { char name[PATHMAX]; char *data; UINTN len, cap; int used; int isdir; int big; UINTN disksize; } File;
+/* mtime: 0 = exists only in RAM; otherwise it is on the disk, and the value is a fingerprint of its modification time
+ * (1 = "written by the kernel, time unknown") used by disk_rescan() to notice files changed behind the kernel's back. */
+typedef struct { char name[PATHMAX]; char *data; UINTN len, cap; int used; int isdir; int big; UINTN disksize; u64 mtime; } File;
 #define fs_size(f) ((f)->big ? (f)->disksize : (f)->len)
 extern File files[MAXFILES];
 
@@ -42,6 +44,7 @@ void  fs_put(File *f, const char *text);             /* append text */
 int   fs_reserve(File *f, UINTN need);               /* make room for `need` bytes (+NUL); 0 if too big / out of memory */
 
 /* delete / copy / move (files and whole directory trees; all mirrored to disk) */
+void  fs_drop(File *f);                              /* forget an entry WITHOUT touching the disk (it is already gone there) */
 void  fs_remove(File *f);                            /* a file, or an EMPTY directory */
 int   fs_rmdir(File *f);                             /* 1 if removed (must be an empty directory) */
 int   fs_copy(const char *srcabs, const char *dstabs);

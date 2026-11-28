@@ -29,6 +29,21 @@ void *os_alloc(UINTN n);                                  /* heap (UEFI pool); N
 void  os_free(void *p);                                /* back to the user's chosen base colour */
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);
 
+/* native-program services (src/kernel/services.c, see libs/libc/include/nova/services.h) */
+extern int dos_status;                                    /* dos.c: exit status of the last command (127 = not found) */
+int  dos_capturing(void);                                 /* dos.c: is the output being captured (pipe, >, popen)? */
+void dos_exec_ex(const char *line, const char *in, UINTN inlen, char *out, UINTN outmax, UINTN *outlen);
+void dos_capture(void (*fn)(void *), void *arg, char *out, UINTN outmax, UINTN *outlen);
+int  dos_env_export(char *buf, UINTN max);                /* "NAME=value\0...\0\0"; size or -1 */
+void dos_env_import(const char *block);
+int  dos_env_get(const char *name, char *value, UINTN max);
+void dos_env_set(const char *name, const char *value);    /* NULL or "" unsets */
+void disk_rescan(void);                                   /* kernel.c: resync the RAM file store with the disk */
+int  os_install_protocol(const void *guid, void *iface);  /* kernel.c: InstallProtocolInterface on a new handle */
+u64  os_ms64(void);
+void services_init(void);                                 /* services.c: publish the Nova services protocol */
+void services_child_begin(void);                          /* services.c: called before every native program starts */
+
 /* services the kernel provides (also implemented by tests/host_test.c) */
 void      putc16(CHAR16 c);
 void      puts_(const char *s);
