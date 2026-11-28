@@ -46,6 +46,9 @@ for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
 # Quine: programs compiled by the ported compiler, and the compiler itself (make quine)
+# Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
+for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
+if [ -d ports/quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R ports/quine/src "$MNT/quine/src"; fi
 mkdir -p "$MNT/apps/q"          # own folder: the samples share names (hello, ...) with the C-library examples
 for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
 if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
