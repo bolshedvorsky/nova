@@ -46,6 +46,7 @@ typedef struct { char hdr[24]; void *fn[64]; } EFI_BOOT_SERVICES;
 #define BS_ALLOCATE_POOL   5    /* (type, size, void **) ; type 2 = EfiLoaderData */
 #define BS_FREE_POOL       6
 #define BS_WAIT_FOR_EVENT  9    /* (count, events *, index *) */
+#define BS_CHECK_EVENT     12   /* (event): 0 = signalled (e.g. a key is waiting), NOT_READY otherwise; does not consume it */
 #define BS_HANDLE_PROTOCOL 16   /* (handle, guid *, void **) */
 #define BS_EXIT            24   /* (image, status, datasize, data) */
 #define BS_STALL           28   /* (microseconds) */

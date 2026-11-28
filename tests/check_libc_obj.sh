@@ -5,7 +5,9 @@
 # Usage: check_libc_obj.sh <objdump> <objdir>
 OBJDUMP=${1:-/opt/homebrew/opt/llvm/bin/llvm-objdump}
 DIR=${2:-build/libc}
-ALLOWED=" intro "                       # sort.c: the quicksort recursion
+# Intended recursion: intro (sort.c quicksort), fm (path.c fnmatch backtracking after '*'), strftime / strptime
+# (timeconv.c: composite specifiers such as %c, %D, %T, %F are expanded by calling the function on a sub-format).
+ALLOWED=" intro fm strftime strptime "
 bad=0
 for o in "$DIR"/*.o; do
   while read -r fn target; do

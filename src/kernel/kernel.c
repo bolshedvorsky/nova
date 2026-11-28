@@ -52,7 +52,9 @@ typedef struct {
     EFI_STATUS (EFIAPI *FreePool)(void *);
     void *slots1[2];  /* CreateEvent, SetTimer */
     EFI_STATUS (EFIAPI *WaitForEvent)(UINTN, void **, UINTN *);
-    void *slots2a[6]; /* SignalEvent ... UninstallProtocolInterface */
+    void *slots2a[3]; /* SignalEvent, CloseEvent, CheckEvent */
+    EFI_STATUS (EFIAPI *InstallProtocolInterface)(EFI_HANDLE *, const void *, u32, void *);   /* slot 13 */
+    void *slots2a2[2]; /* ReinstallProtocolInterface, UninstallProtocolInterface */
     EFI_STATUS (EFIAPI *HandleProtocol)(EFI_HANDLE, const void *, void **);
     void *slots2b[5]; /* Reserved .. InstallConfigurationTable */
     EFI_STATUS (EFIAPI *LoadImage)(u8, EFI_HANDLE, void *, void *, UINTN, EFI_HANDLE *);
@@ -129,6 +131,8 @@ __asm__(".text\n.globl __chkstk\n__chkstk:\n    ret\n");
 
 /* ---- console ---- */
 static EFI_SYSTEM_TABLE *ST;
+static EFI_TEXT_OUT *con_real;    /* the firmware console while ST->ConOut is temporarily replaced by the capture proxy (see os_exec) */
+#define CON() (con_real ? con_real : ST->ConOut)
 
 void *os_alloc(UINTN n) { void *p = NULL; return ST->BootServices->AllocatePool(2 /* EfiLoaderData */, n, &p) == 0 ? p : NULL; }
 void  os_free(void *p)  { if (p) ST->BootServices->FreePool(p); }
@@ -139,7 +143,7 @@ void console_putc(CHAR16 c) {
     CHAR16 b[3];
     if (c == '\n') { b[0] = '\r'; b[1] = '\n'; b[2] = 0; }
     else           { b[0] = c;    b[1] = 0; }
-    ST->ConOut->OutputString(ST->ConOut, b);
+    CON()->OutputString(CON(), b);
 }
 void puts_(const char *s) { while (*s) putc16((u8)*s++); }
 void putnum(u64 n) {
@@ -148,7 +152,7 @@ void putnum(u64 n) {
     puts_(buf + i);
 }
 static void put2(u32 n) { putc16('0' + n / 10 % 10); putc16('0' + n % 10); }
-static void color(UINTN attr) { ST->ConOut->SetAttribute(ST->ConOut, attr); }
+static void color(UINTN attr) { CON()->SetAttribute(CON(), attr); }
 void os_color(UINTN attr) { color(attr); }
 void os_reset_color(void) { color(base_attr); }
 
@@ -326,6 +330,20 @@ int os_key_poll(u16 *scan, CHAR16 *c) {
     return 0;
 }
 
+u64 os_ms64(void) {
+    u64 v, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    if (!f) f = 1;
+    return (v / f) * 1000 + (v % f) * 1000 / f;
+}
+
+/* Publish a protocol interface on a new handle (the Nova services protocol, see services.c). */
+int os_install_protocol(const void *guid, void *iface) {
+    EFI_HANDLE h = NULL;
+    return ST->BootServices->InstallProtocolInterface(&h, guid, 0 /* EFI_NATIVE_INTERFACE */, iface) == 0;
+}
+
 /* Milliseconds from the ARM generic timer. */
 u32 os_ms(void) {
     u64 v, f;
@@ -338,6 +356,20 @@ void os_sleep(u32 ms) { ST->BootServices->Stall((UINTN)ms * 1000); }
 
 /* Run a native UEFI program held in memory. cmdline becomes its "load options" (UCS-2), like a shell command line.
  * Returns 1 if the program ran (its exit status is in *status), 0 if it could not be loaded (*status = firmware error). */
+/* While the shell captures output (pipes, >, popen), a native program's console writes must be captured too. Programs
+ * write through ST->ConOut, so for the duration of the run ConOut points to a proxy whose OutputString feeds putc16
+ * (which the shell captures). The proxy's other methods forward to the real console with the real `This`. */
+static EFI_TEXT_OUT proxy_out;
+static EFI_STATUS EFIAPI px_string(EFI_TEXT_OUT *t, CHAR16 *s) { (void)t; for (; *s; s++) if (*s != '\r') putc16(*s); return 0; }
+static EFI_STATUS EFIAPI px_reset(EFI_TEXT_OUT *t, UINTN a) { (void)t; return ((EFI_STATUS (EFIAPI *)(EFI_TEXT_OUT *, UINTN))con_real->Reset)(con_real, a); }
+static EFI_STATUS EFIAPI px_test(EFI_TEXT_OUT *t, CHAR16 *a) { (void)t; return ((EFI_STATUS (EFIAPI *)(EFI_TEXT_OUT *, CHAR16 *))con_real->TestString)(con_real, a); }
+static EFI_STATUS EFIAPI px_query(EFI_TEXT_OUT *t, UINTN m, UINTN *c, UINTN *r) { (void)t; return con_real->QueryMode(con_real, m, c, r); }
+static EFI_STATUS EFIAPI px_setmode(EFI_TEXT_OUT *t, UINTN a) { (void)t; return ((EFI_STATUS (EFIAPI *)(EFI_TEXT_OUT *, UINTN))con_real->SetMode)(con_real, a); }
+static EFI_STATUS EFIAPI px_attr(EFI_TEXT_OUT *t, UINTN a) { (void)t; return con_real->SetAttribute(con_real, a); }
+static EFI_STATUS EFIAPI px_clear(EFI_TEXT_OUT *t) { (void)t; return con_real->ClearScreen(con_real); }
+static EFI_STATUS EFIAPI px_pos(EFI_TEXT_OUT *t, UINTN c, UINTN r) { (void)t; return con_real->SetCursorPosition(con_real, c, r); }
+static EFI_STATUS EFIAPI px_cursor(EFI_TEXT_OUT *t, u8 on) { (void)t; return con_real->EnableCursor(con_real, on); }
+
 int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
     EFI_HANDLE h; EFI_STATUS r = ST->BootServices->LoadImage(0, self_image, NULL, (void *)image, size, &h);
     if (r) { *status = r; return 0; }
@@ -349,12 +381,24 @@ int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
         li->LoadOptions = opts; li->LoadOptionsSize = (u32)((n + 1) * 2);
     }
     UINTN xs = 0; CHAR16 *xd = NULL;
+    services_child_begin();                                  /* snapshot of cwd + environment for the program's crt0 */
+    int swapped = !con_real && dos_capturing();
+    if (swapped) {
+        con_real = ST->ConOut;
+        proxy_out.Reset = (void *)px_reset; proxy_out.OutputString = px_string; proxy_out.TestString = (void *)px_test;
+        proxy_out.QueryMode = px_query; proxy_out.SetMode = (void *)px_setmode; proxy_out.SetAttribute = px_attr;
+        proxy_out.ClearScreen = px_clear; proxy_out.SetCursorPosition = px_pos; proxy_out.EnableCursor = px_cursor;
+        proxy_out.Mode = con_real->Mode;
+        ST->ConOut = &proxy_out;
+    }
     *status = ST->BootServices->StartImage(h, &xs, &xd);
+    if (swapped) { ST->ConOut = con_real; con_real = NULL; }
     if (xd) os_free(xd);
     ST->BootServices->UnloadImage(h);
     gop_black_outside_text();                       /* a graphics program may have drawn beyond the console area */
     if (opts) os_free(opts);
     color(base_attr);
+    disk_rescan();                                           /* the program wrote files through UEFI: resync the RAM store */
     return 1;
 }
 
@@ -495,6 +539,7 @@ int disk_save(File *f) {
     UINTN n = f->len;
     int ok = h->Write(h, &n, f->data) == 0 && n == f->len;
     h->Close(h);
+    if (ok) f->mtime = 1;
     return ok;
 }
 
@@ -503,6 +548,7 @@ int disk_mkdir(const char *abs) {
     if (!root || !widen(abs, w)) return 0;
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, ATTR_DIR)) return 0;
     h->Close(h);
+    { File *d = fs_find_abs(abs); if (d) d->mtime = 1; }
     return 1;
 }
 
@@ -520,7 +566,14 @@ static int pathcat(char *out, const char *prefix, const char *name) {
     out[n] = 0; return 1;
 }
 
-/* Recursively mirror the boot volume into the RAM store. The firmware's own "EFI" directory is skipped. */
+static u64 time_key(const EFI_TIME *t) {            /* fingerprint of a modification time (not a real timestamp) */
+    return ((((((u64)t->Year * 13 + t->Month) * 32 + t->Day) * 24 + t->Hour) * 60 + t->Minute) * 60 + t->Second) + 2;
+}
+static int  rescan;                                  /* load_dir mode: 1 = bring an existing store up to date */
+static u8   seen[MAXFILES];                          /* rescan: entries found on the disk */
+
+/* Recursively mirror the boot volume into the RAM store. The firmware's own "EFI" directory is skipped.
+ * In rescan mode only new or changed entries are (re)loaded and every entry found is marked in seen[]. */
 static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
     u64 info[96];                                       /* one EFI_FILE_INFO, 8-byte aligned */
     for (;;) {
@@ -534,23 +587,50 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
         if (!ok) continue;
         if (depth == 0 && (name[0] | 32) == 'e' && (name[1] | 32) == 'f' && (name[2] | 32) == 'i' && !name[3]) continue;
         char path[PATHMAX]; CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
-        if (!pathcat(path, prefix, name) || !widen(path, w) || root->Open(root, &h, w, FILE_READ, 0)) continue;
-        if (fi->Attribute & ATTR_DIR) {
-            if (fs_create_abs(path, 1) && depth < 12) load_dir(h, path, depth + 1);
+        if (!pathcat(path, prefix, name)) continue;
+        int isd = (fi->Attribute & ATTR_DIR) != 0;
+        u64 key = time_key(&fi->Modify);
+        File *old = rescan ? fs_find_abs(path) : NULL;
+        if (old && old->isdir != isd) { fs_drop(old); old = NULL; }          /* a file became a directory or vice versa */
+        if (old && !isd && old->big != (fi->FileSize > FILESZ)) { fs_drop(old); old = NULL; }    /* crossed the RAM store size limit */
+        if (old) {
+            seen[old - files] = 1;
+            if (!isd && old->mtime == key && (old->big ? old->disksize : old->len) == (UINTN)fi->FileSize) continue;   /* unchanged */
+        }
+        if (!widen(path, w) || root->Open(root, &h, w, FILE_READ, 0)) continue;
+        if (isd) {
+            File *d = fs_create_abs(path, 1);
+            if (d) { d->mtime = 1; seen[d - files] = 1; }
+            if (d && depth < 12) load_dir(h, path, depth + 1);
         } else {
             if (fi->FileSize > FILESZ) {          /* too big for the RAM store: list it, but never load (or rewrite) it */
-                fs_create_big(path, (UINTN)fi->FileSize);
+                File *b = fs_create_big(path, (UINTN)fi->FileSize);
+                if (b) { b->mtime = key; seen[b - files] = 1; }
                 h->Close(h); continue;
             }
             UINTN want = (UINTN)fi->FileSize;
             File *f = fs_create_abs(path, 0);
-            if (f && fs_reserve(f, want)) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; } }
+            if (f) seen[f - files] = 1;
+            if (f && fs_reserve(f, want)) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; f->mtime = key; } }
             else if (f) { color(C_YELLOW); puts_("note: out of memory loading "); puts_(path); putc16('\n'); color(C_WHITE); }
         }
         h->Close(h);
     }
 }
 static void disk_load(void) { if (root) load_dir(root, "", 0); }
+
+/* Resync the RAM store with the disk after programs wrote files directly through UEFI: add what is new on the disk,
+ * reload what changed (size or modification time), forget what vanished. Entries that were never on the disk
+ * (mtime == 0, RAM-only) are left alone. */
+void disk_rescan(void) {
+    if (!root || rescan) return;
+    for (int i = 0; i < MAXFILES; i++) seen[i] = 0;
+    rescan = 1;
+    load_dir(root, "", 0);
+    rescan = 0;
+    for (int i = 0; i < MAXFILES; i++) if (files[i].used && !seen[i] && files[i].mtime) fs_drop(&files[i]);
+    if (fs_cwd()[0] && !fs_find_abs(fs_cwd())) fs_setcwd_abs("");          /* the current directory was removed */
+}
 
 /* Like os_exec, but the program is read from the disk (for programs too big for the file store). */
 int os_exec_file(const char *abs, UINTN size, const char *cmdline, u64 *status) {
@@ -826,6 +906,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     nc_main();
 #endif
     modules_init();
+    services_init();
     if (fs_find("autoexec.bat")) dos_exec("autoexec.bat");
 #ifdef AUTOCMD        /* -DAUTOCMD: run tests/autocmd.inc at boot (headless checks) */
 #include "autocmd.inc"

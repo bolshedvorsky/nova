@@ -140,26 +140,16 @@ char *strndup(const char *s, size_t max) {
     return p;
 }
 
-char *strerror(int e) {
-    switch (e) {
-    case 0: return "no error";
-    case ENOENT: return "no such file or directory";
-    case EIO: return "input/output error";
-    case EBADF: return "bad file";
-    case ENOMEM: return "out of memory";
-    case EACCES: return "permission denied";
-    case EEXIST: return "file exists";
-    case ENOTDIR: return "not a directory";
-    case EISDIR: return "is a directory";
-    case EINVAL: return "invalid argument";
-    case EMFILE: return "too many open files";
-    case ENOSPC: return "no space left on device";
-    case ESPIPE: return "illegal seek";
-    case EROFS: return "read-only file system";
-    case EDOM: return "argument out of domain";
-    case ERANGE: return "result out of range";
-    case ENAMETOOLONG: return "name too long";
-    case ENOSYS: return "not implemented";
-    }
-    return "unknown error";
+char *strsep(char **sp, const char *delim) {
+    char *s = *sp;
+    if (!s) return NULL;
+    char *e = s + strcspn(s, delim);
+    if (*e) { *e = 0; *sp = e + 1; } else *sp = NULL;
+    return s;
+}
+char *stpcpy(char *d, const char *s) { while ((*d = *s++)) d++; return d; }
+void *memrchr(const void *s, int c, size_t n) {
+    const unsigned char *p = (const unsigned char *)s + n;
+    while (n--) if (*--p == (unsigned char)c) return (void *)p;
+    return NULL;
 }

@@ -107,7 +107,7 @@ File *fs_create_abs(const char *abs, int isdir) {
     }
     if (!b[0] || len_(abs) >= PATHMAX) return NULL;
     for (int i = 0; i < MAXFILES; i++) if (!files[i].used) {
-        f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->cap = 0; f->data = NULL; f->big = 0; f->disksize = 0;
+        f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->cap = 0; f->data = NULL; f->big = 0; f->disksize = 0; f->mtime = 0;
         if (!isdir) {
             f->data = os_alloc(256);
             if (!f->data) { f->used = 0; return NULL; }
@@ -122,7 +122,7 @@ File *fs_create_abs(const char *abs, int isdir) {
 File *fs_create_big(const char *abs, UINTN size) {
     File *f = fs_create_abs(abs, 0);
     if (!f) return NULL;
-    if (f->data) os_free(f->data);
+    if (f->data && !f->big) os_free(f->data);
     f->data = big_stub; big_stub[0] = 0; f->len = 0; f->cap = 0; f->big = 1; f->disksize = size;
     return f;
 }
@@ -173,6 +173,12 @@ void fs_put(File *f, const char *text) {
 }
 
 /* ---------------------------------------------------------------- delete / copy / move */
+void fs_drop(File *f) {
+    f->used = 0;
+    if (f->data && !f->big) os_free(f->data);
+    f->data = NULL; f->cap = 0; f->len = 0; f->big = 0; f->disksize = 0; f->mtime = 0;
+}
+
 void fs_remove(File *f) {
     char n[PATHMAX]; cpy_(n, f->name, PATHMAX);
     f->used = 0;

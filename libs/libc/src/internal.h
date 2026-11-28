@@ -18,11 +18,17 @@ unsigned long long __nova_strtoull(const char *s, char **end, int base, int *neg
 
 /* console.c */
 void __nova_console_write(const char *s, size_t n);   /* '\n' becomes "\r\n"; bytes are code points 0-255 */
-int  __nova_console_getline(char *buf, int max);      /* echoing line editor; returns the length incl. '\n', 0 on Ctrl-D */
+int  __nova_console_getline(char *buf, int max);
+int  __nova_console_ready(void);                      /* a key is waiting */
+int  __nova_console_getkey(char *out, int block);    /* one raw key as 1-3 bytes; 0 if none and !block */
+extern unsigned __nova_tty_lflag;                     /* uefi_fs.c: ICANON/ECHO as set by tcsetattr */      /* echoing line editor; returns the length incl. '\n', 0 on Ctrl-D */
 
 /* time.c: seconds since 1970 for an EFI_TIME (treated as UTC) */
 long long __nova_efi_time(const void *efi_time);
 unsigned long long __nova_t0(void);                   /* nova_ticks_ms() at program start */
+
+/* svc.c */
+void __nova_start_context(void);                     /* crt0: cwd and environment from the kernel */
 
 /* exit.c */
 void __nova_fclose_all(void);                         /* file.c: flush and close every open stream */

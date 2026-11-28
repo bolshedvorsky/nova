@@ -29,5 +29,10 @@ char *strtok(char *s, const char *delim);
 char *strtok_r(char *s, const char *delim, char **save);
 char *strdup(const char *s);
 char *strndup(const char *s, size_t n);
-char *strerror(int err);
+char *strsep(char **s, const char *delim);
+char *stpcpy(char *d, const char *s);
+void *memrchr(const void *s, int c, size_t n);
+char *strerror(int err);                            /* every POSIX errno (see errno.h) */
+int   strerror_r(int err, char *buf, size_t n);     /* the POSIX (int-returning) variant */
+char *strsignal(int sig);
 #endif

@@ -1,9 +1,14 @@
-/* <time.h>, <unistd.h> sleep: the ARM generic timer for clock()/delays, the firmware RTC for time(). */
+/* Clocks and delays: the ARM generic timer (monotonic), the firmware RTC (wall clock), BootServices Stall (sleeping). */
+#include <errno.h>
+#include <sys/resource.h>
+#include <sys/time.h>
+#include <sys/times.h>
 #include <time.h>
 #include <unistd.h>
-#include <stdio.h>
 #include <nova/uefi.h>
 #include "internal.h"
+
+long long __nova_days_from_civil(long long y, unsigned m, unsigned d);     /* timeconv.c */
 
 unsigned long long nova_ticks_ms(void) {
     u64 c, f;
@@ -19,17 +24,9 @@ unsigned long long __nova_t0(void) {
 }
 clock_t clock(void) { return (clock_t)(nova_ticks_ms() - __nova_t0()); }
 
-static long long days_from_civil(long long y, unsigned m, unsigned d) {
-    y -= m <= 2;
-    long long era = (y >= 0 ? y : y - 399) / 400;
-    unsigned yoe = (unsigned)(y - era * 400);
-    unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + (long long)doe - 719468;
-}
 long long __nova_efi_time(const void *p) {
     const EFI_TIME *t = p;
-    return days_from_civil(t->Year, t->Month, t->Day) * 86400 + t->Hour * 3600 + t->Minute * 60 + t->Second;
+    return __nova_days_from_civil(t->Year, t->Month, t->Day) * 86400 + t->Hour * 3600 + t->Minute * 60 + t->Second;
 }
 
 time_t time(time_t *out) {
@@ -38,77 +35,78 @@ time_t time(time_t *out) {
     if (out) *out = r;
     return r;
 }
-double difftime(time_t a, time_t b) { return (double)(a - b); }
 
-static struct tm tmbuf;
-struct tm *gmtime(const time_t *tp) {
-    long long t = *tp, days = t / 86400, rem = t % 86400;
-    if (rem < 0) { rem += 86400; days--; }
-    tmbuf.tm_hour = (int)(rem / 3600); tmbuf.tm_min = (int)(rem % 3600 / 60); tmbuf.tm_sec = (int)(rem % 60);
-    tmbuf.tm_wday = (int)((days % 7 + 11) % 7);                       /* 1970-01-01 was a Thursday */
-    long long z = days + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
-    unsigned doe = (unsigned)(z - era * 146097);
-    unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    long long y = (long long)yoe + era * 400;
-    unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    unsigned mp = (5 * doy + 2) / 153;
-    unsigned d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
-    if (m <= 2) y++;
-    tmbuf.tm_year = (int)(y - 1900); tmbuf.tm_mon = (int)m - 1; tmbuf.tm_mday = (int)d; tmbuf.tm_isdst = 0;
-    static const int cum[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
-    int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    tmbuf.tm_yday = cum[m - 1] + (int)d - 1 + (leap && m > 2);
-    return &tmbuf;
-}
-struct tm *localtime(const time_t *t) { return gmtime(t); }
-
-time_t mktime(struct tm *tm) {
-    long long y = tm->tm_year + 1900LL, mon = tm->tm_mon;
-    y += mon / 12; mon %= 12; if (mon < 0) { mon += 12; y--; }
-    time_t t = days_from_civil(y, (unsigned)mon + 1, 1) * 86400LL + (tm->tm_mday - 1) * 86400LL + tm->tm_hour * 3600LL + tm->tm_min * 60LL + tm->tm_sec;
-    struct tm *n = gmtime(&t);
-    *tm = *n;                                                         /* normalise the fields */
-    return t;
+/* wall clock with millisecond resolution: the RTC second sampled once, advanced by the monotonic timer */
+static long long realtime_ms(void) {
+    static long long base_wall, base_mono; static int set;
+    if (!set) { base_wall = (long long)time(NULL) * 1000; base_mono = (long long)nova_ticks_ms(); set = 1; }
+    return base_wall + ((long long)nova_ticks_ms() - base_mono);
 }
 
-size_t strftime(char *s, size_t max, const char *fmt, const struct tm *tm) {
-    static const char *wd[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
-    static const char *mn[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
-    size_t n = 0;
-    for (; *fmt; fmt++) {
-        char t[32]; const char *src = t; size_t len;
-        if (*fmt != '%') { t[0] = *fmt; t[1] = 0; }
-        else switch (*++fmt) {
-        case 'Y': snprintf(t, sizeof t, "%d", tm->tm_year + 1900); break;
-        case 'y': snprintf(t, sizeof t, "%02d", tm->tm_year % 100); break;
-        case 'm': snprintf(t, sizeof t, "%02d", tm->tm_mon + 1); break;
-        case 'd': snprintf(t, sizeof t, "%02d", tm->tm_mday); break;
-        case 'H': snprintf(t, sizeof t, "%02d", tm->tm_hour); break;
-        case 'M': snprintf(t, sizeof t, "%02d", tm->tm_min); break;
-        case 'S': snprintf(t, sizeof t, "%02d", tm->tm_sec); break;
-        case 'j': snprintf(t, sizeof t, "%03d", tm->tm_yday + 1); break;
-        case 'p': snprintf(t, sizeof t, "%s", tm->tm_hour < 12 ? "AM" : "PM"); break;
-        case 'a': snprintf(t, sizeof t, "%.3s", wd[(unsigned)tm->tm_wday % 7]); break;
-        case 'A': src = wd[(unsigned)tm->tm_wday % 7]; break;
-        case 'b': snprintf(t, sizeof t, "%.3s", mn[(unsigned)tm->tm_mon % 12]); break;
-        case 'B': src = mn[(unsigned)tm->tm_mon % 12]; break;
-        case '%': t[0] = '%'; t[1] = 0; break;
-        default: t[0] = '%'; t[1] = *fmt; t[2] = 0; break;
-        }
-        for (len = 0; src[len]; len++) {}
-        if (n + len + 1 > max) return 0;
-        for (size_t i = 0; i < len; i++) s[n++] = src[i];
+int clock_gettime(clockid_t id, struct timespec *ts) {
+    long long ms;
+    switch (id) {
+    case CLOCK_REALTIME: ms = realtime_ms(); break;
+    case CLOCK_MONOTONIC: ms = (long long)nova_ticks_ms(); break;
+    case CLOCK_PROCESS_CPUTIME_ID: case CLOCK_THREAD_CPUTIME_ID: ms = (long long)(nova_ticks_ms() - __nova_t0()); break;
+    default: errno = EINVAL; return -1;
     }
-    if (n + 1 > max) return 0;
-    s[n] = 0;
-    return n;
-}
-
-int usleep(unsigned long long us) {
-    ((EFI_STATUS (*)(u64))nova_st->bs->fn[BS_STALL])(us);
+    ts->tv_sec = ms / 1000; ts->tv_nsec = (long)(ms % 1000) * 1000000L;
     return 0;
 }
-unsigned sleep(unsigned s) {
-    while (s--) usleep(1000000);
+int clock_getres(clockid_t id, struct timespec *ts) {
+    if (id < 0 || id > CLOCK_THREAD_CPUTIME_ID) { errno = EINVAL; return -1; }
+    if (ts) { ts->tv_sec = 0; ts->tv_nsec = 1000000L; }            /* 1 ms */
+    return 0;
+}
+int gettimeofday(struct timeval *tv, struct timezone *tz) {
+    if (tv) { long long ms = realtime_ms(); tv->tv_sec = ms / 1000; tv->tv_usec = (suseconds_t)(ms % 1000) * 1000; }
+    if (tz) { tz->tz_minuteswest = 0; tz->tz_dsttime = 0; }
+    return 0;
+}
+int settimeofday(const struct timeval *tv, const struct timezone *tz) { (void)tv; (void)tz; errno = EPERM; return -1; }
+
+static void stall_us(unsigned long long us) {
+    while (us) {                                                   /* Stall takes a UINTN: do it in chunks */
+        unsigned long long c = us > 1000000 ? 1000000 : us;
+        ((EFI_STATUS (*)(u64))nova_st->bs->fn[BS_STALL])(c);
+        us -= c;
+    }
+}
+int nanosleep(const struct timespec *req, struct timespec *rem) {
+    if (!req || req->tv_sec < 0 || req->tv_nsec < 0 || req->tv_nsec >= 1000000000L) { errno = EINVAL; return -1; }
+    stall_us((unsigned long long)req->tv_sec * 1000000ULL + (unsigned long long)(req->tv_nsec + 999) / 1000);
+    if (rem) { rem->tv_sec = 0; rem->tv_nsec = 0; }
+    return 0;
+}
+int clock_nanosleep(clockid_t id, int flags, const struct timespec *req, struct timespec *rem) {
+    if (flags & 1) {                                               /* TIMER_ABSTIME */
+        struct timespec now; clock_gettime(id, &now);
+        long long d = ((long long)req->tv_sec - now.tv_sec) * 1000000000LL + (req->tv_nsec - now.tv_nsec);
+        if (d <= 0) return 0;
+        struct timespec rel = { (time_t)(d / 1000000000LL), (long)(d % 1000000000LL) };
+        return nanosleep(&rel, NULL) ? errno : 0;
+    }
+    return nanosleep(req, rem) ? errno : 0;
+}
+int usleep(useconds_t us) { stall_us(us); return 0; }
+unsigned sleep(unsigned s) { stall_us((unsigned long long)s * 1000000ULL); return 0; }
+
+clock_t times(struct tms *b) {
+    clock_t t = (clock_t)((nova_ticks_ms() - __nova_t0()) / 10);   /* 100 ticks per second */
+    if (b) { b->tms_utime = t; b->tms_stime = b->tms_cutime = b->tms_cstime = 0; }
+    return t;
+}
+int getrusage(int who, struct rusage *u) {
+    (void)who;
+    unsigned long long ms = nova_ticks_ms() - __nova_t0();
+    u->ru_utime.tv_sec = (time_t)(ms / 1000); u->ru_utime.tv_usec = (suseconds_t)(ms % 1000) * 1000;
+    u->ru_stime.tv_sec = 0; u->ru_stime.tv_usec = 0; u->ru_maxrss = u->ru_minflt = u->ru_majflt = 0;
+    return 0;
+}
+int setitimer(int which, const struct itimerval *nv, struct itimerval *old) { (void)which; (void)nv; (void)old; errno = ENOSYS; return -1; }
+int getitimer(int which, struct itimerval *cur) {
+    (void)which;
+    if (cur) { cur->it_interval.tv_sec = cur->it_interval.tv_usec = cur->it_value.tv_sec = cur->it_value.tv_usec = 0; }
     return 0;
 }

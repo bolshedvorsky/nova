@@ -12,6 +12,9 @@
 #include <errno.h>
 #include <stdint.h>
 #include <limits.h>
+#include <time.h>
+#include <getopt.h>
+#include <fnmatch.h>
 #include "libc_nova.h"
 
 int nova_errno;                                  /* the library's errno, renamed */
@@ -550,6 +553,8 @@ static void test_rand(void) {
     group_end("rand", before);
 }
 
+#include "host_libc_posix.inc"
+
 int main(void) {
     test_printf();
     test_sscanf();
@@ -559,6 +564,12 @@ int main(void) {
     test_string();
     test_math();
     test_rand();
+    test_strerror_table();
+    test_time();
+    test_getopt();
+    test_fnmatch();
+    test_environ();
+    test_posix_layer();
     printf("libc host test: %ld checks, %ld failures: %s\n", total_checks, total_fails, total_fails ? "FAILED" : "OK");
     return total_fails ? 1 : 0;
 }
