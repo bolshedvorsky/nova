@@ -46,7 +46,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 
 ## Roadmap
 **Now**
-- POSIX Tier 1 (in progress): kernel services protocol, file descriptors, pipes, stat/dirent, cwd/env, time, `errno`,
+- POSIX Tier 1 (merged; VM bug in `disk_rescan` being fixed): kernel services protocol, file descriptors, pipes, stat/dirent, cwd/env, time, `errno`,
   `popen`/`system`, `posix_spawn`, `vfork`+`exec` emulation via `setjmp`/`longjmp`, minimal signals, a conformance
   self-test program.
 - Verify in the VM the pieces merged but not yet run there: Doom on the shared C library, Nova Realms (display, mouse,
@@ -97,7 +97,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Desktop (`gui`, becoming a service) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
 | Quine compiler port | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
 | Nova Realms | yes (sims + UI) | **not yet run** |
-| POSIX Tier 1 | in progress | - |
+| POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **partly: 12 of 15 `posixtest` groups pass on the VM; spawn/system/popen failed because `disk_rescan` emptied the RAM file store (disk was intact); fix in progress** |
 
 ## How we work
 - Work in small commits; keep `make` warning-free and `make test` at exit code 0.

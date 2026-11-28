@@ -42,7 +42,7 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 31 | Let's carry on (resume interrupted agents) | agents resumed and merged |
 | 32 | What about Warcraft? Are you porting it? | status given (host-tested, VM pending) |
 | 33 | Implement all required POSIX features | scoped into tiers; docs/DIRECTIONS.md |
-| 34 | Start with Tier 1 and progress toward full POSIX | Tier 1 agent running (libs/posix + services) |
+| 34 | Start with Tier 1 and progress toward full POSIX | cf2ba9b (services protocol, fd layer, process emulation); VM fixes in progress |
 | 35 | Keep committing changes as we go | working rule |
 | 36 | Treat nc, Doom, Quine... as separate programs, no exceptions | docs/DIRECTIONS.md principle 1 |
 | 37 | Keep high-level documentation about our directions | b043df5 (docs/DIRECTIONS.md) |
