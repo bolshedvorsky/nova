@@ -1,8 +1,68 @@
+== edit: cut, paste, find, goto, tab, auto-indent
 --- notes.txt (29 bytes) ---
 line Xtwo
     
     Zline one
+== edit: discard
 --- notes.txt (18 bytes) ---
 line one
 line two
+== edit: new file never saved
 --- brandnew.txt not present ---
+== edit: undo (Ctrl-Z) and redo (F12)
+--- notes.txt (19 bytes) ---
+Xline one
+line two
+== nano: cut two lines, paste twice, write out
+--- notes.txt (36 bytes) ---
+line one
+line two
+line one
+line two
+== nano: type, undo, type
+--- notes.txt (19 bytes) ---
+Xline one
+line two
+== nano: undo then redo
+--- notes.txt (21 bytes) ---
+abcline one
+line two
+== nano: replace all
+--- notes.txt (16 bytes) ---
+line one
+line 2
+== nano: where is
+--- notes.txt (19 bytes) ---
+line one
+line Xtwo
+== nano: read file
+--- notes.txt (71 bytes) ---
+int main() {
+    prints("Hello!\n");
+    return 7;
+}
+line one
+line two
+== nano: exit and discard
+--- notes.txt (18 bytes) ---
+line one
+line two
+== nano: exit and save
+--- notes.txt (21 bytes) ---
+ZZZline one
+line two
+== nano: save as
+--- notes.txt (18 bytes) ---
+line one
+line two
+--- new.txt (19 bytes) ---
+Qline one
+line two
+== nano: backspace/delete merge into one undo
+--- notes.txt (22 bytes) ---
+abcxline one
+line two
+== nano: go to line, cur pos
+--- notes.txt (19 bytes) ---
+line one
+Qline two

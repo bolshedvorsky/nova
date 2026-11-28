@@ -60,11 +60,18 @@ The port is `ports/doom/`: a ~270-line C library on UEFI services, the platform 
 input, file access) and `uefi.h`. The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
 
-## Text editor
-`edit <file>` opens a full-screen editor (new files are created on save). `Ctrl-S`/F2 save, `Ctrl-Q`/Esc quit
-(asks if modified), `Ctrl-F`/F4 find, `Ctrl-N`/F3 find next, `Ctrl-G`/F5 go to line, `Ctrl-K`/F6 cut line,
-`Ctrl-U`/F7 paste, `Ctrl-L`/F8 line numbers, F1 lists every key. Enter keeps the indentation; Tab inserts 4 spaces.
-`nc` uses the same editor (F4). The old line-at-a-time editor is still there as `ed`.
+## Text editors
+Two full-screen editors share one core (buffer, undo history, search, clipboard):
+
+- **`nano <file>`** - the familiar nano layout and keys, with the two-line key bar: `^G` help, `^O` write out (also
+  save-as), `^X` exit (asks to save), `^W` where is, `^\` replace (y/n/all), `^K` cut line (repeat to collect several),
+  `^U` paste, `^C` cursor position, `^R` read (insert) a file, `^_` go to line (Ctrl-/ on some keyboards), `^Y`/`^V` page
+  up/down, `^D` delete, `^A`/`^E` line start/end. F-keys work too (F1 help, F2 exit, F3 write out, ...).
+- **`edit <file>`** - blue editor: `Ctrl-S` save, `Ctrl-Q`/Esc quit, `Ctrl-F`/`Ctrl-N` find / next, `Ctrl-G` go to line,
+  `Ctrl-K`/`Ctrl-U` cut / paste line, `Ctrl-L` line numbers, F1 lists every key.
+
+Both: `Ctrl-Z` undo and `F12` redo (typing and runs of Delete/Backspace undo as one step), auto-indent on Enter, Tab = 4
+spaces, files up to 256 KB. `nc` uses `edit` for F4. The old line-at-a-time editor is `ed`.
 
 ## Writing C programs inside Nova
     edit hello.c       run hello.c       or just:  hello

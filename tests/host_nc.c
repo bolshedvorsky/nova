@@ -51,14 +51,20 @@ static const struct { const char *t; u16 sc; CHAR16 ch; } toks[] = {
     {"<up>",1,0},{"<down>",2,0},{"<right>",3,0},{"<left>",4,0},{"<home>",5,0},{"<end>",6,0},{"<del>",8,0},
     {"<pgup>",9,0},{"<pgdn>",10,0},{"<f1>",11,0},{"<f2>",12,0},{"<f3>",13,0},{"<f4>",14,0},{"<f5>",15,0},
     {"<f6>",16,0},{"<f7>",17,0},{"<f8>",18,0},{"<f9>",19,0},{"<f10>",20,0},{"<esc>",0x17,0},
-    {"<enter>",0,13},{"<bs>",0,8},{"<tab>",0,9},
+    {"<enter>",0,13},{"<bs>",0,8},{"<tab>",0,9},{"<f11>",21,0},{"<f12>",22,0},
 };
 CHAR16 os_readkey(u16 *scan) {
     for (;;) {
         *scan = 0;
-        if (!*script) { *scan = 20; return 0; }     /* out of keys: F10 */
+        if (!*script) {                              /* out of keys: try to quit whichever program is running, then give up */
+            static int fb;
+            if (++fb > 12) { fprintf(stderr, "[harness: script ended and the program would not quit]\n"); exit(3); }
+            if (fb == 1) { *scan = 20; return 0; }            /* F10: quits nc / edit */
+            if (fb == 2) return 24;                           /* Ctrl-X: quits nano */
+            return 'n';                                       /* answer "discard" to a save prompt */
+        }
         if (!strncmp(script, "<dump>", 6)) { script += 6; dump(); continue; }
-        if (script[0] == '<' && script[1] == '^' && script[3] == '>') { CHAR16 ch = (CHAR16)(script[2] - 'a' + 1); script += 4; *scan = 0; return ch; }   /* <^s> = Ctrl-S */
+        if (script[0] == '<' && script[1] == '^' && script[3] == '>') { CHAR16 ch = script[2] == '_' ? 31 : script[2] == '\\' ? 28 : (CHAR16)(script[2] - 'a' + 1); script += 4; *scan = 0; return ch; }   /* <^s> = Ctrl-S */
         if (*script == '<') for (unsigned i = 0; i < sizeof toks / sizeof *toks; i++) {
             size_t l = strlen(toks[i].t);
             if (!strncmp(script, toks[i].t, l)) { script += l; *scan = toks[i].sc; return toks[i].ch; }
@@ -73,10 +79,12 @@ int main(int argc, char **argv) {
     fs_put(fs_create("fib.c"), "int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
     fs_put(fs_create("notes.txt"), "line one\nline two\n");
     fs_mkdir("src"); fs_put(fs_create("src/a.c"), "int main() { return 3; }\n");
-    if (argc > 3 && !strcmp(argv[2], "edit")) {             /* ./host_nc '<keys>' edit <file>: run the editor, print the file */
-        edit_init(); cmd_find("edit")->fn(argv[3]);
-        File *ef = fs_find(argv[3]);
-        if (ef) printf("--- %s (%zu bytes) ---\n%s", ef->name, (size_t)ef->len, ef->data); else printf("--- %s not present ---\n", argv[3]);
+    if (argc > 3 && (!strcmp(argv[2], "edit") || !strcmp(argv[2], "nano"))) {             /* ./host_nc '<keys>' edit <file>: run the editor, print the file */
+        edit_init(); cmd_find(argv[2])->fn(argv[3]);
+        for (int i = 3; i < argc; i++) {                          /* print the edited file, then any extra files named after it */
+            File *ef = fs_find(argv[i]);
+            if (ef) printf("--- %s (%zu bytes) ---\n%s", ef->name, (size_t)ef->len, ef->data); else printf("--- %s not present ---\n", argv[i]);
+        }
         return 0;
     }
     nc_main();
