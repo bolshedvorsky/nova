@@ -547,7 +547,7 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
         u64 key = time_key(&fi->Modify);
         File *old = rescan ? fs_find_abs(path) : NULL;
         if (old && old->isdir != isd) { fs_drop(old); old = NULL; }          /* a file became a directory or vice versa */
-        if (old && !isd && fi->FileSize > FILESZ && !old->big) { fs_drop(old); old = NULL; }   /* grew past the RAM store limit */
+        if (old && !isd && old->big != (fi->FileSize > FILESZ)) { fs_drop(old); old = NULL; }    /* crossed the RAM store size limit */
         if (old) {
             seen[old - files] = 1;
             if (!isd && old->mtime == key && (old->big ? old->disksize : old->len) == (UINTN)fi->FileSize) continue;   /* unchanged */
