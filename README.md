@@ -109,3 +109,18 @@ This also lets you script the VM:
 ## Headless checks
 `make EXTRA=-DAUTONC` starts nc at boot; `make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot
 (useful for screenshots, since VirtualBox cannot inject keys into the ARM guest).
+
+## Nova Realms (games/realms)
+
+An original real-time strategy game in the spirit of the 1990s classics: gold and lumber, peasants, a base, footmen and
+archers, fog of war and a computer opponent (Kingdom in blue against the Marauders in red). All art is drawn in code.
+
+    make realms               # build/games/realms.efi (installed to /apps by make disk)
+    make test-realms          # host tests: simulations, scripted-input UI tests, PNG frames in build/games/shots
+    apps/realms               # in Nova
+
+Mouse: left click selects, drag selects a group (max 9), right click orders (move / attack / harvest / rally point),
+minimap click jumps, right-click on it orders. Keys: B build menu (H hall, F farm, R barracks, T tower), T/A train,
+M move, A attack-move, S stop, arrows or screen edges scroll, Space jumps to the last attack, P pause, F10/Esc menu.
+The code is split into pure logic (`game.c`, `ai.c`), drawing (`render.c`), the front end (`app.c`) and two platform
+layers (`platform_uefi.c`, `platform_host.c`).

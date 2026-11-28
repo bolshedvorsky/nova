@@ -147,7 +147,7 @@ void game_new(int map, int difficulty, int ai0, int ai1) {
         int cx = hx[p2] + 1, cy = hy[p2] + 1;
         G.start[p2][0] = hx[p2]; G.start[p2][1] = hy[p2];
         clear_disc(cx, cy, 8);
-        place_mine(clampi(cx + sxs * 8, 5, 58), clampi(cy + sys * 4, 5, 58), 4000);
+        place_mine(clampi(cx + sxs * 7, 5, 58), clampi(cy + sys * 3, 5, 58), 4000);
         place_mine(clampi(cx + sxs * 17, 5, 58), clampi(cy + sys * 14, 5, 58), 2500);
         int bx[3] = { cx + sxs * 2, cx + sxs * 12, cx - sxs * 4 }, by[3] = { cy + sys * 12, cy - sys * 3, cy - sys * 8 };
         for (int k = 0; k < 3; k++) {
@@ -601,8 +601,8 @@ static int combat_step(Ent *u, int explicit_) {
         u->tidx = (u16)e; u->tuid = G.ents[e].uid; t = &G.ents[e];
     }
     int r2 = s->range > 1 ? s->range * s->range : 2;
-    if (gap2(u->tx, u->ty, t->tx, t->ty, t->tx + t->w - 1, t->ty + t->h - 1) <= r2 && (!IS_UNIT(t->type) || 1)) {
-        if (t->type != E_PEASANT || 1) face_ent(u, t);
+    if (gap2(u->tx, u->ty, t->tx, t->ty, t->tx + (t->w ? t->w : 1) - 1, t->ty + (t->h ? t->h : 1) - 1) <= r2) {
+        face_ent(u, t);
         if (u->cooldown == 0) {
             u->cooldown = (u16)s->cd;
             if (s->range > 1) shoot(u, 0, (int)(t - G.ents), attack_roll(u));

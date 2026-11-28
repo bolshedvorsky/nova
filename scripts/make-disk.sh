@@ -45,6 +45,8 @@ mkdir -p "$MNT/apps"
 for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
+# Nova Realms (make realms): the RTS goes to /apps too
+[ -f build/games/realms.efi ] && cp build/games/realms.efi "$MNT/apps/"
 if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
   cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi
