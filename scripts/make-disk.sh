@@ -45,6 +45,8 @@ mkdir -p "$MNT/apps"
 for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
+# Quine: programs compiled by the ported compiler, and the compiler itself (make quine)
+for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
   cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi
