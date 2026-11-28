@@ -11,9 +11,12 @@ desktop, a C compiler, Doom, an original strategy game). It is a learning/hobby 
 verifiability matter more than completeness.
 
 ## Principles
-1. **Every application is its own program.** `nc`, the editors, the desktop, Doom, the compilers and the games are all
-   native programs in `/apps`, started the same way. There are no kernel-module exceptions. The kernel holds only
-   boot, the console shell and the small services interface programs need.
+1. **Every application is its own program; the GUI is a system service.** `nc`, the editors, Doom, the compilers,
+   the calculator/clock, Minesweeper, Realms and the other games are native programs in `/apps`, started the same
+   way, with no kernel-module exceptions. The **display and window system is different: it is a system service close
+   to the kernel**, not an app. It owns the screen, the pointer and keyboard focus, composes windows, and exposes a
+   client API through the services protocol (create a window/surface, draw into it, receive input events). The
+   desktop shell (Program Manager) is a client of that service, and so are the windowed apps.
 2. **POSIX-style where it makes sense.** Nova runs one program at a time in one address space (no MMU processes, no
    preemption), so we provide a *POSIX-style single-process* API on a reusable C library rather than pretending to be
    a Unix. What is emulated, stubbed or unsupported is documented, never hidden.
@@ -38,7 +41,8 @@ Today the kernel still contains some applications as built-in modules; the targe
 | File store (`src/fs`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the POSIX file API; kernel resyncs after programs run |
 | Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
 | Libraries (`libs/`) | `libc` (freestanding, tested against the host libc) | + `posix` (fds, dirs, stat, process emulation) |
-| Applications | **in kernel:** nc, edit/nano, gui, MiniC `cc` - **separate:** Doom, Quine `qcc`, Realms, samples | **all separate programs** in `/apps` |
+| GUI service | `gui` module in the kernel: Program Manager, windows, mouse, built-in Clock/Calculator, all in one | **system service** (display, pointer, focus, window compositor) + client API; Program Manager becomes its first client |
+| Applications | **in kernel:** nc, edit/nano, MiniC `cc` - **separate:** Doom, Quine `qcc`, Realms, samples; Clock/Calculator inside `gui` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
 
 ## Roadmap
 **Now**
@@ -50,8 +54,14 @@ Today the kernel still contains some applications as built-in modules; the targe
 
 **Next**
 - **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano` first
-  (fewest dependencies), then `nc`, then the desktop (which launches other programs through the spawn service), then
-  the MiniC compiler. Add `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
+  (fewest dependencies), then `nc`, then the MiniC compiler, and move Clock/Calculator out of the desktop. Add
+  `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
+- **Design the GUI service API:** windows as client-owned pixel surfaces (shared memory) plus an event queue
+  (mouse, keys, focus, close), window management and z-order in the service, exclusive full-screen mode for games, and
+  a text-mode "DOS box" for console programs. Then turn the current `gui` module into that service and the Program
+  Manager into its first client. Windowed apps (Minesweeper, a graphical File Manager, Notepad) target this API; until it
+  exists, standalone graphics apps (Realms, Minesweeper) keep their graphics behind a small platform layer so they can
+  switch over.
 - Quine stage B: compile Quine with Quine on Nova and reach the self-hosting fixed point there; feed Nova's own
   programs through it.
 - Add Nova Realms (and other apps) to the desktop's groups.
@@ -76,7 +86,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | MiniC compiler (struct, printf, pointers) | yes | yes |
 | C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
-| Desktop (`gui`) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
+| Desktop (`gui`, becoming a service) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
 | Quine compiler port | yes (emulator, fixed point) | programs compiled on the Mac run in the VM; on-Nova compile pending |
 | Nova Realms | yes (sims + UI) | **not yet run** |
 | POSIX Tier 1 | in progress | - |
