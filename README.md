@@ -43,6 +43,23 @@ image loader, passes the arguments as its command line, shows its exit status an
 `make` builds the samples in `examples/*.c` (freestanding, no libraries) and puts them in `/apps` on the disk:
 `apps/hello first second`. Programs run in the same address space with full access: only run ones you trust.
 
+## Doom
+The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as a native program, with the free
+[Freedoom](https://freedoom.github.io/) data (BSD-3-Clause). Neither is stored in this repository:
+
+    scripts/fetch-doom.sh     # once: engine source + freedoom1.wad
+    make doom                 # build build/doom/doom.efi
+    make run                  # puts doom.efi in /apps and freedoom1.wad on the disk root
+    apps/doom                 # in MiniOS (extra arguments go to the game, e.g. -skill 4 -warp 1 1)
+
+Keys: arrows move/turn, `z` / `f` / any Ctrl-letter fire, Space use, `x` run, `,` `.` strafe, `1`-`7` weapons,
+Tab map, Esc menu. UEFI reports key *presses* but never releases, so a release is synthesised shortly after the
+last auto-repeat: holding a key works, but movement feels a bit stepped. No sound. To use the original shareware
+game instead, copy `doom1.wad` to the disk and run `apps/doom -iwad doom1.wad`.
+The port is `ports/doom/`: a ~270-line C library on UEFI services, the platform layer (graphics output, timer,
+input, file access) and `uefi.h`. The 29 MB game data is read straight from the disk (MiniOS lists files over
+256 KB without loading them).
+
 ## Text editor
 `edit <file>` opens a full-screen editor (new files are created on save). `Ctrl-S`/F2 save, `Ctrl-Q`/Esc quit
 (asks if modified), `Ctrl-F`/F4 find, `Ctrl-N`/F3 find next, `Ctrl-G`/F5 go to line, `Ctrl-K`/F6 cut line,

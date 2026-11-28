@@ -43,6 +43,11 @@ cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
 # sample native programs live in /apps (copied fresh on every build)
 mkdir -p "$MNT/apps"
 for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
+# Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
+[ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
+if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
+  cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
+fi
 sync
 hdiutil detach "$DEV" >/dev/null 2>&1
 
