@@ -53,3 +53,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 42 | Build the number of prompts into the versioning | this change (docs/PROMPTS.md, version stamp) |
 | 43 | Resizing the VM window / full screen does not resize the content | `mode` command (display module): choose and save the screen resolution; docs/TESTING.md |
 | 44 | Carry on with all unfinished tasks | VM checks of Doom/Realms, then POSIX Tier 1 merge and app migration (in progress) |
+| 45 | Make sure there is a terminal app that can run all the console commands | Command Prompt verified; windowed Terminal planned (needs services protocol) |

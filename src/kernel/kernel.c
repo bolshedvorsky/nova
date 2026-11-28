@@ -250,6 +250,23 @@ static GOP *display_gop(void) {
     if (ST->BootServices->LocateProtocol(&G_GOP, NULL, (void **)&g) || !g || !g->Mode || !g->Mode->Info) return NULL;
     return g;
 }
+/* Paint the whole framebuffer black. The UEFI text console only clears the screen area it believes in (1280x800), so
+ * after a graphics program, or at a different resolution, this removes everything else. */
+static void gop_black(void) {
+    GOP *g = display_gop();
+    u32 black = 0;
+    if (g) g->Blt(g, &black, 0 /* VideoFill */, 0, 0, 0, 0, g->Mode->Info->H, g->Mode->Info->V, 0);
+}
+/* After a program: blank only what lies OUTSIDE the text console's area (graphics leftovers at a bigger resolution),
+ * so text the program printed stays. The console grid is 8x19 pixels per cell. */
+static void gop_black_outside_text(void) {
+    GOP *g = display_gop();
+    UINTN cols = 0, rows = 0; u32 black = 0;
+    if (!g || ST->ConOut->QueryMode(ST->ConOut, (UINTN)ST->ConOut->Mode->Mode, &cols, &rows)) return;
+    UINTN W = g->Mode->Info->H, H = g->Mode->Info->V, tw = cols * 8, th = rows * 19;
+    if (tw < W) g->Blt(g, &black, 0, 0, 0, tw, 0, W - tw, H, 0);          /* strip to the right of the text area */
+    if (th < H) g->Blt(g, &black, 0, 0, 0, 0, th, tw < W ? tw : W, H - th, 0);   /* strip below it */
+}
 int os_display_modes(void)   { GOP *g = display_gop(); return g ? (int)g->Mode->MaxMode : 0; }
 int os_display_current(void) { GOP *g = display_gop(); return g ? (int)g->Mode->Mode : -1; }
 int os_display_info(int i, int *w, int *h) {
@@ -262,6 +279,7 @@ int os_display_info(int i, int *w, int *h) {
 int os_display_set(int i) {
     GOP *g = display_gop();
     if (!g || i < 0 || (u32)i >= g->Mode->MaxMode || ((GopSetFn)g->SetMode)(g, (u32)i)) return 0;
+    gop_black();
     ST->ConOut->ClearScreen(ST->ConOut);
     return 1;
 }
@@ -333,6 +351,7 @@ int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
     *status = ST->BootServices->StartImage(h, &xs, &xd);
     if (xd) os_free(xd);
     ST->BootServices->UnloadImage(h);
+    gop_black_outside_text();                       /* a graphics program may have drawn beyond the console area */
     if (opts) os_free(opts);
     color(base_attr);
     return 1;
@@ -350,7 +369,7 @@ void os_size(int *cols, int *rows) {
     *cols = (int)c; *rows = (int)r;
 }
 void   os_goto(int col, int row) { ST->ConOut->SetCursorPosition(ST->ConOut, (UINTN)col, (UINTN)row); }
-void   os_clear(void)            { ST->ConOut->ClearScreen(ST->ConOut); }
+void   os_clear(void)            { gop_black(); ST->ConOut->ClearScreen(ST->ConOut); }
 void   os_cursor(int on)         { ST->ConOut->EnableCursor(ST->ConOut, (u8)on); }
 void   os_draw(const CHAR16 *s)  { ST->ConOut->OutputString(ST->ConOut, (CHAR16 *)s); }
 CHAR16 os_readkey(u16 *scan)     { return getkey(scan); }
