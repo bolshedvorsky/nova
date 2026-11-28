@@ -1,0 +1,43 @@
+> mode
+Graphics modes (the text console and all programs follow the current one):
+   0: 640x480
+   1: 1280x800   (exact 2x for graphics programs)   <-- current
+   2: 1920x1200   (exact 3x for graphics programs)
+   3: 2560x1600   (exact 4x for graphics programs)
+Use: mode <number>  or  mode <width>x<height>   (saved for next boot);   mode default   forgets the saved choice.
+> mode 2
+[firmware: SetMode(2) -> 1920x1200]
+[disk_save nova.ini: resolution=1920x1200]
+1920x1200: saved as the default. Graphics programs scale to 3x; text gets smaller at higher resolutions.
+> mode 2560x1600
+[firmware: SetMode(3) -> 2560x1600]
+[disk_save nova.ini: resolution=2560x1600]
+2560x1600: saved as the default. Graphics programs scale to 4x; text gets smaller at higher resolutions.
+> mode 1234x567
+no such mode; type `mode` for the list
+> mode 9
+no such mode; type `mode` for the list
+> mode banana
+usage: mode [list | <number> | <width>x<height> | default]
+> mode 1280X800
+[firmware: SetMode(1) -> 1280x800]
+[disk_save nova.ini: resolution=1280x800]
+1280x800: saved as the default. Graphics programs scale to 2x; text gets smaller at higher resolutions.
+-- boot: saved resolution applied when different --
+[firmware: SetMode(1) -> 1280x800]
+current mode now 1
+> mode default
+[disk_save nova.ini: ]
+saved resolution removed: the firmware default is used at the next boot
+after default, current mode stays 0
+-- existing ini keeps other keys --
+> mode 1280x800
+[firmware: SetMode(1) -> 1280x800]
+[disk_save nova.ini: theme=blue
+sound=off
+resolution=1280x800]
+1280x800: saved as the default. Graphics programs scale to 2x; text gets smaller at higher resolutions.
+ini now: [theme=blue
+sound=off
+resolution=1280x800
+]

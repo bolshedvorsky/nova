@@ -30,5 +30,14 @@ Notes: the mouse needs the USB tablet (configured by `scripts/run-vbox.sh`); the
 appear after a reboot because Nova rescans the disk at boot (the services layer in POSIX Tier 1 will remove that).
 If something fails, note the command and what you saw; that is enough to debug.
 
+## Screen size and full screen
+Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
+change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:
+- **Inside Nova:** `mode` lists the firmware's resolutions; `mode 1920x1200` (or a number) switches and is saved in
+  `nova.ini` for every boot. Graphics programs (the desktop, Doom, Realms, Minesweeper) scale their 640x400 picture by
+  the largest whole number that fits (1280x800 = 2x, 1920x1200 = 3x, 2560x1600 = 4x), so those resolutions look best.
+  Text gets smaller at higher resolutions (the console font has a fixed size).
+- **In VirtualBox:** View > Scaled Mode (Host+C) scales the picture to whatever size the window has.
+
 ## 3. What is verified where
 See the status table in [DIRECTIONS.md](DIRECTIONS.md).

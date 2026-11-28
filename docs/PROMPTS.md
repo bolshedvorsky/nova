@@ -47,7 +47,8 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 36 | Treat nc, Doom, Quine... as separate programs, no exceptions | docs/DIRECTIONS.md principle 1 |
 | 37 | Keep high-level documentation about our directions | b043df5 (docs/DIRECTIONS.md) |
 | 38 | Is Windows 3.11 done? | status given |
-| 39 | Add Minesweeper for the Windows 3.11 desktop | Minesweeper agent running |
+| 39 | Add Minesweeper for the Windows 3.11 desktop | a33b35c (games/minesweeper, `apps/winmine`, desktop Games group) |
 | 40 | The GUI must be a system service, close to the kernel, not an app | 132d54d |
 | 41 | How can I test? Just boot the system and check everything | 74e5b64 (`make everything`, docs/TESTING.md) |
 | 42 | Build the number of prompts into the versioning | this change (docs/PROMPTS.md, version stamp) |
+| 43 | Resizing the VM window / full screen does not resize the content | `mode` command (display module): choose and save the screen resolution; docs/TESTING.md |

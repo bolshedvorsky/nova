@@ -242,6 +242,30 @@ void os_gfx_present(const u32 *px, int w, int h) {
     gop->Blt(gop, gfx_big, 2 /* BufferToVideo */, 0, 0, (UINTN)gfx_ox, (UINTN)gfx_oy, (UINTN)sw, (UINTN)sh, (UINTN)stride * 4);
 }
 
+/* ---- display modes: list and switch the firmware's graphics mode (the text console follows it) ---- */
+typedef EFI_STATUS (EFIAPI *GopQueryFn)(GOP *, u32, UINTN *, GOP_INFO **);
+typedef EFI_STATUS (EFIAPI *GopSetFn)(GOP *, u32);
+static GOP *display_gop(void) {
+    GOP *g = NULL;
+    if (ST->BootServices->LocateProtocol(&G_GOP, NULL, (void **)&g) || !g || !g->Mode || !g->Mode->Info) return NULL;
+    return g;
+}
+int os_display_modes(void)   { GOP *g = display_gop(); return g ? (int)g->Mode->MaxMode : 0; }
+int os_display_current(void) { GOP *g = display_gop(); return g ? (int)g->Mode->Mode : -1; }
+int os_display_info(int i, int *w, int *h) {
+    GOP *g = display_gop(); UINTN sz = 0; GOP_INFO *inf = NULL;
+    if (!g || ((GopQueryFn)g->QueryMode)(g, (u32)i, &sz, &inf) || !inf) return 0;
+    *w = (int)inf->H; *h = (int)inf->V;
+    ST->BootServices->FreePool(inf);
+    return 1;
+}
+int os_display_set(int i) {
+    GOP *g = display_gop();
+    if (!g || i < 0 || (u32)i >= g->Mode->MaxMode || ((GopSetFn)g->SetMode)(g, (u32)i)) return 0;
+    ST->ConOut->ClearScreen(ST->ConOut);
+    return 1;
+}
+
 void os_gfx_close(void) {
     gop = NULL;
     ST->ConOut->ClearScreen(ST->ConOut);
@@ -775,6 +799,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     disk_init(image);
     disk_load();
     fs_seed();
+    display_apply_saved();                  /* the resolution chosen with `mode` (nova.ini), before anything is drawn */
     banner();
     if (!root) { color(C_YELLOW); puts_("note: no writable disk found - files are RAM only.\n\n"); color(C_WHITE); }
 #ifdef AUTONC     /* make with -DAUTONC: start the commander immediately (for screenshots) */
