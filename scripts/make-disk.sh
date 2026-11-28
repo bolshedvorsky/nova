@@ -51,6 +51,8 @@ for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
 if [ -d ports/quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R ports/quine/src "$MNT/quine/src"; fi
 mkdir -p "$MNT/apps/q"          # own folder: the samples share names (hello, ...) with the C-library examples
 for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
+# Nova Realms (make realms): the RTS goes to /apps too
+[ -f build/games/realms.efi ] && cp build/games/realms.efi "$MNT/apps/"
 if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
   cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi

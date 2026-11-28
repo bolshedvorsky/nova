@@ -124,3 +124,27 @@ $(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)
 # builds build/quine/qcc (host compiler: `qcc prog.c -o prog.efi`), sample programs hello/fib/... .efi, runs its tests
 quine:
 	$(MAKE) -C ports/quine B=$(abspath $(BUILD))/quine all efi test
+
+# ---- Nova Realms (games/realms): `make realms` builds build/games/realms.efi, `make test-realms` runs the host tests ----
+REALMS_SRCS := games/realms/game.c games/realms/ai.c games/realms/render.c games/realms/app.c games/realms/platform_uefi.c
+REALMS_HDRS := $(wildcard games/realms/*.h)
+REALMS_CFLAGS := $(filter-out -O2,$(CFLAGS)) -O2 -fno-builtin -Wno-unused-function
+REALMS_OBJS := $(patsubst games/realms/%.c,$(BUILD)/games/realms/%.o,$(REALMS_SRCS))
+
+.PHONY: realms test-realms
+realms: $(BUILD)/games/realms.efi
+
+$(BUILD)/games/realms/%.o: games/realms/%.c $(REALMS_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(REALMS_CFLAGS) -c $< -o $@
+
+$(BUILD)/games/realms.efi: $(REALMS_OBJS)
+	$(LLD) $(LDFLAGS) /out:$@ $(REALMS_OBJS)
+
+REALMS_HOST := clang -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-function -Wno-missing-field-initializers
+test-realms:
+	@mkdir -p $(BUILD)/games
+	$(REALMS_HOST) -o $(BUILD)/games/test_sim games/realms/test/test_sim.c games/realms/game.c games/realms/ai.c
+	$(BUILD)/games/test_sim
+	$(REALMS_HOST) -o $(BUILD)/games/test_ui games/realms/test/test_ui.c games/realms/app.c games/realms/render.c games/realms/game.c games/realms/ai.c games/realms/platform_host.c
+	$(BUILD)/games/test_ui $(BUILD)/games/shots
