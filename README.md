@@ -41,8 +41,55 @@ Create `autoexec.bat` to run commands at every boot.
 ## Native programs
 `exec prog.efi [args]` (or just type `prog`) loads a native ARM64 UEFI application from the disk with the firmware's
 image loader, passes the arguments as its command line, shows its exit status and returns to the shell.
-`make` builds the samples in `examples/*.c` (freestanding, no libraries) and puts them in `/apps` on the disk:
+`make` builds the samples in `examples/*.c` (linked with the C library below) and puts them in `/apps` on the disk:
 `apps/hello first second`. Programs run in the same address space with full access: only run ones you trust.
+
+## C library (libs/libc)
+`libs/libc` is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,
+so `long` is 32 bits and `long long`/`size_t` are 64). No third-party code. `make libc` builds `build/libc/libc.a`; the linker
+only pulls in the objects a program uses.
+
+**Writing a program.** Just write `main`; the library's crt0 provides the UEFI entry point, stores the system table,
+disables the watchdog and splits the command line (UCS-2 load options; split on blanks, `"double quotes"` group words,
+`argv[0]` is the program name) into `argc`/`argv`. The return value of `main` is the exit status shown by Nova.
+
+    #include <stdio.h>
+    int main(int argc, char **argv) {
+        printf("%s got %d args\n", argv[0], argc - 1);
+        FILE *f = fopen("notes.txt", "w");          /* paths: '/' or '\\', relative to the disk root */
+        if (f) { fprintf(f, "x = %.3f\n", 3.14159); fclose(f); }
+        return 0;
+    }
+
+Raw UEFI is available through `<nova/uefi.h>` (system table `nova_st`, image handle `nova_image`, boot-services slot
+numbers, text in/out, file protocol, graphics output, loaded image); see `examples/probe.c`.
+
+**Building one.** Drop `prog.c` into `examples/` and run `make`: the generic rule `build/examples/%.efi` compiles it with
+`-Ilibs/libc/include` and links `build/libc/libc.a`; `scripts/make-disk.sh` copies it to `/apps`. By hand:
+
+    clang $(LIBC_CFLAGS) -c prog.c -o prog.o          # see the Makefile: -ffreestanding -nostdinc -Ilibs/libc/include ...
+    lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:prog.efi prog.o build/libc/libc.a
+
+**What is there.** `stdio.h` (printf family with flags/width/precision/`*`/`hh h l ll z j t`, `%d i u x X o c s p f e g %`,
+exact floating point; `sscanf` with `%d i u x o f s c [set] n`; `FILE` streams: `fopen` modes `r w a` + `b`/`+`,
+`fread fwrite fgets fgetc fputs fputc ungetc fseek ftell rewind feof ferror fflush`, `remove rename`; `stdin` is the keyboard
+with line editing), `stdlib.h` (`malloc` family 16-byte aligned on the UEFI pool, `strtol strtoul strtoll strtoull`,
+`strtod` (correctly rounded), `atoi atof`, `qsort bsearch`, `rand srand`, `abs div`, `exit abort atexit`), `string.h`/`strings.h`,
+`ctype.h` (ASCII), `math.h` (`sqrt floor ceil fmod sin cos tan atan atan2 exp log log10 pow ...`, a few ulp), `time.h`
+(`clock` in ms, `time` from the RTC treated as UTC, `gmtime mktime strftime`), `unistd.h` (`sleep usleep unlink access getcwd`),
+`sys/stat.h` (`stat mkdir`), `errno.h`, `assert.h`, `inttypes.h`.
+
+**Limits.** Single task, no threads, no environment (`getenv` is NULL, `system` is -1), no locale (bytes 0-255 go to the console
+as code points, no UTF-8 decoding on output), no file descriptors or directory listing, no hex floats, no `%n`/`%a` in printf,
+no `fscanf`, no long double (same as double). Files: the first FAT volume only, paths up to 260 characters; opening for write
+deletes and re-creates the file (UEFI has no truncate); `rename` relies on the firmware supporting file-info renames. Memory is
+whatever the firmware pool gives (no `brk`); `realloc` never shrinks in place. `sin/cos` lose accuracy beyond |x| ~ 1e5.
+
+**Tests.** `make test` also builds the library's pure parts natively with every name prefixed `nova_`
+(`tests/libc_rename.h`) and compares them with the host C library on millions of edge and random cases
+(`tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math). `examples/libctest.c` is a self-test to run
+inside Nova (`apps/libctest`): PASS/FAIL per group, exit status 0 only if everything passed; it also exercises writing,
+reading back, renaming and deleting temporary files in the disk root.
 
 ## Doom
 The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as a native program, with the free
@@ -57,8 +104,8 @@ Keys: arrows move/turn, `z` / `f` / any Ctrl-letter fire, Space use, `x` run, `,
 Tab map, Esc menu. UEFI reports key *presses* but never releases, so a release is synthesised shortly after the
 last auto-repeat: holding a key works, but movement feels a bit stepped. No sound. To use the original shareware
 game instead, copy `doom1.wad` to the disk and run `apps/doom -iwad doom1.wad`.
-The port is `ports/doom/`: a ~270-line C library on UEFI services, the platform layer (graphics output, timer,
-input, file access) and `uefi.h`. The 29 MB game data is read straight from the disk (Nova lists files over
+The port is `ports/doom/doomgeneric_uefi.c`: the platform layer (graphics output, timer, input) on top of the
+C library (`libs/libc`, which also provides file access). The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
 
 ## Desktop (gui)

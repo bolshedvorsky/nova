@@ -4,24 +4,19 @@
  *   timer : the ARM generic timer (cntvct_el0)
  *   input : the text console's key events. UEFI reports presses but never releases, so a release is
  *           synthesised shortly after the last press/auto-repeat of a key.
- *   files : see libc.c (the WAD is read straight from the disk, it is far too big to load into memory)
+ *   files : libs/libc's fopen (the WAD is read straight from the disk, it is far too big to load into memory)
  */
 #include <stdint.h>
 #include <string.h>
-#include "uefi.h"
+#include <stdlib.h>
+#include <nova/uefi.h>
 #include "doomgeneric.h"
 #include "doomkeys.h"
 
-extern EFI_SYSTEM_TABLE *g_st;
-extern EFI_HANDLE g_image;
+#define g_st nova_st
 
 typedef EFI_STATUS (*LocFn)(const EFI_GUID *, void *, void **);
 typedef EFI_STATUS (*StallFn)(u64);
-typedef EFI_STATUS (*HandleFn)(EFI_HANDLE, const EFI_GUID *, void **);
-typedef EFI_STATUS (*WdFn)(u64, u64, u64, void *);
-
-static const EFI_GUID GOP_GUID = { 0x9042a9de, 0x23dc, 0x4a38, { 0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a } };
-static const EFI_GUID LI_GUID  = { 0x5B1B31A1, 0x9562, 0x11d2, { 0x8E, 0x3F, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B } };
 
 /* ------------------------------------------------------------------ time */
 uint32_t DG_GetTicksMs(void) {
@@ -40,7 +35,7 @@ static int scale = 1;
 static u64 org_x, org_y;
 
 void DG_Init(void) {
-    if (((LocFn)g_st->bs->fn[BS_LOCATE_PROTOCOL])(&GOP_GUID, NULL, (void **)&gop) || !gop) {
+    if (((LocFn)g_st->bs->fn[BS_LOCATE_PROTOCOL])(&NOVA_GOP_GUID, NULL, (void **)&gop) || !gop) {
         gop = NULL;
         g_st->cout->OutputString(g_st->cout, (u16 *)L"\r\nno graphics output available\r\n");
         return;
@@ -122,31 +117,17 @@ int DG_GetKey(int *pressed, unsigned char *key) {
 }
 
 /* ------------------------------------------------------------------ entry point */
-EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
-    g_image = image; g_st = st;
-    ((WdFn)st->bs->fn[BS_WATCHDOG])(0, 0, 0, NULL);
+/* The game wipes its last frame when it leaves (exit() runs this before returning to Nova). */
+static void wipe_screen(void) { if (g_st->cout->ClearScreen) g_st->cout->ClearScreen(g_st->cout); }
 
-    static char argbuf[600]; static char *argv[40]; int argc = 0, have_iwad = 0;
-    argv[argc++] = "doom";
-    EFI_LOADED_IMAGE *li = NULL;
-    if (((HandleFn)st->bs->fn[BS_HANDLE_PROTOCOL])(image, &LI_GUID, (void **)&li) == 0 && li && li->Opt) {
-        const u16 *w = (const u16 *)li->Opt; int n = 0;
-        while (*w && n < 598) argbuf[n++] = (char)*w++;
-        argbuf[n] = 0;
-        char *p = argbuf; int first = 1;                                       /* first word is the program name */
-        while (*p && argc < 36) {
-            while (*p == ' ') p++;
-            if (!*p) break;
-            char *start = p; while (*p && *p != ' ') p++;
-            if (*p) *p++ = 0;
-            if (first) { first = 0; continue; }
-            if (!strcmp(start, "-iwad")) have_iwad = 1;
-            argv[argc++] = start;
-        }
-    }
-    if (!have_iwad) { argv[argc++] = "-iwad"; argv[argc++] = "freedoom1.wad"; }
-
-    st->cout->ClearScreen(st->cout);
-    doomgeneric_Create(argc, argv);
+int main(int argc, char **argv) {
+    static char *args[44]; int n = 0, have_iwad = 0;
+    for (int i = 0; i < argc && n < 40; i++) { if (!strcmp(argv[i], "-iwad")) have_iwad = 1; args[n++] = argv[i]; }
+    args[0] = "doom";
+    if (!have_iwad) { args[n++] = "-iwad"; args[n++] = "freedoom1.wad"; }
+    args[n] = NULL;
+    atexit(wipe_screen);
+    g_st->cout->ClearScreen(g_st->cout);
+    doomgeneric_Create(n, args);
     for (;;) doomgeneric_Tick();
 }
