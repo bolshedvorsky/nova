@@ -62,8 +62,8 @@ Today the kernel still contains some applications as built-in modules; the targe
   Manager into its first client. Windowed apps (Minesweeper, a graphical File Manager, Notepad) target this API; until it
   exists, standalone graphics apps (Realms, Minesweeper) keep their graphics behind a small platform layer so they can
   switch over.
-- Quine stage B: compile Quine with Quine on Nova and reach the self-hosting fixed point there; feed Nova's own
-  programs through it.
+- Quine: stage B is done (self-hosting fixed point reached on Nova). Next: grow the language/runtime (floating point,
+  `getenv`, `qsort`, function pointers) and use it to build Nova's own small programs on Nova.
 - Add Nova Realms (and other apps) to the desktop's groups.
 
 **Later**
@@ -87,7 +87,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
 | Desktop (`gui`, becoming a service) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
-| Quine compiler port | yes (emulator, fixed point) | programs compiled on the Mac run in the VM; on-Nova compile pending |
+| Quine compiler port | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
 | Nova Realms | yes (sims + UI) | **not yet run** |
 | POSIX Tier 1 | in progress | - |
 
