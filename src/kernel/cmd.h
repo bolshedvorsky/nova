@@ -1,7 +1,7 @@
 #ifndef CMD_H
 #define CMD_H
 /*
- * Command registry + module list: the extension point of MiniOS.
+ * Command registry + module list: the extension point of Nova.
  *
  * A module is a unit of functionality with an init() function. init() registers
  * the commands it provides. To add a module: write foo.c with `void foo_init(void)`

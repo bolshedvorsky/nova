@@ -1,5 +1,5 @@
 /*
- * MiniOS text editor ("edit") - full screen, used by the shell and by nc (F4).
+ * Nova text editor ("edit") - full screen, used by the shell and by nc (F4).
  *
  *   Ctrl-S / F2  save            Ctrl-Q / F10 / Esc  quit (asks if modified)
  *   Ctrl-F / F4  find            Ctrl-N / F3         find next
@@ -185,7 +185,7 @@ int edit_file(File *f) {
         else if (act == A_HELP) {
             os_clear();
             static const char *t[] = {
-                " MiniOS editor - keys", "",
+                " Nova editor - keys", "",
                 "  Ctrl-S / F2   save                Ctrl-Q / F10 / Esc   quit (asks if modified)",
                 "  Ctrl-F / F4   find                Ctrl-N / F3          find next (wraps around)",
                 "  Ctrl-G / F5   go to line          Ctrl-L / F8          toggle line numbers",

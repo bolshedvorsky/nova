@@ -1,11 +1,11 @@
 #!/bin/bash
-# Maintain disk/minios.vdi: GPT disk with one FAT32 partition.
+# Maintain disk/nova.vdi: GPT disk with one FAT32 partition.
 #  - first run (or FRESH=1): create the disk from scratch
 #  - otherwise: keep the disk (and the user's saved files) and only replace EFI/BOOT/BOOTAA64.EFI
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VM=MiniOS
-VDI="$PWD/disk/minios.vdi"
+VM=Nova
+VDI="$PWD/disk/nova.vdi"
 TMP="$PWD/build/disk-work-$$"   # unique per run: a stale VirtualBox registration can never collide
 mkdir -p disk build
 mkdir -p "$TMP"
@@ -34,7 +34,7 @@ if [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ]; then
   echo "updating OS on existing disk (your files are kept)"
 else
   rm -f "$VDI"
-  hdiutil create -size 64m -layout GPTSPUD -fs "MS-DOS FAT32" -volname MINIOS "$TMP/work.img" >/dev/null 2>&1
+  hdiutil create -size 64m -layout GPTSPUD -fs "MS-DOS FAT32" -volname NOVA "$TMP/work.img" >/dev/null 2>&1
   attach "$TMP/work.img.dmg"
   echo "creating a new disk"
 fi
@@ -59,4 +59,4 @@ fi
 VBoxManage closemedium disk "$TMP/work.img" >/dev/null 2>&1 || true
 rm -f "$VDI"
 VBoxManage convertfromraw "$RAW" "$VDI" --format VDI >/dev/null 2>&1
-echo "disk ready: disk/minios.vdi"
+echo "disk ready: disk/nova.vdi"

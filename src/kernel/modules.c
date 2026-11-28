@@ -8,7 +8,7 @@ const Module modules[] = {
     { "cc",   "MiniC compiler: cc, run",                                  cc_cmds_init },
     { "exec", "run native ARM64 programs (.efi)",                         exec_init   },
     { "edit", "full-screen text editor",                                  edit_init   },
-    { "nc",   "MiniOS Commander file manager",                            nc_init     },
+    { "nc",   "Nova Commander file manager",                            nc_init     },
 };
 const int n_modules = (int)(sizeof modules / sizeof modules[0]);
 

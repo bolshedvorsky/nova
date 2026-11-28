@@ -1,10 +1,10 @@
-# MiniOS
+# Nova
 
 A tiny command-line OS for ARM64 (UEFI) with a DOS-flavoured shell, a built-in C-subset
 compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Apple Silicon.
 
     brew install lld          # one-time (needs llvm too)
-    make run                  # build, create the VM "MiniOS", boot it
+    make run                  # build, create the VM "Nova", boot it
     make test                 # run the host-side tests (compiler, DOS layer, nc)
 
 ## Architecture
@@ -50,14 +50,14 @@ The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as 
     scripts/fetch-doom.sh     # once: engine source + freedoom1.wad
     make doom                 # build build/doom/doom.efi
     make run                  # puts doom.efi in /apps and freedoom1.wad on the disk root
-    apps/doom                 # in MiniOS (extra arguments go to the game, e.g. -skill 4 -warp 1 1)
+    apps/doom                 # in Nova (extra arguments go to the game, e.g. -skill 4 -warp 1 1)
 
 Keys: arrows move/turn, `z` / `f` / any Ctrl-letter fire, Space use, `x` run, `,` `.` strafe, `1`-`7` weapons,
 Tab map, Esc menu. UEFI reports key *presses* but never releases, so a release is synthesised shortly after the
 last auto-repeat: holding a key works, but movement feels a bit stepped. No sound. To use the original shareware
 game instead, copy `doom1.wad` to the disk and run `apps/doom -iwad doom1.wad`.
 The port is `ports/doom/`: a ~270-line C library on UEFI services, the platform layer (graphics output, timer,
-input, file access) and `uefi.h`. The 29 MB game data is read straight from the disk (MiniOS lists files over
+input, file access) and `uefi.h`. The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
 
 ## Text editor
@@ -66,7 +66,7 @@ input, file access) and `uefi.h`. The 29 MB game data is read straight from the 
 `Ctrl-U`/F7 paste, `Ctrl-L`/F8 line numbers, F1 lists every key. Enter keeps the indentation; Tab inserts 4 spaces.
 `nc` uses the same editor (F4). The old line-at-a-time editor is still there as `ed`.
 
-## Writing C programs inside MiniOS
+## Writing C programs inside Nova
     edit hello.c       run hello.c       or just:  hello
 
 MiniC is a C subset compiled to bytecode. Everything is one 64-bit slot (so `char` is just a small `int`).
@@ -84,7 +84,7 @@ MiniC is a C subset compiled to bytecode. Everything is one 64-bit slot (so `cha
   256 functions, 8 parameters. Address 0 is NULL: dereferencing it is a runtime error. No `#include`, `typedef`,
   floats, or function pointers.
 
-## nc - MiniOS Commander
+## nc - Nova Commander
 Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c` file / views any other file),
 `Backspace` goes up. `F2` new file · `F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` move/rename ·
 `F7` mkdir · `F8` delete · `F9` run · `F10`/Esc quit. `F5`/`F6` default to the *other* panel's directory and work
@@ -92,7 +92,7 @@ on whole directory trees. `p` previews the selected file in the other panel.
 Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
 
 ## Files and persistence
-Files and directories live on the boot disk (`disk/minios.vdi`, a FAT volume) and survive reboots.
+Files and directories live on the boot disk (`disk/nova.vdi`, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
 relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 256 KB per file,
 paths up to 95 characters, 12 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
@@ -102,7 +102,7 @@ The ARM UEFI firmware has no PS/2 driver, so the VM must use a **USB keyboard** 
 `--usb-xhci on --keyboard usb --mouse usbtablet` every time). With a PS/2 keyboard nothing can be typed.
 This also lets you script the VM:
 
-    VBoxManage controlvm MiniOS keyboardputstring "dir"; VBoxManage controlvm MiniOS keyboardputscancode 1c 9c   # Enter
+    VBoxManage controlvm Nova keyboardputstring "dir"; VBoxManage controlvm Nova keyboardputscancode 1c 9c   # Enter
 
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 

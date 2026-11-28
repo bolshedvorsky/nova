@@ -1,12 +1,12 @@
 > VER
-MiniOS [Version 0.4, arm64]
+Nova [Version 0.5, arm64]
 > set NAME=World
 > echo Hello %NAME%!
 Hello World!
 > echo.
 
 > dir
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 big.txt                     120000
@@ -19,7 +19,7 @@ tool.efi                        17
         7 file(s)   5120303 bytes
         0 dir(s)
 > dir *.c
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 fib.c                          105
@@ -43,7 +43,7 @@ Apple
 > copy hello.c+fib.c all.c
         1 file(s) copied
 > dir /w
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 all.c                     big.txt                   fib.c                     
@@ -86,7 +86,7 @@ Hello!
 > date
 Current date is Sat 2026-11-28
 > chkdsk
- MiniOS disk status
+ Nova disk status
 
    5120461 bytes in 8 file(s) and 0 dir(s)
        504 entries free of 512
@@ -110,7 +110,7 @@ Bad command or file name
 > copy ../notes.txt lib
         1 file(s) copied
 > dir
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /src
 
 lib                          <DIR>
@@ -133,7 +133,7 @@ main.c                          53
 `-- tool.efi
 > cd ..
 > dir src
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /src
 
 lib                          <DIR>
@@ -141,7 +141,7 @@ main.c                          53
         1 file(s)        53 bytes
         1 dir(s)
 > dir src/*.c
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /src
 
 main.c                          53
@@ -200,7 +200,7 @@ Cannot copy (bad destination, directory into itself, or disk full)
 > copy hello.c HELLO.C
 The file cannot be copied onto itself
 > dir hello.c
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 hello.c                         53
@@ -208,7 +208,7 @@ hello.c                         53
         0 dir(s)
 > ren hello.c Hello.C
 > dir *.c
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 fib.c                          105
@@ -233,7 +233,7 @@ in subdir
 in subdir
 [exit 0]
 > dir/w src
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /src
 
 hi.c                      notes.txt                 
@@ -255,7 +255,7 @@ hi.c                      notes.txt
 Comparing files big.txt and big2.txt
 FC: no differences encountered
 > dir big*
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 big.txt                     120000
@@ -287,7 +287,7 @@ no such program
 > echo ---- big files stay on disk ----
 ---- big files stay on disk ----
 > dir huge*
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 huge.efi                   5000000
@@ -311,7 +311,7 @@ Cannot copy (bad destination, directory into itself, or disk full)
 > ren huge.efi big.efi
 Cannot rename/move (bad destination, or a directory into itself)
 > dir *.efi
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 huge.efi                   5000000
@@ -320,7 +320,7 @@ tool.efi                        17
         0 dir(s)
 > del huge.efi
 > dir *.efi
- Volume in drive A is MINIOS
+ Volume in drive A is NOVA
  Directory of /
 
 tool.efi                        17

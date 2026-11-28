@@ -1,5 +1,5 @@
 /*
- * doomgeneric platform layer for MiniOS / UEFI (ARM64).
+ * doomgeneric platform layer for Nova / UEFI (ARM64).
  *   video : UEFI Graphics Output Protocol (Blt), the 640x400 frame is integer-scaled to fit the screen
  *   timer : the ARM generic timer (cntvct_el0)
  *   input : the text console's key events. UEFI reports presses but never releases, so a release is

@@ -1,5 +1,5 @@
 /*
- * hello.efi - a tiny *native* ARM64 UEFI program for MiniOS's `exec`.
+ * hello.efi - a tiny *native* ARM64 UEFI program for Nova's `exec`.
  * Freestanding, no libraries: it prints a greeting and the arguments it was started with,
  * then returns an exit status.
  */

@@ -1,5 +1,5 @@
 /*
- * MiniOS Commander (nc) - a Norton-Commander-style file manager.
+ * Nova Commander (nc) - a Norton-Commander-style file manager.
  *
  *   left panel : files on disk          right panel : quick view of the selected file
  *   F3 view  F4 edit  F5 copy  F6 rename  F7 new  F8 delete  F9 run  F10 quit
@@ -275,7 +275,7 @@ static void run_file(File *f) {
 
 static void help(void) {
     os_clear(); os_cursor(0);
-    line(0, 0, cols, A_HEAD, "  MiniOS Commander - help");
+    line(0, 0, cols, A_HEAD, "  Nova Commander - help");
     static const char *t[] = {
         "",
         "  Up/Down PgUp/PgDn Home/End   move the selection bar;  Tab switches panel",
@@ -419,7 +419,7 @@ void nc_main(void) {
 static void c_nc(const char *a) { (void)a; nc_main(); }
 void nc_init(void) {
     static const Command cmds[] = {
-        { "nc", "Files", "nc", "full-screen file manager (MiniOS Commander)", c_nc },
+        { "nc", "Files", "nc", "full-screen file manager (Nova Commander)", c_nc },
         { 0 }
     };
     cmd_register_all(cmds);

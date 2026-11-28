@@ -1,5 +1,5 @@
 /*
- * MiniOS - a tiny command-line operating system for ARM64 (UEFI).
+ * Nova - a tiny command-line operating system for ARM64 (UEFI).
  *
  * No libc, no external headers: the few UEFI structures we need are declared
  * below. Layouts must match the UEFI spec exactly (padding with void* slots).
@@ -409,7 +409,7 @@ int os_exec_file(const char *abs, UINTN size, const char *cmdline, u64 *status) 
 
 static const char S_HELLO[] =
     "int main() {\n"
-    "    prints(\"Hello from MiniOS!\\n\");\n"
+    "    prints(\"Hello from Nova!\\n\");\n"
     "    return 0;\n"
     "}\n";
 static const char S_FIB[] =
@@ -436,7 +436,7 @@ static const char S_PRIMES[] =
 
 static const char S_DEMO[] =
     "@echo off\n"
-    "rem MiniOS demo batch file.  Try:  demo World\n"
+    "rem Nova demo batch file.  Try:  demo World\n"
     "echo Hello, %1!\n"
     "date\n"
     "echo.\n"
@@ -532,13 +532,13 @@ static void cmd_edit(const char *args) {
 
 static void banner(void) {
     color(C_CYAN);
-    puts_("\n  __  __ _       _  ___  ____\n"
-          " |  \\/  (_)_ __ (_)/ _ \\/ ___|\n"
-          " | |\\/| | | '_ \\| | | | \\___ \\\n"
-          " | |  | | | | | | | |_| |___) |\n"
-          " |_|  |_|_|_| |_|_|\\___/|____/\n\n");
+    puts_("\n _   _   ___  __     __    _    \n"
+          "| \\ | | / _ \\ \\ \\   / /   / \\   \n"
+          "|  \\| || | | | \\ \\ / /   / _ \\  \n"
+          "| |\\  || |_| |  \\ V /   / ___ \\ \n"
+          "|_| \\_| \\___/    \\_/   /_/   \\_\\\n\n");
     color(C_WHITE);
-    puts_("MiniOS 0.4 (arm64) - type 'help' for commands, 'nc' for the file manager.\n\n");
+    puts_("Nova 0.5 (arm64) - type 'help' for commands, 'nc' for the file manager.\n\n");
 }
 
 /* color <bf>: DOS-style, b = background (0-7), f = foreground (0-F) in hex. "color" alone resets. */
@@ -562,7 +562,7 @@ static void cmd_color(const char *args) {
 static void c_time(const char *a)  { (void)a; cmd_time(); }
 static void c_mem(const char *a)   { (void)a; cmd_mem(); }
 static void c_clear(const char *a) { (void)a; ST->ConOut->ClearScreen(ST->ConOut); }
-static void c_about(const char *a) { (void)a; puts_("MiniOS: a tiny hobby OS. Kernel in C, boots via UEFI on ARM64.\n"); }
+static void c_about(const char *a) { (void)a; puts_("Nova: a tiny hobby OS. Kernel in C, boots via UEFI on ARM64.\n"); }
 static void c_reboot(const char *a)   { (void)a; ST->RuntimeServices->ResetSystem(RESET_COLD, 0, 0, NULL); }
 static void c_shutdown(const char *a) { (void)a; ST->RuntimeServices->ResetSystem(RESET_SHUTDOWN, 0, 0, NULL); }
 
@@ -580,7 +580,7 @@ static void c_help(const char *args) {
         puts_("module: "); puts_(c->module); putc16('\n');
         return;
     }
-    puts_("MiniOS commands (case-insensitive; Up/Down recall history; 'help <cmd>' for details)\n");
+    puts_("Nova commands (case-insensitive; Up/Down recall history; 'help <cmd>' for details)\n");
     const char *seen[16]; int nseen = 0;
     for (int i = 0; i < cmd_count(); i++) {
         const char *g = cmd_at(i)->group;
@@ -611,7 +611,7 @@ void kernel_init(void) {
     static const Command cmds[] = {
         { "help",     "System", "help [command]",      "list commands, or explain one",              c_help },
         { "mods",     "System", "mods",                "list loaded modules",                        c_mods },
-        { "about",    "System", "about",               "about MiniOS",                               c_about },
+        { "about",    "System", "about",               "about Nova",                               c_about },
         { "time",     "System", "time",                "show the current date and time",             c_time },
         { "mem",      "System", "mem",                 "free / total memory",                        c_mem },
         { "color",    "System", "color <bg><fg>",      "set text colours, e.g. color 1f; none resets", cmd_color },
@@ -648,7 +648,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
 
     char line[256];
     for (;;) {
-        color(C_GREEN); puts_("minios"); color(C_WHITE); puts_(":/"); puts_(fs_cwd()); puts_("> ");
+        color(C_GREEN); puts_("nova"); color(C_WHITE); puts_(":/"); puts_(fs_cwd()); puts_("> ");
         hist_on = 1; readline(line, sizeof line); hist_on = 0;
         dos_exec(line);
     }

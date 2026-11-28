@@ -1,5 +1,5 @@
 /*
- * DOS-style command layer for MiniOS.
+ * DOS-style command layer for Nova.
  *
  *   dos_exec(line)   expands %VAR% / %1, splits pipes (|), handles redirection (> >>),
  *                    runs batch files (.bat), then dispatches to a tool below or to
@@ -203,7 +203,7 @@ static void t_dir(const char *args) {
     char dir[PATHMAX], base[PATHMAX];
     if (!split_pat(pat, dir, base)) { puts_("Invalid path\n"); return; }
     File *list[MAXFILES]; int n = match(pat, list, MAXFILES); u64 total = 0; int nf = 0, nd = 0;
-    puts_(" Volume in drive A is MINIOS\n Directory of /"); puts_(dir); puts_("\n\n");
+    puts_(" Volume in drive A is NOVA\n Directory of /"); puts_(dir); puts_("\n\n");
     if (!n) { puts_("File not found\n"); return; }
     for (int i = 0; i < n; i++) {
         const char *nm = fs_base(list[i]->name);
@@ -548,7 +548,7 @@ static void t_set(const char *args) {
 static void t_chkdsk(void) {
     int n = 0, d = 0; u64 bytes = 0;
     for (int i = 0; i < MAXFILES; i++) if (files[i].used) { if (files[i].isdir) d++; else { n++; bytes += fs_size(&files[i]); } }
-    puts_(" MiniOS disk status\n\n");
+    puts_(" Nova disk status\n\n");
     numw(bytes, 10); puts_(" bytes in "); numw((u64)n, 0); puts_(" file(s) and "); numw((u64)d, 0); puts_(" dir(s)\n");
     numw((u64)(MAXFILES - n - d), 10); puts_(" entries free of "); numw(MAXFILES, 0); puts_("\n");
     numw(FILESZ, 10); puts_(" bytes max per file\n");
@@ -571,7 +571,7 @@ static void run_batch(File *f, const char *args);
 static void c_more(const char *a)   { const char *d; UINTN n; if (get_input(a, &d, &n)) more_text(d, n); }
 static void c_chkdsk(const char *a) { (void)a; t_chkdsk(); }
 static void c_date(const char *a)   { (void)a; t_date(); }
-static void c_ver(const char *a)    { (void)a; puts_("MiniOS [Version 0.4, arm64]\n"); }
+static void c_ver(const char *a)    { (void)a; puts_("Nova [Version 0.5, arm64]\n"); }
 static void c_cls(const char *a)    { (void)a; if (!cap) os_clear(); }
 static void c_rem(const char *a)    { (void)a; }
 static void c_pause(const char *a)  { (void)a; puts_("Press any key to continue . . ."); u16 sc; os_readkey(&sc); putc16('\n'); }
@@ -638,7 +638,7 @@ void dos_init(void) {
         { "call",   "Batch",    "call <batch> [args]",      "run another batch file / command",          c_call },
         { "exit",   "Batch",    "exit",                     "stop the current batch file",               c_exit },
         { "cls",    "System",   "cls",                      "clear the screen",                          c_cls },
-        { "ver",    "System",   "ver",                      "show the MiniOS version",                   c_ver },
+        { "ver",    "System",   "ver",                      "show the Nova version",                   c_ver },
         { "date",   "System",   "date",                     "show the current date",                     c_date },
         { 0 }
     };

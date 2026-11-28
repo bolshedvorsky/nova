@@ -1,9 +1,9 @@
 #!/bin/bash
-# Create (if needed) and start the MiniOS VM in VirtualBox.
+# Create (if needed) and start the Nova VM in VirtualBox.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VM=MiniOS
-VDI="$PWD/disk/minios.vdi"
+VM=Nova
+VDI="$PWD/disk/nova.vdi"
 
 if VBoxManage showvminfo "$VM" >/dev/null 2>&1; then
   # Rebuilt disk => detach old one, re-register the new file.
