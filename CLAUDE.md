@@ -52,8 +52,19 @@ Nova is a hobby ARM64 UEFI operating system written in C, run in VirtualBox on m
 - After a merge: `make clean; make; make everything; make test` (check exit codes), update the disk, verify on the VM,
   then update docs and push. Resolve `docs/PROMPTS.md` merge conflicts by keeping all rows, no duplicate numbers.
 
+## Logging
+Nova has a kernel log (details: `docs/LOGGING.md`). In kernel code: `#include "klog.h"` and
+`klog_info(KF_DISK, "loaded %d files", n)` (also `klog_crit/err/warn/debug/verb`); filtered levels cost one table lookup.
+New facility = one line in `KLOG_FACILITIES` (`src/kernel/klog.h`). Programs: `#include <nova/log.h>`, `NLOG_ERROR(...)`,
+`nova_log("disk", NOVA_LOG_INFO, ...)` or `syslog(3)`; log milestones and errors in new apps. Never call the firmware or
+the file system on a path that can run in a firmware callback (wrap callback code in `klog_atomic++/--`).
+Read logs from the VM: `log -n 40` at the prompt (`VBoxManage controlvm Nova keyboardputstring "log -n 40"`, Enter =
+`keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/nova.log` from the disk image.
+Host tests: `tests/host_klog.c`, `host_log.c` (sink + `log` goldens), `host_libclog.c`, `run_logview_tests.sh`,
+`run_applog_tests.sh`, `cases/gui_log.in`.
+
 ## Repository map
-`src/kernel` boot, console, disk, display, services, command registry; `src/shell` DOS-like shell; `src/fs` RAM file
+`src/kernel` boot, console, disk, display, services, command registry, log (klog, logfile, logcmd); `src/shell` DOS-like shell; `src/fs` RAM file
 store; `src/gui` window service; `libs/{libc,tui,gui}` program libraries; `apps/` cc, edit, nc, progman, clock, calc,
 terminal; `examples/` hello, probe, libctest, posixtest; `games/` realms, minesweeper; `ports/` doom, quine;
 `tests/` host harnesses with fake console/disk/screen and golden files in `tests/cases`; `docs/` all documentation.

@@ -1,0 +1,110 @@
+# Logging in Nova
+
+Nova has one kernel log: producers (kernel code, programs) write structured entries into a RAM ring buffer; consumers
+read them with the `log` shell command, the text viewer `logview`, the desktop window `logwin`, or from `/nova.log`.
+Diagram: [ARCHITECTURE.md](ARCHITECTURE.md), section "Logging".
+
+## Entries, levels, facilities
+An entry is `{time since Nova started (ms), facility, level, text}`, 128 bytes, text cut at 111 characters.
+
+| Level | Number | Typical use |
+|---|---|---|
+| `critical` | 0 | the system cannot continue as intended |
+| `error` | 1 | an operation failed (disk write, program refused to load) |
+| `warning` | 2 | something odd that was survived |
+| `info` | 3 | milestones: boot steps, program start/exit, mode changes (default threshold) |
+| `debug` | 4 | details: every file loaded, services calls, windows created |
+| `verbose` | 5 | firehose: pointer reports (rate-limited to 4 per second) |
+
+Facilities are separate logs with their own threshold: `kernel` (boot, memory), `disk` (FAT load/rescan/write), `fs`
+(RAM store), `exec` (program start/exit, spawn), `shell`, `display` (modes, GOP), `input` (keyboard, USB tablet,
+pointer), `gui` (desktop session, clients, windows), `posix` (services protocol), `app` (programs: syslog, `nova_log`).
+
+An entry is kept when its level is at or below its facility's threshold (own setting, else the default; default `info`).
+
+## The ring buffer
+`src/kernel/klog.c`: 1024 slots of 128 bytes (128 KiB), oldest overwritten. Counters: entries written, entries lost
+(overwritten, or refused because a firmware callback interrupted a writer). Logging never allocates and never calls the
+firmware, so it works from early boot and from the USB tablet transfer callback (raised TPL). The first
+`klog_init` call is the first line of `efi_main`; time zero is that moment.
+
+## The `log` command (alias `dmesg`)
+```
+log                       the last 20 entries (everything when piped: log | find "disk"); coloured by level
+log -n 50 -l warning -f disk     last 50, at least warning, only facility disk
+log -c                    clear the buffer
+log tail                  show the last 10, then follow until a key is pressed
+log level                 show the thresholds
+log level disk debug      set one facility;  log level all warning = default + clear every override
+log level default info | log level file debug     default threshold | threshold of /nova.log
+log save                  write pending entries to /nova.log now (also retries after a write error)
+log save-config           write the thresholds into nova.ini
+log stats                 buffer fill, lost entries, file sink state
+```
+
+## /nova.log
+Entries at or above the file threshold (`log level file`, default `info`) are appended at safe points: after every
+shell command, when a program exits, on every critical/error entry (immediately, except inside firmware callbacks),
+before `reboot`/`shutdown`, when the desktop ends, and at `log save`. They are batched in a 4 KiB buffer, so one flush is
+one write. At boot the previous log is copied to `/nova.log.1`; a log over 200 000 bytes is rotated the same way. A write
+error switches the file sink off (one error entry says so; no recursion) until `log save`. If entries were overwritten
+before they were written, the file gets a `-- N log entries lost --` line.
+Line format: `[   12.345] I disk     volume loaded: 41 files, 6 directories in 18 ms`.
+
+## nova.ini
+```
+loglevel=warning        # default threshold
+logfile=debug           # threshold of /nova.log
+log.disk=debug          # one facility
+```
+Read at boot (after the disk is loaded: entries logged before that use the defaults). Other keys (`resolution=`) are kept
+when `log save-config` rewrites the file.
+
+## Viewers
+- `/apps/logview.efi` (text mode, `libs/tui`): Up/Down/PgUp/PgDn/Home/End scroll, End or Space = follow, `1`..`6` show
+  critical..everything, `f`/`F` facility, `/` search, `n`/`N` next/previous match, `c` clear the kernel log, Left/Right
+  scroll sideways, `q`/Esc/F10 quit. Works at any resolution the console supports.
+- `/apps/logwin.efi` (desktop, `libs/gui`): window "Log Console" in Program Manager's Accessories: Level and Facility
+  buttons (left click next, right click previous), Follow check box, Clear, scroll bar; keys `1`..`6`, `f`/`F`, Space,
+  `c`, arrows, Esc. Program Manager also has "Log (text)" which runs logview on the console.
+- Both use `libs/logmodel` (local copy of the log, filters, search, line text).
+
+## Services protocol (version 4)
+Appended at the end of `NovaServices` (`nova/services.h`): `log_write(facility, level, msg)`, `log_read(cursor, buf, max,
+&next)` (entries with `seq >= cursor`; overwritten ones are skipped, the first `seq` shows the gap), `log_get_level`,
+`log_set_level` (NULL/"default" = default, "all" = default + clear overrides), `log_facility(i)`, `log_clear()`.
+Check `offsetof(NovaServices, fn) + sizeof fn <= svc->size` before using one.
+
+## From programs
+```c
+#include <nova/log.h>
+NLOG_INFO("opened %s (%d bytes)", path, n);               // facility app; NLOG_CRITICAL/ERROR/WARNING/INFO/DEBUG/VERBOSE
+nova_log("disk", NOVA_LOG_WARNING, "slow write");          // any facility
+nova_log_ident("cc");                                      // prefix "cc: " on every message
+#include <syslog.h>   openlog("tool", 0, LOG_USER); syslog(LOG_ERR, "failed: %m");
+```
+syslog mapping: EMERG/ALERT/CRIT -> critical, ERR -> error, WARNING -> warning, NOTICE/INFO -> info, DEBUG -> debug;
+`setlogmask`, `LOG_PERROR`, `%m` work. Without the protocol (older kernel) everything is a no-op.
+
+## From the kernel
+```c
+#include "klog.h"
+klog_info(KF_DISK, "loaded %d files in %llu ms", n, ms);   // klog_crit/err/warn/info/debug/verb, or klog(fac, level, ...)
+```
+When the level is filtered out nothing is formatted and the arguments are not evaluated. Formatter: `%s %d %u %x %X %c %p %%`,
+`l`/`ll`/`z`, width, `0`, `-`, `.N`. Inside a firmware callback wrap the code in `klog_atomic++ ... klog_atomic--` so an
+error entry does not try to flush to disk.
+
+**Add a facility:** one line in `KLOG_FACILITIES` in `src/kernel/klog.h`: `X(NAME, "name")  /* comment */`; it gets
+`KF_NAME`, a threshold, a `nova.ini` key `log.name`, and shows up in the viewers.
+
+## Reading logs from the VM (screenshot method)
+`VBoxManage controlvm Nova keyboardputstring "log -n 40"` + `keyboardputscancode 1c 9c` (Enter) + `screenshotpng`.
+The file survives reboots: after `log save`, power off and read `/nova.log` / `/nova.log.1` from the disk image, or
+`type nova.log` in Nova.
+
+## Limits
+- 111 characters per entry; 1024 entries in RAM; a firmware callback that interrupts a writer loses its entry (counted).
+- Boot messages logged before `nova.ini` is read (the disk load itself) obey the default thresholds, so boot-time
+  `debug` output of the disk loader needs a rebuild with a different default.
+- `log -c` and the viewers' clear drop entries for everyone.

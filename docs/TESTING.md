@@ -36,6 +36,21 @@ Notes: the mouse needs the USB tablet (configured by `scripts/run-vbox.sh`); the
 appear after a reboot because Nova rescans the disk at boot (the services layer in POSIX Tier 1 will remove that).
 If something fails, note the command and what you saw; that is enough to debug.
 
+## Logging checklist (type at the `nova:/>` prompt)
+1. `log` shows the boot (kernel: "Nova ... starting", disk: "volume loaded: N files", input: "USB tablet found" if the
+   tablet is attached, "boot complete"). `log -l warning` shows only warnings and worse.
+2. `hello` then `log -f exec`: lines "start ..." and "... exited with status 0 after N ms". `log | find "exec"` works.
+3. `log level` lists thresholds; `log level disk debug`, `dir`, `log -f disk` shows debug detail; `log level all info` resets.
+4. `edit` a file, save, quit; `log -f app` shows "edit: editing ..." and "edit: saved ...". Same for `nc` (copy/delete) and `cc`.
+5. `log save`, then `type nova.log` (or `nova.log.1` after the next boot): the same lines with timestamps.
+6. `log level file debug`, `log level input verbose`, `gui`, move the mouse, quit the desktop, `log -f input`:
+   pointer reports (verbose, at most 4 per second). `log level input info` afterwards.
+7. `gui`: Accessories > Log Console opens a window; Level / Facility buttons (left/right click), Follow, Clear, scroll
+   bar work; entries appear live as you open Clock (gui debug level: `log level gui debug`). "Log (text)" runs logview.
+8. `logview` on the console: scroll, `3` (warnings), `f`, `/tablet`, Space (follow), `c`, `q`. Try after `mode 1920x1200`.
+9. `log level app debug`, `log save-config`, reboot: `log level` still shows app = debug and nova.ini keeps `resolution=`.
+10. After a reboot `/nova.log.1` holds the previous boot and `/nova.log` the current one.
+
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
 change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:

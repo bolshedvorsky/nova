@@ -39,7 +39,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Layer | Today | Target |
 |---|---|---|
 | Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
-| Kernel (`src/kernel`) | boot, console, disk driver, command registry, shell dispatch | boot, console, shell, **services protocol** (run command, cwd/env, file resync, spawn) |
+| Kernel (`src/kernel`) | boot, console, disk driver, command registry, shell dispatch, **log** (`klog.c` ring, `logfile.c` sink, `logcmd.c`) | boot, console, shell, **services protocol** (run command, cwd/env, file resync, spawn) |
 | File store (`src/fs`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the POSIX file API; kernel resyncs after programs run |
 | Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
 | Libraries (`libs/`) | `libc` (freestanding, tested against the host libc, with the POSIX layer: fds, dirs, stat, process emulation), `tui` (text screen + keyboard on the UEFI console, used by `edit`/`nano`/`nc`) | + the GUI client API |
@@ -94,6 +94,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | GUI service + Program Manager, Clock, Calculator, Terminal | yes (scripted pointer/keys, two fake clients, PNG snapshots) | **not yet run on the VM since the split into a service + clients** (before it: keyboard/launch yes, mouse not yet) |
 | Quine compiler port | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
 | Nova Realms | yes (sims + UI) | **partly: menu and map render at 1920x1200, Start Game, F10 menu, Quit to Nova return cleanly (keyboard); mouse and gameplay still to be tried by the owner** |
+| Logging (`klog` ring buffer, levels, facilities, `/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **not yet run on the VM** (see the logging checklist in TESTING.md) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes: `apps/posixtest` 282/282 pass on the VM, twice in a row (a `disk_rescan` bug that emptied the RAM store was found there and fixed)** |
 
 ## GUI service design (v1)
