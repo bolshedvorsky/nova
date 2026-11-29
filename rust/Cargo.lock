@@ -10,6 +10,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nova-game"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-sys",
+]
+
+[[package]]
 name = "nova-rt"
 version = "0.1.0"
 dependencies = [
@@ -56,4 +64,29 @@ version = "0.1.0"
 dependencies = [
  "nova-fs",
  "nova-tui",
+]
+
+[[package]]
+name = "rrealms"
+version = "0.1.0"
+dependencies = [
+ "nova-game",
+ "nova-rt",
+ "realms-core",
+]
+
+[[package]]
+name = "rwinmine"
+version = "0.1.0"
+dependencies = [
+ "nova-game",
+ "nova-rt",
+ "winmine-core",
+]
+
+[[package]]
+name = "winmine-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
 ]

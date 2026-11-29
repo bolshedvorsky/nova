@@ -1,0 +1,9 @@
+[package]
+name = "nova-game"
+version = "0.1.0"
+edition = "2021"
+description = "Full-screen game platform for Nova programs: a fixed-size frame scaled onto the GOP, keys, mouse (kernel tablet via the services protocol, firmware pointers as fallback), clock"
+
+[target.'cfg(target_os = "uefi")'.dependencies]
+nova-rt = { path = "../nova-rt" }
+nova-sys = { path = "../nova-sys" }

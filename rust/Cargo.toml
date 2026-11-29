@@ -3,7 +3,7 @@
 # No third-party crates: only `core`/`alloc` from the toolchain plus the crates in this workspace.
 [workspace]
 resolver = "2"
-members = ["nova-sys", "nova-rt", "nova-fs", "nova-tui", "rnc-core", "realms-core", "apps/rhello", "apps/rnc"]
+members = ["nova-sys", "nova-rt", "nova-fs", "nova-tui", "rnc-core", "realms-core", "winmine-core", "nova-game", "apps/rrealms", "apps/rwinmine", "apps/rhello", "apps/rnc"]
 
 [profile.release]
 opt-level = "s"

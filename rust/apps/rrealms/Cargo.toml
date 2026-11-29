@@ -1,0 +1,10 @@
+[package]
+name = "rrealms"
+version = "0.1.0"
+edition = "2021"
+description = "Nova Realms in Rust: the real-time strategy game (rrealms.efi)"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-game = { path = "../../nova-game" }
+realms-core = { path = "../../realms-core" }
