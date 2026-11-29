@@ -38,6 +38,22 @@ then the C is deleted in the same commit.
    the hardest to debug on a VM.
 6. Remove `libs/libc` once nothing links it.
 
+## Execution plan to finish the migration (owner asked to complete it)
+Size to port (C lines): apps 3.8k (nc, edit/nano, cc/run, progman, clock, calc, terminal, logview, logwin), games 4.6k
+(Realms, Minesweeper), examples/tests 1.4k, kernel + shell + fs + GUI service 4.5k, plus the libc (6.6k) which is dropped, not ported.
+Each phase ends with `make test` green, the VM verified, docs/diagrams/screenshots updated, C deleted, everything pushed.
+
+| Phase | Work (parallel agents, one worktree each) | Needs |
+|---|---|---|
+| 2 (running) | `nova-tui` software console, `nova-rt::fs`, `rnc` | - |
+| 3 | A: editors `edit`/`nano` + `logview`. B: MiniC `cc`/`run` + test programs (`hello`, `probe`, `libctest`, `posixtest` equivalents). C: `nova-gui` client crate + `clock`, `calc`, `terminal`, `progman`, `logwin`. D: games (Realms, Minesweeper) | step 2 merged |
+| 4 | Kernel skeleton crate `nova-kernel` (boot, console, services publishing, klog) booting beside the C kernel | nova-rt |
+| 5 | Kernel parts in parallel: shell/DOS layer + command registry; RAM file store + disk + rescan; GUI service (window manager, compositor, coroutine tasks); display/input (tablet, modes) | skeleton |
+| 6 | Swap `BOOTAA64.EFI` to the Rust kernel, delete C kernel, libc, libs/tui/gui; release `v2` | all |
+
+Verification rule per swap: the Rust program is installed under its `r` name next to the C one; after the VM check it takes
+the final name and the C source is deleted in the same commit.
+
 ## What stays C (and why)
 - **Doom** (doomgeneric + Freedoom): third-party C by nature. It stays a C program using a small C shim for the services
   protocol; the Rust OS runs it unchanged.

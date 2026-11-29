@@ -75,3 +75,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 64 | I installed Rust (`. $HOME/.cargo/env`) | rustc 1.100.1 + target aarch64-unknown-uefi; step 1 of docs/RUST.md started |
 | 65 | Update the repo README: shorter, high-level overview with links, details moved into documentation | README 338 -> 44 lines; details in docs/USING, PROGRAMMING, GAMES, DEVELOPMENT |
 | 66 | Remove mentions of the Quine port: it is our own program, the two projects are merged | ports/quine moved to quine/; wording fixed in README, docs, Makefile, scripts (this log keeps the original words) |
+| 67 | Wrap up ongoing work and complete the Rust migration | phase plan in docs/RUST.md; step 2 agent running, phases 3-6 queued; logging verified on the VM |
