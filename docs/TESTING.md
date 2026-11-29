@@ -72,6 +72,33 @@ file protocol and the services calls can only be checked here. `rnc` is installe
 9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
 10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
 
+## Rust kernel (`nova-kernel`) on the VM
+Host side: `make rust && make test` must exit 0 (the Rust kernel's `log` output is compared with `tests/cases/log.expected`).
+Boot it (the VM must be powered off; the C kernel stays on the disk as `EFI/BOOT/NOVAC.EFI`):
+
+    make && make rust
+    KERNEL=rust ./scripts/make-disk.sh        # or: ./scripts/make-disk.sh --rust-kernel
+    ./scripts/run-vbox.sh
+
+**Back to the C kernel:** power off the VM and run `./scripts/make-disk.sh` without `KERNEL` (it reinstalls the C kernel as
+`BOOTAA64.EFI`); `NOVAC.EFI` is harmless.
+
+Checklist (type at the `nova:/>` prompt of the Rust kernel):
+1. The banner shows `Nova 0.5.<N> (arm64) - Rust kernel; ...` and the prompt `nova:/> ` appears within a few seconds.
+2. `ver` and `about` show the version and git hash; `help` lists commands by group; `help dir` explains one.
+3. `log -n 40` shows the boot entries in C order: starting, boot volume (debug), volume loaded: N files, M directories, previous
+   log moved to /nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
+   (version 4, 152 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
+4. `dir`, `dir apps`, `cd apps`, `cd ..`, `type nova.ini` (temporary commands on the firmware volume), `cd nothere` complains.
+5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `rhello` (shows `[exit 0x2b]`, argv, and
+   `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `rnc`, `edit`, `logview` (shows the kernel log through
+   the services `log_*` functions), `cc`/`run`. After a program that wrote files, `dir` shows them.
+6. Graphics programs after a mode with `mode` are NOT available (no `mode` command yet): check Minesweeper/Realms only at the
+   default resolution; the desktop `gui` command is not in this kernel (`Bad command or file name`).
+7. Mouse: `probe` or Minesweeper shows pointer reports from the USB tablet (services `pointer`).
+8. Up/Down recall history, Backspace edits; Ctrl-C in `log tail` is not needed (any key).
+9. `reboot` restarts, `shutdown` powers off, `exit` returns to the firmware menu. After a reboot `type nova.log` has the entries.
+10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
 ## Rust games (`rrealms`, `rwinmine`) on the VM
 Install with `./scripts/make-disk.sh` (it copies every `rust/target/.../*.efi` to `/apps`). Run from the shell prompt AND from
 the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 and once after `mode 1920x1200`.

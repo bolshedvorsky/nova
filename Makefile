@@ -385,7 +385,9 @@ RUST_OUT := rust/target/aarch64-unknown-uefi/release
 .PHONY: rust
 rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
-	if command -v cargo >/dev/null 2>&1; then cd rust && cargo build --release --target aarch64-unknown-uefi; \
+	P=$$(grep -cE '^\| [0-9]+ \|' docs/PROMPTS.md); \
+	G=$$(git rev-parse --short HEAD 2>/dev/null || echo nogit); git diff --quiet 2>/dev/null || G="$$G+"; \
+	if command -v cargo >/dev/null 2>&1; then cd rust && NOVA_VERSION_BASE="$$(cat ../VERSION)" NOVA_PROMPTS=$$P NOVA_GIT="$$G" cargo build --release --target aarch64-unknown-uefi; \
 	else echo "rust: cargo not found, skipping (see docs/RUST.md)"; fi
 
 # Host tests of the Rust crates (run on the Mac, not on the UEFI target): the software console, the GUI library and clients, the file API and the
@@ -397,7 +399,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (cd rust && cargo test -p nova-sys -p nova-fs -p nova-tui -p rnc-core -p redit-core -p rlogview-core -p rcc-core -p rdiag-core -p rsystest-core -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game) > $(BUILD)/rust-test.log 2>&1; then \
-	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, rnc, redit, rlogview, rcc MiniC goldens, rsystest, nova-gui + desktop clients; Realms and Minesweeper against the C games; C golden files and pixel hashes): OK"; \
+	  if (cd rust && cargo test -p nova-sys -p nova-fs -p nova-tui -p rnc-core -p redit-core -p rlogview-core -p rcc-core -p rdiag-core -p rsystest-core -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
+	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, rnc, redit, rlogview, rcc MiniC goldens, rsystest, nova-gui + desktop clients; nova-kernel (klog/log golden, services layout); Realms and Minesweeper against the C games; C golden files and pixel hashes): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi

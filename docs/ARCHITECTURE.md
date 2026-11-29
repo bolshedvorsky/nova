@@ -237,6 +237,35 @@ cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or
 key. Child programs (the editor, `.efi` files) get the screen back through `suspend()` and the grid is repainted after
 `resume()`. Details in [TUI.md](TUI.md).
 
+## 9. The Rust kernel `nova-kernel` (phase 4 skeleton, host-tested; VM check pending)
+
+```mermaid
+flowchart TB
+  subgraph krn["nova-kernel.efi (rust/nova-kernel)"]
+    boot["boot: init order of kernel.c"]
+    shell["shell + cmd registry + builtins<br/>line editor, history"]
+    dos["dos (home: pipes, batch, DOS commands)<br/>+ shell session: cwd, env, status"]
+    exec["exec: PATH lookup, LoadImage/StartImage, capture"]
+    svc["services v4 table (one file)"]
+    klog["klog ring + logfile sink + log command"]
+    con["console: puts, colours, keys, capture proxy"]
+    store["store (home: RAM store, rescan) + disk (firmware volume)"]
+    gui["gui (home: window service)"]
+    disp["display (modes, saved resolution) + tablet (USB IO)"]
+  end
+  fw["UEFI firmware"]
+  progs["programs in /apps (C and Rust)"]
+  boot --> shell & svc & klog & store & disp
+  shell --> dos & exec & klog
+  exec --> con
+  svc --> dos & exec & klog & disp & gui
+  shell --> con
+  con & store & disp --> fw
+  progs -- "services protocol, same GUID as the C kernel" --> svc
+  exec -- "StartImage" --> progs
+```
+Pure modules are host-tested; `console`, `disk`, `boot`, and the firmware halves of `exec`, `tablet`, `display`, `services`
+need the VM. Module owners, global state and call rules: [KERNEL.md](KERNEL.md).
 ### Rust games (phase 3D, host-tested; VM check pending)
 
 ```mermaid

@@ -25,6 +25,9 @@ fn boot() -> &'static BootServices { unsafe { &*system_table().boot_services } }
 /// The firmware boot services (valid after `start`).
 pub fn boot_services() -> &'static BootServices { boot() }
 
+/// The image handle of this program (the kernel passes it as parent to the programs it starts).
+pub fn image() -> Handle { unsafe { IMAGE } }
+
 pub mod fs;
 pub mod svc;
 pub mod devices;

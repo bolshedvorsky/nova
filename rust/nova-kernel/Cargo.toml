@@ -1,0 +1,25 @@
+[package]
+name = "nova-kernel"
+version = "0.1.0"
+edition = "2021"
+description = "Nova kernel in Rust (phase 4 skeleton): boot, console, klog, services protocol, USB tablet, exec, minimal shell"
+
+[lib]
+name = "nova_kernel"
+path = "src/lib.rs"
+
+# `nova-kernel.efi`: the whole kernel program (only built for the UEFI target; on the host the file is an empty main)
+[[bin]]
+name = "nova-kernel"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+nova-sys = { path = "../nova-sys" }
+nova-fs = { path = "../nova-fs" }
+
+[dev-dependencies]
+nova-fs = { path = "../nova-fs", features = ["std"] }
+
+[target.'cfg(target_os = "uefi")'.dependencies]
+nova-rt = { path = "../nova-rt" }

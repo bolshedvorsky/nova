@@ -37,6 +37,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nova-kernel"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-rt",
+ "nova-sys",
+]
+
+[[package]]
 name = "nova-rt"
 version = "0.1.0"
 dependencies = [

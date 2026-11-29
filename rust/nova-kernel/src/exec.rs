@@ -1,0 +1,168 @@
+//! Running programs from the volume (port of src/apps/exec.c + os_exec + spawn).
+//!
+//! Pure part (host tested): where to look for a program, how to build its command line, the `[exit 0x..]` marker.
+//! Firmware part (UEFI only): read the `.efi` through the file protocol, `LoadImage`/`StartImage` with the command line as
+//! LoadOptions (UCS-2), swap in the capture proxy for ConOut when output is captured, status, cleanup, rescan hook.
+//!
+//! Lookup rules: a name with a '/' or '\' is a path (absolute or relative to the cwd); a bare name is searched in the
+//! cwd, then in every directory of PATH (default `/apps`). For each directory the exact name is tried first, then with
+//! `.efi` appended, so the extension is optional.
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use nova_fs::path;
+
+pub const DEFAULT_PATH: &str = "/apps";
+
+/// All files a program name could mean, in the order they are tried.
+pub fn candidates(name: &str, cwd: &str, path_var: &str) -> Vec<String> {
+    let mut dirs: Vec<String> = Vec::new();
+    let direct = name.contains('/') || name.contains('\\');
+    if !direct {
+        dirs.push(String::from(cwd));
+        for d in path_var.split([':', ';']).filter(|d| !d.is_empty()) { dirs.push(path::resolve(cwd, d)); }
+    }
+    let mut out = Vec::new();
+    let mut add = |full: String| {
+        out.push(full.clone());
+        if !path::ends_with_ci(&full, ".efi") { out.push(format!("{}.efi", full)); }
+    };
+    if direct { add(path::resolve(cwd, name)); } else { for d in dirs { add(path::join(&d, name)); } }
+    out
+}
+
+/// The first candidate for which `is_file` says yes.
+pub fn find_program(name: &str, cwd: &str, path_var: &str, is_file: &mut dyn FnMut(&str) -> bool) -> Option<String> {
+    candidates(name, cwd, path_var).into_iter().find(|c| is_file(c))
+}
+
+/// The command line a program gets: argv[0] is the file name (as a UEFI shell does), then the arguments as typed.
+pub fn command_line(program_abs: &str, args: &str) -> String {
+    let mut s = String::from(path::base_of(program_abs));
+    let args = args.trim();
+    if !args.is_empty() { s.push(' '); s.push_str(args); }
+    s
+}
+
+/// Text of the marker printed after a program: `[exit 0x2b]`.
+pub fn exit_marker(status: u64) -> String { format!("[exit 0x{:x}]", status) }
+
+/// The first word of a command line (for log messages).
+pub fn first_word(line: &str) -> &str { line.split(' ').next().unwrap_or("") }
+
+#[cfg(target_os = "uefi")]
+pub use imp::*;
+
+#[cfg(target_os = "uefi")]
+mod imp {
+    use super::*;
+    use crate::klog::Fac;
+    use crate::{console, disk, klog_err, klog_info, klog_warn, platform};
+    use core::ffi::c_void;
+    use core::ptr::null_mut;
+    use nova_sys::*;
+
+    type LoadImageFn = unsafe extern "efiapi" fn(boot_policy: u8, parent: Handle, path: *mut c_void, src: *mut c_void, size: usize, out: *mut Handle) -> Status;
+    type StartImageFn = unsafe extern "efiapi" fn(Handle, *mut usize, *mut *mut u16) -> Status;
+    type UnloadImageFn = unsafe extern "efiapi" fn(Handle) -> Status;
+
+    /// Result of starting an image.
+    pub enum Ran { Exited(u64), NotLoaded(u64) }
+
+    /// Run a native UEFI program held in memory. `cmdline` becomes its load options. While the console output is
+    /// captured, ConOut is swapped for the capture proxy for the duration of the run.
+    pub fn run_image(image: &[u8], cmdline: &str) -> Ran {
+        let t0 = platform::ms64();
+        let name = first_word(cmdline);
+        klog_info!(Fac::Exec, "start \"{}\" ({} bytes)", cmdline, image.len());
+        let bs = nova_rt::boot_services();
+        // SAFETY: the BootServices slots are the spec's LoadImage/StartImage/UnloadImage; the image buffer outlives the call.
+        let (load, start, unload): (LoadImageFn, StartImageFn, UnloadImageFn) =
+            unsafe { (core::mem::transmute(bs.load_image), core::mem::transmute(bs.start_image), core::mem::transmute(bs.unload_image)) };
+        let mut h: Handle = null_mut();
+        let r = unsafe { load(0, nova_rt::image(), null_mut(), image.as_ptr() as *mut c_void, image.len(), &mut h) };
+        if r != SUCCESS { klog_err!(Fac::Exec, "{}: the firmware refused to load the image (status 0x{:x})", name, r); return Ran::NotLoaded(r as u64); }
+        let opts: Vec<u16> = cmdline.encode_utf16().chain(core::iter::once(0)).collect();   // must outlive StartImage
+        let mut li: *mut c_void = null_mut();
+        if unsafe { (bs.handle_protocol)(h, &LOADED_IMAGE_GUID, &mut li) } == SUCCESS && !li.is_null() {
+            // SAFETY: li is the loaded-image protocol of the image we just loaded.
+            unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; }
+        }
+        crate::services::child_begin();                       // snapshot of cwd + environment for the program
+        let swapped = console::capturing() && console::proxy_begin();
+        let (mut xs, mut xd): (usize, *mut u16) = (0, null_mut());
+        let status = unsafe { start(h, &mut xs, &mut xd) } as u64;
+        if swapped { console::proxy_end(); }
+        if status != 0 { klog_warn!(Fac::Exec, "{} exited with status 0x{:x} after {} ms", name, status, platform::ms64() - t0); }
+        else { klog_info!(Fac::Exec, "{} exited with status 0 after {} ms", name, platform::ms64() - t0); }
+        unsafe { if !xd.is_null() { (bs.free_pool)(xd as *mut c_void); } unload(h); }
+        crate::display::black_outside_text();                 // a graphics program may have drawn beyond the console area
+        console::reset_color();
+        crate::store::rescan();                               // the program wrote files through UEFI
+        crate::klog::global().flush();                        // safe point: the program is gone
+        Ran::Exited(status)
+    }
+
+    /// Read a program from the volume and run it. Err = a short reason for the user (and log).
+    pub fn run_file(abs: &str, cmdline: &str) -> Result<u64, String> {
+        let bytes = disk::read_file(abs).map_err(|s| format!("cannot read {} (status 0x{:x})", abs, s))?;
+        match run_image(&bytes, cmdline) {
+            Ran::Exited(s) => Ok(s),
+            Ran::NotLoaded(s) => Err(format!("not a valid ARM64 UEFI application (firmware status 0x{:x})", s)),
+        }
+    }
+
+    /// Find a program by name (cwd, PATH, optional .efi) on the volume.
+    pub fn find_on_volume(name: &str) -> Option<String> {
+        find_program(name, &crate::dos::cwd(), &crate::dos::path_var(), &mut |p| disk::is_file(p))
+    }
+
+    /// Shell path: find, run, print the exit marker. Sets `*status` like the C `dos_status` (126 cannot start, 127 not found).
+    pub fn run_by_name(io: &mut dyn crate::io::Io, name: &str, args: &str) -> Option<i32> {
+        let abs = find_on_volume(name)?;
+        let cmdline = command_line(&abs, args);
+        match run_file(&abs, &cmdline) {
+            Ok(status) => { io.set_color(0x0E); io.write_str(&exit_marker(status)); io.write_str("\n"); io.reset_color(); Some((status & 0xFF) as i32) }
+            Err(why) => {
+                klog_err!(Fac::Exec, "cannot start {}: {}", abs, why);
+                io.set_color(0x0C); io.write_str(&format!("cannot start program: {}\n", why)); io.reset_color();
+                Some(126)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn candidates_cwd_then_path() {
+        let c = candidates("hello", "/work", "/apps:/bin");
+        assert_eq!(c, ["/work/hello", "/work/hello.efi", "/apps/hello", "/apps/hello.efi", "/bin/hello", "/bin/hello.efi"]);
+    }
+    #[test]
+    fn candidates_explicit_paths_and_extension() {
+        assert_eq!(candidates("apps\\hello.EFI", "/", "/apps"), ["/apps/hello.EFI"]);
+        assert_eq!(candidates("../x", "/a/b", "/apps"), ["/a/x", "/a/x.efi"]);
+        assert_eq!(candidates("/apps/q/hello", "/", ""), ["/apps/q/hello", "/apps/q/hello.efi"]);
+        assert_eq!(candidates("x", "/", "")[..], ["/x", "/x.efi"]);   // empty PATH: cwd only
+        assert_eq!(candidates("x", "/d", "rel;;/abs"), ["/d/x", "/d/x.efi", "/d/rel/x", "/d/rel/x.efi", "/abs/x", "/abs/x.efi"]);
+    }
+    #[test]
+    fn find_uses_first_file() {
+        let present = ["/apps/hello.efi", "/work/hello.efi"];
+        let mut seen = 0;
+        let r = find_program("hello", "/", "/work:/apps", &mut |p| { seen += 1; present.contains(&p) });
+        assert_eq!(r.as_deref(), Some("/work/hello.efi"));
+        assert_eq!(seen, 4);                                          // /hello, /hello.efi, /work/hello, /work/hello.efi
+        assert_eq!(find_program("nope", "/", "/apps", &mut |_| false), None);
+    }
+    #[test]
+    fn command_line_and_marker() {
+        assert_eq!(command_line("/apps/hello.efi", " a \"b c\" "), "hello.efi a \"b c\"");
+        assert_eq!(command_line("/apps/hello.efi", ""), "hello.efi");
+        assert_eq!(exit_marker(0), "[exit 0x0]");
+        assert_eq!(exit_marker(0x2b), "[exit 0x2b]");
+        assert_eq!(first_word("hello a b"), "hello");
+    }
+}

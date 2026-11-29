@@ -72,6 +72,9 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Editor/log viewer follow-ups: log milestones from the editors through `nova_rt::log::write`; Unicode text (the editors are ASCII like the C ones); a mouse-free "block select"; rlogview following several facilities with colours per facility | idea |
 | Software console follow-ups: `nova-gui`-style windows reuse the same font; scrollback; mixed single/double box glyphs; bigger fonts than 5x7 scaled | idea |
 | Share the file API with the POSIX layer (one `Fs` for C and Rust) | idea |
+| Phase 4: `nova-kernel` skeleton (klog + log command with golden tests, services v4, USB tablet, exec, minimal shell); boot with `KERNEL=rust ./scripts/make-disk.sh` | built and host-tested; VM check pending |
+| Kernel: `mode`, `color`, `time`, `mem` commands in the Rust kernel; boot-time `Fs` for commands from the RAM store | phase 5 |
+| Kernel: stdin for `run_command` (pipes) and a null-safe `gui` table until the GUI service exists | phase 5 |
 | Games in Rust (`rrealms`, `rwinmine`, `nova-game` platform; host tests match the C games pixel for pixel; VM check pending) | built |
 | Games as clients of the window service instead of full screen (Platform trait makes it one new impl) | idea |
 | Phase 3C: `nova-gui` + `nova-clients`, programs `rclock rcalc rterminal rlogwin rprogman` (pixel-identical to the C clients, host-tested) | built and host-tested; VM check pending, then rename and delete the C clients |
