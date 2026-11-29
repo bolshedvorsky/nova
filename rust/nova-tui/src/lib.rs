@@ -270,11 +270,28 @@ impl<P: Platform> Console<P> {
         self.p.poll_raw().map(Key::from_raw)
     }
 
+    /// Test hook: show the grid (text and first-cell colours) to a platform that wants snapshots.
+    fn snapshot(&mut self) {
+        if !self.p.wants_snapshots() { return; }
+        let attrs: Vec<u8> = (0..self.rows).map(|r| self.attr_at(0, r)).collect();
+        self.p.idle_attrs(&attrs);
+        let t = self.text();
+        self.p.idle(&t);
+    }
+
+    /// Non-blocking, for programs that poll while they animate (a live log): shows the pending changes, lets a test
+    /// platform take its snapshots, and returns the next key if one is waiting.
+    pub fn poll_key_watched(&mut self) -> Option<Key> {
+        self.flush();
+        self.snapshot();
+        self.poll_key()
+    }
+
     /// Blocking: shows the pending changes, then waits for a key.
     pub fn read_key(&mut self) -> Key {
         self.flush();
         loop {
-            if self.p.wants_snapshots() { let t = self.text(); self.p.idle(&t); }
+            self.snapshot();
             if let Some(k) = self.poll_key() { return k; }
             self.p.wait_raw();
         }

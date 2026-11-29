@@ -31,13 +31,20 @@ pub struct MemPlatform {
     pos: usize,
     queue: VecDeque<RawKey>,
     fallback_reads: usize,
+    /// attribute of the first cell of every row, for `<dumpc>` (set by the console before `idle`)
+    first_attrs: Vec<u8>,
+    /// polling programs (a live log viewer) also get the quit keys when the script has run out
+    pub poll_fallback: bool,
+    /// when set, dumps go here instead of `out` (so a fake kernel can write into the same stream)
+    pub sink: Option<std::rc::Rc<std::cell::RefCell<String>>>,
 }
 
 impl MemPlatform {
     pub fn new(width: u32, height: u32) -> MemPlatform {
         MemPlatform { width, height, fb: vec![0; (width * height) as usize], blits: Vec::new(), fills: Vec::new(), restored: 0,
                       reclaimed: 0, out: String::new(), substitute: String::new(), text_mode: None, text_screen: Vec::new(),
-                      text_cursor_state: (0, 0, false), script: Vec::new(), pos: 0, queue: VecDeque::new(), fallback_reads: 0 }
+                      text_cursor_state: (0, 0, false), script: Vec::new(), pos: 0, queue: VecDeque::new(), fallback_reads: 0,
+                      first_attrs: Vec::new(), poll_fallback: false, sink: None }
     }
 
     /// A platform without graphics (the firmware text console fallback).
@@ -54,16 +61,42 @@ impl MemPlatform {
 
     pub fn pixel(&self, x: u32, y: u32) -> u32 { self.fb[(y * self.width + x) as usize] }
 
-    /// Is the next script token `<dump>`? (consumes it)
-    fn take_dump(&mut self) -> bool {
-        let t: Vec<char> = "<dump>".chars().collect();
+    /// Text shown on the (fake) screen output: `out`, or the shared sink when there is one.
+    fn emit(&mut self, s: &str) {
+        match &self.sink { Some(k) => k.borrow_mut().push_str(s), None => self.out.push_str(s) }
+    }
+
+    /// The script has run out and the program still reads: feed the keys that quit whichever program runs (F10, Ctrl-X,
+    /// then 'n' to a save prompt); after 12 reads the harness panics.
+    fn feed_fallback(&mut self) {
+        if self.queue.is_empty() && self.pos >= self.script.len() {
+            self.fallback_reads += 1;
+            match self.fallback_reads {
+                1 => self.queue.push_back(Key::F(10).to_raw()),
+                2 => self.queue.push_back(Key::Ctrl('x').to_raw()),
+                3..=12 => self.queue.push_back(Key::Char('n').to_raw()),
+                _ => panic!("harness: the script ended and the program would not quit"),
+            }
+        }
+    }
+
+    fn take_token(&mut self, tok: &str) -> bool {
+        let t: Vec<char> = tok.chars().collect();
         if self.script[self.pos..].starts_with(&t) { self.pos += t.len(); true } else { false }
     }
 
-    /// The next script key, if any (`<dump>` tokens in front are skipped: they only act when the program waits).
+    /// Is the next script token `<dump>` or `<dumpc>` (the same with each row's colour attribute)? Consumes it and says
+    /// which one it was.
+    fn take_dump(&mut self) -> Option<bool> {
+        if self.take_token("<dump>") { Some(false) } else if self.take_token("<dumpc>") { Some(true) } else { None }
+    }
+
+    /// The next script key, if any (`<dump>` tokens in front are skipped: they only act when the program waits). The
+    /// token `<idle>` is a poll that finds no key (a program that polls sleeps once).
     fn next_scripted(&mut self) -> Option<RawKey> {
         while self.pos < self.script.len() {
-            if self.take_dump() { continue; }
+            if self.take_dump().is_some() { continue; }
+            if self.take_token("<idle>") { return None; }
             let rest: String = self.script[self.pos..].iter().take(8).collect();
             if rest.starts_with('<') {
                 if let Some((len, key)) = parse_token(&rest) { self.pos += len; return Some(key.to_raw()); }
@@ -76,13 +109,17 @@ impl MemPlatform {
     }
 
     /// The screen in the golden-file format of the C harness: `%2d text` per row, box characters as | = +.
-    pub fn format_dump(&self, rows: &[String]) -> String {
+    pub fn format_dump(&self, rows: &[String]) -> String { self.format_dump_c(rows, false) }
+
+    /// Same, with `colors`: `%2d [%02X] text`, the attribute of the first cell of the row (the C harness's `<dumpc>`).
+    pub fn format_dump_c(&self, rows: &[String], colors: bool) -> String {
         let mut s = String::new();
         for (y, row) in rows.iter().enumerate() {
             let mut line: String = row.chars().map(|c| match c as u32 {
                 0x2551 => '|', 0x2550 => '=', 0x2554..=0x255D => '+', _ if (c as u32) < 128 => c, _ => '?' }).collect();
             if !self.substitute.is_empty() { line = line.replace(&self.substitute, "~"); }
-            s.push_str(&format!("{:2} {}\n", y, line.trim_end()));
+            if colors { s.push_str(&format!("{:2} [{:02X}] {}\n", y, self.first_attrs.get(y).copied().unwrap_or(0), line.trim_end())); }
+            else { s.push_str(&format!("{:2} {}\n", y, line.trim_end())); }
         }
         s.push_str("-----\n");
         s
@@ -102,7 +139,9 @@ fn parse_token(s: &str) -> Option<(usize, Key)> {
         if s.starts_with(&n) { return Some((n.len(), Key::F(f))); }
     }
     let b = s.as_bytes();
-    if b.len() >= 4 && b[0] == b'<' && b[1] == b'^' && b[3] == b'>' && b[2].is_ascii_lowercase() { return Some((4, Key::Ctrl(b[2] as char))); }
+    if b.len() >= 4 && b[0] == b'<' && b[1] == b'^' && b[3] == b'>' && (b[2].is_ascii_lowercase() || b[2] == b'\\' || b[2] == b'_') {
+        return Some((4, Key::Ctrl(b[2] as char)));
+    }
     None
 }
 
@@ -126,26 +165,20 @@ impl Platform for MemPlatform {
 
     fn poll_raw(&mut self) -> Option<RawKey> {
         if let Some(k) = self.queue.pop_front() { return Some(k); }
-        self.next_scripted()
+        if let Some(k) = self.next_scripted() { return Some(k); }
+        if self.poll_fallback { self.feed_fallback(); return self.queue.pop_front(); }
+        None
     }
 
-    fn wait_raw(&mut self) {
-        if self.queue.is_empty() && self.pos >= self.script.len() {
-            self.fallback_reads += 1;
-            match self.fallback_reads {
-                1 => self.queue.push_back(Key::F(10).to_raw()),
-                2 => self.queue.push_back(Key::Ctrl('x').to_raw()),
-                3..=12 => self.queue.push_back(Key::Char('n').to_raw()),
-                _ => panic!("harness: the script ended and the program would not quit"),
-            }
-        }
-    }
+    fn wait_raw(&mut self) { self.feed_fallback(); }
 
     fn wants_snapshots(&self) -> bool { true }
+    fn idle_attrs(&mut self, first_cells: &[u8]) { self.first_attrs = first_cells.to_vec(); }
     fn idle(&mut self, screen: &[String]) {
-        while self.queue.is_empty() && self.pos < self.script.len() && self.take_dump() {
-            let d = self.format_dump(screen);
-            self.out.push_str(&d);
+        while self.queue.is_empty() && self.pos < self.script.len() {
+            let Some(colors) = self.take_dump() else { break };
+            let d = self.format_dump_c(screen, colors);
+            self.emit(&d);
         }
     }
 
@@ -154,7 +187,7 @@ impl Platform for MemPlatform {
         for (i, c) in text.iter().enumerate() { self.text_screen[row][col + i] = (*c, attr); }
     }
     fn text_cursor(&mut self, col: usize, row: usize, visible: bool) { self.text_cursor_state = (col, row, visible); }
-    fn print(&mut self, s: &str) { self.out.push_str(s); }
+    fn print(&mut self, s: &str) { self.emit(s); }
     fn restore(&mut self) {
         self.restored += 1;
         if self.text_mode.is_none() { let (w, h) = (self.width, self.height); self.fill(0, 0, w, h, 0); }

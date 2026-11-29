@@ -31,6 +31,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "redit"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "redit-core",
+]
+
+[[package]]
+name = "redit-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
 name = "rhello"
 version = "0.1.0"
 dependencies = [

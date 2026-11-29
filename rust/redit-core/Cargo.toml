@@ -1,0 +1,13 @@
+[package]
+name = "redit-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nova text editors (edit and nano key styles) in one core, generic over the file system and the screen; the redit/rnano programs and the host tests use it"
+
+[dependencies]
+nova-fs = { path = "../nova-fs" }
+nova-tui = { path = "../nova-tui" }
+
+[dev-dependencies]
+nova-fs = { path = "../nova-fs", features = ["std"] }
+nova-tui = { path = "../nova-tui", features = ["std"] }
