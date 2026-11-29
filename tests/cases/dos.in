@@ -84,7 +84,6 @@ tool alpha beta
 tool.efi
 exec tool one two three
 exec nothere
-md apps
 copy tool.efi apps
 apps/tool gamma
 echo ---- big files stay on disk ----

@@ -40,12 +40,12 @@ $(BUILD)/%.o: src/%.c $(HDRS)
 $(EFI): $(OBJS)
 	$(LLD) $(LDFLAGS) /out:$@ $(OBJS)
 
-HOSTCC := clang -O1 -Wno-missing-field-initializers $(INC) -Itests/hostver
+HOSTCC := clang -O1 -Wno-missing-field-initializers $(INC) -Iapps/cc -Itests/hostver
 test:
 	@mkdir -p $(BUILD)
-	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c src/lang/cc.c
+	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c apps/cc/cc.c
 	@for t in a b c d e; do $(BUILD)/hosttest tests/cases/$$t.c | diff - tests/cases/$$t.expected || exit 1; done; echo "compiler: OK"
-	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/lang/cccmd.c src/apps/exec.c src/lang/cc.c
+	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/apps/exec.c apps/cc/cc.c
 	$(BUILD)/hostdos tests/cases/dos.in | diff - tests/cases/dos.expected && echo "dos layer: OK"
 	$(BUILD)/hostdos --services
 	$(HOSTCC) -o $(BUILD)/hostdisk tests/host_disk.c src/kernel/disk.c src/fs/fs.c
@@ -132,15 +132,16 @@ $(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/l
 	bash tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
 	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
 
-# ---- libs/tui + the text-mode applications (apps/): edit, nano, nc -----------------------------------------------------
+# ---- libs/tui + the text-mode applications (apps/): edit, nano, nc, cc, run -----------------------------------------------------
 # libs/tui is the screen/keyboard layer on the UEFI text protocols (build/tui/tui.a). Each application is its own program
 # linked with libc.a + tui.a and copied to /apps on the disk: build/apps/edit.efi, nano.efi (the same editor with another
-# default key style: two tiny mains around apps/edit/edit.c) and nc.efi.
+# default key style: two tiny mains around apps/edit/edit.c), nc.efi, and cc.efi / run.efi (the MiniC compiler and
+# runner: two tiny mains around apps/cc/ccmain.c + the compiler core apps/cc/cc.c).
 TUI       := $(BUILD)/tui/tui.a
 TUI_HDRS  := $(wildcard libs/tui/*.h)
-APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc
+APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc -Iapps/cc
 APP_HDRS  := $(wildcard apps/*/*.h)
-APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi
+APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi $(BUILD)/apps/cc.efi $(BUILD)/apps/run.efi
 
 .PHONY: tui apps
 tui: $(TUI)
@@ -165,6 +166,10 @@ $(BUILD)/apps/nano.efi: $(BUILD)/apps/edit/main_nano.o $(BUILD)/apps/edit/edit.o
 	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/nc.efi: $(BUILD)/apps/nc/main.o $(BUILD)/apps/nc/nc.o $(TUI) $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/cc.efi: $(BUILD)/apps/cc/main_cc.o $(BUILD)/apps/cc/ccmain.o $(BUILD)/apps/cc/cc.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/run.efi: $(BUILD)/apps/cc/main_run.o $(BUILD)/apps/cc/ccmain.o $(BUILD)/apps/cc/cc.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
 
 # Host tests of the applications: the very same sources are built natively against tests/host_tui.c (fake screen, scripted
 # keys) and run on REAL files in temp directories, so the POSIX paths go through the host's libc.
@@ -185,6 +190,8 @@ test-apps:
 	$(HOSTAPP) -o $(BUILD)/hostnc $(BUILD)/hostapps/host_nc.o $(BUILD)/hostapps/host_tui.o $(BUILD)/hostapps/nc.o
 	$(HOSTAPP) -o $(BUILD)/hostnc_nodir $(BUILD)/hostapps/host_nc_nodir.o $(BUILD)/hostapps/host_tui.o $(BUILD)/hostapps/nc.o
 	@bash tests/run_nc_tests.sh main | diff - tests/cases/nc.expected && echo "nc (panels, copy/move/delete trees through POSIX calls; real files): OK"
+	$(HOSTAPP) -o $(BUILD)/hostcc tests/host_cc.c tests/host_tui.c apps/cc/ccmain.c apps/cc/cc.c
+	@bash tests/run_cc_tests.sh | diff - tests/cases/cc.expected && echo "cc, run (real files, exit status, errors, keyboard input; compiler cases a-e): OK"
 	@T=$$(mktemp -d /tmp/novacase.XXXXXX); touch $$T/Aa; \
 	 if [ -e $$T/aa ]; then rm -rf $$T; \
 	   bash tests/run_edit_posix_tests.sh case | diff - tests/cases/edit_case.expected && echo "editor (case-insensitive names): OK" && \

@@ -1,5 +1,7 @@
 # Nova - directions
 
+> Ideas, key concepts and the idea backlog live in [IDEAS.md](IDEAS.md).
+
 A high-level map of where Nova is, where it is going and why. Details live in the README and the source; this file is
 about *direction*. Keep it short and update it when a decision changes.
 
@@ -42,7 +44,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
 | Libraries (`libs/`) | `libc` (freestanding, tested against the host libc, with the POSIX layer: fds, dirs, stat, process emulation), `tui` (text screen + keyboard on the UEFI console, used by `edit`/`nano`/`nc`) | + the GUI client API |
 | GUI service | `gui` module in the kernel: Program Manager, windows, mouse, built-in Clock/Calculator, all in one | **system service** (display, pointer, focus, window compositor) + client API; Program Manager becomes its first client |
-| Applications | **in kernel:** MiniC `cc` (+ Clock/Calculator inside `gui`) - **separate programs in `/apps`:** `edit`, `nano`, `nc` (on `libs/tui` + POSIX), Doom, Quine `qcc`, Realms, Minesweeper, samples | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
+| Applications | **in kernel:** Clock/Calculator inside `gui` - **separate programs in `/apps`:** `edit`, `nano`, `nc` (on `libs/tui` + POSIX), MiniC `cc` and `run` (`apps/cc`, files through libc; `name.c` goes through the shell's PATH lookup of `run`), Doom, Quine `qcc`, Realms, Minesweeper, samples | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
 
 ## Roadmap
 **Now**
@@ -53,8 +55,8 @@ Today the kernel still contains some applications as built-in modules; the targe
   speed, keys), and the ported Quine compiler running *on* Nova.
 
 **Next**
-- **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano` and `nc` are
-  done (host-tested, **VM verification pending**); next the MiniC compiler, and move Clock/Calculator out of the desktop. Add
+- **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano`, `nc` and the MiniC `cc`/`run` are
+  done (host-tested, **VM verification pending** for cc/run); next move Clock/Calculator out of the desktop. Add
   `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
 - **Terminal app:** today the desktop's "Command Prompt" runs the nested shell full-screen (verified: every console
   command works in it, `exit` returns to the desktop). The target is a real **Terminal program** (`/apps/terminal.efi`)
@@ -106,3 +108,24 @@ Today the kernel still contains some applications as built-in modules; the targe
 - Use isolated agent worktrees for parallel features; one owner of the VM for verification at a time.
 - Record decisions here (name: **Nova**, chosen over MiniOS; target: ARM64 UEFI because the host is Apple Silicon;
   USB keyboard because the ARM firmware has no PS/2 driver; original game and art instead of porting proprietary titles).
+
+## Ideas from Pintos (reference guide, appendix A)
+
+Pintos is a teaching kernel for x86 with preemptive threads; Nova is a single-process UEFI/ARM64 system, so we take
+the concepts, not the code (originality principle).
+
+| Pintos idea | Fit for Nova | Plan |
+|---|---|---|
+| Thread = control block + own stack, `schedule()` only from block/yield/exit, new threads start through a faked stack frame | **High** (needed for POSIX Tier 2 green threads and GUI multi-client scheme) | cooperative threads reusing the setjmp register layout; fake first frame that calls the entry then `thread_exit` |
+| Semaphore, lock, condition variable (Mesa semantics), built on block/unblock | **High**, but cheap: cooperative scheduling means no interrupt masking, only run-queue handling | add after threads; used by pipes, `select/poll`, GUI event waits |
+| Interrupt level (`intr_disable/restore`) and `intr_yield_on_return` for time slices | **Medium**: UEFI gives us a timer event (`CreateEvent` + `SetTimer`) at TPL level, not raw IRQs | later: optional preemption via timer event; start cooperative |
+| Page allocator + size-class block allocator, poison freed memory | **Medium**: libc has malloc; a debug mode that poisons freed blocks (0xcc) and red zones is cheap | add to libs/libc malloc debug option |
+| Stack-overflow canary (`magic` field last in `struct thread`) | **High**, trivial | canary in every thread stack, checked on switch |
+| Intrusive lists / hash table (`list_elem`, `hash_elem`) | **Medium**: tidy for run queues, window lists, fd tables | small `libs/libc` intrusive list when threads land |
+| Two-level page tables with accessed/dirty bits, user/kernel split, syscalls via interrupts | **Low for now**: UEFI runs everything at EL2/EL1 with firmware page tables, programs are not isolated | revisit only if we ever leave UEFI boot services (own MMU setup, real processes, `fork`) |
+| Loader/boot sequence, init order in `main()` | **Low**: UEFI loads us; but a documented init order is useful | already roughly `efi_main`; keep documenting |
+| 4.4BSD scheduler (priorities, nice, recent_cpu, load_avg) | **Low now**, interesting once preemptive threads exist | later |
+| File system / buffer cache (other chapters of the guide) | **Medium**: our FS is FAT through UEFI with a RAM mirror | a write-back cache with explicit sync is the natural next step |
+
+Not covered on that page (links to other chapters): the 4.4BSD scheduler details, virtual memory/page-fault handling,
+backtraces; worth reading if we do preemption or memory protection.
