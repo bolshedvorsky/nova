@@ -57,3 +57,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 46 | Let's carry on | edit/nano/nc migrated to /apps (merged, VM-checked); cc migration and GUI service next |
 | 47 | Review the Pintos reference guide (appendix A) for concepts useful to Nova | Assessment added to docs/DIRECTIONS.md ("Ideas from Pintos") |
 | 48 | Maintain a reference doc with ideas and future actions; document key concepts | docs/IDEAS.md (key concepts + idea backlog), linked from README and DIRECTIONS |
+| 49 | Wrap up the GUI layer before adding more features; I want to test it myself | GUI agent told to finish v1 + Terminal and stop; owner test script to follow |

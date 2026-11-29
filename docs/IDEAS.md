@@ -47,6 +47,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 |---|---|
 | Tier 1: services, fds, pipes, dirent/stat, setjmp, vfork emulation, spawn, popen/system, signals on raise | done (VM-verified) |
 | PATH lookup in the shell | done |
+| MiniC `cc`/`run` as /apps programs | done (VM: cc, run, by-name, compile error verified) |
 | Tier 2: cooperative pthreads, signals delivered at yield points, `alarm` via timer, blocking `select/poll` | next |
 | Tier 3: POSIX `sh` and core utilities (`ls cat cp mv grep sed awk make`) as programs | later |
 | Real `fork` | maybe (needs own MMU) |
