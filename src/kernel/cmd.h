@@ -37,4 +37,5 @@ void dos_init(void);
 void display_init(void);
 void exec_init(void);
 void gui_init(void);
+void log_init(void);
 #endif

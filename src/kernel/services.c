@@ -7,6 +7,7 @@
 #include "fs.h"
 #include "../../libs/libc/include/nova/services.h"
 #include "../gui/wm.h"
+#include "klog.h"
 
 #define E_NOENT  2
 #define E_NOEXEC 8
@@ -80,14 +81,16 @@ static int svc_run_command(const char *line, const char *cwd, const char *env, c
                            char *out, u64 outmax, u64 *outlen) {
     Saved sv; UINTN n = 0;
     if (outlen) *outlen = 0;
+    klog_debug(KF_POSIX, "run_command \"%s\"%s", line, out ? " (captured)" : "");
     disk_rescan();                                           /* the caller may have written files behind our back */
     int rc = ctx_push(&sv, cwd, env);
-    if (rc) return 127;
+    if (rc) { klog_warn(KF_POSIX, "run_command: cannot enter directory \"%s\"", cwd); return 127; }
     dos_exec_ex(line, input, (UINTN)inlen, out, (UINTN)outmax, &n);
     int status = dos_status;
     ctx_pop(&sv);
     disk_rescan();
     if (outlen) *outlen = n;
+    klog_debug(KF_POSIX, "run_command \"%s\" -> status %d, %u bytes of output", line, status & 0xFF, (unsigned)n);
     return status & 0xFF;
 }
 
@@ -98,11 +101,15 @@ static int svc_getcwd(char *buf, u64 max) {
     for (u64 i = 0; i <= n; i++) buf[i] = tmp[i];
     return 0;
 }
-static int svc_chdir(const char *path) { return fs_chdir(path) ? 0 : -E_NOENT; }
+static int svc_chdir(const char *path) {
+    int ok = fs_chdir(path);
+    klog_debug(KF_POSIX, "chdir \"%s\" %s", path, ok ? "ok" : "failed");
+    return ok ? 0 : -E_NOENT;
+}
 static int svc_getenv(const char *name, char *value, u64 max) { return dos_env_get(name, value, (UINTN)max); }
 static int svc_setenv(const char *name, const char *value) { dos_env_set(name, value); return 0; }
 static int svc_environ(char *block, u64 max) { return dos_env_export(block, (UINTN)max); }
-static void svc_rescan(void) { disk_rescan(); }
+static void svc_rescan(void) { klog_debug(KF_POSIX, "disk_rescan requested by a program"); disk_rescan(); }
 static u64 svc_ms(void) { return os_ms64(); }
 
 typedef struct { File *f; const char *cmdline; u64 *status; int ran; } SpawnJob;
@@ -124,7 +131,8 @@ static int svc_spawn(const char *path, const char *cmdline, const char *cwd, con
         p[i++] = '.'; p[i++] = 'e'; p[i++] = 'f'; p[i++] = 'i'; p[i] = 0;
         f = fs_find(p);
     }
-    if (!f || f->isdir) return -E_NOENT;
+    if (!f || f->isdir) { klog_warn(KF_EXEC, "spawn \"%s\": no such program", path); return -E_NOENT; }
+    klog_info(KF_EXEC, "spawn /%s (%s)", f->name, cmdline);
     int rc = ctx_push(&sv, cwd, env);
     if (rc) return rc;
     SpawnJob j = { f, cmdline, &st, 0 };
@@ -132,10 +140,47 @@ static int svc_spawn(const char *path, const char *cmdline, const char *cwd, con
     ctx_pop(&sv);
     if (outlen) *outlen = n;
     if (status) *status = st;
+    if (j.ran) klog_info(KF_EXEC, "spawn /%s finished, status %llu", f->name, st);
+    else klog_err(KF_EXEC, "spawn /%s: the firmware refused to load it (status 0x%llx)", f->name, st);
     return j.ran ? 0 : -E_NOEXEC;
 }
 
+static int ieq(const char *a, const char *b) {
+    while (*a && ((*a | 32) == (*b | 32))) a++, b++;
+    return !*a && !*b;
+}
 static int svc_pointer(unsigned int *x, unsigned int *y, unsigned int *b) { return os_tablet(x, y, b); }
+
+/* ---- the kernel log (klog.c) ---- */
+_Static_assert(sizeof(NovaLogEntry) == sizeof(KLogEntry), "NovaLogEntry must match the kernel's ring entry");
+#define E_INVAL 22
+
+static int log_target(const char *name) {                    /* facility name -> klog target; -3 if unknown */
+    if (!name || !*name || ieq(name, "default")) return KLOG_DEFAULT;
+    int f = klog_fac_id(name);
+    return f >= 0 ? f : -3;
+}
+static int svc_log_write(const char *facility, int level, const char *msg) {
+    int f = facility && *facility ? klog_fac_id(facility) : KF_APP;
+    if (f < 0) f = KF_APP;
+    if (level < 0 || level >= KL_LEVELS || !msg) return -E_INVAL;
+    if (klog_on(f, level)) klog_write(f, level, msg);
+    return 0;
+}
+static int svc_log_read(u64 cursor, NovaLogEntry *buf, unsigned max, u64 *next) {
+    return klog_read(cursor, (KLogEntry *)buf, (int)max, next);
+}
+static int svc_log_get_level(const char *facility) {
+    int t = log_target(facility);
+    return t == -3 ? -E_INVAL : klog_get_level(t);
+}
+static int svc_log_set_level(const char *facility, int level) {
+    if (level < 0 || level >= KL_LEVELS) return -E_INVAL;
+    if (facility && ieq(facility, "all")) { klog_set_all(level); return 0; }
+    int t = log_target(facility);
+    return t == -3 || !klog_set_level(t, level) ? -E_INVAL : 0;
+}
+static const char *svc_log_facility(unsigned i) { return klog_fac_name((int)i); }
 
 static NovaServices services = {
     NOVA_SERVICES_VERSION, sizeof(NovaServices),
@@ -143,6 +188,7 @@ static NovaServices services = {
     svc_rescan, svc_spawn, svc_ms,
     &nova_gui,
     svc_pointer,
+    svc_log_write, svc_log_read, svc_log_get_level, svc_log_set_level, svc_log_facility,
 };
 
 /* The GUI service starts every client program through here (on the client's own task stack). */
@@ -153,5 +199,7 @@ int gui_run_program(const char *path, const char *cmdline) {
 
 void services_init(void) {
     services_child_begin();
-    os_install_protocol(&services_guid, &services);
+    int ok = os_install_protocol(&services_guid, &services);
+    if (ok) klog_info(KF_POSIX, "services protocol published (version %d, %u bytes)", NOVA_SERVICES_VERSION, (unsigned)sizeof(NovaServices));
+    else klog_err(KF_POSIX, "could not publish the services protocol: programs will run without kernel services");
 }

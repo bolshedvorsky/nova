@@ -45,14 +45,18 @@ test:
 	@mkdir -p $(BUILD)
 	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c apps/cc/cc.c
 	@for t in a b c d e; do $(BUILD)/hosttest tests/cases/$$t.c | diff - tests/cases/$$t.expected || exit 1; done; echo "compiler: OK"
-	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/apps/exec.c apps/cc/cc.c
+	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/kernel/klog.c src/apps/exec.c apps/cc/cc.c
 	$(BUILD)/hostdos tests/cases/dos.in | diff - tests/cases/dos.expected && echo "dos layer: OK"
 	$(BUILD)/hostdos --services
-	$(HOSTCC) -o $(BUILD)/hostdisk tests/host_disk.c src/kernel/disk.c src/fs/fs.c
+	$(HOSTCC) -o $(BUILD)/hostdisk tests/host_disk.c src/kernel/disk.c src/fs/fs.c src/kernel/klog.c
 	$(BUILD)/hostdisk
 
-	$(HOSTCC) -o $(BUILD)/hostdisplay tests/host_display.c src/kernel/display.c src/fs/fs.c src/kernel/cmd.c
+	$(HOSTCC) -o $(BUILD)/hostdisplay tests/host_display.c src/kernel/display.c src/fs/fs.c src/kernel/cmd.c src/kernel/klog.c
 	$(BUILD)/hostdisplay | diff - tests/cases/display.expected && echo "display (mode command): OK"
+	$(HOSTCC) -o $(BUILD)/hostklog tests/host_klog.c
+	$(BUILD)/hostklog
+	$(HOSTCC) -o $(BUILD)/hostlog tests/host_log.c src/kernel/klog.c src/kernel/logfile.c src/kernel/logcmd.c src/kernel/disk.c src/fs/fs.c src/kernel/cmd.c
+	$(BUILD)/hostlog | diff - tests/cases/log.expected && echo "log command + /nova.log sink (rotation, batching, failures): OK"
 # Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
 # Typical use:   make everything && make run
 .PHONY: everything
@@ -310,7 +314,7 @@ $(BUILD)/apps/terminal.efi: $(BUILD)/guiapps/terminal/terminal.o $(GUICLI) $(LIB
 # build/gui/. tests/cases/gui_*.in are the scripts, gui_*.expected the expected console output.
 HOSTGUI := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers -DNOVA_HOST_TEST -Itests/hostinc -Ilibs/gui -Isrc/gui -Isrc/kernel
 HOSTGUI_OBJS := $(BUILD)/guihost/host_gui.o $(BUILD)/guihost/host_gui_clients.o $(BUILD)/guihost/wm.o $(BUILD)/guihost/task.o \
-                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o
+                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/klog.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o
 $(BUILD)/guihost/host_gui.o: tests/host_gui.c src/gui/wm.h src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
@@ -318,6 +322,9 @@ $(BUILD)/guihost/host_gui_clients.o: tests/host_gui_clients.c src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
 $(BUILD)/guihost/wm.o: src/gui/wm.c src/gui/wm.h src/gui/gfx.h src/gui/task.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/klog.o: src/kernel/klog.c src/kernel/klog.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
 $(BUILD)/guihost/task.o: src/gui/task.c src/gui/task.h

@@ -9,6 +9,7 @@
 #include "os.h"
 #include "fs.h"
 #include "cmd.h"
+#include "klog.h"
 
 #define INI "nova.ini"
 
@@ -86,7 +87,10 @@ void display_apply_saved(void) {
     int w, h;
     if (!saved_resolution(&w, &h)) return;
     int i = find_mode(w, h);
-    if (i >= 0 && i != os_display_current()) os_display_set(i);
+    if (i < 0) { klog_warn(KF_DISPLAY, "saved resolution %dx%d (nova.ini) is not offered by the firmware", w, h); return; }
+    if (i == os_display_current()) { klog_info(KF_DISPLAY, "saved resolution %dx%d already active (mode %d)", w, h, i); return; }
+    klog_info(KF_DISPLAY, "applying saved resolution %dx%d (mode %d)", w, h, i);
+    os_display_set(i);
 }
 
 static int scale_of(int w, int h) { int a = w / 640, b = h / 400; return a < b ? a : b; }
@@ -116,7 +120,8 @@ static void c_mode(const char *args) {
     t[n] = 0;
     if (parse_wxh(t, &w, &h)) { idx = find_mode(w, h); if (idx < 0) { puts_("no such mode; type `mode` for the list\n"); return; } }
     else { int v = 0, ok = n > 0; for (int i = 0; i < n; i++) { if (!digit(t[i])) ok = 0; else v = v * 10 + (t[i] - '0'); } if (!ok) { puts_("usage: mode [list | <number> | <width>x<height> | default]\n"); return; } if (!os_display_info(v, &w, &h)) { puts_("no such mode; type `mode` for the list\n"); return; } idx = v; }
-    if (!os_display_set(idx)) { puts_("could not switch to that mode\n"); return; }
+    if (!os_display_set(idx)) { klog_err(KF_DISPLAY, "mode command: could not switch to mode %d", idx); puts_("could not switch to that mode\n"); return; }
+    klog_info(KF_DISPLAY, "mode command: now %dx%d (mode %d), saved in nova.ini", w, h, idx);
     save_resolution(w, h);
     putnum((u64)w); putc16('x'); putnum((u64)h);
     puts_(": saved as the default. Graphics programs scale to "); putnum((u64)scale_of(w, h)); puts_("x; text gets smaller at higher resolutions.\n");

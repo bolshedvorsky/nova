@@ -13,6 +13,7 @@
 #include "gfx.h"
 #include "task.h"
 #include "wm.h"
+#include "klog.h"
 
 #define MAXW      24
 #define MAXTASK   8
@@ -186,12 +187,15 @@ static int api_create(const char *title, int cw, int ch, unsigned flags) {
         if (flags & NGUI_WF_DESKTOP) { for (int j = nz; j > 0; j--) zord[j] = zord[j - 1]; zord[0] = i; nz++; if (focus < 0) focus = i; }
         else { zord[nz++] = i; focus = i; }
         dirty = 1; sync_focus();
+        klog_debug(KF_GUI, "window %d created: \"%s\" %dx%d flags 0x%x, owner task %d", i + 1, w->title, cw, ch, flags, w->owner);
         return i + 1;
     }
+    klog_warn(KF_GUI, "window \"%s\" refused: no free window slot", title ? title : "");
     return -E_NOMEM;
 }
 static int api_destroy(int h) {
     Win *w = win_of(h); if (!w) return -E_INVAL;
+    klog_debug(KF_GUI, "window %d (\"%s\") destroyed", h, w->title);
     free_win(idx_of(w)); sync_focus(); return 0;
 }
 static int api_get_surface(int h, NovaGuiSurface *s) {
@@ -431,13 +435,16 @@ static Task *task_new(const char *path, const char *cmd, int shell) {
         scpy(t->path, path, sizeof t->path); scpy(t->cmd, cmd ? cmd : path, sizeof t->cmd);
         t->used = 1; t->shell = shell;
         co_init(&t->co, task_body, t, t->stack, STACK_SZ);
+        klog_debug(KF_GUI, "client task %d started: %s (%s)", i, path, shell ? "desktop shell" : "client");
         return t;
     }
+    klog_warn(KF_GUI, "cannot start %s: no free client task or out of memory", path);
     return NULL;
 }
 static void task_reap(Task *t) {
     int id = (int)(t - tasks);
-    for (int i = 0; i < MAXW; i++) if (wins[i].used && wins[i].owner == id) free_win(i);
+    klog_debug(KF_GUI, "client task %d exited: %s", id, t->path);
+    for (int i = 0; i < MAXW; i++) if (wins[i].used && wins[i].owner == id) { klog_debug(KF_GUI, "window %d (\"%s\") closed with its client", i + 1, wins[i].title); free_win(i); }
     os_free(t->stack); t->stack = NULL; t->used = 0;
     sync_focus();
 }
@@ -501,6 +508,7 @@ static int api_launch(const char *path, const char *cmd, unsigned flags) {
             for (int k = 0; k < MAXW; k++) if (wins[k].used && wins[k].owner == i) { wins[k].state = NGUI_NORMAL; raise_win(k); }
             sync_focus(); return 0;
         }
+    klog_debug(KF_GUI, "launch %s", path);
     return task_new(path, cmd, 0) ? 0 : -E_NOMEM;
 }
 
@@ -509,9 +517,12 @@ static int api_run_console(const char *cmd) {
     int w, h;
     while (*cmd == ' ') cmd++;
     if (!*cmd) return 0;
+    klog_info(KF_GUI, "console command from the desktop: %s", cmd);
     os_gfx_close();
     dos_exec(cmd);
     int status = dos_status;
+    klog_debug(KF_GUI, "console command finished, status %d", status);
+    klog_flush();
     int nested = lc(cmd[0]) == 'c' && lc(cmd[1]) == 'o' && lc(cmd[2]) == 'm' && lc(cmd[3]) == 'm' && lc(cmd[4]) == 'a';
     if (!nested) { puts_("\nPress any key to return to the desktop..."); u16 sc; os_readkey(&sc); }
     if (!os_gfx_open(&w, &h)) shutting = 1;          /* no graphics any more: end the session */
@@ -545,9 +556,11 @@ static void session_reset(void) {
 static int shell_alive(void) { for (int i = 0; i < MAXTASK; i++) if (tasks[i].used && tasks[i].shell) return 1; return 0; }
 
 int wm_session(const char *shell_prog, const char *cmdline) {
+    u32 t_start = os_ms();
     session_reset();
     session = 1;
-    if (!task_new(shell_prog, cmdline, 1)) { session = 0; return -1; }
+    klog_info(KF_GUI, "desktop session started (shell program %s)", shell_prog);
+    if (!task_new(shell_prog, cmdline, 1)) { session = 0; klog_err(KF_GUI, "desktop session failed: cannot start %s", shell_prog); return -1; }
     run_tasks();                                      /* let Program Manager build its desktop before the first frame */
     while (shell_alive() && !shutting) wm_iteration();
     for (int i = 0; i < MAXW; i++) if (wins[i].used) request_close(&wins[i]);       /* the desktop is going away */
@@ -556,6 +569,8 @@ int wm_session(const char *shell_prog, const char *cmdline) {
     for (int i = 0; i < MAXW; i++) if (wins[i].used) free_win(i);
     for (int i = 0; i < MAXTASK; i++) tasks[i].used = 0;                         /* stragglers are abandoned, not killed */
     session = 0;
+    klog_info(KF_GUI, "desktop session ended after %u ms", (unsigned)(os_ms() - t_start));
+    klog_flush();
     return 0;
 }
 

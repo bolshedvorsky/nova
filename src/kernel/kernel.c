@@ -10,6 +10,8 @@
 #include "cmd.h"
 #include "efi_file.h"
 #include "version.h"
+#include "klog.h"
+#include "logfile.h"
 
 typedef void              *EFI_HANDLE;
 
@@ -195,7 +197,20 @@ static u32 tab_last_seq; static int tab_started;
 
 static EFI_STATUS EFIAPI tab_callback(void *data, UINTN len, void *ctx, u32 result) {
     const u8 *d = (const u8 *)data; (void)ctx;
-    if (result == 0 && d && len >= 8) { tab_b = d[0] & 7; tab_x = (u32)d[4] | ((u32)d[5] << 8); tab_y = (u32)d[6] | ((u32)d[7] << 8); tab_seq++; }
+    if (result == 0 && d && len >= 8) {
+        tab_b = d[0] & 7; tab_x = (u32)d[4] | ((u32)d[5] << 8); tab_y = (u32)d[6] | ((u32)d[7] << 8); tab_seq++;
+        /* We run as a firmware callback at a raised TPL: logging only touches the RAM ring (klog_atomic stops any file write). */
+        klog_atomic++;
+        if (tab_seq == 1) klog_info(KF_INPUT, "USB tablet: first report x=%u y=%u buttons=%u", tab_x, tab_y, tab_b);
+        else if (klog_on(KF_INPUT, KL_VERBOSE)) {               /* rate limited: at most four reports a second */
+            static u64 last_log;
+            u64 t = os_ms64();
+            if (t - last_log >= 250) { last_log = t; klog_verb(KF_INPUT, "pointer report #%u x=%u y=%u buttons=%u", tab_seq, tab_x, tab_y, tab_b); }
+        }
+        klog_atomic--;
+    } else if (result != 0) {
+        klog_atomic++; klog_debug(KF_INPUT, "USB tablet: transfer result 0x%x", result); klog_atomic--;
+    }
     return 0;
 }
 
@@ -206,7 +221,8 @@ static void tablet_start(void) {
     UINTN n = 0; EFI_HANDLE *h = NULL;
     if (tab_started) return;
     tab_started = 1;
-    if (((LocBufFn)bs->slots3[6])(2 /* ByProtocol */, &G_USBIO, NULL, &n, &h) || !h) return;
+    if (((LocBufFn)bs->slots3[6])(2 /* ByProtocol */, &G_USBIO, NULL, &n, &h) || !h) { klog_info(KF_INPUT, "no USB devices found (no tablet driver started)"); return; }
+    klog_debug(KF_INPUT, "%u USB I/O handles to examine", (unsigned)n);
     for (UINTN i = 0; i < n && !tab_seq; i++) {
         void **io = NULL; USB_IF id; USB_EP ep; int found = 0;
         if (bs->HandleProtocol(h[i], &G_USBIO, (void **)&io) || !io) continue;
@@ -215,7 +231,9 @@ static void tablet_start(void) {
             if (((EFI_STATUS (EFIAPI *)(void *, u8, USB_EP *))io[9])(io, e, &ep) == 0 && (ep.addr & 0x80) && (ep.attr & 3) == 3) found = 1;
         if (!found || ep.maxpkt < 8) continue;
         /* AsyncInterruptTransfer(This, Endpoint, IsNewTransfer, PollingInterval ms, DataLength, Callback, Context) */
-        ((EFI_STATUS (EFIAPI *)(void *, u8, u8, UINTN, UINTN, USB_ASYNC_CB, void *))io[2])(io, ep.addr, 1, 8, ep.maxpkt, tab_callback, NULL);
+        EFI_STATUS rc = ((EFI_STATUS (EFIAPI *)(void *, u8, u8, UINTN, UINTN, USB_ASYNC_CB, void *))io[2])(io, ep.addr, 1, 8, ep.maxpkt, tab_callback, NULL);
+        if (rc) klog_warn(KF_INPUT, "USB HID interface %u: cannot start the interrupt transfer (status 0x%llx)", (unsigned)i, (u64)rc);
+        else klog_info(KF_INPUT, "USB tablet found: HID interface %u, endpoint 0x%x, packet %u bytes, polling started", (unsigned)i, (unsigned)ep.addr, (unsigned)ep.maxpkt);
     }
     bs->FreePool(h);
 }
@@ -232,7 +250,7 @@ int os_tablet(unsigned int *x, unsigned int *y, unsigned int *buttons) {
 int os_gfx_open(int *w, int *h) {
     EFI_BOOT_SERVICES *bs = ST->BootServices;
     gop = NULL; absp = NULL; relp = NULL;
-    if (bs->LocateProtocol(&G_GOP, NULL, (void **)&gop) || !gop || !gop->Mode || !gop->Mode->Info) { gop = NULL; return 0; }
+    if (bs->LocateProtocol(&G_GOP, NULL, (void **)&gop) || !gop || !gop->Mode || !gop->Mode->Info) { gop = NULL; klog_warn(KF_DISPLAY, "no graphics output (GOP) found"); return 0; }
     if (bs->LocateProtocol(&G_APP, NULL, (void **)&absp)) absp = NULL;
     if (bs->LocateProtocol(&G_SPP, NULL, (void **)&relp)) relp = NULL;
     tablet_start();                                                 /* USB tablet without boot protocol (VirtualBox) */
@@ -243,6 +261,8 @@ int os_gfx_open(int *w, int *h) {
     gfx_ox = (sw - gfx_lw * gfx_scale) / 2; gfx_oy = (sh - gfx_lh * gfx_scale) / 2;
     if (gfx_ox < 0) gfx_ox = 0;
     if (gfx_oy < 0) gfx_oy = 0;
+    klog_info(KF_DISPLAY, "graphics opened: screen %dx%d, desktop %dx%d at %dx, absolute pointer %s, relative pointer %s, USB tablet %s",
+              sw, sh, gfx_lw, gfx_lh, gfx_scale, absp ? "yes" : "no", relp ? "yes" : "no", tab_seq ? "reporting" : "silent");
     ptr_x = gfx_lw / 2; ptr_y = gfx_lh / 2; ptr_b = 0;
     ST->ConOut->EnableCursor(ST->ConOut, 0);
     u32 black = 0;
@@ -305,13 +325,17 @@ int os_display_info(int i, int *w, int *h) {
 }
 int os_display_set(int i) {
     GOP *g = display_gop();
-    if (!g || i < 0 || (u32)i >= g->Mode->MaxMode || ((GopSetFn)g->SetMode)(g, (u32)i)) return 0;
+    if (!g || i < 0 || (u32)i >= g->Mode->MaxMode) { klog_warn(KF_DISPLAY, "mode %d does not exist", i); return 0; }
+    EFI_STATUS rc = ((GopSetFn)g->SetMode)(g, (u32)i);
+    if (rc) { klog_err(KF_DISPLAY, "SetMode(%d) failed (status 0x%llx)", i, (u64)rc); return 0; }
+    klog_info(KF_DISPLAY, "graphics mode %d set: %ux%u", i, g->Mode->Info->H, g->Mode->Info->V);
     gop_black();
     ST->ConOut->ClearScreen(ST->ConOut);
     return 1;
 }
 
 void os_gfx_close(void) {
+    klog_debug(KF_DISPLAY, "graphics closed, back to the text console");
     gop = NULL;
     gop_black();                                    /* the desktop covers more than the text console area */
     ST->ConOut->ClearScreen(ST->ConOut);
@@ -399,9 +423,13 @@ static EFI_STATUS EFIAPI px_clear(EFI_TEXT_OUT *t) { (void)t; return con_real->C
 static EFI_STATUS EFIAPI px_pos(EFI_TEXT_OUT *t, UINTN c, UINTN r) { (void)t; return con_real->SetCursorPosition(con_real, c, r); }
 static EFI_STATUS EFIAPI px_cursor(EFI_TEXT_OUT *t, u8 on) { (void)t; return con_real->EnableCursor(con_real, on); }
 
+static int word_len(const char *s) { int n = 0; while (s[n] && s[n] != ' ') n++; return n; }
+
 int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
+    u64 t0 = os_ms64();
+    klog_info(KF_EXEC, "start \"%s\" (%u bytes)", cmdline, (unsigned)size);
     EFI_HANDLE h; EFI_STATUS r = ST->BootServices->LoadImage(0, self_image, NULL, (void *)image, size, &h);
-    if (r) { *status = r; return 0; }
+    if (r) { *status = r; klog_err(KF_EXEC, "%.*s: the firmware refused to load the image (status 0x%llx)", word_len(cmdline), cmdline, (u64)r); return 0; }
     CHAR16 *opts = NULL; UINTN n = 0;
     while (cmdline[n]) n++;
     EFI_LOADED_IMAGE *li;
@@ -421,6 +449,8 @@ int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
         ST->ConOut = &proxy_out;
     }
     *status = ST->BootServices->StartImage(h, &xs, &xd);
+    if (*status) klog_warn(KF_EXEC, "%.*s exited with status 0x%llx after %llu ms", word_len(cmdline), cmdline, *status, os_ms64() - t0);
+    else klog_info(KF_EXEC, "%.*s exited with status 0 after %llu ms", word_len(cmdline), cmdline, os_ms64() - t0);
     if (swapped) { ST->ConOut = con_real; con_real = NULL; }
     if (xd) os_free(xd);
     ST->BootServices->UnloadImage(h);
@@ -428,6 +458,7 @@ int os_exec(const void *image, UINTN size, const char *cmdline, u64 *status) {
     if (opts) os_free(opts);
     color(base_attr);
     disk_rescan();                                           /* the program wrote files through UEFI: resync the RAM store */
+    klog_flush();                                            /* safe point: the program is gone */
     return 1;
 }
 
@@ -498,6 +529,7 @@ static u8 mmap_buf[64 * 1024];
 static void cmd_mem(void) {
     UINTN size = sizeof mmap_buf, key, dsz; u32 ver;
     if (ST->BootServices->GetMemoryMap(&size, (EFI_MEMORY_DESCRIPTOR *)mmap_buf, &key, &dsz, &ver) != 0) {
+        klog_warn(KF_KERNEL, "memory map unavailable");
         puts_("memory map unavailable\n"); return;
     }
     u64 total = 0, free_ = 0;
@@ -507,6 +539,7 @@ static void cmd_mem(void) {
         if (d->Type != 0 && d->Type != 11 && d->Type != 12) total += bytes;  /* skip reserved/MMIO */
         if (d->Type == 7) free_ += bytes;                                     /* conventional */
     }
+    klog_debug(KF_KERNEL, "memory: %llu MiB free of %llu MiB", free_ >> 20, total >> 20);
     puts_("free:  "); putnum(free_ >> 20);  puts_(" MiB\n");
     puts_("total: "); putnum(total >> 20); puts_(" MiB\n");
 }
@@ -546,9 +579,10 @@ usage:
 static void disk_init(EFI_HANDLE image) {
     EFI_LOADED_IMAGE *li; EFI_SFS *sfs; EFI_FILE *r = NULL;
     disk_set_root(NULL);
-    if (ST->BootServices->HandleProtocol(image, &G_LOADED_IMAGE, (void **)&li)) return;
-    if (ST->BootServices->HandleProtocol(li->DeviceHandle, &G_SIMPLE_FS, (void **)&sfs)) return;
-    if (sfs->OpenVolume(sfs, &r)) r = NULL;
+    if (ST->BootServices->HandleProtocol(image, &G_LOADED_IMAGE, (void **)&li)) { klog_err(KF_DISK, "boot image has no loaded-image protocol: no disk"); return; }
+    if (ST->BootServices->HandleProtocol(li->DeviceHandle, &G_SIMPLE_FS, (void **)&sfs)) { klog_err(KF_DISK, "boot device has no file system protocol: no disk"); return; }
+    if (sfs->OpenVolume(sfs, &r)) { r = NULL; klog_err(KF_DISK, "cannot open the boot volume: no disk"); }
+    else klog_debug(KF_DISK, "boot volume opened");
     disk_set_root(r);
 }
 
@@ -725,8 +759,8 @@ static void c_time(const char *a)  { (void)a; cmd_time(); }
 static void c_mem(const char *a)   { (void)a; cmd_mem(); }
 static void c_clear(const char *a) { (void)a; ST->ConOut->ClearScreen(ST->ConOut); }
 static void c_about(const char *a) { (void)a; puts_("Nova " NOVA_VERSION ": a tiny hobby OS. Kernel in C, boots via UEFI on ARM64.\nBuilt from git " NOVA_GIT " after "); putnum(NOVA_PROMPTS); puts_(" prompts (see docs/PROMPTS.md).\n"); }
-static void c_reboot(const char *a)   { (void)a; ST->RuntimeServices->ResetSystem(RESET_COLD, 0, 0, NULL); }
-static void c_shutdown(const char *a) { (void)a; ST->RuntimeServices->ResetSystem(RESET_SHUTDOWN, 0, 0, NULL); }
+static void c_reboot(const char *a)   { (void)a; klog_info(KF_KERNEL, "reboot"); klog_flush(); ST->RuntimeServices->ResetSystem(RESET_COLD, 0, 0, NULL); }
+static void c_shutdown(const char *a) { (void)a; klog_info(KF_KERNEL, "shutdown"); klog_flush(); ST->RuntimeServices->ResetSystem(RESET_SHUTDOWN, 0, 0, NULL); }
 
 static void pad_to(const char *s, int w) { int n = 0; while (s[n]) { putc16((u8)s[n]); n++; } for (; n < w; n++) putc16(' '); }
 
@@ -803,7 +837,10 @@ static void shell_loop(int nested) {
             const char *l = skip_ws(line);
             if ((l[0] | 32) == 'e' && (l[1] | 32) == 'x' && (l[2] | 32) == 'i' && (l[3] | 32) == 't' && !skip_ws(l + 4)[0]) break;
         }
+        klog_debug(KF_SHELL, "command: %s", line);
         dos_exec(line);
+        klog_debug(KF_SHELL, "command finished, status %d", dos_status);
+        klog_flush();                                        /* safe point: the command is done */
     }
 }
 static void c_command(const char *a) {
@@ -815,23 +852,33 @@ static void c_command(const char *a) {
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     ST = st;
     self_image = image;
+    u64 boot_t0 = os_ms64();
+    klog_init(os_ms64);                              /* first thing: every later step can log */
+    klog_info(KF_KERNEL, "Nova " NOVA_VERSION " (git " NOVA_GIT ") starting, firmware revision 0x%x", st->FirmwareRevision);
     st->BootServices->SetWatchdogTimer(0, 0, 0, NULL);  /* firmware would reboot us after 5 min otherwise */
     st->ConOut->EnableCursor(st->ConOut, 1);
     st->ConOut->ClearScreen(st->ConOut);
     disk_init(image);
+    u64 t_disk = os_ms64();
     disk_load();
+    { int nf = 0, nd = 0; for (int i = 0; i < MAXFILES; i++) if (files[i].used) { if (files[i].isdir) nd++; else nf++; }
+      klog_info(KF_DISK, "volume loaded: %d files, %d directories in %llu ms", nf, nd, os_ms64() - t_disk); }
+    logfile_init();                                  /* nova.ini log settings, /nova.log rotation, first flush */
     tablet_start();                                  /* USB tablet: read it ourselves, programs get it via the services protocol */
     fs_seed();
     display_apply_saved();                  /* the resolution chosen with `mode` (nova.ini), before anything is drawn */
     banner();
     if (!disk_root()) { color(C_YELLOW); puts_("note: no writable disk found - files are RAM only.\n\n"); color(C_WHITE); }
     modules_init();
+    klog_info(KF_KERNEL, "%d modules, %d commands registered", n_modules, cmd_count());
     services_init();
-    if (fs_find("autoexec.bat")) dos_exec("autoexec.bat");
+    if (fs_find("autoexec.bat")) { klog_info(KF_SHELL, "running autoexec.bat"); dos_exec("autoexec.bat"); }
 #ifdef AUTOCMD        /* -DAUTOCMD: run tests/autocmd.inc at boot (headless checks) */
 #include "autocmd.inc"
 #endif
 
+    klog_info(KF_KERNEL, "boot complete after %llu ms, shell ready", os_ms64() - boot_t0);
+    klog_flush();
     shell_loop(0);
     return 0;
 }

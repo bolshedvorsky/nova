@@ -1,0 +1,98 @@
+=== the log command ===
+> log
+[    0.014] I kernel   Nova starting
+[    0.021] I disk     volume loaded: 41 files
+<0E>[    0.028] W disk     rescan found nothing</>
+<0C>[    0.035] E exec     cannot start /apps/broken.efi</>
+<4F>[    0.042] C app      assertion failed in app</>
+[    0.049] I input    USB tablet found
+> log -n 2
+<4F>[    0.042] C app      assertion failed in app</>
+[    0.049] I input    USB tablet found
+> log -l warning
+<0E>[    0.028] W disk     rescan found nothing</>
+<0C>[    0.035] E exec     cannot start /apps/broken.efi</>
+<4F>[    0.042] C app      assertion failed in app</>
+> log -f disk
+[    0.021] I disk     volume loaded: 41 files
+<0E>[    0.028] W disk     rescan found nothing</>
+> log -f DISK -l info -n 1
+<0E>[    0.028] W disk     rescan found nothing</>
+> log -f nosuch
+unknown facility "nosuch"
+> log -l loud
+unknown level "loud"
+> log -x
+usage: log [-n N] [-l level] [-f facility] | -c | tail | level [facility level] | save | save-config | stats
+> log level
+Log thresholds: an entry is kept when its level is at or below the threshold
+(critical error warning info debug verbose).
+  default  info
+  kernel   info
+  disk     info
+  fs       info
+  exec     info
+  shell    info
+  display  info
+  input    info
+  gui      info
+  posix    info
+  app      info
+  file     info     (written to /nova.log)
+Change: log level <facility|all|default|file> <level>;  log save-config keeps it in nova.ini.
+> log level disk debug
+disk = debug
+> log level gui verbose
+gui = verbose
+> log -l debug -n 3
+[    0.056] I shell    log level disk = debug
+[    0.063] I shell    log level gui = verbose
+<0B>[    0.070] D disk     per-facility debug now visible</>
+> log level nosuch info
+unknown facility "nosuch"; try kernel, disk, fs, exec, shell, display, input, gui, posix, app, all
+> log level disk loud
+unknown level "loud" (critical, error, warning, info, debug, verbose)
+> log level disk
+usage: log level <facility|all|default|file> <level>
+> log level file warning
+file = warning
+> dmesg -n 1 -f gui
+<08>[    0.077] V gui      gui verbose</>
+> log level all warning
+all = warning
+> log level
+Log thresholds: an entry is kept when its level is at or below the threshold
+(critical error warning info debug verbose).
+  default  warning
+  kernel   warning
+  disk     warning
+  fs       warning
+  exec     warning
+  shell    warning
+  display  warning
+  input    warning
+  gui      warning
+  posix    warning
+  app      warning
+  file     warning  (written to /nova.log)
+Change: log level <facility|all|default|file> <level>;  log save-config keeps it in nova.ini.
+> log stats
+11 of 1024 entries in the buffer, 12 written since boot, 0 lost (overwritten or refused)
+file /nova.log: on, threshold warning
+-- tail: shows the last entries, then follows --
+> log tail -n 2
+<08>[    0.077] V gui      gui verbose</>
+[    0.084] I shell    log level file = warning
+-- following the log; press a key to stop --
+(2 sleeps while following)
+> log -c
+log cleared
+> log
+(no log entries match)
+> log stats
+0 of 1024 entries in the buffer, 12 written since boot, 0 lost (overwritten or refused)
+file /nova.log: on, threshold warning
+> log save
+1 new entries written to /nova.log
+> log save-config
+log settings saved in nova.ini
