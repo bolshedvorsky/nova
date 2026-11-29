@@ -110,7 +110,7 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
   (colours kept: errors light red, colour restored), keys through ConIn (`poll_raw` for the Ctrl-C/Esc check, which keeps other
   keys for `getchar`; function keys ignored, Enter becomes `\n`), files through `nova-rt::fs`, milestones to the kernel log.
 - Oracles reproduced as `cargo test -p rcc-core`: compiler cases a-e (output + `[exit N]`, byte for byte against
-  `tests/cases/{a..e}.expected`) and all 24 `cc`/`run` sessions of `tests/run_cc_tests.sh` against `tests/cases/cc.expected`
+  `tests/cases/{a..e}.expected`) and all 19 `cc`/`run` sessions of `tests/run_cc_tests.sh` against `tests/cases/cc.expected`
   (including `ok: 516 instructions`, so the code generation is identical). 12 more tests: colours, faults, interruption, limits.
 - `rprobe`, `rgopmodes`: ports of `examples/probe.c` / `gopmodes.c` on new `nova-sys` structs (USB IO, absolute/simple pointer,
   typed GOP `query_mode`/`set_mode` and `connect_controller`) and `nova-rt::devices` (all the firmware calls); the printed lines
