@@ -21,8 +21,10 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
     src/shell/    "dos" module: dir type copy ren del more find sort wc hex fc set ..., pipes (|),
                   redirection (> >>), %VAR% expansion, batch files
     src/lang/     MiniC compiler + VM (cc.c) and its "cc" module commands (cccmd.c)
-    src/apps/     "nc" module: the file manager
+    src/apps/     "exec" module: run native programs (`exec`, and typing a program's name)
     src/gui/      "gui" module: Program Manager desktop (gui.c) on a small 2D layer (gfx.c)
+    apps/         standalone programs: `edit`, `nano` (apps/edit) and `nc` (apps/nc), built to `/apps/*.efi`
+    libs/         libc (the C library + POSIX layer) and tui (screen/keyboard layer of the text-mode programs)
     tests/        host-side tests (`make test`) with fake console / keyboard
     scripts/      VirtualBox disk + VM helpers
 
@@ -217,7 +219,11 @@ and blits with the Graphics Output Protocol (`os_gfx_*`); the pointer is the Abs
 `tests/host_gui.c` runs the real desktop code on the host with a scripted mouse/keyboard and writes PNG snapshots to `build/gui/`.
 
 ## Text editors
-Two full-screen editors share one core (buffer, undo history, search, clipboard):
+Two full-screen editors are **separate programs in `/apps`** (`edit.efi`, `nano.efi`, found by the shell's PATH lookup, so
+`nano file.txt` just works; the sources are `apps/edit/`). They are the same code (buffer, undo history, search, clipboard) with
+a different default key style, and read and write files through the C library's POSIX calls (`open`/`read`/`write`/`stat`):
+a new file is created by its first save (one that is never saved leaves nothing behind), `^O` saves under another name, `^R`
+inserts a file. The screen and keyboard come from `libs/tui`.
 
 - **`nano <file>`** - the familiar nano layout and keys, with the two-line key bar: `^G` help, `^O` write out (also
   save-as), `^X` exit (asks to save), `^W` where is, `^\` replace (y/n/all), `^K` cut line (repeat to collect several),
@@ -227,7 +233,7 @@ Two full-screen editors share one core (buffer, undo history, search, clipboard)
   `Ctrl-K`/`Ctrl-U` cut / paste line, `Ctrl-L` line numbers, F1 lists every key.
 
 Both: `Ctrl-Z` undo and `F12` redo (typing and runs of Delete/Backspace undo as one step), auto-indent on Enter, Tab = 4
-spaces, files up to 256 KB. `nc` uses `edit` for F4. The old line-at-a-time editor is `ed`.
+spaces, files up to 256 KB. `nc` starts `edit` for F4. The old line-at-a-time editor is `ed` (a shell built-in).
 
 ## Writing C programs inside Nova
     edit hello.c       run hello.c       or just:  hello
@@ -248,7 +254,10 @@ MiniC is a C subset compiled to bytecode. Everything is one 64-bit slot (so `cha
   floats, or function pointers.
 
 ## nc - Nova Commander
-Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c` file / views any other file),
+A separate program too (`/apps/nc.efi`, sources `apps/nc/`; type `nc` or `nc <directory>`). It lists directories with
+`opendir`/`readdir`/`stat`, copies, moves, renames, makes and deletes with the POSIX calls (whole directory trees; never a
+directory into itself, never overwriting; a move is a `rename` or, if the volume refuses, copy + delete), and starts the editor and programs
+with `posix_spawn`/`system`. Names are case-insensitive like the FAT volume. Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c`, `.efi` or `.bat` file / views any other file),
 `Backspace` goes up. `F2` new file · `F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` move/rename ·
 `F7` mkdir · `F8` delete · `F9` run · `F10`/Esc quit. `F5`/`F6` default to the *other* panel's directory and work
 on whole directory trees. `p` previews the selected file in the other panel.
@@ -270,7 +279,7 @@ This also lets you script the VM:
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 
 ## Headless checks
-`make EXTRA=-DAUTONC` starts nc at boot; `make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot
+`make EXTRA="-DAUTOCMD -Itests"` runs `tests/autocmd.inc` at boot
 (useful for screenshots, since VirtualBox cannot inject keys into the ARM guest).
 
 ## Nova Realms (games/realms)

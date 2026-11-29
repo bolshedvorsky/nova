@@ -1,7 +1,15 @@
 #!/bin/bash
-# Scripted editor sessions (edit + nano styles) against the host harness; the output is diffed with tests/cases/edit.expected.
+# Scripted editor sessions (edit + nano styles) against build/hostedit, which runs the real editor program
+# (apps/edit/edit.c) on real files in a fresh temp directory with a fake screen and scripted keys.
+# The output is diffed with tests/cases/edit.expected.
 cd "$(dirname "$0")/.."
-hn() { echo "== $1"; shift; timeout 20 build/hostnc "$@" 2>/dev/null; }
+BIN="$PWD/build/hostedit"
+hn() {   # title, keys, style, files...: every session gets its own fresh directory holding the fixture files
+    local t; t=$(mktemp -d /tmp/novaedit.XXXXXX)
+    echo "== $1"; shift
+    ( cd "$t" && timeout 20 "$BIN" "$@" 2>/dev/null )
+    rm -rf "$t"
+}
 hn "edit: cut, paste, find, goto, tab, auto-indent" '<f6><down><f7><^f>two<enter>X<^g>2<enter><tab><enter>Z<^s><^q>' edit notes.txt
 hn "edit: discard" 'ZZZ<esc>n' edit notes.txt
 hn "edit: new file never saved" 'abc<esc>n' edit brandnew.txt

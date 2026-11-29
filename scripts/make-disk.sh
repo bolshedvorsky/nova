@@ -43,6 +43,8 @@ cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
 # sample native programs live in /apps (copied fresh on every build)
 mkdir -p "$MNT/apps"
 for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
+# the text-mode applications (make apps): the editors and the file manager are programs, not kernel modules
+for e in build/apps/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
 # Quine: programs compiled by the ported compiler, and the compiler itself (make quine)

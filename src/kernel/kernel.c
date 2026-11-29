@@ -8,7 +8,6 @@
 #include "os.h"
 #include "cc.h"
 #include "fs.h"
-#include "nc.h"
 #include "cmd.h"
 #include "efi_file.h"
 #include "version.h"
@@ -620,7 +619,7 @@ static void cmd_edit(const char *args) {
     const char *rest = word(args, a, sizeof a);
     int append = seq(a, "-a");
     if (append) word(rest, name, sizeof name); else for (UINTN k = 0; (name[k] = a[k]); k++) {}
-    if (!name[0]) { puts_("usage: edit [-a] <file>\n"); return; }
+    if (!name[0]) { puts_("usage: ed [-a] <file>\n"); return; }
     File *f = fs_create(name);
     if (!f) { puts_("cannot create file (bad name, missing directory, or disk full)\n"); return; }
     if (!append) { f->len = 0; f->data[0] = 0; }
@@ -703,7 +702,8 @@ static void c_help(const char *args) {
         }
     }
     puts_("\nPipes and redirection: type big.txt | find /i main | sort     dir > list.txt\n"
-          "Typing the name of a .bat or .c file runs it. autoexec.bat runs at boot.\n");
+          "Typing the name of a .bat or .c file runs it. autoexec.bat runs at boot.\n"
+          "Programs in /apps run by name: edit, nano (editors), nc (file manager), hello, ...\n");
 }
 
 static void c_mods(const char *a) {
@@ -769,9 +769,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     display_apply_saved();                  /* the resolution chosen with `mode` (nova.ini), before anything is drawn */
     banner();
     if (!disk_root()) { color(C_YELLOW); puts_("note: no writable disk found - files are RAM only.\n\n"); color(C_WHITE); }
-#ifdef AUTONC     /* make with -DAUTONC: start the commander immediately (for screenshots) */
-    nc_main();
-#endif
     modules_init();
     services_init();
     if (fs_find("autoexec.bat")) dos_exec("autoexec.bat");

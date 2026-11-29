@@ -40,9 +40,9 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Kernel (`src/kernel`) | boot, console, disk driver, command registry, shell dispatch | boot, console, shell, **services protocol** (run command, cwd/env, file resync, spawn) |
 | File store (`src/fs`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the POSIX file API; kernel resyncs after programs run |
 | Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
-| Libraries (`libs/`) | `libc` (freestanding, tested against the host libc) | + `posix` (fds, dirs, stat, process emulation) |
+| Libraries (`libs/`) | `libc` (freestanding, tested against the host libc, with the POSIX layer: fds, dirs, stat, process emulation), `tui` (text screen + keyboard on the UEFI console, used by `edit`/`nano`/`nc`) | + the GUI client API |
 | GUI service | `gui` module in the kernel: Program Manager, windows, mouse, built-in Clock/Calculator, all in one | **system service** (display, pointer, focus, window compositor) + client API; Program Manager becomes its first client |
-| Applications | **in kernel:** nc, edit/nano, MiniC `cc` - **separate:** Doom, Quine `qcc`, Realms, samples; Clock/Calculator inside `gui` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
+| Applications | **in kernel:** MiniC `cc` (+ Clock/Calculator inside `gui`) - **separate programs in `/apps`:** `edit`, `nano`, `nc` (on `libs/tui` + POSIX), Doom, Quine `qcc`, Realms, Minesweeper, samples | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
 
 ## Roadmap
 **Now**
@@ -53,8 +53,8 @@ Today the kernel still contains some applications as built-in modules; the targe
   speed, keys), and the ported Quine compiler running *on* Nova.
 
 **Next**
-- **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano` first
-  (fewest dependencies), then `nc`, then the MiniC compiler, and move Clock/Calculator out of the desktop. Add
+- **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano` and `nc` are
+  done (host-tested, **VM verification pending**); next the MiniC compiler, and move Clock/Calculator out of the desktop. Add
   `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
 - **Terminal app:** today the desktop's "Command Prompt" runs the nested shell full-screen (verified: every console
   command works in it, `exit` returns to the desktop). The target is a real **Terminal program** (`/apps/terminal.efi`)
@@ -90,7 +90,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Area | Host tests | Real VM |
 |---|---|---|
 | Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
-| Editors (`edit`, `nano`), file manager (`nc`) | yes | yes |
+| Editors (`edit`, `nano`) and file manager (`nc`) as `/apps` programs on `libs/tui` + POSIX | yes (golden sessions on real files, tree copy/move, case-insensitive names) | **not yet** (were verified as kernel modules) |
 | MiniC compiler (struct, printf, pointers) | yes | yes |
 | C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
