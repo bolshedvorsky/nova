@@ -14,6 +14,12 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.5.67 - Rust file manager on the software console
+
+![rnc](screenshots/v0.5.67-15-rust-file-manager.png) **`rnc` (Rust) filling the whole 1920x1200 screen**
+
+---
+
 ## v0.5.66 - logging
 
 ![log console](screenshots/v0.5.66-14-log-console.png) **Log Console window on the desktop: live kernel log, level/facility filters**
