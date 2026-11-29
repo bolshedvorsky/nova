@@ -67,7 +67,7 @@ Host tests: `tests/host_klog.c`, `host_log.c` (sink + `log` goldens), `host_libc
 ## Repository map
 `src/kernel` boot, console, disk, display, services, command registry, log (klog, logfile, logcmd); `src/shell` DOS-like shell; `src/fs` RAM file
 store; `src/gui` window service; `libs/{libc,tui,gui}` program libraries; `apps/` cc, edit, nc, progman, clock, calc,
-terminal; `examples/` hello, probe, libctest, posixtest; `games/` realms, minesweeper; `ports/` doom, quine;
+terminal; `examples/` hello, probe, libctest, posixtest; `games/` realms, minesweeper; `quine/` the Quine compiler; `ports/` doom;
 `tests/` host harnesses with fake console/disk/screen and golden files in `tests/cases`; `docs/` all documentation.
 
 ## Releases

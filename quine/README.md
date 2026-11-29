@@ -46,7 +46,7 @@ re-runs the whole test suite with each self-built compiler.
 
 ## Nova backend (qcc)
 
-This copy of Quine is part of the Nova repository. `make` also builds `qcc`, which compiles C to a Nova
+Quine is part of the Nova repository. `make` also builds `qcc`, which compiles C to a Nova
 (UEFI aarch64) program: `qcc prog.c -o prog.efi` (`-S` prints the assembly). Layout additions:
 
 | Path | Role |

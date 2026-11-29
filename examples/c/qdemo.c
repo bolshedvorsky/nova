@@ -1,4 +1,4 @@
-/* Compiled ON Nova by the ported Quine compiler: apps/q/qcc qdemo.c -o qdemo.efi */
+/* Compiled ON Nova by the Quine compiler: apps/q/qcc qdemo.c -o qdemo.efi */
 int square(int n) { return n * n; }
 
 int main() {

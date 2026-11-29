@@ -1,6 +1,6 @@
 # Programming for Nova
 
-Writing programs for Nova: native programs, the C library and POSIX layer, MiniC inside the OS, and the Quine compiler port. The kernel interface is in `libs/libc/include/nova/services.h`; the Rust plan is in [RUST.md](RUST.md).
+Writing programs for Nova: native programs, the C library and POSIX layer, MiniC inside the OS, and the Quine compiler. The kernel interface is in `libs/libc/include/nova/services.h`; the Rust plan is in [RUST.md](RUST.md).
 
 ## Native programs
 `exec prog.efi [args]` (or just type `prog`) loads a native ARM64 UEFI application from the disk with the firmware's
@@ -139,9 +139,9 @@ takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot
   256 functions, 8 parameters. Address 0 is NULL: dereferencing it is a runtime error. No `#include`, `typedef`,
   floats, or function pointers.
 
-## Quine compiler (ports/quine)
-[Quine](../ports/quine/README.md) is a small self-hosting C compiler (a C subset: char/int/long, pointers, structs, enums, no
-typedef/float/function pointers). `ports/quine` adds a native Nova backend: Quine's assembly text goes through a built-in
+## Quine compiler (quine/)
+[Quine](../quine/README.md) is a small self-hosting C compiler (a C subset: char/int/long, pointers, structs, enums, no
+typedef/float/function pointers). `qcc` adds a native Nova backend: Quine's assembly text goes through a built-in
 arm64 assembler and PE32+ writer, with a tiny runtime (`rt/rt.c`: printf, malloc, strings, files over UEFI) compiled in.
 
     make quine                                   # builds build/quine/qcc + sample .efi files, runs all tests

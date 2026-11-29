@@ -18,7 +18,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 - **Kernel and shell**: UEFI application with a command registry, pipes, redirection, batch files, `PATH` lookup, and a
   persistent FAT disk mirrored in a RAM file store.
 - **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, MiniC (`cc`, `run`),
-  the Quine compiler port (self-hosting), Doom, Nova Realms (RTS), Minesweeper, and the test programs.
+  Quine, our self-hosting C compiler, Doom, Nova Realms (RTS), Minesweeper, and the test programs.
 - **Desktop**: the GUI is a system service (windows, mouse, keyboard); Program Manager, Clock, Calculator and a windowed
   Terminal are its clients.
 - **C library and POSIX layer** (files, pipes, spawn, signals on raise, ...) over a kernel *services protocol*.

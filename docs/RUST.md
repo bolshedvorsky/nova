@@ -41,8 +41,8 @@ then the C is deleted in the same commit.
 ## What stays C (and why)
 - **Doom** (doomgeneric + Freedoom): third-party C by nature. It stays a C program using a small C shim for the services
   protocol; the Rust OS runs it unchanged.
-- **Quine** (`/Users/Sergey/Repositories/Compiler`): the owner's own separate project, left untouched. The Nova port of
-  its backend/runtime (`ports/quine`) can follow later if wanted.
+- **Quine** (`quine/`): our own self-hosting C compiler. It stays in C on purpose: it compiles itself (a byte-identical
+  fixed point), and that property is its test. Rust programs and Quine-compiled programs run side by side.
 - **Windows-ABI stack probe stub** and a few lines of assembly (coroutine switch, setjmp layout) stay as `global_asm!`.
 
 ## Risks and answers

@@ -52,7 +52,7 @@ Today the kernel still contains some applications as built-in modules; the targe
   `popen`/`system`, `posix_spawn`, `vfork`+`exec` emulation via `setjmp`/`longjmp`, minimal signals, a conformance
   self-test program.
 - Verify in the VM the pieces merged but not yet run there: Doom on the shared C library, Nova Realms (display, mouse,
-  speed, keys), and the ported Quine compiler running *on* Nova.
+  speed, keys), and the Quine compiler running *on* Nova.
 
 **Next**
 - **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano`, `nc` and the MiniC `cc`/`run` are
@@ -92,7 +92,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
 | GUI service + Program Manager, Clock, Calculator, Terminal | yes (scripted pointer/keys, two fake clients, PNG snapshots) | **not yet run on the VM since the split into a service + clients** (before it: keyboard/launch yes, mouse not yet) |
-| Quine compiler port | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
+| Quine compiler | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
 | Nova Realms | yes (sims + UI) | **partly: menu and map render at 1920x1200, Start Game, F10 menu, Quit to Nova return cleanly (keyboard); mouse and gameplay still to be tried by the owner** |
 | Logging (`klog` ring buffer, levels, facilities, `/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **not yet run on the VM** (see the logging checklist in TESTING.md) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes: `apps/posixtest` 282/282 pass on the VM, twice in a row (a `disk_rescan` bug that emptied the RAM store was found there and fixed)** |

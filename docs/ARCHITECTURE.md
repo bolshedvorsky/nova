@@ -164,7 +164,8 @@ flowchart LR
     apps["apps/: cc, edit, nc, logview, logwin, progman, clock, calc, terminal"]
     examples["examples/: hello, probe, libctest, posixtest"]
     games["games/: realms, minesweeper"]
-    ports["ports/: doom, quine"]
+    ports["ports/: doom"]
+    quinedir["quine/: self-hosting C compiler"]
   end
   tests["tests/: host harnesses with fake console/disk/screen"]
   libs --> progs

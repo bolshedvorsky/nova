@@ -228,10 +228,10 @@ $(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c $(LIBC_HDRS)
 $(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)
 	$(LLD) /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$@ $(DOOM_OBJS) $(LIBC)
 
-# ---- Quine: self-hosting C compiler with a native Nova backend (ports/quine) ------------------------------------
+# ---- Quine: our self-hosting C compiler with a native Nova backend (quine/) ------------------------------------
 # builds build/quine/qcc (host compiler: `qcc prog.c -o prog.efi`), sample programs hello/fib/... .efi, runs its tests
 quine:
-	$(MAKE) -C ports/quine B=$(abspath $(BUILD))/quine all efi test
+	$(MAKE) -C quine B=$(abspath $(BUILD))/quine all efi test
 
 # ---- Nova Realms (games/realms): `make realms` builds build/games/realms.efi, `make test-realms` runs the host tests ----
 REALMS_SRCS := games/realms/game.c games/realms/ai.c games/realms/render.c games/realms/app.c games/realms/platform_uefi.c

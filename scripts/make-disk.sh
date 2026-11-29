@@ -48,10 +48,10 @@ for e in build/apps/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
 for e in rust/target/aarch64-unknown-uefi/release/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done      # programs written in Rust (docs/RUST.md)
-# Quine: programs compiled by the ported compiler, and the compiler itself (make quine)
+# Quine: programs compiled by Quine on Nova, and the compiler sources (make quine)
 # Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
 for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
-if [ -d ports/quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R ports/quine/src "$MNT/quine/src"; fi
+if [ -d quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R quine/src "$MNT/quine/src"; fi
 mkdir -p "$MNT/apps/q"          # own folder: the samples share names (hello, ...) with the C-library examples
 for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
 # Nova Realms (make realms): the RTS goes to /apps too

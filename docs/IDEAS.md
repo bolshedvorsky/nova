@@ -22,7 +22,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 | LLP64 ABI | target is `aarch64-unknown-windows-msvc`: `long` is 32 bits, PE/COFF output, `__chkstk` stub | `Makefile` |
 | Display | GOP framebuffer; text console is bound to the firmware grid, so `mode` changes GOP resolution and Nova blanks the rest; `nova.ini resolution=WxH` applied at boot | `src/kernel/display.c` |
 | MiniC | tiny C subset compiled to a VM, with a library in MiniC; separate from the native toolchain | `src/lang/cc.c` |
-| Quine port | the user's own compiler running natively on Nova, self-hosting to a byte-identical fixed point | `ports/quine` |
+| Quine | our self-hosting C compiler, running natively on Nova and compiling itself to a byte-identical fixed point | `quine/` |
 | Versioning | `Nova 0.5.<prompts>`: the count is the number of rows in `docs/PROMPTS.md`; every user request gets a row | `VERSION`, `docs/PROMPTS.md` |
 | Logging | one kernel log: structured entries {ms, facility, level, text} in a 128 KiB RAM ring; levels critical..verbose; facilities are a one-line table; sinks are the `log` command, `logview`, `logwin` and a batched `/nova.log`; programs write through services v4 / `syslog` | `docs/LOGGING.md`, `src/kernel/klog.c` |
 | Verification rule | run on the real VM and check exit codes, not greps; host tests with fake console/disk/screen are the regression oracle; agents never touch the VM | `docs/TESTING.md` |
