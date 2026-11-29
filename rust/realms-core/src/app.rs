@@ -32,12 +32,12 @@ pub struct Input {
 #[derive(PartialEq, Clone, Copy, Debug)]
 pub enum Scene { Title, Play, End }
 const A_NONE: i32 = 0; const A_MOVE: i32 = 1; const A_STOP: i32 = 2; const A_ATTACK: i32 = 3; const A_BUILDMENU: i32 = 4; const A_CANCEL: i32 = 5;
-const A_BUILD: i32 = 100; const A_TRAIN: i32 = 200;
+const A_REPAIR: i32 = 6; const A_BUILD: i32 = 100; const A_TRAIN: i32 = 200; const A_RESEARCH: i32 = 300;
 const MINI_X: i32 = 496; const MINI_Y: i32 = 8; const BTN_X: i32 = 484; const BTN_Y: i32 = 232;
 
 #[derive(Clone, Copy)]
-struct Btn { act: i32, key: i32, icon: i32, label: Option<&'static str>, gold: i32, wood: i32, enabled: bool }
-const NOBTN: Btn = Btn { act: A_NONE, key: 0, icon: 0, label: None, gold: 0, wood: 0, enabled: false };
+struct Btn { act: i32, key: i32, icon: i32, label: Option<&'static str>, gold: i32, wood: i32, enabled: bool, req: i32 }   // req: missing building type, -2 busy, -1 none
+const NOBTN: Btn = Btn { act: A_NONE, key: 0, icon: 0, label: None, gold: 0, wood: 0, enabled: false, req: -1 };
 #[derive(Clone, Copy, Default)]
 struct Mark { x: i32, y: i32, kind: i32, ttl: i32 }
 
@@ -113,40 +113,66 @@ impl App {
     }
 
     // ---- command buttons ----
+    fn type_icon(t: i32) -> i32 {
+        match t {
+            E_PEASANT => IC_PEASANT, E_FOOTMAN => IC_FOOTMAN, E_ARCHER => IC_ARCHER, E_KNIGHT => IC_KNIGHT, E_CATAPULT => IC_CATAPULT, E_CLERIC => IC_CLERIC,
+            E_HALL => IC_HALL, E_FARM => IC_FARM, E_BARRACKS => IC_BARRACKS, E_TOWER => IC_TOWER, E_MILL => IC_MILL, E_SMITH => IC_SMITH, E_STABLE => IC_STABLE,
+            _ => IC_CHURCH,
+        }
+    }
+    fn queue_icon(q: i32) -> i32 { if q >= QR_BASE { IC_WEAPON + (q - QR_BASE) } else { Self::type_icon(q) } }
+
     fn make_buttons(&self) -> ([Btn; 9], usize) {
         let mut b = [NOBTN; 9]; let mut n = 0usize;
         let Some(f) = self.sel_first() else { return (b, 0) };
         let e = &self.g.ents[f]; if e.owner != 0 { return (b, 0); }
         let g = &self.g;
-        let mut add = |n: &mut usize, act, key, icon, label, gold, wood, enabled| { b[*n] = Btn { act, key, icon, label: Some(label), gold, wood, enabled }; *n += 1; };
+        let mut add = |n: &mut usize, act, key, icon, label, gold: i32, wood: i32, req: i32| {
+            b[*n] = Btn { act, key, icon, label: Some(label), gold, wood, req, enabled: req == -1 && g.gold[0] >= gold && g.lumber[0] >= wood }; *n += 1;
+        };
         if is_unit(e.typ) {
             if e.typ == E_PEASANT && self.bmenu {
-                let bt = [E_HALL, E_FARM, E_BARRACKS, E_TOWER]; let bk = [b'h' as i32, b'f' as i32, b'r' as i32, b't' as i32];
-                let bi = [IC_HALL, IC_FARM, IC_BARRACKS, IC_TOWER]; let bl = ["Hall", "Farm", "Barracks", "Tower"];
-                for i in 0..4 {
-                    let s = &STAT[bt[i] as usize];
-                    add(&mut n, A_BUILD + bt[i], bk[i], bi[i], bl[i], s.gold, s.wood, g.gold[0] >= s.gold && g.lumber[0] >= s.wood);
+                let bt = [E_HALL, E_FARM, E_BARRACKS, E_MILL, E_SMITH, E_TOWER, E_STABLE, E_CHURCH];
+                let bk = [b'h', b'f', b'r', b'l', b's', b't', b'k', b'c'];
+                for i in 0..8 {
+                    let st = &STAT[bt[i] as usize];
+                    add(&mut n, A_BUILD + bt[i], bk[i] as i32, Self::type_icon(bt[i]), st.name[0], st.gold, st.wood, g.missing_req(0, bt[i]));
                 }
-                n = 8; add(&mut n, A_CANCEL, K_ESC, IC_CANCEL, "Cancel", 0, 0, true);
+                add(&mut n, A_CANCEL, K_ESC, IC_CANCEL, "Cancel", 0, 0, -1);
                 return (b, 9);
             }
-            add(&mut n, A_MOVE, b'm' as i32, IC_MOVE, "Move", 0, 0, true); add(&mut n, A_STOP, b's' as i32, IC_STOP, "Stop", 0, 0, true);
-            if e.typ != E_PEASANT { add(&mut n, A_ATTACK, b'a' as i32, IC_ATTACK, "Attack", 0, 0, true); } else { add(&mut n, A_BUILDMENU, b'b' as i32, IC_BUILD, "Build", 0, 0, true); }
-        } else if e.done && e.typ == E_HALL {
-            let s = &STAT[0]; add(&mut n, A_TRAIN + E_PEASANT, b't' as i32, IC_PEASANT, "Peasant", s.gold, 0, g.gold[0] >= s.gold);
-        } else if e.done && e.typ == E_BARRACKS {
-            let (f, a) = (&STAT[1], &STAT[2]);
-            add(&mut n, A_TRAIN + E_FOOTMAN, b't' as i32, IC_FOOTMAN, "Footman", f.gold, 0, g.gold[0] >= f.gold);
-            add(&mut n, A_TRAIN + E_ARCHER, b'a' as i32, IC_ARCHER, "Archer", a.gold, a.wood, g.gold[0] >= a.gold && g.lumber[0] >= a.wood);
+            add(&mut n, A_MOVE, b'm' as i32, IC_MOVE, "Move", 0, 0, -1); add(&mut n, A_STOP, b's' as i32, IC_STOP, "Stop", 0, 0, -1);
+            if e.typ != E_PEASANT { add(&mut n, A_ATTACK, b'a' as i32, IC_ATTACK, "Attack", 0, 0, -1); }
+            else { add(&mut n, A_BUILDMENU, b'b' as i32, IC_BUILD, "Build", 0, 0, -1); add(&mut n, A_REPAIR, b'r' as i32, IC_REPAIR, "Repair", 0, 0, -1); }
+        } else if e.done && e.owner == 0 {
+            const TK: [u8; 6] = [b't', b't', b'a', b'k', b'c', b't'];
+            for t in 0..=E_CLERIC {
+                if trainer_of(t) == e.typ { let st = &STAT[t as usize]; add(&mut n, A_TRAIN + t, TK[t as usize] as i32, Self::type_icon(t), st.name[0], st.gold, st.wood, g.missing_req(0, t)); }
+            }
+            const RS_KEY: [u8; RS_N] = [b'w', b'r', b'a'];
+            for rs in 0..RS_N {
+                if RESEARCH[rs].at != e.typ { continue; }
+                let Some((_, gg, w)) = g.research_cost(0, rs) else { continue };
+                add(&mut n, A_RESEARCH + rs as i32, RS_KEY[rs] as i32, IC_WEAPON + rs as i32, RESEARCH[rs].name, gg, w, if g.upg_busy[0][rs] { -2 } else { -1 });
+            }
         }
+        // The C macro pastes `busy ? -2 : -1` unparenthesised into `req == -1 && ...`, so a busy research button (req -2) counts as
+        // ENABLED there (the click then answers "Nothing to do"). Reproduced bit for bit.
+        for x in b.iter_mut().take(n) { if x.req == -2 { x.enabled = true; } }
         (b, n)
+    }
+    fn btn_refuse(&mut self, b: &Btn) {
+        if b.req >= 0 { let m = format!("Requires {}", STAT[b.req as usize].name[0]); self.say(&m); }
+        else if b.req == -2 { self.say("Already researching that"); }
+        else { self.say(if self.g.gold[0] < b.gold { "Not enough gold" } else { "Not enough lumber" }); }
     }
 
     fn err_msg(&mut self, r: i32) {
         match r {
             ERR_GOLD => self.say("Not enough gold"), ERR_WOOD => self.say("Not enough lumber"),
             ERR_SUPPLY => self.say("Build more farms: supply limit reached"), ERR_QUEUE => self.say("Training queue is full"),
-            ERR_SITE => self.say("Cannot build there"), _ => {}
+            ERR_SITE => self.say("Cannot build there"), ERR_REQ => self.say("Missing a required building"),
+            ERR_DONE => self.say("Nothing to do"), _ => {}
         }
     }
 
@@ -157,6 +183,8 @@ impl App {
         else if act == A_STOP { for i in self.sel.clone() { self.g.cmd_stop(i); } }
         else if act == A_BUILDMENU { self.bmenu = true; }
         else if act == A_CANCEL { self.bmenu = false; self.place = -1; }
+        else if act == A_REPAIR { self.cmdmode = 3; self.say("Click a damaged building to repair (Esc cancels)"); }
+        else if act >= A_RESEARCH && f.is_some() { let r = self.g.cmd_research(f.unwrap(), (act - A_RESEARCH) as usize); if r != 0 { self.err_msg(r); } else { self.say("Research started"); } }
         else if act >= A_TRAIN && f.is_some() { let r = self.g.cmd_train(f.unwrap(), act - A_TRAIN); if r != 0 { self.err_msg(r); } }
         else if act >= A_BUILD {
             let t = act - A_BUILD;
@@ -206,6 +234,11 @@ impl App {
                 for &i in &sel { if self.g.ents[i].typ == E_PEASANT { self.g.cmd_harvest_mine(i, e); } else { self.g.cmd_move(i, tx, ty, false); } }
                 return;
             }
+            if self.g.ents[e].owner == 0 && is_building(self.g.ents[e].typ) && self.g.ents[e].done && self.g.ents[e].hp < self.g.ents[e].maxhp {
+                let mut any = false;
+                for &i in &sel { if self.g.ents[i].typ == E_PEASANT { any |= self.g.cmd_repair(i, e) == OK; } }
+                if any { self.say("Repairing"); return; }
+            }
             if self.g.ents[e].owner == 0 && is_building(self.g.ents[e].typ) && !self.g.ents[e].done {
                 for &i in &sel { if self.g.ents[i].typ == E_PEASANT { self.g.cmd_continue_build(i, e); } else { self.g.cmd_move(i, tx, ty, false); } }
                 return;
@@ -239,6 +272,11 @@ impl App {
                 }
                 return;
             }
+            if self.cmdmode == 3 {
+                self.cmdmode = 0; let e = self.vis_ent_at(wx, wy); let mut any = false;
+                if let Some(e) = e { for i in self.sel.clone() { if self.g.ents[i].typ == E_PEASANT { any |= self.g.cmd_repair(i, e) == OK; } } }
+                self.say(if any { "Repairing" } else { "Pick one of your damaged buildings" }); return;
+            }
             if self.cmdmode != 0 {
                 let m = self.cmdmode; self.cmdmode = 0;
                 self.add_mark(wx, wy, if m == 2 { FX_MARK_ATK } else { FX_MARK_MOVE }); self.group_move(wx / TILE, wy / TILE, m == 2); return;
@@ -249,7 +287,7 @@ impl App {
             for i in 0..n {
                 let (x, y) = (BTN_X + (i as i32 % 3) * 52, BTN_Y + (i as i32 / 3) * 44);
                 if mx >= x && mx < x + 48 && my >= y && my < y + 40 {
-                    if b[i].enabled { self.do_action(b[i].act); } else { self.err_msg(if self.g.gold[0] < b[i].gold { ERR_GOLD } else { ERR_WOOD }); }
+                    if b[i].enabled { self.do_action(b[i].act); } else { self.btn_refuse(&b[i]); }
                     return;
                 }
             }
@@ -310,7 +348,7 @@ impl App {
             let (b, n) = self.make_buttons();
             for i in 0..n {
                 if b[i].key == k && b[i].label.is_some() {
-                    if b[i].enabled { self.do_action(b[i].act); } else { self.err_msg(if self.g.gold[0] < b[i].gold { ERR_GOLD } else { ERR_WOOD }); }
+                    if b[i].enabled { self.do_action(b[i].act); } else { self.btn_refuse(&b[i]); }
                     break;
                 }
             }
@@ -334,19 +372,38 @@ impl App {
                 r.text(528, 160, &format!("{}/{}", e.hp, e.maxhp), 0xa0e0a0);
                 let s = &STAT[e.typ as usize];
                 if is_unit(e.typ) {
-                    r.text(528, 170, "Armor", 0xa0a8c0); r.text(564, 170, &format!("{}", s.armor), COL_TEXT);
-                    r.text(528, 180, "Damage", 0xa0a8c0); r.text(570, 180, &format!("{}", s.dmg), COL_TEXT);
-                    r.text(576, 180, "-", COL_TEXT); r.text(582, 180, &format!("{}", s.dmg + s.dvar), COL_TEXT);
+                    let (armor, dmg) = (g.unit_armor(e), g.unit_dmg(e));
+                    r.text(528, 170, "Armor", 0xa0a8c0); r.text(564, 170, &format!("{}", armor), if armor > s.armor { 0x80e0ff } else { COL_TEXT });
+                    let dc = if dmg > s.dmg { 0x80e0ff } else { COL_TEXT };
+                    let dtxt = format!("{}", dmg); let dl = text_w(&dtxt);
+                    r.text(528, 180, "Damage", 0xa0a8c0); r.text(570, 180, &dtxt, dc);
+                    r.text(570 + dl, 180, "-", dc); r.text(576 + dl, 180, &format!("{}", dmg + s.dvar), dc);
+                    if e.typ == E_CLERIC { r.text(490, 192, "Mana", 0xa0a8c0); r.rect(520, 193, 104, 5, 0x101018); r.rect(520, 193, 104 * e.mana / MANA_MAX, 5, 0x5080ff); r.text(490, 210, "Heals nearby wounded", 0xa0a8c0); }
                     if e.carry != 0 { r.text(490, 200, if e.carry_type != 0 { "Carrying lumber" } else { "Carrying gold" }, if e.carry_type != 0 { COL_WOOD } else { COL_GOLD }); }
                     else if e.order == O_HARVEST { r.text(490, 200, "Harvesting", 0xa0a8c0); }
                     else if e.order == O_BUILD { r.text(490, 200, "Building", 0xa0a8c0); }
+                    else if e.order == O_REPAIR { r.text(490, 200, "Repairing", 0xa0a8c0); }
                     else if e.order == O_ATTACK || e.order == O_ATTACKMOVE { r.text(490, 200, "Fighting", 0xff9080); }
                 } else if !e.done {
                     r.text(528, 170, "Under construction", 0xe0d080); r.rect(490, 210, 140, 6, 0x101018); r.rect(490, 210, 140 * (s.time - e.cons) / s.time, 6, 0xe0c030);
                 } else if e.owner == 0 {
-                    for i in 0..e.qlen { let q = e.queue[i as usize]; r.icon(if q == E_PEASANT { IC_PEASANT } else if q == E_FOOTMAN { IC_FOOTMAN } else { IC_ARCHER }, 0, 488 + i * 28, 190); }
-                    if e.qlen != 0 { let t = STAT[e.queue[0] as usize].time; r.rect(490, 218, 136, 5, 0x101018); r.rect(490, 218, 136 * e.qprog / t, 5, 0x40c0e0); }
-                    else { r.text(528, 170, if e.typ == E_TOWER { "Shoots enemies" } else if e.typ == E_FARM { "Supplies 4 food" } else { "Ready" }, 0xa0a8c0); }
+                    for i in 0..e.qlen { r.icon(Self::queue_icon(e.queue[i as usize]), 0, 488 + i * 28, 190); }
+                    if e.qlen != 0 {
+                        let q = e.queue[0]; let t = if q >= QR_BASE { RESEARCH[(q - QR_BASE) as usize].time } else { STAT[q as usize].time };
+                        r.rect(490, 218, 136, 5, 0x101018); r.rect(490, 218, 136 * e.qprog / t, 5, if q >= QR_BASE { 0xe0a040 } else { 0x40c0e0 });
+                    } else {
+                        let d = match e.typ {
+                            E_TOWER => "Shoots enemies", E_FARM => "Supplies 4 food", E_MILL => "Takes lumber", E_SMITH => "Forges upgrades",
+                            E_STABLE => "Allows knights", E_CHURCH => "Trains clerics", E_HALL => "Takes gold+lumber", _ => "Ready",
+                        };
+                        r.text(528, 170, d, 0xa0a8c0);
+                        if e.typ == E_SMITH || e.typ == E_MILL {
+                            for rs in 0..RS_N { if RESEARCH[rs].at == e.typ {
+                                let lv = format!("{} {}/{}", RESEARCH[rs].name, g.upg[0][rs], UPG_MAX);
+                                r.text(490, 192 + if rs == RS_ARMOR { 10 } else { 0 }, &lv, 0x80e0ff);
+                            } }
+                        }
+                    }
                 }
             }
         } else if self.sel.len() > 1 {
@@ -373,7 +430,13 @@ impl App {
             if b[i].wood != 0 { r.text(x + 3 + l + if l != 0 { 3 } else { 0 }, y + 29, &format!("{}", b[i].wood), COL_WOOD); }
             if b[i].gold == 0 && b[i].wood == 0 { r.text(x + 3, y + 29, b[i].label.unwrap(), 0xb0b8d0); }
         }
-        r.text(488, 366, "B build  P pause", 0x606880); r.text(488, 376, "F10 menu  Space alert", 0x606880);
+        let mut tip: Option<usize> = None;
+        for i in 0..n { let (x, y) = (BTN_X + (i as i32 % 3) * 52, BTN_Y + (i as i32 / 3) * 44); if b[i].label.is_some() && self.mx >= x && self.mx < x + 48 && self.my >= y && self.my < y + 40 { tip = Some(i); } }
+        if let Some(t) = tip {
+            r.text(488, 366, b[t].label.unwrap(), COL_TEXT);
+            if b[t].req >= 0 { r.text(488, 376, "Needs", 0xff8070); r.text(524, 376, STAT[b[t].req as usize].name[0], 0xff8070); }
+            else if b[t].req == -2 { r.text(488, 376, "Researching...", 0xe0a040); }
+        } else { r.text(488, 366, "B build  P pause", 0x606880); r.text(488, 376, "F10 menu  Space alert", 0x606880); }
         // bottom bar
         let g = &*self.g;
         r.panel(0, VIEW_H, VIEW_W, 32, false);
@@ -419,7 +482,8 @@ impl App {
         r.panel(398, 130, 190, 190, false);
         r.text(408, 138, "Preview", 0xa0a8c0);
         r.minimap(g, 430, 160, 9999, 9999, -1);
-        r.text(40, 340, "Gold, lumber and farms. Train footmen and archers. Destroy every enemy building and unit.", 0xd0d0e0);
+        r.text(24, 334, "Gold, lumber and farms. Mill, blacksmith, stables and church open knights, catapults,", 0xd0d0e0);
+        r.text(24, 346, "clerics and upgrades. Destroy every enemy building and unit.", 0xd0d0e0);
     }
 
     fn draw_end(&mut self) {
@@ -429,15 +493,15 @@ impl App {
         r.panel(170, 70, 300, 250, false);
         { let t = if win { "VICTORY" } else { "DEFEAT" }; r.text_big(320 - text_w(t) * 3 / 2, 84, t, if win { COL_GOLD } else { 0xff6050 }, 3); }
         r.text_center(320, 124, if win { "The Marauders are vanquished." } else { "Your kingdom has fallen." }, COL_TEXT);
-        let lab = ["Time", "Units trained", "Enemies slain", "Units lost", "Gold mined", "Lumber cut"];
+        let lab = ["Time", "Units trained", "Enemies slain", "Units lost", "Gold mined", "Lumber cut", "Upgrades"];
         let secs = g.tick as i32 / TICKS_PER_SEC;
-        let val = [0, g.st[0].trained, g.st[0].kills, g.st[0].lost, g.st[0].gold_mined, g.st[0].wood_cut];
-        for i in 0..6usize {
+        let val = [0, g.st[0].trained, g.st[0].kills, g.st[0].lost, g.st[0].gold_mined, g.st[0].wood_cut, g.st[0].researched];
+        for i in 0..7usize {
             r.text(200, 150 + i as i32 * 18, lab[i], 0xa0a8c0);
             let nb = if i == 0 { format!("{}:{}{}", secs / 60, secs % 60 / 10, secs % 10) } else { format!("{}", val[i]) };
             r.text(380, 150 + i as i32 * 18, &nb, COL_TEXT);
         }
-        r.button(250, 275, 140, 28, 1); r.text_center(320, 285, "Back to title", COL_TEXT);
+        r.button(250, 280, 140, 28, 1); r.text_center(320, 290, "Back to title", COL_TEXT);
     }
 
     /// One frame: input -> game ticks -> render into the framebuffer. Returns true when the player asked to quit.
@@ -474,7 +538,7 @@ impl App {
             skip_logic = true;                       // the game started from the title: just render it
         } else if self.scene == Scene::End {
             for &k in &input.keys { if k == K_ENTER || k == K_ESC { self.scene = Scene::Title; self.title_preview(); return self.quit; } }
-            if lpress && mx >= 250 && mx < 390 && my >= 275 && my < 303 { self.scene = Scene::Title; self.title_preview(); return self.quit; }
+            if lpress && mx >= 250 && mx < 390 && my >= 280 && my < 308 { self.scene = Scene::Title; self.title_preview(); return self.quit; }
             skip_logic = true;
         }
 

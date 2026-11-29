@@ -26,12 +26,19 @@ pub const T_STUMP: u8 = 4;
 pub const E_PEASANT: i32 = 0;
 pub const E_FOOTMAN: i32 = 1;
 pub const E_ARCHER: i32 = 2;
-pub const E_HALL: i32 = 3;
-pub const E_FARM: i32 = 4;
-pub const E_BARRACKS: i32 = 5;
-pub const E_TOWER: i32 = 6;
-pub const E_MINE: i32 = 7;
-pub const E_NTYPES: usize = 8;
+pub const E_KNIGHT: i32 = 3;
+pub const E_CATAPULT: i32 = 4;
+pub const E_CLERIC: i32 = 5;
+pub const E_HALL: i32 = 6;
+pub const E_FARM: i32 = 7;
+pub const E_BARRACKS: i32 = 8;
+pub const E_TOWER: i32 = 9;
+pub const E_MILL: i32 = 10;
+pub const E_SMITH: i32 = 11;
+pub const E_STABLE: i32 = 12;
+pub const E_CHURCH: i32 = 13;
+pub const E_MINE: i32 = 14;
+pub const E_NTYPES: usize = 15;
 
 pub const O_IDLE: i32 = 0;
 pub const O_MOVE: i32 = 1;
@@ -39,6 +46,7 @@ pub const O_ATTACKMOVE: i32 = 2;
 pub const O_ATTACK: i32 = 3;
 pub const O_HARVEST: i32 = 4;
 pub const O_BUILD: i32 = 5;
+pub const O_REPAIR: i32 = 6;
 pub const H_GOTO: i32 = 0;
 pub const H_WORK: i32 = 1;
 pub const H_RETURN: i32 = 2;
@@ -53,12 +61,28 @@ pub const ERR_SUPPLY: i32 = -3;
 pub const ERR_QUEUE: i32 = -4;
 pub const ERR_SITE: i32 = -5;
 pub const ERR_BAD: i32 = -6;
+pub const ERR_REQ: i32 = -7;
+pub const ERR_DONE: i32 = -8;
+
+/// Research: a building queue slot holds a unit type, or `QR_BASE + RS_*` for an upgrade.
+pub const RS_WEAPON: usize = 0;
+pub const RS_ARMOR: usize = 1;
+pub const RS_ARROW: usize = 2;
+pub const RS_N: usize = 3;
+pub const QR_BASE: i32 = 64;
+pub const UPG_MAX: i32 = 2;
+pub const MANA_MAX: i32 = 100;
+pub const HEAL_COST: i32 = 5;
+pub const HEAL_HP: i32 = 12;
+pub const HEAL_RANGE: i32 = 4;
 
 pub const FX_CORPSE: i32 = 0;
 pub const FX_PUFF: i32 = 1;
 pub const FX_MARK_MOVE: i32 = 2;
 pub const FX_MARK_ATK: i32 = 3;
 pub const FX_SPARK: i32 = 4;
+pub const FX_HEAL: i32 = 5;
+pub const FX_BLAST: i32 = 6;
 
 pub const MINE_TICKS: i32 = 160;
 pub const CHOP_TICKS: i32 = 200;
@@ -68,7 +92,7 @@ pub const TREE_WOOD: i32 = 100;
 pub const MAX_SUPPLY: i32 = 60;
 
 pub fn is_building(t: i32) -> bool { t >= E_HALL }
-pub fn is_unit(t: i32) -> bool { t <= E_ARCHER }
+pub fn is_unit(t: i32) -> bool { t <= E_CLERIC }
 
 /// Static per-type data. `name[0]` = Kingdom, `name[1]` = Marauders.
 pub struct Stat {
@@ -84,12 +108,37 @@ pub static STAT: [Stat; E_NTYPES] = [
     st(["Peasant", "Drudge"],           [30, 0, 3, 3, 1, 16, 4, 11, 50, 0, 240, 1, 1]),
     st(["Footman", "Reaver"],           [60, 2, 6, 4, 1, 14, 5, 12, 80, 0, 300, 1, 1]),
     st(["Archer", "Slinger"],           [40, 0, 5, 4, 5, 20, 6, 12, 70, 30, 340, 1, 1]),
+    st(["Knight", "Wolf Rider"],        [90, 4, 8, 4, 1, 14, 5, 19, 110, 20, 420, 1, 1]),
+    st(["Catapult", "Boulder Hurler"],  [110, 0, 22, 12, 7, 64, 6, 7, 120, 150, 520, 1, 1]),
+    st(["Cleric", "Shaman"],            [40, 0, 3, 3, 1, 18, 6, 11, 80, 10, 380, 1, 1]),
     st(["Town Hall", "Stronghold"],     [600, 3, 0, 0, 0, 0, 7, 0, 300, 200, 700, 3, 3]),
     st(["Farm", "Hovel"],               [200, 1, 0, 0, 0, 0, 3, 0, 80, 40, 280, 2, 2]),
     st(["Barracks", "War Camp"],        [450, 2, 0, 0, 0, 0, 4, 0, 200, 80, 500, 3, 3]),
     st(["Guard Tower", "Watch Spike"],  [250, 3, 9, 5, 7, 22, 8, 0, 120, 60, 400, 2, 2]),
+    st(["Lumber Mill", "Sawpit"],       [300, 2, 0, 0, 0, 0, 4, 0, 150, 60, 450, 2, 2]),
+    st(["Blacksmith", "Forge"],         [300, 2, 0, 0, 0, 0, 4, 0, 170, 60, 450, 2, 2]),
+    st(["Stables", "Kennels"],          [350, 2, 0, 0, 0, 0, 4, 0, 180, 100, 500, 3, 3]),
+    st(["Church", "Shrine"],            [350, 2, 0, 0, 0, 0, 5, 0, 200, 120, 550, 3, 3]),
     st(["Gold Mine", "Gold Mine"],      [9999, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3]),
 ];
+
+/// Upgrades: weapons (+2 melee for footmen and knights), armor (+1 for every unit), arrows (+2 for archers and towers).
+/// Costs are those of level 1; level 2 costs double.
+pub struct Research { pub name: &'static str, pub gold: i32, pub wood: i32, pub time: i32, pub at: i32 }
+pub static RESEARCH: [Research; RS_N] = [
+    Research { name: "Weapons", gold: 200, wood: 100, time: 600, at: E_SMITH },
+    Research { name: "Armor", gold: 200, wood: 150, time: 600, at: E_SMITH },
+    Research { name: "Arrows", gold: 150, wood: 100, time: 500, at: E_MILL },
+];
+/// Tech tree: up to two buildings (finished) a player needs before building or training a type (-1 = none).
+pub fn req_of(t: i32) -> [i32; 2] {
+    match t {
+        E_KNIGHT => [E_STABLE, -1], E_CATAPULT => [E_SMITH, E_MILL], E_TOWER => [E_MILL, -1],
+        E_SMITH => [E_BARRACKS, -1], E_STABLE => [E_SMITH, -1], E_CHURCH => [E_MILL, -1], _ => [-1, -1],
+    }
+}
+/// The building type that trains a unit.
+pub fn trainer_of(t: i32) -> i32 { if t == E_PEASANT { E_HALL } else if t == E_CLERIC { E_CHURCH } else if is_unit(t) { E_BARRACKS } else { -1 } }
 
 pub const DX8: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
 pub const DY8: [i32; 8] = [-1, -1, 0, 1, 1, 1, 0, -1];
@@ -101,6 +150,7 @@ pub struct Ent {
     pub owner: i32,
     pub uid: u32,
     pub hp: i32, pub maxhp: i32,
+    pub mana: i32,                     // clerics
     pub tx: i32, pub ty: i32,          // current tile (top-left for buildings)
     pub nx: i32, pub ny: i32, pub mv: bool,
     pub prog: i32, pub plen: i32,      // move progress / length in 1/8 px
@@ -125,7 +175,7 @@ impl Ent {
     pub fn zero() -> Ent {
         Ent { alive: false, typ: 0, owner: 0, uid: 0, hp: 0, maxhp: 0, tx: 0, ty: 0, nx: 0, ny: 0, mv: false, prog: 0, plen: 0, face: 0,
               order: 0, task: 0, gx0: 0, gy0: 0, gx1: 0, gy1: 0, gr2: 0, path: [0; PATHMAX], pn: 0, pp: 0, tidx: 0, tuid: 0, rx: 0, ry: 0,
-              rtype: 0, carry_type: 0, carry: 0, cooldown: 0, timer: 0, wait: 0, hidden: false, flash: 0, anim: 0, acq: 0,
+              rtype: 0, carry_type: 0, carry: 0, cooldown: 0, timer: 0, wait: 0, hidden: false, flash: 0, anim: 0, acq: 0, mana: 0,
               w: 0, h: 0, done: false, cons: 0, queue: [0; QMAX as usize], qlen: 0, qprog: 0, rkind: 0, rtx: 0, rty: 0,
               builder: 0, builder_uid: 0, res: 0, born: 0 }
     }
@@ -148,7 +198,7 @@ pub struct Proj { pub x: i32, pub y: i32, pub tx: i32, pub ty: i32, pub tidx: us
 #[derive(Clone, Copy, Default)]
 pub struct Fx { pub x: i32, pub y: i32, pub kind: i32, pub ttl: i32, pub alive: bool, pub owner: i32 }
 #[derive(Clone, Copy, Default)]
-pub struct Stats { pub kills: i32, pub lost: i32, pub gold_mined: i32, pub wood_cut: i32, pub trained: i32, pub built: i32 }
+pub struct Stats { pub kills: i32, pub lost: i32, pub gold_mined: i32, pub wood_cut: i32, pub trained: i32, pub built: i32, pub researched: i32, pub healed: i32 }
 #[derive(Clone, Copy, Default)]
 pub struct AIState { pub next_think: i32, pub wave: i32, pub attacking: bool, pub last_attack_tick: i32, pub expanded: bool, pub attacks_launched: i32, pub sent: i32 }
 
@@ -164,6 +214,7 @@ pub struct Game {
     pub ents: Vec<Ent>,
     pub proj: Vec<Proj>, pub fx: Vec<Fx>,
     pub gold: [i32; 2], pub lumber: [i32; 2], pub used: [i32; 2], pub cap: [i32; 2],
+    pub upg: [[i32; RS_N]; 2], pub upg_busy: [[bool; RS_N]; 2],   // researched levels; a research in progress
     pub tick: u32, pub rng: u32, pub next_uid: u32,
     pub start: [[i32; 2]; 2],
     pub map: i32, pub difficulty: i32,
@@ -196,11 +247,30 @@ impl Game {
         Game {
             terrain: vec![0; NTILES], wood: vec![0; NTILES], occ: vec![0; NTILES], bld: vec![0; NTILES], blk: vec![0; NTILES],
             vis: [vec![0; NTILES], vec![0; NTILES]], ents: vec![Ent::zero(); MAXENT], proj: vec![Proj::default(); MAXPROJ], fx: vec![Fx::default(); MAXFX],
-            gold: [0; 2], lumber: [0; 2], used: [0; 2], cap: [0; 2], tick: 0, rng: 0, next_uid: 0, start: [[0; 2]; 2], map: 0, difficulty: 0,
+            gold: [0; 2], lumber: [0; 2], used: [0; 2], cap: [0; 2], upg: [[0; RS_N]; 2], upg_busy: [[false; RS_N]; 2], tick: 0, rng: 0, next_uid: 0, start: [[0; 2]; 2], map: 0, difficulty: 0,
             st: [Stats::default(); 2], over: false, winner: 0, ai_on: [false; 2], ai: [AIState::default(); 2], alert_tick: 0, alert_x: 0, alert_y: 0, budget: 0,
             a_g: vec![0; NTILES], a_stamp: vec![0; NTILES], a_closed: vec![0; NTILES], a_dir: vec![0; NTILES], a_heap: vec![0; HEAPMAX], a_hn: 0, a_cur: 0,
             a_tmp: vec![0; NTILES], a_out: vec![0; NTILES],
         }
+    }
+
+    /// A building type the player still needs (finished) before building/training `typ`, or -1.
+    pub fn missing_req(&self, p: i32, typ: i32) -> i32 {
+        for r in req_of(typ) { if r >= 0 && self.count_type(p, r, true) == 0 { return r; } }
+        -1
+    }
+    /// Cost of the next level of an upgrade: Some((level, gold, wood)), None when maxed.
+    pub fn research_cost(&self, p: i32, rs: usize) -> Option<(i32, i32, i32)> {
+        let lvl = self.upg[p as usize][rs] + 1; if lvl > UPG_MAX { return None; }
+        Some((lvl, RESEARCH[rs].gold * lvl, RESEARCH[rs].wood * lvl))
+    }
+    pub fn unit_armor(&self, e: &Ent) -> i32 { STAT[e.typ as usize].armor + if is_unit(e.typ) && e.owner < 2 { self.upg[e.owner as usize][RS_ARMOR] } else { 0 } }
+    /// Base damage including upgrades.
+    pub fn unit_dmg(&self, e: &Ent) -> i32 {
+        let mut d = STAT[e.typ as usize].dmg; if e.owner > 1 { return d; }
+        if e.typ == E_FOOTMAN || e.typ == E_KNIGHT { d += 2 * self.upg[e.owner as usize][RS_WEAPON]; }
+        if e.typ == E_ARCHER || e.typ == E_TOWER { d += 2 * self.upg[e.owner as usize][RS_ARROW]; }
+        d
     }
 
     pub fn rnd(&mut self) -> u32 {
@@ -285,7 +355,7 @@ impl Game {
         let anim = (self.rnd() & 15) as i32;
         let e = &mut self.ents[i];
         e.typ = typ; e.owner = owner; e.tx = tx; e.ty = ty; e.nx = tx; e.ny = ty;
-        e.hp = STAT[typ as usize].hp; e.maxhp = e.hp; e.done = true; e.face = 4; e.anim = anim;
+        e.hp = STAT[typ as usize].hp; e.maxhp = e.hp; e.done = true; e.face = 4; e.anim = anim; e.mana = if typ == E_CLERIC { 50 } else { 0 };
         self.occ[ti(tx, ty)] = i as i32 + 1;
         Some(i)
     }
@@ -407,7 +477,7 @@ impl Game {
             if !e.alive || e.owner > 1 { continue; }
             let o = e.owner as usize;
             if is_unit(e.typ) { self.used[o] += 1; }
-            else { self.used[o] += e.qlen; if e.done && (e.typ == E_HALL || e.typ == E_FARM) { self.cap[o] += 4; } }
+            else { for k in 0..e.qlen as usize { self.used[o] += (e.queue[k] < QR_BASE) as i32; } if e.done && (e.typ == E_HALL || e.typ == E_FARM) { self.cap[o] += 4; } }
         }
         for p in 0..2 { if self.cap[p] > MAX_SUPPLY { self.cap[p] = MAX_SUPPLY; } }
     }
@@ -576,14 +646,15 @@ impl Game {
                 if self.occ[ti(e.tx, e.ty)] == idx as i32 + 1 { self.occ[ti(e.tx, e.ty)] = 0; }
                 if self.occ[ti(e.nx, e.ny)] == idx as i32 + 1 { self.occ[ti(e.nx, e.ny)] = 0; }
             }
-            self.fx_add(FX_CORPSE, cx, cy, 60, e.owner * 4 + e.typ);
+            self.fx_add(FX_CORPSE, cx, cy, 60, e.owner * 16 + e.typ);
         }
         self.ents[idx].alive = false;
     }
     fn hurt(&mut self, tidx: usize, raw: i32, attacker: i32) {
         if !self.ents[tidx].alive || self.ents[tidx].owner == NEUTRAL { return; }
+        let armor = self.unit_armor(&self.ents[tidx]);
         let t = &mut self.ents[tidx];
-        let d = (raw - STAT[t.typ as usize].armor).max(1);
+        let d = (raw - armor).max(1);
         t.hp -= d; t.flash = 4;
         if t.owner == 0 && (self.alert_tick == 0 || self.tick.wrapping_sub(self.alert_tick as u32) > 100) { self.alert_tick = self.tick as i32; self.alert_x = t.tx; self.alert_y = t.ty; }
         if t.hp <= 0 {
@@ -647,6 +718,7 @@ impl Game {
         let u = &self.ents[i];
         if !u.alive || u.typ != E_PEASANT || !is_building(typ) || typ == E_MINE { return ERR_BAD; }
         let p = u.owner as usize; let s = &STAT[typ as usize];
+        if self.missing_req(p as i32, typ) >= 0 { return ERR_REQ; }
         if self.gold[p] < s.gold { return ERR_GOLD; }
         if self.lumber[p] < s.wood { return ERR_WOOD; }
         if !self.can_place(p as i32, typ, tx, ty) { return ERR_SITE; }
@@ -663,11 +735,34 @@ impl Game {
         let u = &mut self.ents[i]; u.order = O_BUILD; u.tidx = bld; u.tuid = buid; u.gx0 = 255;
         OK
     }
+    pub fn cmd_repair(&mut self, i: usize, bld: usize) -> i32 {
+        let (u, b) = (&self.ents[i], &self.ents[bld]);
+        if !u.alive || u.typ != E_PEASANT || !b.alive || !is_building(b.typ) || b.typ == E_MINE || !b.done || b.owner != u.owner { return ERR_BAD; }
+        if b.hp >= b.maxhp { return ERR_DONE; }
+        let buid = b.uid;
+        self.reset_order(i);
+        let u = &mut self.ents[i]; u.order = O_REPAIR; u.tidx = bld; u.tuid = buid; u.gx0 = 255;
+        OK
+    }
+    pub fn cmd_research(&mut self, bidx: usize, rs: usize) -> i32 {
+        let b = &self.ents[bidx];
+        if !b.alive || !b.done || b.owner > 1 || rs >= RS_N || b.typ != RESEARCH[rs].at { return ERR_BAD; }
+        let p = b.owner as usize;
+        let Some((_, g, w)) = self.research_cost(p as i32, rs) else { return ERR_DONE };
+        if self.upg_busy[p][rs] { return ERR_DONE; }
+        if b.qlen >= QMAX { return ERR_QUEUE; }
+        if self.gold[p] < g { return ERR_GOLD; }
+        if self.lumber[p] < w { return ERR_WOOD; }
+        self.gold[p] -= g; self.lumber[p] -= w; self.upg_busy[p][rs] = true;
+        let b = &mut self.ents[bidx]; b.queue[b.qlen as usize] = QR_BASE + rs as i32; b.qlen += 1;
+        OK
+    }
     pub fn cmd_train(&mut self, bidx: usize, typ: i32) -> i32 {
         let b = &self.ents[bidx];
         if !b.alive || !b.done || b.owner > 1 { return ERR_BAD; }
-        if !((b.typ == E_HALL && typ == E_PEASANT) || (b.typ == E_BARRACKS && (typ == E_FOOTMAN || typ == E_ARCHER))) { return ERR_BAD; }
+        if !is_unit(typ) || trainer_of(typ) != b.typ { return ERR_BAD; }
         let p = b.owner as usize; let s = &STAT[typ as usize];
+        if self.missing_req(p as i32, typ) >= 0 { return ERR_REQ; }
         if b.qlen >= QMAX { return ERR_QUEUE; }
         if self.gold[p] < s.gold { return ERR_GOLD; }
         if self.lumber[p] < s.wood { return ERR_WOOD; }
@@ -680,7 +775,10 @@ impl Game {
         let b = &self.ents[bidx];
         if !b.alive || slot < 0 || slot >= b.qlen { return; }
         let typ = b.queue[slot as usize]; let p = b.owner as usize;
-        self.gold[p] += STAT[typ as usize].gold; self.lumber[p] += STAT[typ as usize].wood;
+        if typ >= QR_BASE {
+            let rs = (typ - QR_BASE) as usize; self.upg_busy[p][rs] = false;
+            if let Some((_, g, w)) = self.research_cost(p as i32, rs) { self.gold[p] += g; self.lumber[p] += w; }
+        } else { self.gold[p] += STAT[typ as usize].gold; self.lumber[p] += STAT[typ as usize].wood; }
         let b = &mut self.ents[bidx];
         for i in slot..b.qlen - 1 { b.queue[i as usize] = b.queue[i as usize + 1]; }
         b.qlen -= 1; if slot == 0 { b.qprog = 0; }
@@ -775,7 +873,8 @@ impl Game {
             let mut d2 = dx * dx + dy * dy;
             if is_building(e.typ) { d2 = gap2(u.tx, u.ty, e.tx, e.ty, e.tx + e.w - 1, e.ty + e.h - 1); }
             if d2 > radius * radius { continue; }
-            let score = d2 + if is_building(e.typ) { if e.typ == E_TOWER { 20 } else { 80 } } else { 0 } + if e.typ == E_PEASANT { 24 } else { 0 };
+            let cat = u.typ == E_CATAPULT;
+            let score = d2 + if is_building(e.typ) { if cat { 0 } else if e.typ == E_TOWER { 20 } else { 80 } } else if cat { 30 } else { 0 } + if e.typ == E_PEASANT { 24 } else { 0 };
             if score < bs { bs = score; best = Some(i); }
         }
         best
@@ -794,15 +893,26 @@ impl Game {
             if self.ent_valid(p.tidx, p.tuid) { let c = self.ents[p.tidx].center(); ptx = c.0; pty = c.1; }
             let (dx, dy) = (ptx * 8 - p.x, pty * 8 - p.y); let (adx, ady) = (iabs(dx), iabs(dy));
             let dist = if adx > ady { adx + ady / 2 } else { ady + adx / 2 };
-            let spd = 56;                                                // 7 px per tick
+            let spd = if p.kind == 2 { 32 } else { 56 };                   // 7 px per tick (boulders 4)
             let q = &mut self.proj[i]; q.tx = ptx; q.ty = pty;
             if dist <= spd {
                 q.alive = false;
-                if self.ent_valid(p.tidx, p.tuid) { self.hurt(p.tidx, p.dmg, p.owner); self.fx_add(FX_SPARK, ptx, pty, 4, 0); }
+                let valid = self.ent_valid(p.tidx, p.tuid);
+                if p.kind == 2 {                                         // boulder: double damage to buildings, splash on units around
+                    self.fx_add(FX_BLAST, ptx, pty, 10, 0);
+                    for k in 0..MAXENT {
+                        let e = &self.ents[k];
+                        if !e.alive || e.hidden || e.owner == p.owner || e.owner == NEUTRAL || (valid && k == p.tidx) { continue; }
+                        if !is_unit(e.typ) { continue; }
+                        let (ex, ey) = e.center();
+                        if iabs(ex - ptx) <= 18 && iabs(ey - pty) <= 18 { self.hurt(k, p.dmg / 2, p.owner); }
+                    }
+                    if self.ent_valid(p.tidx, p.tuid) { let d = if is_building(self.ents[p.tidx].typ) { p.dmg * 2 } else { p.dmg }; self.hurt(p.tidx, d, p.owner); }
+                } else if valid { self.hurt(p.tidx, p.dmg, p.owner); self.fx_add(FX_SPARK, ptx, pty, 4, 0); }
             } else { q.x += dx * spd / dist; q.y += dy * spd / dist; }
         }
     }
-    fn attack_roll(&mut self, typ: i32) -> i32 { STAT[typ as usize].dmg + (self.rnd() % (STAT[typ as usize].dvar + 1) as u32) as i32 }
+    fn attack_roll(&mut self, u: &Ent) -> i32 { let base = self.unit_dmg(u); base + (self.rnd() % (STAT[u.typ as usize].dvar + 1) as u32) as i32 }
 
     /// Pursue and strike the current target (acquiring one when allowed). Returns true if it used this tick.
     fn combat_step(&mut self, ui: usize, explicit: bool) -> bool {
@@ -816,7 +926,7 @@ impl Game {
         } }
         if t.is_none() {
             self.ents[ui].tuid = 0;
-            if explicit || u.typ == E_PEASANT { return false; }
+            if explicit || u.typ == E_PEASANT || u.typ == E_CLERIC { return false; }
             if u.acq > 0 { self.ents[ui].acq -= 1; return false; }
             self.ents[ui].acq = 4 + (self.rnd() & 3) as i32;
             let Some(e) = self.find_enemy(&u, s.sight) else { return false };
@@ -831,8 +941,8 @@ impl Game {
             self.face_ent(ui, t);
             if self.ents[ui].cooldown == 0 {
                 self.ents[ui].cooldown = s.cd;
-                let roll = self.attack_roll(u.typ);
-                if s.range > 1 { self.shoot(ui, 0, t, roll); } else { let o = u.owner; self.hurt(t, roll, o); }
+                let roll = self.attack_roll(&u);
+                if s.range > 1 { self.shoot(ui, if u.typ == E_CATAPULT { 2 } else { 0 }, t, roll); } else { let o = u.owner; self.hurt(t, roll, o); }
             }
             return true;
         }
@@ -936,12 +1046,36 @@ impl Game {
             }
         } else {                                                                       // H_RETURN
             let (ux, uy) = (self.ents[i].tx, self.ents[i].ty);
-            let Some(h) = self.find_nearest(p, E_HALL, ux, uy, true) else { self.reset_order(i); return };
+            let mut h = self.find_nearest(p, E_HALL, ux, uy, true);
+            if self.ents[i].carry_type == 1 {                                          // lumber also goes to a lumber mill
+                if let Some(m) = self.find_nearest(p, E_MILL, ux, uy, true) {
+                    let (me, he) = (&self.ents[m], h.map(|h| &self.ents[h]));
+                    if he.map_or(true, |he| gap2(ux, uy, me.tx, me.ty, me.tx + 1, me.ty + 1) < gap2(ux, uy, he.tx, he.ty, he.tx + 2, he.ty + 2)) { h = Some(m); }
+                }
+            }
+            let Some(h) = h else { self.reset_order(i); return };
             self.goal_rect_of(i, h, 2);
             let r = self.nav(i);
             if r == 0 { self.deposit(i); let u = &mut self.ents[i]; u.task = H_GOTO; u.pn = 0; u.pp = 0; u.gx0 = 255; }
             else if r < 0 { self.reset_order(i); }
         }
+    }
+
+    /// Clerics heal the most wounded friendly unit in range.
+    fn heal_step(&mut self, ui: usize) {
+        let u = self.ents[ui].clone();
+        let (mut best, mut bm) = (None, 0);
+        for (i, e) in self.ents.iter().enumerate() {
+            if !e.alive || e.hidden || e.owner != u.owner || !is_unit(e.typ) || e.typ == E_CATAPULT || e.hp >= e.maxhp { continue; }
+            let (dx, dy) = (e.tx - u.tx, e.ty - u.ty); if dx * dx + dy * dy > HEAL_RANGE * HEAL_RANGE { continue; }
+            let miss = e.maxhp - e.hp; if miss > bm { bm = miss; best = Some(i); }
+        }
+        let Some(t) = best else { return };
+        { let te = &mut self.ents[t]; te.hp = (te.hp + HEAL_HP).min(te.maxhp); }
+        { let c = &mut self.ents[ui]; c.mana -= HEAL_COST; c.cooldown = 20; }
+        self.st[u.owner as usize].healed += 1;
+        if t != ui { self.face_ent(ui, t); }
+        let (cx, cy) = self.ents[t].center(); self.fx_add(FX_HEAL, cx, cy, 10, 0);
     }
 
     fn unit_update(&mut self, idx: usize) {
@@ -950,6 +1084,10 @@ impl Game {
             if u.cooldown != 0 { u.cooldown -= 1; }
             if u.flash != 0 { u.flash -= 1; }
             u.anim += 1;
+        }
+        if self.ents[idx].typ == E_CLERIC {
+            if self.tick % 6 == 0 && self.ents[idx].mana < MANA_MAX { self.ents[idx].mana += 1; }
+            if !self.ents[idx].mv && self.ents[idx].cooldown == 0 && self.ents[idx].mana >= HEAL_COST { self.heal_step(idx); }
         }
         if self.ents[idx].mv { self.advance_move(idx); if self.ents[idx].mv { return; } }
         match self.ents[idx].order {
@@ -965,6 +1103,26 @@ impl Game {
             }
             O_ATTACK => { if !self.combat_step(idx, true) { self.ents[idx].order = O_IDLE; } }
             O_HARVEST => self.harvest_update(idx),
+            O_REPAIR => {
+                let (tidx, tuid) = (self.ents[idx].tidx, self.ents[idx].tuid);
+                if !self.ent_valid(tidx, tuid) { self.reset_order(idx); return; }
+                let (bhp, bmax, bowner) = { let b = &self.ents[tidx]; (b.hp, b.maxhp, b.owner) };
+                if bhp >= bmax || bowner != self.ents[idx].owner { self.reset_order(idx); return; }
+                self.goal_rect_of(idx, tidx, 2);
+                let r = self.nav(idx);
+                if r < 0 { self.reset_order(idx); return; }
+                if r == 0 {
+                    self.face_ent(idx, tidx);
+                    self.ents[idx].timer += 1;
+                    if self.ents[idx].timer >= 8 {                                  // 10 hp for 1 gold + 1 lumber every 8 ticks
+                        self.ents[idx].timer = 0;
+                        let o = self.ents[idx].owner as usize;
+                        if self.gold[o] < 1 || self.lumber[o] < 1 { self.reset_order(idx); return; }
+                        self.gold[o] -= 1; self.lumber[o] -= 1;
+                        let b = &mut self.ents[tidx]; b.hp = (b.hp + 10).min(b.maxhp);
+                    }
+                }
+            }
             O_BUILD => {
                 let (tidx, tuid) = (self.ents[idx].tidx, self.ents[idx].tuid);
                 if self.ents[idx].hidden { if !self.ent_valid(tidx, tuid) || self.ents[tidx].done { self.reset_order(idx); } return; }
@@ -1015,7 +1173,17 @@ impl Game {
             return;
         }
         if self.ents[idx].cooldown != 0 { self.ents[idx].cooldown -= 1; }
-        if self.ents[idx].qlen > 0 {
+        if self.ents[idx].qlen > 0 && self.ents[idx].queue[0] >= QR_BASE {          // research
+            let rs = (self.ents[idx].queue[0] - QR_BASE) as usize;
+            self.ents[idx].qprog += 1;
+            if self.ents[idx].qprog >= RESEARCH[rs].time {
+                let o = b.owner as usize;
+                self.upg[o][rs] += 1; self.upg_busy[o][rs] = false; self.st[o].researched += 1;
+                let bb = &mut self.ents[idx];
+                for i in 0..(bb.qlen - 1) as usize { bb.queue[i] = bb.queue[i + 1]; }
+                bb.qlen -= 1; bb.qprog = 0;
+            }
+        } else if self.ents[idx].qlen > 0 {
             let typ = self.ents[idx].queue[0];
             let time = STAT[typ as usize].time;
             if self.ents[idx].qprog < time { self.ents[idx].qprog += 1; }
@@ -1042,7 +1210,7 @@ impl Game {
                 }
                 if let Some(t) = best {
                     self.ents[idx].cooldown = STAT[E_TOWER as usize].cd;
-                    let dmg = STAT[6].dmg + (self.rnd() % (STAT[6].dvar + 1) as u32) as i32;
+                    let base = self.unit_dmg(&b); let dmg = base + (self.rnd() % (STAT[E_TOWER as usize].dvar + 1) as u32) as i32;
                     self.shoot(idx, 1, t, dmg);
                 }
             }

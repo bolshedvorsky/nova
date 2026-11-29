@@ -22,6 +22,10 @@ pub const COL_WOOD: u32 = 0x6dbf5a;
 pub const IC_MOVE: i32 = 0; pub const IC_STOP: i32 = 1; pub const IC_ATTACK: i32 = 2; pub const IC_BUILD: i32 = 3; pub const IC_CANCEL: i32 = 4;
 pub const IC_PEASANT: i32 = 5; pub const IC_FOOTMAN: i32 = 6; pub const IC_ARCHER: i32 = 7; pub const IC_HALL: i32 = 8; pub const IC_FARM: i32 = 9;
 pub const IC_BARRACKS: i32 = 10; pub const IC_TOWER: i32 = 11; pub const IC_RALLY: i32 = 12; pub const IC_GOLD: i32 = 13; pub const IC_WOOD: i32 = 14; pub const IC_FOOD: i32 = 15;
+pub const IC_KNIGHT: i32 = 16; pub const IC_CATAPULT: i32 = 17; pub const IC_CLERIC: i32 = 18; pub const IC_MILL: i32 = 19; pub const IC_SMITH: i32 = 20;
+pub const IC_STABLE: i32 = 21; pub const IC_CHURCH: i32 = 22; pub const IC_REPAIR: i32 = 23;
+/// The last three follow the RS_* order.
+pub const IC_WEAPON: i32 = 24; pub const IC_ARMOR: i32 = 25; pub const IC_ARROW: i32 = 26;
 
 /// a/8 darker.
 fn dim(c: u32, a: i32) -> u32 {
@@ -57,6 +61,10 @@ const B_FOOTMAN: [&[u8; 16]; 13] = [
 const B_ARCHER: [&[u8; 16]; 13] = [
     b"................", b".....kkkkkk.....", b"....kGGGGGGk....", b"...kGGGGGGGGk...", b"...kGGssssGGk...", b"...kGGssssGGk...", b"....kGsSSsGk....",
     b"....kkGGGGkk....", b"...kkaaaaaakk...", b"..kssaa11aassk..", b"..kssaa11aassk..", b"...kkaa11aakk...", b"....kaaaaaak...." ];
+
+const B_CLERIC: [&[u8; 16]; 13] = [
+    b"................", b".....kkkkkk.....", b"....kwwwwwwk....", b"...kwwwwwwwwk...", b"...kwssssssk....", b"...kwsSssSsk....", b"....kwssssk.....",
+    b"....kkwwwwkk....", b"...kwww11wwwk...", b"..kwwww33wwwwk..", b"..kwwww11wwwwk..", b"..kwwww11wwwwk..", b"..kkwwwwwwwwkk.." ];
 
 const MINI_T: [u32; 5] = [0x3d7a2e, 0x1d4a22, 0x2a5fa8, 0x808088, 0x3d7a2e];
 
@@ -196,6 +204,7 @@ impl Renderer {
             b'g' => if m { 0x6a5560 } else { 0xc4ccd8 }, b'G' => if m { 0x3e2f3a } else { 0x6c7684 },
             b'b' => if m { 0x6b4a34 } else { 0x9c6a38 }, b'B' => if m { 0x45301f } else { 0x6a4424 },
             b'a' => if m { 0x5a3a3a } else { 0x5f8a4a },
+            b'w' => if m { 0x5a4a3a } else { 0xe8e4d8 },
             b'1' => r_team(owner, 0), b'2' => r_team(owner, 1), b'3' => r_team(owner, 2),
             _ => 0xff00ff,
         };
@@ -211,9 +220,42 @@ impl Renderer {
     }
     fn sword(&mut self, hx: i32, hy: i32, tx: i32, ty: i32, col: u32) { self.line(hx, hy, tx, ty, 0x40454f); self.line(hx, hy, tx, ty, col); self.pixel(tx, ty, 0xffffff); }
 
+    /// Catapult: a wheeled frame and a throwing arm that snaps forward after each shot.
+    fn draw_catapult(&mut self, e: &Ent, x: i32, y: i32) {
+        let left = e.face >= 5; let d = if left { -1 } else { 1 }; let m = e.owner == 1; let flash = e.flash > 0;
+        let wood = if flash { 0xffffff } else if m { 0x4a3020 } else { 0x8a5a2a }; let dk = if m { 0x2a1a10 } else { 0x5a3a1c };
+        self.shade(x + 1, y + 14, 14, 2, 3);
+        self.rect(x + 1, y + 9, 14, 3, wood); self.hline(x + 1, y + 11, 14, dk);
+        for k in 0..2 { let wx = x + 3 + k * 9; self.disc(wx, y + 13, 2, 0x2a1a10); self.pixel(wx, y + 13, 0x9a9aa4); }
+        self.vline(x + 7, y + 5, 5, wood); self.vline(x + 8, y + 5, 5, dk);
+        let t = STAT[E_CATAPULT as usize].cd - e.cooldown; let fired = e.cooldown > 0 && t < 10;
+        let ax = x + 8 + if fired { d * 6 } else { -d * 6 }; let ay = if fired { y + 1 } else { y + 7 };
+        self.line(x + 8, y + 9, ax, ay, wood); self.line(x + 8, y + 10, ax, ay + 1, dk);
+        if !fired { self.disc(ax, ay - 1, 1, 0x7a7a84); }
+        self.rect(x + if left { 11 } else { 2 }, y + 7, 3, 3, r_team(e.owner, 0));   // team banner
+    }
+    /// Knight: a horse (Kingdom) or a wolf (Marauders) with the rider on top.
+    fn draw_mount(&mut self, e: &Ent, x: i32, y: i32, phase: i32) {
+        let m = e.owner == 1; let left = e.face >= 5; let f = e.face; let side = !(f == 0 || f == 4);
+        let hide = if e.flash != 0 { 0xffffff } else if m { 0x6a6a72 } else { 0x8a5a30 }; let dk = if m { 0x3a3a42 } else { 0x5a3a1c };
+        self.shade(x + 1, y + 15, 14, 1, 3);
+        if side {
+            self.rect(x + 2, y + 9, 12, 4, hide); self.hline(x + 2, y + 12, 12, dk);
+            let hx = if left { x + 1 } else { x + 12 }; self.rect(hx, y + 6, 3, 4, hide); self.pixel(if left { hx } else { hx + 2 }, y + 9, dk);   // head
+            if m { self.pixel(if left { hx } else { hx + 2 }, y + 5, dk); self.pixel(if left { x + 15 } else { x }, y + 9, hide); }            // ears, tail
+            else { self.vline(if left { x + 14 } else { x + 1 }, y + 9, 4, dk); }                                                               // tail
+            let a = if phase != 0 { 1 } else { 0 };
+            self.vline(x + 3 + a, y + 13, 3, dk); self.vline(x + 6 - a, y + 13, 3, dk); self.vline(x + 10 + a, y + 13, 3, dk); self.vline(x + 12 - a, y + 13, 3, dk);
+        } else {
+            self.rect(x + 5, y + 8, 6, 6, hide); self.vline(x + 5, y + 13, 3 - phase, dk); self.vline(x + 10, y + 13, 2 + phase, dk);
+            if f == 4 { self.rect(x + 6, y + 11, 4, 4, hide); self.pixel(x + 6, y + 12, 0x101010); self.pixel(x + 9, y + 12, 0x101010); }
+        }
+    }
+
     pub fn draw_unit(&mut self, e: &Ent, ox: i32, oy: i32, tick: i32) {
         let (cx, cy) = e.center();
         let (x, y) = (cx - 8 - ox, cy - 11 - oy);
+        if e.typ == E_CATAPULT { self.draw_catapult(e, x, y); return; }
         let owner = e.owner; let f = e.face; let mv = e.mv;
         let view = if f == 0 || f == 1 || f == 7 { 1 } else if f == 2 || f == 6 { 2 } else { 0 };   // 0 down, 1 up, 2 side
         let left = f >= 5;
@@ -222,9 +264,11 @@ impl Renderer {
         let flash = e.flash > 0;
         for i in -5i32..=5 { let w = 5 - i.abs() / 2 - 2; if w >= 0 { self.shade(x + 8 + i, y + 14, 1, 1, 3); } }
         self.shade(x + 4, y + 15, 8, 1, 3);
-        let mut leg = match e.typ { E_PEASANT => 0x5a3a1c, E_FOOTMAN => 0x454c58, _ => 0x3a4a2a };
+        let mut leg = match e.typ { E_PEASANT => 0x5a3a1c, E_FOOTMAN => 0x454c58, E_CLERIC => 0xb8b4a8, _ => 0x3a4a2a };
         if owner == 1 { leg = dim(leg, 2); }
-        if view == 2 {
+        let mut y = y;
+        if e.typ == E_KNIGHT { self.draw_mount(e, x, y, phase); y -= 5; }
+        else if view == 2 {
             let a = if mv { if phase != 0 { 5 } else { 8 } } else { 6 }; let b = if mv { if phase != 0 { 9 } else { 7 } } else { 8 };
             self.rect(x + a, y + 13, 2, 2, leg); self.rect(x + b, y + 13, 2, 2, leg); self.pixel(x + a, y + 15, 0x1c1410); self.pixel(x + b + 1, y + 15, 0x1c1410);
         } else {
@@ -233,12 +277,21 @@ impl Renderer {
             self.hline(x + 5, y + 13 + la + 1, 2, 0x1c1410); self.hline(x + 9, y + 13 + lb + 1, 2, 0x1c1410);
         }
         let by = y + bob;
-        let body = match e.typ { E_PEASANT => &B_PEASANT, E_FOOTMAN => &B_FOOTMAN, _ => &B_ARCHER };
+        let body = match e.typ { E_PEASANT => &B_PEASANT, E_FOOTMAN | E_KNIGHT => &B_FOOTMAN, E_CLERIC => &B_CLERIC, _ => &B_ARCHER };
         let st = &STAT[e.typ as usize];
         let swing = if e.cooldown > 0 && st.cd - e.cooldown < 8 { st.cd - e.cooldown } else { -1 };
         let hx = x + if view == 2 { if left { 4 } else { 11 } } else { 12 }; let hy = by + 9;
         let dir = if left { -1 } else { 1 };
-        if e.typ == E_FOOTMAN {
+        if e.typ == E_KNIGHT {                                            // lance
+            let up = swing >= 0 && swing < 4; let ty = if up { hy - 8 } else { hy - 3 };
+            self.line(hx, hy, hx + dir * 6, ty, if flash { 0xffffff } else { 0xc8a070 }); self.pixel(hx + dir * 6, ty, 0xffffff);
+            self.rect(x + 7, by, 2, 2, r_team(owner, 2));                 // plume
+        } else if e.typ == E_CLERIC {                                     // staff with a glowing tip
+            let sx = if view == 2 { hx + dir } else { x + 13 };
+            self.vline(sx, by + 3, 12, 0x7a5a2a);
+            let mut glow = if owner != 0 { 0x80ff60 } else { 0xfff0a0 }; if e.cooldown > 8 { glow = 0xffffff; }
+            self.pixel(sx, by + 2, glow); self.pixel(sx - 1, by + 3, glow); self.pixel(sx + 1, by + 3, glow);
+        } else if e.typ == E_FOOTMAN {
             let sx = if view == 2 { if left { x + 10 } else { x + 3 } } else { x + 1 };
             self.rect(sx, by + 8, 4, 5, r_team(owner, 1)); self.rect(sx + 1, by + 9, 2, 3, r_team(owner, 2)); self.boxr(sx, by + 8, 4, 5, 0x1c1410);
             let (mut tx, mut ty) = (hx + dir, hy - 7);
@@ -257,7 +310,7 @@ impl Renderer {
             if pull { self.line(bx - dir * 2, by + 8, bx + dir * 3, by + 8, 0xc8a060); }
             self.rect(x + if view == 1 { 6 } else { 3 }, by + 7, 2, 4, 0x5a3a1c);   // quiver
         } else {                                                        // peasant tool and load
-            let work = (e.order == O_HARVEST && e.task == H_WORK) || e.order == O_BUILD || (e.cooldown > 0 && STAT[0].cd - e.cooldown < 8);
+            let work = (e.order == O_HARVEST && e.task == H_WORK) || e.order == O_BUILD || (e.order == O_REPAIR && !e.mv) || (e.cooldown > 0 && STAT[0].cd - e.cooldown < 8);
             let ph = if work { (tick / 3 + e.anim) & 3 } else { 0 };
             let tx = hx + dir * if work { if ph == 2 { 5 } else if ph == 1 { 2 } else { -2 } } else { 1 };
             let ty = hy - if work { if ph == 2 { 1 } else if ph == 3 { 3 } else { 6 } } else { 5 };
@@ -270,7 +323,7 @@ impl Renderer {
         self.blit_body(body, x, by, owner, view == 1, flash);
         if view == 0 { self.pixel(x + 6, by + 6, 0x101010); self.pixel(x + 9, by + 6, 0x101010); }
         else if view == 2 { self.pixel(x + if left { 5 } else { 10 }, by + 6, 0x101010); }
-        if owner == 1 && e.typ != E_ARCHER { for (a, b) in [(4, 3), (3, 2), (11, 3), (12, 2)] { self.pixel(x + a, by + b, 0xe8e0c8); } }   // horns
+        if owner == 1 && e.typ != E_ARCHER && e.typ != E_CLERIC { for (a, b) in [(4, 3), (3, 2), (11, 3), (12, 2)] { self.pixel(x + a, by + b, 0xe8e0c8); } }   // horns
         if owner == 1 && e.typ == E_ARCHER { self.pixel(x + 4, by + 2, 0xe8e0c8); self.pixel(x + 11, by + 2, 0xe8e0c8); }
     }
 
@@ -334,6 +387,39 @@ impl Renderer {
                 self.rect(x + 14, y + 14, 4, 7, 0x101018); self.rect(x + 13, y + 24, 6, 8, 0x2a1a10);
                 self.vline(x + 16, y - 4, 7, 0x2a1a10); self.rect(x + 17, y - 4, 6, 4, t0);
                 if m { self.pixel(x + 6, y + 2, 0xe8e0c8); self.pixel(x + 25, y + 2, 0xe8e0c8); }
+            }
+            E_MILL => {                                                   // log store with a big saw blade
+                self.rect(x + 2, y + 14, w - 4, h - 16, wood);
+                let mut j = y + 16; while j < y + h - 2 { self.hline(x + 2, j, w - 4, 0x4a2e14); j += 4; }
+                self.boxr(x + 2, y + 14, w - 4, h - 16, 0x1c1410); self.roof(x, y + 3, w, 12, t0, t1, t2);
+                self.disc(x + 9, y + 23, 5, 0xb0b8c4); self.disc(x + 9, y + 23, 2, 0x5a5a64);
+                for k in 0..8i32 { self.pixel(x + 9 + (if k < 4 { k - 2 } else { 5 - k }) * 2, y + 17 + (k & 3) * 4 - (k & 1), 0xe8eef8); }
+                for k in 0..3 { self.rect(x + 17, y + 18 + k * 4, 12, 3, 0x8a5a2a); self.rect(x + 27, y + 18 + k * 4, 2, 3, 0xd8b078); }
+            }
+            E_SMITH => {                                                  // forge: chimney with smoke, anvil, glowing hearth
+                self.brick(x + 2, y + 12, w - 4, h - 14, wall2, 0x2a2018); self.boxr(x + 2, y + 12, w - 4, h - 14, 0x1c1410);
+                self.rect(x + 2, y + 9, w - 4, 4, t1); self.hline(x + 2, y + 9, w - 4, t0);
+                self.rect(x + 22, y + 1, 6, 10, 0x6a6a74); self.boxr(x + 22, y + 1, 6, 10, 0x1c1410);
+                self.disc(x + 25, y - 1, 2, 0x9a9aa4);
+                self.rect(x + 5, y + 18, 9, 9, 0x2a1a10); self.rect(x + 6, y + 22, 7, 4, 0xff8030); self.hline(x + 6, y + 21, 7, 0xffd060);
+                self.rect(x + 17, y + 22, 9, 3, 0x40454f); self.rect(x + 20, y + 25, 3, 4, 0x40454f);
+            }
+            E_STABLE => {                                                 // long barn with a hay loft
+                self.rect(x + 2, y + 18, w - 4, h - 20, wood);
+                let mut i = x + 4; while i < x + w - 4 { self.vline(i, y + 18, h - 20, mix(wood, 0x000000, 2)); i += 4; }
+                self.boxr(x + 2, y + 18, w - 4, h - 20, 0x1c1410); self.roof(x, y + 4, w, 15, t0, t1, t2);
+                self.rect(x + 18, y + 9, 12, 8, 0x2a1a10); self.rect(x + 19, y + 12, 10, 5, 0xe0c050);
+                for k in 0..3 { self.rect(x + 6 + k * 14, y + 30, 8, 14, 0x2a1a10); self.line(x + 6 + k * 14, y + 30, x + 13 + k * 14, y + 43, wood); self.line(x + 13 + k * 14, y + 30, x + 6 + k * 14, y + 43, wood); }
+            }
+            E_CHURCH => {                                                 // nave with a steeple (a bone spire for the Marauders)
+                self.brick(x + 4, y + 20, w - 8, h - 20, wall, wall2); self.boxr(x + 4, y + 20, w - 8, h - 20, 0x1c1410);
+                self.roof(x + 2, y + 12, w - 4, 10, t0, t1, t2);
+                self.rect(x + 19, y + 2, 10, 20, wall); self.boxr(x + 19, y + 2, 10, 20, 0x1c1410); self.roof(x + 17, y - 4, 14, 8, t0, t1, t2);
+                self.rect(x + 21, y + 30, 6, 18, 0x2a1a10); self.disc(x + 24, y + 30, 3, 0x2a1a10);
+                let gl = if m { 0x80ff60 } else { 0x80c0ff };
+                self.rect(x + 22, y + 8, 4, 6, gl);
+                self.rect(x + 9, y + 28, 4, 7, gl); self.rect(x + 35, y + 28, 4, 7, gl);
+                if m { self.pixel(x + 18, y - 2, 0xe8e0c8); self.pixel(x + 29, y - 2, 0xe8e0c8); } else { self.vline(x + 24, y - 10, 6, COL_GOLD); self.hline(x + 22, y - 8, 5, COL_GOLD); }
             }
             E_MINE => {
                 for j in 0..h - 6 {
@@ -412,7 +498,7 @@ impl Renderer {
             if !f.alive || f.kind != FX_CORPSE { continue; }
             let (sx, sy) = (f.x - camx, f.y - camy);
             if Self::vis_at(g, pov, f.x / TILE, f.y / TILE) != 2 { continue; }
-            let c = r_team(f.owner / 4, 1); let a = if f.ttl > 30 { 0 } else { (30 - f.ttl) / 6 };
+            let c = r_team(f.owner / 16, 1); let a = if f.ttl > 30 { 0 } else { (30 - f.ttl) / 6 };
             self.rect(sx - 6, sy + 1, 12, 4, dim(0x5a4a3a, a)); self.rect(sx - 3, sy, 6, 3, dim(c, a)); self.rect(sx - 7, sy + 1, 3, 2, dim(0xc8a080, a));
         }
         let mut order: Vec<(usize, i32)> = Vec::new();
@@ -432,8 +518,8 @@ impl Renderer {
             let (x, y) = (p.x / 8 - camx, p.y / 8 - camy);
             let (dx, dy) = (p.tx - p.x / 8, p.ty - p.y / 8); let mut l = dx.abs() + dy.abs(); if l == 0 { l = 1; }
             let (ex, ey) = (x - dx * 4 / l, y - dy * 4 / l);
-            if p.kind == 0 { self.line(ex, ey, x, y, 0xb08850); } else { self.line(ex, ey, x, y, 0xffd060); }
-            self.pixel(x, y, 0xffffff);
+            if p.kind == 2 { self.disc(x + 1, y + 2, 2, 0x202028); self.disc(x, y - 3, 2, 0x7a7a84); self.pixel(x - 1, y - 4, 0xc0c0c8); }
+            else if p.kind == 0 { self.line(ex, ey, x, y, 0xb08850); self.pixel(x, y, 0xffffff); } else { self.line(ex, ey, x, y, 0xffd060); self.pixel(x, y, 0xffffff); }
         }
         // effects
         for f in g.fx.iter() {
@@ -442,6 +528,13 @@ impl Renderer {
             if f.kind == FX_PUFF {
                 let mut r = 8 - f.ttl / 3; if r < 2 { r = 2; }
                 self.disc(sx, sy - (14 - f.ttl) / 2, r, if f.ttl > 8 { 0x707078 } else { 0x9a9aa4 }); self.disc(sx + 2, sy - 3, r / 2, 0xe0803a);
+            } else if f.kind == FX_HEAL {
+                let r = (10 - f.ttl) / 2 + 2;
+                for k in 0..6 { let a = (k * 21 + f.ttl * 3) % 16 - 8; self.pixel(sx + a * r / 8, sy - (10 - f.ttl) - (k & 1) * 3, if k & 1 != 0 { 0xa0ffa0 } else { 0xffffff }); }
+                self.rect(sx - 1, sy - 12 + f.ttl / 2, 3, 1, 0x60ff60); self.rect(sx, sy - 13 + f.ttl / 2, 1, 3, 0x60ff60);
+            } else if f.kind == FX_BLAST {
+                let mut r = 9 - f.ttl * 2 / 3; if r < 2 { r = 2; }
+                self.disc(sx, sy, r, if f.ttl > 6 { 0xffc040 } else { 0x8a7a6a }); self.disc(sx, sy, r / 2, if f.ttl > 6 { 0xffffff } else { 0x6a5a4a });
             } else if f.kind == FX_SPARK {
                 self.pixel(sx, sy, 0xffffff);
                 for (a, b) in [(-1, 0), (1, 0), (0, -1), (0, 1)] { self.pixel(sx + a, sy + b, 0xffe080); }
@@ -598,6 +691,20 @@ impl Renderer {
             IC_BUILD => { self.line(x + 6, y + 19, x + 16, y + 9, 0x8a5a2a); self.line(x + 7, y + 19, x + 17, y + 9, 0x8a5a2a); self.rect(x + 12, y + 4, 9, 6, 0x9aa0ac); self.boxr(x + 12, y + 4, 9, 6, 0x303540); }
             IC_CANCEL => { self.line(x + 5, y + 5, x + 19, y + 19, 0xe04040); self.line(x + 6, y + 5, x + 20, y + 19, 0xe04040); self.line(x + 19, y + 5, x + 5, y + 19, 0xe04040); self.line(x + 20, y + 5, x + 6, y + 19, 0xe04040); }
             IC_PEASANT => self.portrait(E_PEASANT, o, x + 4, y + 4, 1),
+            IC_KNIGHT => self.portrait(E_KNIGHT, o, x + 4, y + 4, 1),
+            IC_CATAPULT => self.portrait(E_CATAPULT, o, x + 4, y + 4, 1),
+            IC_CLERIC => self.portrait(E_CLERIC, o, x + 4, y + 4, 1),
+            IC_MILL => self.portrait(E_MILL, o, x, y, 1),
+            IC_SMITH => self.portrait(E_SMITH, o, x, y, 1),
+            IC_STABLE => self.portrait(E_STABLE, o, x, y, 1),
+            IC_CHURCH => self.portrait(E_CHURCH, o, x, y, 1),
+            IC_REPAIR => {
+                self.line(x + 5, y + 19, x + 15, y + 9, 0x8a5a2a); self.line(x + 6, y + 19, x + 16, y + 9, 0x8a5a2a); self.rect(x + 13, y + 5, 8, 4, 0x9aa0ac); self.rect(x + 16, y + 9, 2, 3, 0x9aa0ac);
+                self.rect(x + 3, y + 3, 5, 5, 0x40d040); self.rect(x + 5, y + 2, 1, 7, 0xffffff); self.rect(x + 2, y + 5, 7, 1, 0xffffff);
+            }
+            IC_WEAPON => { self.line(x + 6, y + 19, x + 18, y + 5, 0xe0e8f0); self.line(x + 7, y + 19, x + 19, y + 5, 0xa0a8b8); self.rect(x + 4, y + 16, 7, 2, 0xa07030); self.rect(x + 15, y + 15, 6, 6, 0x40c040); self.rect(x + 17, y + 13, 2, 10, 0xffffff); self.rect(x + 13, y + 17, 10, 2, 0xffffff); }
+            IC_ARMOR => { self.rect(x + 6, y + 4, 12, 10, t0); self.rect(x + 8, y + 14, 8, 3, t0); self.rect(x + 10, y + 17, 4, 2, t0); self.boxr(x + 6, y + 4, 12, 10, 0x1c1410); self.rect(x + 11, y + 6, 2, 9, 0xe0e0e8); self.rect(x + 8, y + 9, 8, 2, 0xe0e0e8); }
+            IC_ARROW => { self.line(x + 4, y + 20, x + 18, y + 6, 0xc8a060); self.line(x + 18, y + 6, x + 14, y + 7, 0xe0e8f0); self.line(x + 18, y + 6, x + 17, y + 10, 0xe0e8f0); self.line(x + 4, y + 20, x + 4, y + 16, 0xe04040); self.line(x + 4, y + 20, x + 8, y + 20, 0xe04040); }
             IC_FOOTMAN => self.portrait(E_FOOTMAN, o, x + 4, y + 4, 1),
             IC_ARCHER => self.portrait(E_ARCHER, o, x + 4, y + 4, 1),
             IC_HALL => self.portrait(E_HALL, o, x, y, 1),
