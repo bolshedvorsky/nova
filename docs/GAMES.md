@@ -28,9 +28,28 @@ archers, fog of war and a computer opponent (Kingdom in blue against the Maraude
     make test-realms          # host tests: simulations, scripted-input UI tests, PNG frames in build/games/shots
     apps/realms               # in Nova
 
-Mouse: left click selects, drag selects a group (max 9), right click orders (move / attack / harvest / rally point),
-minimap click jumps, right-click on it orders. Keys: B build menu (H hall, F farm, R barracks, T tower), T/A train,
-M move, A attack-move, S stop, arrows or screen edges scroll, Space jumps to the last attack, P pause, F10/Esc menu.
+Mouse: left click selects, drag selects a group (max 9), right click orders (move / attack / harvest / repair / rally
+point), minimap click jumps, right-click on it orders. Keys: B build menu (H hall, F farm, R barracks, L lumber mill,
+S blacksmith, T tower, K stables, C church), M move, A attack-move, S stop, R repair (peasants), arrows or screen edges
+scroll, Space jumps to the last attack, P pause, F10/Esc menu. Hovering a button names it and any missing building.
+
+Tech tree (all original names and art; Kingdom / Marauders):
+
+| Building | Needs | Gives |
+|---|---|---|
+| Town Hall | - | peasants (T); gold and lumber drop-off; 4 food |
+| Farm | - | 4 food |
+| Barracks | - | footmen (T), archers (A), knights (K), catapults (C) |
+| Lumber Mill | - | lumber drop-off; Arrows upgrade (A): +2 archer and tower damage |
+| Blacksmith | Barracks | Weapons (W): +2 footman/knight damage; Armor (R): +1 armor for all units |
+| Guard Tower | Lumber Mill | shoots enemies in range |
+| Stables | Blacksmith | allows knights (fast, armored riders) |
+| Church | Lumber Mill | clerics (T): heal the most wounded friend in range, using mana |
+
+Catapults also need a blacksmith and a lumber mill: slow, long range, boulders splash the units around the target and
+do double damage to buildings. Upgrades have two levels (the second costs double) and take no food. Peasants repair
+damaged buildings for 1 gold + 1 lumber per 10 hit points. The computer opponent builds the same tree, researches
+upgrades and mixes knights, catapults and clerics into its waves.
 The code is split into pure logic (`game.c`, `ai.c`), drawing (`render.c`), the front end (`app.c`) and two platform
 layers (`platform_uefi.c`, `platform_host.c`).
 
