@@ -1,0 +1,18 @@
+== case-insensitive: a name in another letter case opens the same file
+--- NOTES.TXT (19 bytes) ---
+Xline one
+line two
+--- notes.txt (19 bytes) ---
+Xline one
+line two
+== case-insensitive: save as the same name in another case does not ask to overwrite
+--- notes.txt (19 bytes) ---
+Qline one
+line two
+== case-insensitive: save as another file differing only in case asks
+--- notes.txt (18 bytes) ---
+line one
+line two
+--- hello.c (19 bytes) ---
+Qline one
+line two

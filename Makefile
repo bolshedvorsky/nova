@@ -50,12 +50,9 @@ test:
 	$(BUILD)/hostdos --services
 	$(HOSTCC) -o $(BUILD)/hostdisk tests/host_disk.c src/kernel/disk.c src/fs/fs.c
 	$(BUILD)/hostdisk
-	$(HOSTCC) -o $(BUILD)/hostnc tests/host_nc.c src/apps/nc.c src/apps/edit.c src/fs/fs.c src/lang/cc.c src/kernel/cmd.c
-	$(BUILD)/hostnc '<enter><tab><down><f5><enter><f7>tmp<enter><home><f6><bs><bs><bs><bs>tmp<enter>' 2>&1 | tee $(BUILD)/nc.log | grep -q "disk_mkdir tmp/src" && grep -q "disk_delete src]" $(BUILD)/nc.log && echo "nc (two panels, dirs): OK"
 
 	$(HOSTCC) -o $(BUILD)/hostdisplay tests/host_display.c src/kernel/display.c src/fs/fs.c src/kernel/cmd.c
 	$(BUILD)/hostdisplay | diff - tests/cases/display.expected && echo "display (mode command): OK"
-	@bash tests/run_edit_tests.sh | diff - tests/cases/edit.expected && echo "editor: OK"
 	$(HOSTCC) -o $(BUILD)/hostgui tests/host_gui.c src/gui/gfx.c src/fs/fs.c src/kernel/cmd.c
 	@mkdir -p $(BUILD)/gui
 	@for t in look launch win calc clock menu; do $(BUILD)/hostgui tests/cases/gui_$$t.in $(BUILD)/gui | diff - tests/cases/gui_$$t.expected || exit 1; done
@@ -134,6 +131,65 @@ $(BUILD)/hostlibc/host_posix.o: tests/host_posix.c tests/libc_rename.h $(BUILD)/
 $(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/libc_nova.h $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
 	bash tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
 	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
+
+# ---- libs/tui + the text-mode applications (apps/): edit, nano, nc -----------------------------------------------------
+# libs/tui is the screen/keyboard layer on the UEFI text protocols (build/tui/tui.a). Each application is its own program
+# linked with libc.a + tui.a and copied to /apps on the disk: build/apps/edit.efi, nano.efi (the same editor with another
+# default key style: two tiny mains around apps/edit/edit.c) and nc.efi.
+TUI       := $(BUILD)/tui/tui.a
+TUI_HDRS  := $(wildcard libs/tui/*.h)
+APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc
+APP_HDRS  := $(wildcard apps/*/*.h)
+APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi
+
+.PHONY: tui apps
+tui: $(TUI)
+apps: $(APP_EFIS)
+all: $(APP_EFIS)
+disk: $(APP_EFIS)
+
+$(BUILD)/tui/tui.o: libs/tui/tui.c $(TUI_HDRS) $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) -Ilibs/tui -c $< -o $@
+$(TUI): $(BUILD)/tui/tui.o
+	@rm -f $@
+	$(LLVM_AR) rcs $@ $<
+
+$(BUILD)/apps/%.o: apps/%.c $(APP_HDRS) $(TUI_HDRS) $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) $(APP_INC) -c $< -o $@
+
+$(BUILD)/apps/edit.efi: $(BUILD)/apps/edit/main_edit.o $(BUILD)/apps/edit/edit.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/nano.efi: $(BUILD)/apps/edit/main_nano.o $(BUILD)/apps/edit/edit.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/nc.efi: $(BUILD)/apps/nc/main.o $(BUILD)/apps/nc/nc.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+
+# Host tests of the applications: the very same sources are built natively against tests/host_tui.c (fake screen, scripted
+# keys) and run on REAL files in temp directories, so the POSIX paths go through the host's libc.
+#   hostedit: the editor; hostnc: the file manager (nc.c with rename() replaced by a harness function so that a firmware
+#   which cannot rename directories can be simulated: hostnc_nodir).
+HOSTAPP := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers $(APP_INC) -Itests
+.PHONY: test-apps
+test: test-apps
+test-apps:
+	@mkdir -p $(BUILD)/hostapps
+	$(HOSTAPP) -o $(BUILD)/hostedit tests/host_edit.c tests/host_tui.c apps/edit/edit.c
+	@bash tests/run_edit_tests.sh | diff - tests/cases/edit.expected && echo "editor (edit, nano; real files): OK"
+	@bash tests/run_edit_posix_tests.sh main | diff - tests/cases/edit_posix.expected && echo "editor (new files, save as, long and large files): OK"
+	$(HOSTAPP) -Drename=host_rename -c apps/nc/nc.c -o $(BUILD)/hostapps/nc.o
+	$(HOSTAPP) -c tests/host_nc.c -o $(BUILD)/hostapps/host_nc.o
+	$(HOSTAPP) -DNO_DIR_RENAME -c tests/host_nc.c -o $(BUILD)/hostapps/host_nc_nodir.o
+	$(HOSTAPP) -c tests/host_tui.c -o $(BUILD)/hostapps/host_tui.o
+	$(HOSTAPP) -o $(BUILD)/hostnc $(BUILD)/hostapps/host_nc.o $(BUILD)/hostapps/host_tui.o $(BUILD)/hostapps/nc.o
+	$(HOSTAPP) -o $(BUILD)/hostnc_nodir $(BUILD)/hostapps/host_nc_nodir.o $(BUILD)/hostapps/host_tui.o $(BUILD)/hostapps/nc.o
+	@bash tests/run_nc_tests.sh main | diff - tests/cases/nc.expected && echo "nc (panels, copy/move/delete trees through POSIX calls; real files): OK"
+	@T=$$(mktemp -d /tmp/novacase.XXXXXX); touch $$T/Aa; \
+	 if [ -e $$T/aa ]; then rm -rf $$T; \
+	   bash tests/run_edit_posix_tests.sh case | diff - tests/cases/edit_case.expected && echo "editor (case-insensitive names): OK" && \
+	   bash tests/run_nc_tests.sh case | diff - tests/cases/nc_case.expected && echo "nc (case-insensitive names): OK"; \
+	 else rm -rf $$T; echo "case-insensitive name tests: SKIPPED (this host file system is case-sensitive)"; fi
 
 # ---- Doom (optional): `scripts/fetch-doom.sh` once, then `make doom` -------------------------------------------
 DG        := third_party/doomgeneric/doomgeneric

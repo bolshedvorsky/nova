@@ -1,0 +1,129 @@
+== case-insensitive: rename to another letter case; copying onto the same name changes nothing
+ 0 += ~ ==============++= ~ ==============+
+ 1 | ..                                    <UP-DIR> || ..                                    <UP-DIR> |
+ 2 | emptydir                                 <DIR> || emptydir                                 <DIR> |
+ 3 | src                                      <DIR> || src                                      <DIR> |
+ 4 | alpha.txt                                    2 || alpha.txt                                    2 |
+ 5 | fib.c                                      105 || fib.c                                      105 |
+ 6 | hello.c                                     53 || hello.c                                     53 |
+ 7 | huge.bin                                307200 || huge.bin                                307200 |
+ 8 | long.txt                                   692 || long.txt                                   692 |
+ 9 | notes.txt                                   18 || notes.txt                                   18 |
+10 | report.txt                                   7 || report.txt                                   7 |
+11 | tool.efi                                    78 || tool.efi                                    78 |
+12 | Zeta.txt                                     3 || Zeta.txt                                     3 |
+13 |                                                ||                                                |
+14 |                                                ||                                                |
+15 |                                                ||                                                |
+16 |                                                ||                                                |
+17 |                                                ||                                                |
+18 |                                                ||                                                |
+19 |                                                ||                                                |
+20 |                                                ||                                                |
+21 |                                                ||                                                |
+22 |                                                ||                                                |
+23 |                                                ||                                                |
+24 |                                                ||                                                |
+25 |                                                ||                                                |
+26 |                                                ||                                                |
+27 +================================================++================================================+
+28 moved
+29 1Help     2NewFile  3View     4Edit     5Copy     6RenMov   7MkDir    8Delete   9Run      10Quit
+-----
+ 0 += ~ ==============++= ~ ==============+
+ 1 | ..                                    <UP-DIR> || ..                                    <UP-DIR> |
+ 2 | emptydir                                 <DIR> || emptydir                                 <DIR> |
+ 3 | src                                      <DIR> || src                                      <DIR> |
+ 4 | alpha.txt                                    2 || alpha.txt                                    2 |
+ 5 | fib.c                                      105 || fib.c                                      105 |
+ 6 | hello.c                                     53 || hello.c                                     53 |
+ 7 | huge.bin                                307200 || huge.bin                                307200 |
+ 8 | long.txt                                   692 || long.txt                                   692 |
+ 9 | notes.txt                                   18 || notes.txt                                   18 |
+10 | report.txt                                   7 || report.txt                                   7 |
+11 | tool.efi                                    78 || tool.efi                                    78 |
+12 | Zeta.txt                                     3 || Zeta.txt                                     3 |
+13 |                                                ||                                                |
+14 |                                                ||                                                |
+15 |                                                ||                                                |
+16 |                                                ||                                                |
+17 |                                                ||                                                |
+18 |                                                ||                                                |
+19 |                                                ||                                                |
+20 |                                                ||                                                |
+21 |                                                ||                                                |
+22 |                                                ||                                                |
+23 |                                                ||                                                |
+24 |                                                ||                                                |
+25 |                                                ||                                                |
+26 |                                                ||                                                |
+27 +================================================++================================================+
+28 same name - nothing done
+29 1Help     2NewFile  3View     4Edit     5Copy     6RenMov   7MkDir    8Delete   9Run      10Quit
+-----
+
+./
+./alpha.txt 2
+./emptydir/
+./fib.c 105
+./hello.c 53
+./huge.bin 307200
+./long.txt 692
+./notes.txt 18
+./report.txt 7
+./src/
+./src/a.c 25
+./src/deep/
+./src/deep/b.txt 4
+./src/notes.txt 12
+./tool.efi 78
+./Zeta.txt 3
+== case-insensitive: a destination that differs only in case already exists
+ 0 += ~ ==============++= ~ ==============+
+ 1 | ..                                    <UP-DIR> || ..                                    <UP-DIR> |
+ 2 | emptydir                                 <DIR> || emptydir                                 <DIR> |
+ 3 | src                                      <DIR> || src                                      <DIR> |
+ 4 | alpha.txt                                    2 || alpha.txt                                    2 |
+ 5 | fib.c                                      105 || fib.c                                      105 |
+ 6 | hello.c                                     53 || hello.c                                     53 |
+ 7 | huge.bin                                307200 || huge.bin                                307200 |
+ 8 | long.txt                                   692 || long.txt                                   692 |
+ 9 | notes.txt                                   18 || notes.txt                                   18 |
+10 | Report.TXT                                   7 || Report.TXT                                   7 |
+11 | tool.efi                                    78 || tool.efi                                    78 |
+12 | Zeta.txt                                     3 || Zeta.txt                                     3 |
+13 |                                                ||                                                |
+14 |                                                ||                                                |
+15 |                                                ||                                                |
+16 |                                                ||                                                |
+17 |                                                ||                                                |
+18 |                                                ||                                                |
+19 |                                                ||                                                |
+20 |                                                ||                                                |
+21 |                                                ||                                                |
+22 |                                                ||                                                |
+23 |                                                ||                                                |
+24 |                                                ||                                                |
+25 |                                                ||                                                |
+26 |                                                ||                                                |
+27 +================================================++================================================+
+28 destination already exists
+29 1Help     2NewFile  3View     4Edit     5Copy     6RenMov   7MkDir    8Delete   9Run      10Quit
+-----
+
+./
+./alpha.txt 2
+./emptydir/
+./fib.c 105
+./hello.c 53
+./huge.bin 307200
+./long.txt 692
+./notes.txt 18
+./Report.TXT 7
+./src/
+./src/a.c 25
+./src/deep/
+./src/deep/b.txt 4
+./src/notes.txt 12
+./tool.efi 78
+./Zeta.txt 3
