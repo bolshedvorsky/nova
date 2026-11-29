@@ -19,12 +19,16 @@ fn banner(io: &mut dyn Io) {
     io.write_str("\n\n");
 }
 
-/// Run one command line on the real console and volume (used by the `run_command` service).
-pub fn run_command_line(line: &str) -> i32 {
+/// Run one command line on the real console and the store (the `run_command` service): optional stdin text, output
+/// captured when `capture` (returned), else printed. Also runs `f` with the store as `Fs` (cwd checks of the services).
+pub fn run_command_ex(line: &str, input: Option<&[u8]>, capture: bool) -> (i32, alloc::vec::Vec<u8>) {
     let (mut io, mut fs) = (Console, store::fs());
     let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
-    shell::run_line(&mut cx, line)
+    dos::run_ex(&mut cx, line, input, capture)
 }
+
+/// Run `f` with the shell's volume (the store): what the services use for path checks.
+pub fn with_fs<R>(f: impl FnOnce(&mut dyn nova_fs::Fs) -> R) -> R { let mut fs = store::fs(); f(&mut fs) }
 
 /// The kernel: boot, then the shell until `exit`. The return value is the status handed back to the firmware.
 pub fn run(image: Handle) -> usize {
@@ -47,16 +51,18 @@ pub fn run(image: Handle) -> usize {
     let mut io = Console;
     banner(&mut io);
     if !have_disk { io.set_color(0x0E); io.write_str("note: no writable disk found - files are RAM only.\n\n"); io.reset_color(); }
+    // registration in the C kernel's module order (core, dos, exec, display, gui, log): `help` and `mods` list them so
     crate::builtins::register();
+    dos::register();
     crate::gui::register();
-    let modules = cmd::REGISTRY.with(|r| { let mut m: alloc::vec::Vec<&str> = r.all().iter().map(|(_, m)| *m).collect(); m.sort_unstable(); m.dedup(); m.len() });
-    klog_info!(Fac::Kernel, "{} modules, {} commands registered", modules, cmd::count());
+    crate::logcmd::register();
+    dos::set_runner(crate::exec::device_runner);
+    klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
     services::install();
     let mut fs = store::fs();
-    if store::STORE.with(|s| s.find("autoexec.bat").is_some()) {
-        klog_info!(Fac::Shell, "running autoexec.bat");
-        dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });
-    }
+    dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });        // runs autoexec.bat when it exists
+    dos::run_startup(&mut Cx { io: &mut io, fs: &mut fs, status: 0 }, &ini);   // nova.ini startup=<command>
+    store::rescan();                                         // a startup program (the desktop) may have changed files
     klog_info!(Fac::Kernel, "boot complete after {} ms, shell ready", platform::ms64() - boot_t0);
     log.flush();
     let mut hist = History::new();

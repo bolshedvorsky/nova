@@ -93,6 +93,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 |---|---|
 | Tier 1: services, fds, pipes, dirent/stat, setjmp, vfork emulation, spawn, popen/system, signals on raise | done (VM-verified) |
 | PATH lookup in the shell | done |
+| Rust kernel shell: `%ERRORLEVEL%`, pipes into native programs via `RunRequest::input` (UEFI programs cannot read it yet: a stdin protocol for programs is an idea) | host-tested; VM check pending |
 | MiniC `cc`/`run` as /apps programs | done (VM: cc, run, by-name, compile error verified) |
 | Tier 2: cooperative pthreads, signals delivered at yield points, `alarm` via timer, blocking `select/poll` | next |
 | Tier 3: POSIX `sh` and core utilities (`ls cat cp mv grep sed awk make`) as programs | later |

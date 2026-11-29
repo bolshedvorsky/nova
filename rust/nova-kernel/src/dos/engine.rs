@@ -25,8 +25,10 @@ const NEST_MAX: usize = 3;
 pub struct RunRequest<'a> {
     /// Absolute path of the program.
     pub abs: &'a str,
-    /// The whole file.
+    /// The whole file; empty for a big file (size above `vol::FILE_MAX`), which the runner reads from the disk itself.
     pub image: &'a [u8],
+    /// File size in bytes.
+    pub size: u64,
     /// argv[0] (the file name) and the arguments.
     pub cmdline: &'a str,
     /// stdin (right side of a pipe, or the `input` of `run_command`): `None` when there is none.
@@ -258,12 +260,14 @@ fn find_native(fs: &mut dyn Fs, name: &str) -> Option<String> {
 
 /// Start a native program and print the `[exit 0x..]` marker; status 126 when it cannot start.
 pub fn run_native(cx: &mut Cx, abs: &str, args: &str) {
-    let Ok(image) = nova_fs::read_file(cx.fs, abs, 256 << 20) else { cx.status = 126; cx.io.write_str("cannot start program: cannot read the file\n"); return };
+    let size = vol::canon(cx.fs, abs).map_or(0, |f| f.size);
+    let image = if size > vol::FILE_MAX { Ok(Vec::new()) } else { nova_fs::read_file(cx.fs, abs, vol::FILE_MAX as usize) };
+    let Ok(image) = image else { cx.status = 126; cx.io.write_str("cannot start program: cannot read the file\n"); return };
     let cmdline = exec::command_line(abs, args);
     let input = stdin();
     let Some(run) = RUNNER.with(|r| *r) else { cx.status = 126; cx.io.write_str("cannot start program: no program runner\n"); return };
     klog_debug!(Fac::Exec, "shell starts {}", abs);
-    match run(&mut *cx.io, &RunRequest { abs, image: &image, cmdline: &cmdline, input: input.as_ref().map(|v| v.as_slice()) }) {
+    match run(&mut *cx.io, &RunRequest { abs, image: &image, size, cmdline: &cmdline, input: input.as_ref().map(|v| v.as_slice()) }) {
         Ok(st) => {
             cx.status = (st & 0xFF) as i32;
             cx.io.set_color(0x0E); cx.io.write_str(&exec::exit_marker(st)); cx.io.write_str("\n"); cx.io.reset_color();

@@ -214,3 +214,19 @@ See the status table in [DIRECTIONS.md](DIRECTIONS.md).
 
 ## Driving the mouse from a script (no Mac cursor needed)
 `scripts/vmmouse.py move|click|dclick|drag|wheel ...` sends absolute mouse events straight into the running VM through VirtualBox's own API, in guest pixels (1920x1200 by default). It needs the USB tablet that `scripts/run-vbox.sh` configures. Example: `python3 scripts/vmmouse.py dclick 1087 240` opens the Clock icon. Your Mac cursor stays yours.
+
+### Rust kernel: DOS layer (phase 5A)
+Host: `cargo test -p nova-kernel` runs `rust/nova-kernel/tests/dos.rs`: the C shell's golden script
+(`tests/cases/dos.in` -> `dos.expected`) byte for byte on `MemFs` and on the RAM store, `host_dos.c`'s services checks,
+pipes into native programs, `%ERRORLEVEL%`, PATH order, batch flow, `startup=`, `help`/`mods`.
+On the VM (`KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
+1. `help` lists System / Tools / Files / Filters / Batch / Programs groups like the C kernel; `help dir`; `mods` shows core, dos, exec, display, gui, log with counts.
+2. `ver`, `date`, `time`, `mem`, `about`, `color 1f` (then `color` resets), `calc 6 * 7`, `cls`.
+3. `dir`, `dir /w`, `dir *.c`, `md t`, `cd t`, `echo hi > a.txt`, `echo more >> a.txt`, `type a.txt`, `copy a.txt b.txt`, `ren b.txt c.txt`, `xcopy t t2`, `tree /`, `del c.txt`, `rd`, `chkdsk`.
+4. Pipes: `type big.txt | find /i main | sort`, `dir | find /c .c`, `type notes.txt | wc`.
+5. Programs: `hello` (the `.c` through `run`: prints and `[exit 0x7]`), `nc`, `hello | find H` (output of a native program is captured), `exec hello`, `nosuch` (Bad command or file name).
+6. Batch: `ed t.bat` with `@echo off` / `echo args %1` / `if exist notes.txt echo yes` / `exit`, run `t X`; `echo %ERRORLEVEL%` after a failing and a succeeding command; `demo` (the seeded demo.bat).
+7. `autoexec.bat`: create one with `echo autoexec ran`, reboot: the line appears before the prompt (`log` shows `running autoexec.bat`).
+8. `startup=`: `make run` sets `startup=gui`: the desktop opens after boot and the prompt follows after File > Exit; `log | find startup` shows `startup command: gui`. With `startup=none` nothing runs.
+9. A program calling `run_command` with input (Rust `rterminal`, `rsystest`) gets the captured output of `echo hi` and `sort` with stdin text.
+

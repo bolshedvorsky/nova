@@ -57,7 +57,7 @@ pub use imp::*;
 mod imp {
     use super::*;
     use crate::klog::Fac;
-    use crate::{console, disk, klog_err, klog_info, klog_warn, platform};
+    use crate::{console, disk, klog_debug, klog_err, klog_info, klog_warn, platform};
     use core::ffi::c_void;
     use core::ptr::null_mut;
     use nova_sys::*;
@@ -112,23 +112,21 @@ mod imp {
         }
     }
 
-    /// Find a program by name (cwd, PATH, optional .efi) on the volume.
-    pub fn find_on_volume(name: &str) -> Option<String> {
-        find_program(name, &crate::dos::cwd(), &crate::dos::path_var(), &mut |p| disk::is_file(p))
-    }
-
-    /// Shell path: find, run, print the exit marker. Sets `*status` like the C `dos_status` (126 cannot start, 127 not found).
-    pub fn run_by_name(io: &mut dyn crate::io::Io, name: &str, args: &str) -> Option<i32> {
-        let abs = find_on_volume(name)?;
-        let cmdline = command_line(&abs, args);
-        match run_file(&abs, &cmdline) {
-            Ok(status) => { io.set_color(0x0E); io.write_str(&exit_marker(status)); io.write_str("\n"); io.reset_color(); Some((status & 0xFF) as i32) }
-            Err(why) => {
-                klog_err!(Fac::Exec, "cannot start {}: {}", abs, why);
-                io.set_color(0x0C); io.write_str(&format!("cannot start program: {}\n", why)); io.reset_color();
-                Some(126)
+    /// The shell's program runner (`dos::set_runner`): start the program, with its console output redirected into `io`
+    /// when `io.capturing()`. A big file (empty image, size > 0) is read from the disk. stdin cannot be delivered to a
+    /// native program (UEFI programs read ConIn): it is logged and dropped.
+    pub fn device_runner(io: &mut dyn crate::io::Io, req: &crate::dos::RunRequest) -> Result<u64, String> {
+        if req.input.is_some() { klog_debug!(Fac::Exec, "stdin for {} dropped: native programs read ConIn", req.abs); }
+        let capture = io.capturing();
+        if capture { console::capture_begin(); }
+        let r = if req.image.is_empty() && req.size > 0 { run_file(req.abs, req.cmdline) } else {
+            match run_image(req.image, req.cmdline) {
+                Ran::Exited(s) => Ok(s),
+                Ran::NotLoaded(s) => Err(format!("not a valid ARM64 UEFI application (firmware status 0x{:x})", s)),
             }
-        }
+        };
+        if capture { let t = console::capture_end(); io.write_str(&String::from_utf8_lossy(&t)); }
+        r
     }
 }
 

@@ -28,11 +28,8 @@ pub const COMMANDS: &[Command] = &[
     Command { name: "cat", group: Some("Files"), usage: "cat <file>", help: "show a file with line numbers", run: c_cat },
 ];
 
-/// Register the core commands and `log`.
-pub fn register() {
-    cmd::register_all(MODULE, COMMANDS);
-    crate::logcmd::register();
-}
+/// Register the core commands (`log` registers through `logcmd::register`, called by boot last, as in the C kernel).
+pub fn register() { cmd::register_all(MODULE, COMMANDS); }
 
 fn c_about(cx: &mut Cx, _: &str) {
     out!(cx.io, "Nova {}: a tiny hobby OS. Kernel in Rust, boots via UEFI on ARM64.\nBuilt from git {} after {} prompts (see docs/PROMPTS.md).\n",
