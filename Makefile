@@ -385,7 +385,9 @@ RUST_OUT := rust/target/aarch64-unknown-uefi/release
 .PHONY: rust
 rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
-	if command -v cargo >/dev/null 2>&1; then cd rust && cargo build --release --target aarch64-unknown-uefi; \
+	P=$$(grep -cE '^\| [0-9]+ \|' docs/PROMPTS.md); \
+	G=$$(git rev-parse --short HEAD 2>/dev/null || echo nogit); git diff --quiet 2>/dev/null || G="$$G+"; \
+	if command -v cargo >/dev/null 2>&1; then cd rust && NOVA_VERSION_BASE="$$(cat ../VERSION)" NOVA_PROMPTS=$$P NOVA_GIT="$$G" cargo build --release --target aarch64-unknown-uefi; \
 	else echo "rust: cargo not found, skipping (see docs/RUST.md)"; fi
 
 # Host tests of the Rust crates (run on the Mac, not on the UEFI target): the software console, the file API and the
@@ -397,7 +399,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (cd rust && cargo test -p nova-fs -p nova-tui -p rnc-core) > $(BUILD)/rust-test.log 2>&1; then \
-	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-fs, nova-tui software console, rnc file manager; C nc golden files): OK"; \
+	  if (cd rust && cargo test -p nova-fs -p nova-tui -p rnc-core -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
+	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-fs, nova-tui software console, rnc file manager; nova-kernel klog/log, services layout; C nc and log golden files): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi

@@ -4,6 +4,7 @@
 #  - otherwise: keep the disk (and the user's saved files) and only replace EFI/BOOT/BOOTAA64.EFI
 set -euo pipefail
 cd "$(dirname "$0")/.."
+for a in "$@"; do [ "$a" = --rust-kernel ] && KERNEL=rust; done   # same as KERNEL=rust in the environment
 VM=Nova
 VDI="$PWD/disk/nova.vdi"
 TMP="$PWD/build/disk-work-$$"   # unique per run: a stale VirtualBox registration can never collide
@@ -39,7 +40,17 @@ else
   echo "creating a new disk"
 fi
 mkdir -p "$MNT/EFI/BOOT"
-cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
+# KERNEL=rust (or --rust-kernel): boot the Rust kernel (docs/KERNEL.md); the C kernel stays as EFI/BOOT/NOVAC.EFI.
+# Default (KERNEL unset or c): the C kernel is BOOTAA64.EFI (a NOVAC.EFI left by an earlier Rust install is harmless).
+RUST_KERNEL=rust/target/aarch64-unknown-uefi/release/nova-kernel.efi
+if [ "${KERNEL:-c}" = rust ]; then
+  [ -f "$RUST_KERNEL" ] || { echo "error: $RUST_KERNEL missing: run 'make rust' first" >&2; exit 1; }
+  cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/NOVAC.EFI"
+  cp "$RUST_KERNEL" "$MNT/EFI/BOOT/BOOTAA64.EFI"
+  echo "boot kernel: Rust (nova-kernel.efi); the C kernel is EFI/BOOT/NOVAC.EFI"
+else
+  cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
+fi
 # sample native programs live in /apps (copied fresh on every build)
 mkdir -p "$MNT/apps"
 for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
@@ -47,7 +58,7 @@ for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 for e in build/apps/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
-for e in rust/target/aarch64-unknown-uefi/release/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done      # programs written in Rust (docs/RUST.md)
+for e in rust/target/aarch64-unknown-uefi/release/*.efi; do [ -f "$e" ] && [ "$(basename "$e")" != nova-kernel.efi ] && cp "$e" "$MNT/apps/"; done      # programs written in Rust (docs/RUST.md)
 # Quine: programs compiled by Quine on Nova, and the compiler sources (make quine)
 # Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
 for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done

@@ -1,0 +1,67 @@
+//! Boot sequence of the kernel (port of `efi_main` in kernel.c), in the same order and with the same log messages:
+//! klog init, watchdog off, console, disk, volume census, log file (nova.ini keys, rotation), USB tablet, saved resolution,
+//! banner, command registration, services protocol, autoexec hook, "boot complete", then the shell loop.
+//! The temporary `UefiFs` (firmware files) is the `Fs` the shell hands to commands until `store` provides one.
+use crate::cmd::Cx;
+use crate::console::{self, Console};
+use crate::io::Io;
+use crate::klog::{self, Fac};
+use crate::lineedit::History;
+use crate::{cmd, disk, display, dos, logfile, platform, services, shell, store, tablet, version};
+use crate::{klog_info, klog_warn};
+use nova_rt::fs::UefiFs;
+use nova_sys::Handle;
+
+fn banner(io: &mut dyn Io) {
+    io.set_color(0x0B);
+    io.write_str("\n _   _   ___  __     __    _    \n| \\ | | / _ \\ \\ \\   / /   / \\   \n|  \\| || | | | \\ \\ / /   / _ \\  \n| |\\  || |_| |  \\ V /   / ___ \\ \n|_| \\_| \\___/    \\_/   /_/   \\_\\\n\n");
+    io.reset_color();
+    io.write_str(&version::banner_line());
+    io.write_str("\n\n");
+}
+
+/// Run one command line on the real console and volume (used by the `run_command` service).
+pub fn run_command_line(line: &str) -> i32 {
+    let (mut io, mut fs) = (Console, UefiFs::new());
+    let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
+    shell::run_line(&mut cx, line)
+}
+
+/// The kernel: boot, then the shell until `exit`. The return value is the status handed back to the firmware.
+pub fn run(image: Handle) -> usize {
+    let boot_t0 = platform::ms64();
+    let log = klog::global();
+    log.init(Some(platform::ms64));                          // first thing: every later step can log
+    let st = nova_rt::system_table();
+    klog_info!(Fac::Kernel, "{}", version::start_message(st.hdr.revision));
+    // SAFETY: SetWatchdogTimer(0, 0, 0, NULL) disables the firmware's 5 minute reboot timer.
+    unsafe { (nova_rt::boot_services().set_watchdog_timer)(0, 0, 0, core::ptr::null()); }
+    console::cursor(true);
+    console::clear();
+    let have_disk = disk::init(image);
+    store::load();
+    let ini = store::read_ini();
+    logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // nova.ini log keys, /nova.log rotation, first flush
+    tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
+    display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
+    let mut io = Console;
+    banner(&mut io);
+    if !have_disk { io.set_color(0x0E); io.write_str("note: no writable disk found - files are RAM only.\n\n"); io.reset_color(); }
+    crate::builtins::register();
+    crate::gui::register();
+    let modules = cmd::REGISTRY.with(|r| { let mut m: alloc::vec::Vec<&str> = r.all().iter().map(|(_, m)| *m).collect(); m.sort_unstable(); m.dedup(); m.len() });
+    klog_info!(Fac::Kernel, "{} modules, {} commands registered", modules, cmd::count());
+    services::install();
+    let mut fs = UefiFs::new();
+    if disk::is_file("autoexec.bat") {
+        klog_info!(Fac::Shell, "running autoexec.bat");
+        dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });
+    }
+    klog_info!(Fac::Kernel, "boot complete after {} ms, shell ready", platform::ms64() - boot_t0);
+    log.flush();
+    let mut hist = History::new();
+    shell::run_loop(&mut io, &mut fs, &mut hist);
+    klog_warn!(Fac::Kernel, "shell exited: returning to the firmware");
+    log.flush();
+    0
+}
