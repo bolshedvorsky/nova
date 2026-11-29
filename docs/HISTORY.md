@@ -14,6 +14,12 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.5.71 - Rust desktop clients
+
+![rust desktop clients](screenshots/v0.5.71-16-rust-desktop-clients.png) **Rust Terminal, Clock and Log Console running as desktop clients**
+
+---
+
 ## v0.5.67 - Rust file manager on the software console
 
 ![rnc](screenshots/v0.5.67-15-rust-file-manager.png) **`rnc` (Rust) filling the whole 1920x1200 screen**
