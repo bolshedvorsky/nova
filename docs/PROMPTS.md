@@ -73,3 +73,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 62 | Happy with the overall state; rewrite everything in Rust (offered to install the compiler) | Rust migration plan (docs/RUST.md) |
 | 63 | Before converting, mark this state as v1 in GitHub releases to preserve it | tag v1 + release https://github.com/bolshedvorsky/nova/releases/tag/v1 (binaries zip + checksums) |
 | 64 | I installed Rust (`. $HOME/.cargo/env`) | rustc 1.100.1 + target aarch64-unknown-uefi; step 1 of docs/RUST.md started |
+| 65 | Update the repo README: shorter, high-level overview with links, details moved into documentation | README 338 -> 44 lines; details in docs/USING, PROGRAMMING, GAMES, DEVELOPMENT |

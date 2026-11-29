@@ -15,7 +15,8 @@ Nova is a hobby ARM64 UEFI operating system written in C, run in VirtualBox on m
 4. **Verify on the real VM**, not only on the host. Check exit codes, not greps (`make test; echo $?`).
 5. **Original work**: no third-party code in the tree. Doom (doomgeneric + Freedoom) is fetched by
    `scripts/fetch-doom.sh` into gitignored `third_party/` and `assets/`.
-6. **Keep docs alive**: update `docs/DIRECTIONS.md` status table, `docs/IDEAS.md` and the diagrams in
+6. **README stays short** (overview + links); details live in `docs/` (USING, PROGRAMMING, GAMES, DEVELOPMENT, ARCHITECTURE, DIRECTIONS, RUST, IDEAS, TESTING, HISTORY). Do not paste long sections into README.md; add or extend a doc and link it from the README table.
+7. **Keep docs alive**: update `docs/DIRECTIONS.md` status table, `docs/IDEAS.md` and the diagrams in
    `docs/ARCHITECTURE.md` when the design changes; at major milestones run `scripts/tour.sh` and add the screenshots to
    `docs/HISTORY.md`.
 
