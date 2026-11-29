@@ -1,0 +1,172 @@
+# Nova architecture (diagrams)
+
+Living diagrams, written in Mermaid so they render on GitHub and are easy to edit. Change a diagram in the same
+commit as the design change it shows. Text rules and the roadmap are in `DIRECTIONS.md`; concepts and ideas in
+`IDEAS.md`. Each diagram says what is **built** and what is **planned**.
+
+## 1. Layers
+
+```mermaid
+flowchart TB
+  subgraph HW["Machine / VirtualBox (ARM64)"]
+    CPU[CPU, RAM]
+    GOPdev[Display: QemuRamFB]
+    USB[USB keyboard + tablet]
+    DISK[SATA disk: FAT volume nova.vdi]
+  end
+  FW["UEFI firmware<br/>boot services: console, GOP, pointer, file protocol, LoadImage/StartImage"]
+  subgraph K["Nova kernel  BOOTAA64.EFI"]
+    SH["Shell + DOS layer<br/>pipes, batch, PATH lookup"]
+    REG["Command registry (cmd.c, modules.c)"]
+    FS["RAM file store + disk.c mirror"]
+    SVC["Services protocol v2<br/>(run, capture, rescan, gui)"]
+    GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
+    DISP["display.c: mode, nova.ini"]
+  end
+  subgraph LIB["Libraries linked into programs"]
+    LIBC["libs/libc  C + POSIX layer"]
+    TUI["libs/tui  text UI"]
+    GUICLI["libs/gui  GUI client"]
+  end
+  subgraph APPS["Programs in /apps (separate .efi files)"]
+    A1["nc, edit, nano, cc, run"]
+    A2["progman, clock, calc, terminal"]
+    A3["doom, realms, winmine"]
+    A4["Quine qcc + tests: posixtest, libctest, probe"]
+  end
+  HW --> FW --> K
+  K --> SVC
+  LIB --> APPS
+  APPS -- "calls back through" --> SVC
+  FS <--> DISK
+  GUI --> GOPdev
+  USB --> FW
+```
+
+**Built:** all boxes above. **Rule:** apps are never kernel modules; the GUI is the one service close to the kernel.
+
+## 2. Boot sequence
+
+```mermaid
+sequenceDiagram
+  participant FW as UEFI firmware
+  participant K as efi_main (kernel)
+  participant D as disk.c
+  participant S as Shell
+  FW->>K: start BOOTAA64.EFI
+  K->>D: disk_init, disk_load (FAT to RAM store)
+  K->>K: fs_seed (default files)
+  K->>K: display_apply_saved (nova.ini resolution)
+  K->>K: banner (Nova 0.5.N)
+  K->>K: modules_init, install services protocol
+  K->>S: run autoexec.bat, then shell_loop
+```
+
+## 3. Running a program (the single-process model)
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant SH as Shell (kernel)
+  participant PATH as PATH lookup
+  participant P as Program (.efi)
+  participant L as libc / services
+  U->>SH: type "nano file.txt"
+  SH->>PATH: find /apps/nano.efi (cwd, then PATH)
+  SH->>P: LoadImage + StartImage (argv, cwd)
+  P->>L: crt0 main(argc, argv), fd table
+  P->>L: open/read/write, spawn, system
+  L->>SH: services protocol: run_command, capture output, rescan
+  P-->>SH: return exit code
+  SH->>SH: disk_rescan (programs write the FAT directly)
+  SH-->>U: [exit 0x0], prompt
+```
+
+No real `fork`: `vfork`/`posix_spawn` run the child to completion (see POSIX tiers in `IDEAS.md`).
+
+## 4. Files: RAM store and the FAT volume
+
+```mermaid
+flowchart LR
+  P1["Programs (libc open/read/write)"] -- UEFI file protocol --> FAT[(FAT volume)]
+  SHF["Shell commands (dir, type, copy ...)"] --> RAM["RAM file store (src/fs)"]
+  RAM <-- "write-through on save<br/>disk_load at boot" --> FAT
+  FAT -- "disk_rescan after a program exits<br/>(fresh handle, SetPosition 0)" --> RAM
+```
+
+Lesson recorded in `IDEAS.md`: a UEFI directory handle keeps its position; rescans must restart the read.
+
+## 5. GUI service and clients (v1)
+
+```mermaid
+flowchart TB
+  IN["Pointer + keyboard (polled)"] --> WM
+  subgraph SVC["GUI service (kernel side)"]
+    WM["Window manager: frames, move, resize, focus, minimise"]
+    Q["Per-window event queues"]
+    COMP["Compositor: 640x400 logical to GOP, integer scale"]
+    SCHED["Cooperative scheduler: one coroutine task per client, 2 MiB stacks"]
+  end
+  WM --> Q --> SCHED
+  SCHED -- resume until wait_event --> PM[progman]
+  SCHED --> CK[clock]
+  SCHED --> CA[calc]
+  SCHED --> TM[terminal]
+  PM -- launch --> SCHED
+  PM & CK & CA & TM -- "surface + present(damage)" --> COMP
+  COMP --> GOP[Graphics output]
+  TM -- run_command / run_console --> SHELL[Shell]
+```
+
+**Limits today:** a client that never waits freezes the desktop; games (Realms, Doom, Minesweeper) run through
+`run_console` and pause every other window; no keyboard close for client windows.
+**Planned:** exclusive full-screen surface clients for games, interruptible Terminal commands.
+
+## 6. Where the code lives
+
+```mermaid
+flowchart LR
+  subgraph src
+    kernel["src/kernel: kernel.c, disk.c, display.c, services.c, cmd.c, modules.c"]
+    shell["src/shell: dos.c"]
+    fs["src/fs: fs.c"]
+    gui["src/gui: wm.c, task.c, gfx.c"]
+  end
+  subgraph libs
+    libc["libs/libc (+ nova/uefi.h, nova/services.h, nova/gui.h)"]
+    tui["libs/tui"]
+    guic["libs/gui"]
+  end
+  subgraph progs["Programs"]
+    apps["apps/: cc, edit, nc, progman, clock, calc, terminal"]
+    examples["examples/: hello, probe, libctest, posixtest"]
+    games["games/: realms, minesweeper"]
+    ports["ports/: doom, quine"]
+  end
+  tests["tests/: host harnesses with fake console/disk/screen"]
+  libs --> progs
+  kernel --- gui
+  kernel --- shell --- fs
+  tests -. exercise .-> kernel & libs & progs
+```
+
+## 7. Target direction (planned, not built)
+
+```mermaid
+flowchart TB
+  K2["Kernel core: memory, tasks, services"]
+  T["Cooperative threads + sync primitives<br/>(Pintos-inspired: control block, own stack, semaphore/lock/condvar)"]
+  P2["POSIX Tier 2: pthreads, signals at yield points, alarm, blocking select/poll"]
+  P3["POSIX Tier 3: sh + core utilities as programs"]
+  G["GUI service v2: exclusive surfaces, windowed apps incl. games"]
+  C["Own software text console at any resolution"]
+  K2 --> T --> P2 --> P3
+  T --> G
+  G --> C
+```
+
+## How to iterate on this file
+- Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.
+- Keep one diagram per question ("what are the layers", "what happens at boot", ...). Add a new section rather than
+  growing a diagram until it is unreadable.
+- Mark each diagram **built** or **planned**. When something ships, move it from section 7 into the relevant diagram.

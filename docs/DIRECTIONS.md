@@ -1,6 +1,6 @@
 # Nova - directions
 
-> Ideas, key concepts and the idea backlog live in [IDEAS.md](IDEAS.md).
+> Ideas, key concepts and the idea backlog live in [IDEAS.md](IDEAS.md); diagrams in [ARCHITECTURE.md](ARCHITECTURE.md); screenshots per iteration in [HISTORY.md](HISTORY.md).
 
 A high-level map of where Nova is, where it is going and why. Details live in the README and the source; this file is
 about *direction*. Keep it short and update it when a decision changes.
@@ -121,6 +121,8 @@ The service (`src/gui/wm.c`) is part of the kernel; clients are separate EFI pro
   are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.
 
 ## How we work
+
+- At each major milestone run `scripts/tour.sh` and add the screenshots to `docs/HISTORY.md`; update the diagrams in `docs/ARCHITECTURE.md` when the design changes.
 - Work in small commits; keep `make` warning-free and `make test` at exit code 0.
 - **Log every owner prompt** as a new numbered row in [PROMPTS.md](PROMPTS.md) and commit it with the work: the row count is the
   prompt number in the version (`Nova 0.5.<prompts>`), so the running system shows how many prompts built it.

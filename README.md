@@ -335,4 +335,4 @@ pure logic (`mine.c`), drawing into caller-supplied surfaces (`render.c`), the f
 platform layers (`platform_uefi.c`, `platform_host.c`); the game window is rendered into its own window-sized surface.
 
 
-Docs: [docs/DIRECTIONS.md](docs/DIRECTIONS.md) (principles, roadmap, status), [docs/IDEAS.md](docs/IDEAS.md) (key concepts, idea backlog), [docs/TESTING.md](docs/TESTING.md), [docs/PROMPTS.md](docs/PROMPTS.md).
+Docs: [docs/DIRECTIONS.md](docs/DIRECTIONS.md) (principles, roadmap, status), [docs/IDEAS.md](docs/IDEAS.md) (key concepts, idea backlog), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (diagrams), [docs/HISTORY.md](docs/HISTORY.md) (screenshots over time), [docs/TESTING.md](docs/TESTING.md), [docs/PROMPTS.md](docs/PROMPTS.md).
