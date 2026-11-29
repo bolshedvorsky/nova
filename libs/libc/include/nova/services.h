@@ -26,7 +26,9 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 1
+#define NOVA_SERVICES_VERSION 2        /* 2: added `gui` (the GUI service, nova/gui.h) */
+
+struct NovaGui;
 
 /* GUID 4e6f7661-5365-7276-a10b-4e6f76615376  ("NovaSrv" in the bytes) */
 #define NOVA_SERVICES_GUID_INIT { 0x4e6f7661u, 0x5365, 0x7276, { 0xa1, 0x0b, 0x4e, 0x6f, 0x76, 0x61, 0x53, 0x76 } }
@@ -70,6 +72,10 @@ typedef struct NovaServices {
                  char *out, unsigned long long outmax, unsigned long long *outlen, unsigned long long *status);
 
     unsigned long long (*ms)(void);       /* monotonic milliseconds since power-on */
+
+    /* Version 2: the GUI service (windows, pointer, keyboard focus; see nova/gui.h). Its functions work only while a
+     * desktop session (the `gui` command) is running. Check offsetof(NovaServices, gui) < size before reading it. */
+    struct NovaGui *gui;
 } NovaServices;
 
 #endif
