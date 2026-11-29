@@ -1,7 +1,7 @@
 //! The Rust bindings of the GUI table and the services v4 log functions against the C headers (field order = offsets).
 use core::mem::{offset_of, size_of};
 use nova_sys::gui::*;
-use nova_sys::Services;
+use nova_sys::{LogEntry, Services};
 
 fn header(name: &str) -> String {
     let p = format!("{}/../../libs/libc/include/nova/{}", env!("CARGO_MANIFEST_DIR"), name);

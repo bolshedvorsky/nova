@@ -70,12 +70,6 @@ pub struct Gui {
     pub ms: unsafe extern "efiapi" fn() -> u32,
 }
 
-pub const LOG_TEXT: usize = 112;
-/// NovaLogEntry (services v4): 128 bytes, the kernel ring entry as it is.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct LogEntry { pub seq: u64, pub ms: u32, pub facility: u8, pub level: u8, pub len: u16, pub text: [u8; LOG_TEXT] }
-
 /// The start of EFI_RUNTIME_SERVICES: the header and GetTime (the only function the clients use).
 #[repr(C)]
 pub struct RuntimeServicesHead {
@@ -86,5 +80,4 @@ pub struct RuntimeServicesHead {
 const _: () = {
     assert!(core::mem::size_of::<GuiEvent>() == 28);
     assert!(core::mem::size_of::<GuiInfo>() == 28);
-    assert!(core::mem::size_of::<LogEntry>() == 128);
 };

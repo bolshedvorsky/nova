@@ -9,8 +9,8 @@ use core::mem::{offset_of, size_of};
 use core::ptr::{null, null_mut};
 use nova_fs::{Fs, FsError};
 use nova_rt::fs::UefiFs;
-use nova_sys::gui::{Gui as RawGui, GuiEvent, GuiSurface, LogEntry, RuntimeServicesHead};
-use nova_sys::{EfiTime, Services, SUCCESS};
+use nova_sys::gui::{Gui as RawGui, GuiEvent, GuiSurface, RuntimeServicesHead};
+use nova_sys::{EfiTime, LogEntry, Services, SUCCESS};
 
 /// "text" + NUL for the C side.
 fn cstr(s: &str) -> Vec<u8> { let mut v = Vec::from(s.as_bytes()); v.push(0); v }
@@ -128,7 +128,7 @@ impl LogSource for UefiLog {
     fn read(&mut self, cursor: u64, max: usize) -> (Vec<LogRecord>, u64) {
         let Some(s) = UefiLog::svc() else { return (Vec::new(), cursor) };
         let mut buf: Vec<LogEntry> = Vec::new();
-        buf.resize(max, LogEntry { seq: 0, ms: 0, facility: 0, level: 0, len: 0, text: [0; nova_sys::gui::LOG_TEXT] });
+        buf.resize(max, LogEntry::EMPTY);
         let mut next = cursor;
         let n = unsafe { (s.log_read)(cursor, buf.as_mut_ptr(), max as u32, &mut next) };
         if n <= 0 { return (Vec::new(), if n == 0 { next } else { cursor }); }

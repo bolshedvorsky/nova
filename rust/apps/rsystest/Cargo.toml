@@ -1,0 +1,9 @@
+[package]
+name = "rsystest"
+version = "0.1.0"
+edition = "2021"
+description = "Conformance self-test of the Rust runtime on Nova (rsystest.efi)"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+rsystest-core = { path = "../../rsystest-core" }

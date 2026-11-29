@@ -59,6 +59,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcc"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "rcc-core",
+]
+
+[[package]]
+name = "rcc-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
 name = "rclock"
 version = "0.1.0"
 dependencies = [
@@ -68,10 +85,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdiag-core"
+version = "0.1.0"
+
+[[package]]
+name = "redit"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "redit-core",
+]
+
+[[package]]
+name = "redit-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
+name = "rgopmodes"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "rdiag-core",
+]
+
+[[package]]
 name = "rhello"
 version = "0.1.0"
 dependencies = [
  "nova-rt",
+]
+
+[[package]]
+name = "rlogview"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "rlogview-core",
+]
+
+[[package]]
+name = "rlogview-core"
+version = "0.1.0"
+dependencies = [
+ "nova-tui",
 ]
 
 [[package]]
@@ -101,12 +163,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "rprobe"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-sys",
+ "rdiag-core",
+]
+
+[[package]]
 name = "rprogman"
 version = "0.1.0"
 dependencies = [
  "nova-clients",
  "nova-gui",
  "nova-rt",
+]
+
+[[package]]
+name = "rsystest"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "rsystest-core",
+]
+
+[[package]]
+name = "rsystest-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
 ]
 
 [[package]]
