@@ -29,10 +29,12 @@ pub fn args(t: &mut Tester) {
 pub fn context_and_env<S: Sys>(t: &mut Tester, sys: &mut S) {
     t.begin("services: context, cwd, environment");
     check!(t, sys.version() >= 4);
+    // the program's context is a snapshot of the shell's `set` variables (empty by default on Nova), so put a known one in first
+    check!(t, sys.shell_setenv("RTEST_CTX", Some("snapshot")) == 0);
     match sys.context() {
         Some((cwd, env)) => {
             check!(t, cwd.starts_with('/'));
-            check!(t, env.iter().any(|(k, _)| k == "PATH") && env.iter().any(|(k, _)| k == "HOME"));
+            check!(t, env.iter().any(|(k, v)| k == "RTEST_CTX" && v == "snapshot"));
             check_eq!(t, sys.shell_getcwd().as_deref(), Some(cwd.as_str()));
         }
         None => check!(t, false),
@@ -45,6 +47,7 @@ pub fn context_and_env<S: Sys>(t: &mut Tester, sys: &mut S) {
     check!(t, sys.shell_setenv("RTEST_VAR", None) == 0);
     check_eq!(t, sys.shell_getenv("RTEST_VAR"), None);
     if let Some(v) = old { sys.shell_setenv("RTEST_VAR", Some(&v)); }
+    sys.shell_setenv("RTEST_CTX", None);
     t.end();
 }
 
