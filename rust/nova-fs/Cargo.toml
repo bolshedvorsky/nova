@@ -1,0 +1,11 @@
+[package]
+name = "nova-fs"
+version = "0.1.0"
+edition = "2021"
+description = "File system and process-spawn abstractions for Nova programs (traits, path helpers, a std-backed host implementation for tests)"
+
+[features]
+std = []
+
+[dev-dependencies]
+nova-fs = { path = ".", features = ["std"] }

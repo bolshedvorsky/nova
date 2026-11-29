@@ -1,0 +1,16 @@
+[package]
+name = "nova-tui"
+version = "0.1.0"
+edition = "2021"
+description = "Software text console for Nova: a character grid drawn on the GOP framebuffer at any resolution, keys, colours"
+
+[features]
+# the in-memory test platform (fake screen, scripted keys) for host tests of this crate and of programs built on it
+std = []
+
+[dev-dependencies]
+nova-tui = { path = ".", features = ["std"] }
+
+[target.'cfg(target_os = "uefi")'.dependencies]
+nova-rt = { path = "../nova-rt" }
+nova-sys = { path = "../nova-sys" }

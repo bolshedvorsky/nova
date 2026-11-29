@@ -1,8 +1,9 @@
 # Nova in Rust (docs/RUST.md). Build: `make rust` (needs `. "$HOME/.cargo/env"`; target aarch64-unknown-uefi).
+# Host tests: `make rust-test` (cargo test -p nova-fs -p nova-tui -p rnc-core, on the Mac).
 # No third-party crates: only `core`/`alloc` from the toolchain plus the crates in this workspace.
 [workspace]
 resolver = "2"
-members = ["nova-sys", "nova-rt", "apps/rhello"]
+members = ["nova-sys", "nova-rt", "nova-fs", "nova-tui", "rnc-core", "apps/rhello", "apps/rnc"]
 
 [profile.release]
 opt-level = "s"

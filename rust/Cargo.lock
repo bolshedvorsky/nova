@@ -3,9 +3,17 @@
 version = 4
 
 [[package]]
+name = "nova-fs"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+]
+
+[[package]]
 name = "nova-rt"
 version = "0.1.0"
 dependencies = [
+ "nova-fs",
  "nova-sys",
 ]
 
@@ -14,8 +22,34 @@ name = "nova-sys"
 version = "0.1.0"
 
 [[package]]
+name = "nova-tui"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-sys",
+ "nova-tui",
+]
+
+[[package]]
 name = "rhello"
 version = "0.1.0"
 dependencies = [
  "nova-rt",
+]
+
+[[package]]
+name = "rnc"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "rnc-core",
+]
+
+[[package]]
+name = "rnc-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
 ]

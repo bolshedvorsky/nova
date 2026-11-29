@@ -49,8 +49,75 @@ pub struct SimpleTextOutput {
     pub clear_screen: unsafe extern "efiapi" fn(*mut SimpleTextOutput) -> Status,
     pub set_cursor_position: unsafe extern "efiapi" fn(*mut SimpleTextOutput, usize, usize) -> Status,
     pub enable_cursor: unsafe extern "efiapi" fn(*mut SimpleTextOutput, bool) -> Status,
-    pub mode: *mut c_void,
+    pub mode: *mut TextMode,
 }
+
+/// EFI_SIMPLE_TEXT_OUTPUT_MODE (what `SimpleTextOutput.mode` points at).
+#[repr(C)]
+pub struct TextMode { pub max_mode: i32, pub mode: i32, pub attribute: i32, pub cursor_column: i32, pub cursor_row: i32, pub cursor_visible: u8 }
+
+// ---- graphics output protocol ----
+#[repr(C)]
+pub struct GopInfo {
+    pub version: u32, pub hres: u32, pub vres: u32, pub pixel_format: u32, pub mask: [u32; 4], pub pixels_per_scan_line: u32,
+}
+#[repr(C)]
+pub struct GopMode { pub max_mode: u32, pub mode: u32, pub info: *mut GopInfo, pub info_size: u64, pub frame_buffer_base: u64, pub frame_buffer_size: u64 }
+pub const BLT_VIDEO_FILL: u32 = 0;
+pub const BLT_BUFFER_TO_VIDEO: u32 = 2;
+#[repr(C)]
+pub struct Gop {
+    pub query_mode: *mut c_void,
+    pub set_mode: *mut c_void,
+    /// buffer pixels are 4 bytes: blue, green, red, reserved
+    pub blt: unsafe extern "efiapi" fn(this: *mut Gop, buffer: *mut c_void, op: u32, sx: usize, sy: usize, dx: usize, dy: usize,
+                                       w: usize, h: usize, delta: usize) -> Status,
+    pub mode: *mut GopMode,
+}
+
+// ---- simple file system / file protocol ----
+pub const FILE_INFO_GUID: Guid = Guid { a: 0x09576e92, b: 0x6d3f, c: 0x11d2, d: [0x8E, 0x39, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B] };
+pub const FILE_MODE_READ: u64 = 1;
+pub const FILE_MODE_WRITE: u64 = 2;
+pub const FILE_MODE_CREATE: u64 = 1 << 63;
+pub const FILE_DIRECTORY: u64 = 0x10;
+
+#[repr(C)]
+pub struct FileProtocol {
+    pub revision: u64,
+    pub open: unsafe extern "efiapi" fn(*mut FileProtocol, *mut *mut FileProtocol, *const u16, mode: u64, attrs: u64) -> Status,
+    pub close: unsafe extern "efiapi" fn(*mut FileProtocol) -> Status,
+    pub delete: unsafe extern "efiapi" fn(*mut FileProtocol) -> Status,
+    pub read: unsafe extern "efiapi" fn(*mut FileProtocol, *mut usize, *mut u8) -> Status,
+    pub write: unsafe extern "efiapi" fn(*mut FileProtocol, *mut usize, *const u8) -> Status,
+    pub get_position: unsafe extern "efiapi" fn(*mut FileProtocol, *mut u64) -> Status,
+    pub set_position: unsafe extern "efiapi" fn(*mut FileProtocol, u64) -> Status,
+    pub get_info: unsafe extern "efiapi" fn(*mut FileProtocol, *const Guid, *mut usize, *mut u8) -> Status,
+    pub set_info: unsafe extern "efiapi" fn(*mut FileProtocol, *const Guid, usize, *const u8) -> Status,
+    pub flush: unsafe extern "efiapi" fn(*mut FileProtocol) -> Status,
+}
+#[repr(C)]
+pub struct SimpleFileSystem {
+    pub revision: u64,
+    pub open_volume: unsafe extern "efiapi" fn(*mut SimpleFileSystem, *mut *mut FileProtocol) -> Status,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct EfiTime { pub year: u16, pub month: u8, pub day: u8, pub hour: u8, pub minute: u8, pub second: u8, pub pad1: u8,
+                     pub nanosecond: u32, pub timezone: i16, pub daylight: u8, pub pad2: u8 }
+/// EFI_FILE_INFO: this header, then the UCS-2 file name (NUL terminated).
+#[repr(C)]
+pub struct FileInfoHeader {
+    pub size: u64, pub file_size: u64, pub physical_size: u64, pub create: EfiTime, pub access: EfiTime, pub modify: EfiTime, pub attribute: u64,
+}
+pub const FILE_INFO_NAME_OFFSET: usize = core::mem::size_of::<FileInfoHeader>();
+
+pub const WARN_DELETE_FAILURE: Status = 1;
+pub const INVALID_PARAMETER: Status = ERR | 2;
+pub const BUFFER_TOO_SMALL: Status = ERR | 5;
+pub const WRITE_PROTECTED: Status = ERR | 8;
+pub const VOLUME_FULL: Status = ERR | 11;
+pub const ACCESS_DENIED: Status = ERR | 15;
 
 type Fp = *mut c_void; // a function we do not use yet: keeps the table layout exact
 
