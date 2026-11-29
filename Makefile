@@ -388,7 +388,7 @@ rust:
 	if command -v cargo >/dev/null 2>&1; then cd rust && cargo build --release --target aarch64-unknown-uefi; \
 	else echo "rust: cargo not found, skipping (see docs/RUST.md)"; fi
 
-# Host tests of the Rust crates (run on the Mac, not on the UEFI target): the software console, the file API and the
+# Host tests of the Rust crates (run on the Mac, not on the UEFI target): the software console, the GUI library and clients, the file API and the
 # file manager against real temp directories, including the C nc golden files. Skipped with a note without cargo.
 .PHONY: test-rust rust-test
 test: test-rust
@@ -397,7 +397,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (cd rust && cargo test -p nova-fs -p nova-tui -p rnc-core) > $(BUILD)/rust-test.log 2>&1; then \
-	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-fs, nova-tui software console, rnc file manager; C nc golden files): OK"; \
+	  if (cd rust && cargo test -p nova-fs -p nova-tui -p rnc-core -p nova-gui -p nova-clients) > $(BUILD)/rust-test.log 2>&1; then \
+	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-fs, nova-tui software console, rnc file manager, nova-gui + desktop clients; C golden files and C pixel hashes): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi

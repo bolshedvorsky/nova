@@ -70,6 +70,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Step 2: `nova-tui` software console, `nova-fs`, `nova-rt::fs`, `rnc` file manager (full screen) | built and host-tested; VM check pending, then rename `rnc` to `nc` and delete `apps/nc` |
 | Software console follow-ups: `nova-gui`-style windows reuse the same font; scrollback; mixed single/double box glyphs; bigger fonts than 5x7 scaled | idea |
 | Share the file API with the POSIX layer (one `Fs` for C and Rust) | idea |
+| Phase 3C: `nova-gui` + `nova-clients`, programs `rclock rcalc rterminal rlogwin rprogman` (pixel-identical to the C clients, host-tested) | built and host-tested; VM check pending, then rename and delete the C clients |
+| GUI follow-ups: Terminal as one `Gui` window per tab, scrollback search; Program Manager `[Launch]` table also for non-`@` names; cursor blink from the service clock | idea |
 | Steps 3-6: editors, logview, cc/run, GUI clients and games, kernel, drop libc | later (see docs/RUST.md) |
 
 ### POSIX

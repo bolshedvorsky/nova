@@ -72,6 +72,30 @@ file protocol and the services calls can only be checked here. `rnc` is installe
 9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
 10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
 
+## Rust desktop clients (`rprogman`, `rclock`, `rcalc`, `rterminal`, `rlogwin`) on the VM
+Host tests (`make test`) draw every client into memory and compare the pixels with the C clients (FNV hashes made from
+`apps/*.c` by `rust/nova-clients/tests/reference/gen.sh`), replay the C scenarios (menus, ini, terminal session) and drive
+each client with keys and mouse on a fake GUI service. What only the VM can show: the real service, the mouse, the RTC, the
+firmware file protocol. `scripts/make-disk.sh` copies the `r*.efi` files to `/apps` (power the VM off first); the C clients stay.
+1. `gui` starts the C desktop. In Program Manager run `Run...` (File menu) and type `@rclock`, then `@rcalc`, `@rterminal`,
+   `@rlogwin`: each opens its window (Clock at 420,60, Calculator at 200,80, Terminal at 60,50, Log Console at 40,30) with
+   the same look as the C twin (compare side by side with `@clock`, `@calc`, ...). Starting one twice raises the window.
+2. Clock: hands move once a second, digital time and date (RTC) match `time`/`date`; Esc and the close gadget close it.
+3. Calculator: mouse presses show the pushed look and fire on release over the same button, a press released elsewhere does
+   nothing; keys 0-9 + - * / = % . , Enter, Backspace, Esc (C), Del (CE), `q` sqrt, `r` 1/x, `n` +/-; MS/MR/M+/MC show an `M`.
+4. Terminal: `ver`, `dir`, `echo hi`, `cd apps`, `cd ..`, `cls`, Up/Down history, Left/Right/Home/End/Del/Esc editing,
+   PgUp/PgDn scrollback, resize the window (the grid follows), `nc` and `edit x.txt` leave the desktop and come back,
+   `exit` closes. Long output wraps at the window width.
+5. Log Console: lines appear while you work in other windows, keys `1`..`6`, `f`/`F`, Space, `c`, Up/Down/PgUp/PgDn/Home/End,
+   mouse buttons (left = next, right = previous), the scroll bar pages; Clear empties the kernel log too (`log` shows it).
+6. Program Manager in Rust: the `gui` command always starts `/apps/progman.efi`, so back the C one up and swap (`copy /apps/progman.efi
+   /apps/progman_c.efi`, then `copy /apps/rprogman.efi /apps/progman.efi`; reverse it afterwards), then `gui`: groups tiled as in C, menus (F10, mouse hover and accelerators), Run/About/Exit dialogs, double click
+   and Enter start items, minimise/maximise/drag group windows, Window > Tile/Cascade, Tab cycles, `/progman.ini` extra groups
+   and items appear, `[Launch]` aliases (`clock=rclock`) start the Rust programs, games (`apps/doom`, `winmine`) return to the
+   desktop without "Press any key".
+7. Mouse works in every window; typing goes to the focused window only; after leaving the desktop (`Exit Nova`) the shell
+   prompt is clean.
+
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
 change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:

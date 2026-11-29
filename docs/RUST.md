@@ -4,7 +4,7 @@ Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unk
 `nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
 **Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
 `nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
-once the VM checklist in [TESTING.md](TESTING.md) passes). Next: step 3. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Phase 3C (GUI clients) built and host-tested, waiting for the VM check**: `nova-gui`, `nova-clients`, `rclock`, `rcalc`, `rterminal`, `rlogwin`, `rprogman` (see below). Next: the other phase 3 parts, then phase 4. Build with `make rust` (also part of
 `make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
@@ -102,6 +102,39 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 - Copy/move/delete use the entry data of the directory listing (size, directory flag) instead of a `stat` per entry.
 - `rename` onto an existing name is refused by `StdFs` like on FAT; the case-only rename path therefore also runs on a
   case-sensitive host (the C `nc_case` tests were skipped there).
+
+## Done: phase 3C, the GUI client library and the desktop clients (waiting for the VM check)
+Crates: `nova-sys::gui` (the `NovaGui` table, events, surfaces and the services v4 log record, exact C layout, checked against
+`gui.h`/`services.h` by `rust/nova-gui/tests/abi.rs`), `nova-gui` (traits `Gui`, `Host`, `LogSource`; `Event` enum; `Surface`
+trait with the clipped primitives and the 5x7 text of `gfx.c`, font shared from `nova-tui`; `Look`: bevels, buttons, sunken
+fields, frames, system/min/max gadgets, the 12 program icons, the pointer; `UefiGui`/`UefiHost`/`UefiLog` backends where all
+`unsafe` lives; `FakeGui`/`FakeHost`/`FakeLog` with real pixel buffers for host tests), `nova-clients` (the five clients as
+libraries generic over those traits, shared `Client` trait and run loop) and one thin program crate each:
+`rclock.efi`, `rcalc.efi`, `rterminal.efi`, `rlogwin.efi`, `rprogman.efi` (19-66 KB).
+- **Oracle**: `rust/nova-clients/tests/reference/` builds the C clients (`apps/*.c`, `src/gui/gfx.c`) with the host compiler for
+  fixed states and prints FNV-1a hashes of their surfaces (`gen.sh` -> `c_hashes.txt`, committed). The Rust tests render the same
+  states and require **identical hashes**: 6 clock faces, 7 calculator states, 12 Program Manager desktops (menus, dialogs, tile,
+  clicks), 7 terminal states (editing, scrollback, wrap, resize), 7 log console states. All match bit for bit.
+- **Scenarios**: the C scripts `gui_menu`, `gui_ini`, `gui_look`, `gui_term` are replayed (same token language) and compared with the
+  golden files (state blocks, `|` text grids, console commands); calculator cases of `gui_calc` (mouse and keys), clock times of
+  `gui_clock`; launching, `!` prefix for games, double-click timing, minimise/maximise/drag, dialogs, log filters/follow/clear.
+- `make test` runs 101 Rust tests in total (nova-gui 10, nova-clients 40, plus steps 1-2).
+- **Launch names**: `@clock`, `@calc`, `@terminal`, `@logwin` resolve to `/apps/<name>` (service tries `.efi`). The built-in default
+  desktop is an ini text (`nova_clients::ini::DEFAULT_INI`) with a `[Launch]` table; `/progman.ini` may contain
+  `[Launch]` `clock=rclock` (any `name=program`) to start the Rust twins; nothing changes by default.
+
+### Differences from the C clients (all deliberate or unavoidable)
+- Program Manager defers commands chosen inside an event until the event is handled (needs the GUI object); the order of effects is the same.
+- The Run dialog caret blinks from the service clock on every wake-up (C used the time of the last event, so it froze without input).
+- Terminal: `cd` checks the directory through the file protocol (`Host::is_dir`) and resolves `.`/`..`; the C one used libc `chdir`.
+  Output bytes > 126 print `?` (as C). The terminal needs the 32 KiB capture buffer per command (heap, not static).
+- Log Console: its own model (`logmodel.rs`, no shared code with the Rust log viewer); `Esc` closes like C; tick polls every 200 ms.
+- Windows have no fixed arrays (groups still limited to 14 windows and 16 items per group, captions 27 and commands 79 characters, as C).
+- Calculator uses `f64` formatting as the C code (12 digits, at most 8 decimals); the display text is identical for all tested inputs.
+
+### Limits
+- Only the pieces that talk to the kernel (`UefiGui`, `UefiHost`, `UefiLog`, RTC read) are not host-testable: VM checklist in TESTING.md.
+- The kernel service is still C; a Rust client cannot be tested against the real window manager on the host.
 
 ## What the owner needed to do (done)
 Install the toolchain (a few minutes, no sudo):
