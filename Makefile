@@ -53,11 +53,6 @@ test:
 
 	$(HOSTCC) -o $(BUILD)/hostdisplay tests/host_display.c src/kernel/display.c src/fs/fs.c src/kernel/cmd.c
 	$(BUILD)/hostdisplay | diff - tests/cases/display.expected && echo "display (mode command): OK"
-	$(HOSTCC) -o $(BUILD)/hostgui tests/host_gui.c src/gui/gfx.c src/fs/fs.c src/kernel/cmd.c
-	@mkdir -p $(BUILD)/gui
-	@for t in look launch win calc clock menu; do $(BUILD)/hostgui tests/cases/gui_$$t.in $(BUILD)/gui | diff - tests/cases/gui_$$t.expected || exit 1; done
-	@$(BUILD)/hostgui tests/cases/gui_ini.in $(BUILD)/gui tests/cases/gui_progman.ini | diff - tests/cases/gui_ini.expected && echo "gui (desktop, mouse, menus, calculator, clock): OK"
-
 # Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
 # Typical use:   make everything && make run
 .PHONY: everything
@@ -272,3 +267,86 @@ test-winmine:
 	$(BUILD)/games/test_mlogic
 	$(WINMINE_HOST) -o $(BUILD)/games/test_mui games/minesweeper/test/test_ui.c games/minesweeper/app.c games/minesweeper/render.c games/minesweeper/mine.c games/minesweeper/platform_host.c
 	$(BUILD)/games/test_mui $(BUILD)/games/mshots
+
+# ---- the GUI service and its clients -------------------------------------------------------------------------------
+# The window service lives in the kernel (src/gui: wm.c, task.c, gfx.c). The desktop programs are separate EFI programs in
+# /apps that talk to it through nova/gui.h: progman (Program Manager), clock, calc, terminal. They draw with the same gfx.c
+# (compiled again for the library build) and find the service through libs/gui/guicli.c.
+GUICLI    := $(BUILD)/guicli/guicli.a
+GUI_INC   := -Isrc/gui -Ilibs/gui
+GUI_EFIS  := $(BUILD)/apps/progman.efi $(BUILD)/apps/clock.efi $(BUILD)/apps/calc.efi $(BUILD)/apps/terminal.efi
+.PHONY: guiapps
+guiapps: $(GUI_EFIS)
+all: $(GUI_EFIS)
+disk: $(GUI_EFIS)
+
+$(BUILD)/guicli/gfx.o: src/gui/gfx.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) $(GUI_INC) -c $< -o $@
+$(BUILD)/guicli/guicli.o: libs/gui/guicli.c libs/gui/guicli.h $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) $(GUI_INC) -c $< -o $@
+$(GUICLI): $(BUILD)/guicli/gfx.o $(BUILD)/guicli/guicli.o
+	@rm -f $@
+	$(LLVM_AR) rcs $@ $^
+$(BUILD)/guiapps/%.o: apps/%.c src/gui/gfx.h libs/gui/guicli.h $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) $(GUI_INC) -c $< -o $@
+$(BUILD)/apps/progman.efi: $(BUILD)/guiapps/progman/progman.o $(GUICLI) $(LIBC)
+	@mkdir -p $(@D)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/clock.efi: $(BUILD)/guiapps/clock/clock.o $(GUICLI) $(LIBC)
+	@mkdir -p $(@D)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/calc.efi: $(BUILD)/guiapps/calc/calc.o $(GUICLI) $(LIBC)
+	@mkdir -p $(@D)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/terminal.efi: $(BUILD)/guiapps/terminal/terminal.o $(GUICLI) $(LIBC)
+	@mkdir -p $(@D)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+
+# Host tests of the GUI service: the service, the cooperative tasks and the real client programs run natively against a fake
+# display with scripted pointer, keys and time (tests/host_gui.c); each client's main() gets a new name. PNG frames go to
+# build/gui/. tests/cases/gui_*.in are the scripts, gui_*.expected the expected console output.
+HOSTGUI := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers -DNOVA_HOST_TEST -Itests/hostinc -Ilibs/gui -Isrc/gui -Isrc/kernel
+HOSTGUI_OBJS := $(BUILD)/guihost/host_gui.o $(BUILD)/guihost/host_gui_clients.o $(BUILD)/guihost/wm.o $(BUILD)/guihost/task.o \
+                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o
+$(BUILD)/guihost/host_gui.o: tests/host_gui.c src/gui/wm.h src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/host_gui_clients.o: tests/host_gui_clients.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/wm.o: src/gui/wm.c src/gui/wm.h src/gui/gfx.h src/gui/task.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/task.o: src/gui/task.c src/gui/task.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/gfx.o: src/gui/gfx.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/progman.o: apps/progman/progman.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -Dmain=progman_main -Dfopen=host_fopen -c $< -o $@
+$(BUILD)/guihost/clock.o: apps/clock/clock.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -Dmain=clock_main -c $< -o $@
+$(BUILD)/guihost/calc.o: apps/calc/calc.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -Dmain=calc_main -c $< -o $@
+$(BUILD)/guihost/terminal.o: apps/terminal/terminal.c src/gui/gfx.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -Dmain=terminal_main -Dgetcwd=host_getcwd -Dchdir=host_chdir -c $< -o $@
+$(BUILD)/guihost/hostgui: $(HOSTGUI_OBJS)
+	$(HOSTGUI) -o $@ $^
+
+.PHONY: test-gui
+test: test-gui
+test-gui: $(BUILD)/guihost/hostgui
+	@mkdir -p $(BUILD)/gui
+	@for t in look launch win calc clock menu; do $(BUILD)/guihost/hostgui tests/cases/gui_$$t.in $(BUILD)/gui progman | diff - tests/cases/gui_$$t.expected || exit 1; done
+	@$(BUILD)/guihost/hostgui tests/cases/gui_ini.in $(BUILD)/gui progman tests/cases/gui_progman.ini | diff - tests/cases/gui_ini.expected || exit 1
+	@echo "gui service + Program Manager, Clock, Calculator (desktop, mouse, menus, calculator, clock): OK"
+	@$(BUILD)/guihost/hostgui tests/cases/gui_wm.in $(BUILD)/gui testa | diff - tests/cases/gui_wm.expected && echo "gui service (two clients: focus, raise, overlap, drag, resize, close, routing, full screen): OK"
+	@$(BUILD)/guihost/hostgui tests/cases/gui_term.in $(BUILD)/gui terminal | diff - tests/cases/gui_term.expected && echo "terminal (commands, history, scrollback, cd, wrapping): OK"

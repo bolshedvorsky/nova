@@ -57,3 +57,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 46 | Let's carry on | edit/nano/nc migrated to /apps (merged, VM-checked); cc migration and GUI service next |
 | 47 | Review the Pintos reference guide (appendix A) for concepts useful to Nova | Assessment added to docs/DIRECTIONS.md ("Ideas from Pintos") |
 | 48 | Maintain a reference doc with ideas and future actions; document key concepts | docs/IDEAS.md (key concepts + idea backlog), linked from README and DIRECTIONS |
+| 49 | GUI service v1 (windows, event queues, tasks) with Program Manager, Clock, Calculator as clients, and a windowed Terminal | src/gui (wm.c, task.c), nova/gui.h, apps/{progman,clock,calc,terminal}; host tests gui_*.in |

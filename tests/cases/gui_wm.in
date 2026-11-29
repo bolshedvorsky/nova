@@ -1,0 +1,42 @@
+# window service with two fake clients: Alpha (the shell client) and Beta
+<state><png boot>
+# keys go to the focused window (Alpha)
+x
+# Alpha starts Beta; the new window is raised and focused (Alpha loses focus)
+b<wait 50>
+<state><png two_windows>
+y
+# click into Alpha's visible area: raise + focus; mouse and button events carry client coordinates
+<click 40,80><state><png alpha_raised>
+z
+# the right button is a plain button event for the window under the pointer
+<rclick 60,100>
+# click into Beta where it sticks out: Beta comes to the front; the event is relative to Beta's client area
+<click 280,150><state><png beta_raised>
+# drag Beta by its title bar: the service moves it, the client gets no event
+<drag 200,100,260,160><state><png beta_moved>
+# drag Alpha's title bar upward: clamped at the screen edge
+<drag 100,56,100,0><state>
+# resize Beta at its bottom-right corner: the client gets a resize event and repaints
+<drag 366,274,400,300><state><png beta_resized>
+# paint a dot in Beta
+<click 300,200><png beta_dot>
+# maximise Beta with its button, restore with the same button
+<click 389,162><state><png beta_maximised>
+<click 627,10><state>
+# minimise Alpha: its icon sits at the bottom right; a double click restores it
+<click 215,12><state><png alpha_minimised>
+<dbl 600,365><state>
+# Beta opens an exclusive full-screen window: only it is shown, keys and mouse go to it; Esc leaves
+<click 300,200>
+g<wait 50>
+<state><png fullscreen>
+<mv 10,20>h<esc><wait 50>
+<state><png after_fullscreen>
+# the console path: Alpha leaves graphics, runs a command, comes back
+<click 40,60>
+c<wait 50>
+# the system menu of Alpha: Minimize, then restore it through the menu of its icon is not possible, so close instead:
+# a double click on the system gadget asks Alpha to close; Alpha is the shell client, so the desktop ends
+<dbl 32,12>
+<wait 100>

@@ -1,9 +1,14 @@
 # launching: double click, Enter, Tab + arrows, Run dialog, nested prompt
 <dbl 42,79>
 <state>
-<dbl 118,79>
+# Command Prompt opens the Terminal window (a client); double click on its system gadget closes it again
+<dbl 118,79><wait 50>
+<state>
+<dbl 72,62>
+<state>
 # Enter launches the selected icon of the active window (Main, first icon)
-<enter>
+<enter><wait 50>
+<dbl 72,62>
 # Tab -> Accessories (the Clock is selected: it opens a window, no dos_exec)
 <tab><enter>
 <state>

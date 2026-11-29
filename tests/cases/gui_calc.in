@@ -41,7 +41,7 @@
 <state>
 # the minimise button iconises the calculator; double click on its icon brings it back
 <click 406,92><state>
-# Window > Tile leaves room for the icon row (windows would cover it)
+# Window > Tile; the service keeps minimised client icons at the bottom right, double click restores
 <f10><right><right><down><enter>
-<dbl 38,365>
+<dbl 600,365>
 <state>

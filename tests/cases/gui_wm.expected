@@ -1,0 +1,119 @@
+[gfx_open]
+[Alpha] focus gained
+state: t=10
+  Alpha        app   at 20,50 size 208x146 focused
+[png boot]
+[Alpha] key scan=0 char=120
+[Alpha] key scan=0 char=98
+[Alpha] launch Beta -> 0
+[Beta] focus gained
+[Alpha] focus lost
+state: t=80
+  Alpha        app   at 20,50 size 208x146
+  Beta         app   at 120,90 size 188x126 focused
+[png two_windows]
+[Beta] key scan=0 char=121
+[Alpha] mouse 16,8 buttons=0
+[Alpha] button 16,8 now=1 changed=1
+[Alpha] focus gained
+[Beta] focus lost
+[Alpha] button 16,8 now=0 changed=1
+state: t=130
+  Beta         app   at 120,90 size 188x126
+  Alpha        app   at 20,50 size 208x146 focused
+[png alpha_raised]
+[Alpha] key scan=0 char=122
+[Alpha] mouse 36,28 buttons=0
+[Alpha] button 36,28 now=2 changed=2
+[Alpha] button 36,28 now=0 changed=2
+[Beta] mouse 156,38 buttons=0
+[Alpha] focus lost
+[Beta] button 156,38 now=1 changed=1
+[Beta] focus gained
+[Beta] button 156,38 now=0 changed=1
+state: t=210
+  Alpha        app   at 20,50 size 208x146
+  Beta         app   at 120,90 size 188x126 focused
+[png beta_raised]
+state: t=280
+  Alpha        app   at 20,50 size 208x146
+  Beta         app   at 180,150 size 188x126 focused
+[png beta_moved]
+[Alpha] focus gained
+[Beta] focus lost
+state: t=350
+  Beta         app   at 180,150 size 188x126
+  Alpha        app   at 20,0 size 208x146 focused
+[Alpha] focus lost
+[Beta] focus gained
+[Beta] resize 188x106
+[Beta] resize 197x113
+[Beta] resize 205x119
+[Beta] resize 214x126
+state: t=420
+  Alpha        app   at 20,0 size 208x146
+  Beta         app   at 180,150 size 222x152 focused
+[png beta_resized]
+[Beta] mouse 116,28 buttons=0
+[Beta] button 116,28 now=1 changed=1
+[Beta] button 116,28 now=0 changed=1
+[png beta_dot]
+[Beta] resize 632x374
+state: t=480
+  Alpha        app   at 20,0 size 208x146
+  Beta         app   at 0,0 size 640x400 max focused
+[png beta_maximised]
+[Beta] resize 214x126
+state: t=510
+  Alpha        app   at 20,0 size 208x146
+  Beta         app   at 180,150 size 222x152 focused
+[Alpha] focus gained
+[Beta] focus lost
+[Alpha] focus lost
+[Beta] focus gained
+state: t=540
+  Beta         app   at 180,150 size 222x152 focused
+  Alpha        app   at 20,0 size 208x146 min
+[png alpha_minimised]
+[Alpha] focus gained
+[Beta] focus lost
+state: t=720
+  Beta         app   at 180,150 size 222x152
+  Alpha        app   at 20,0 size 208x146 focused
+[Beta] mouse 116,28 buttons=0
+[Alpha] focus lost
+[Beta] button 116,28 now=1 changed=1
+[Beta] focus gained
+[Beta] button 116,28 now=0 changed=1
+[Beta] key scan=0 char=103
+[Beta] focus lost
+[Game] focus gained
+state: t=820
+  Alpha        app   at 20,0 size 208x146
+  Beta         app   at 180,150 size 222x152
+  Game         app   at 0,0 size 640x400 focused fullscreen
+[png fullscreen]
+[Game] mouse 10,20 buttons=0
+[Game] key scan=0 char=104
+[Game] key scan=23 char=0
+[Beta] focus gained
+state: t=900
+  Alpha        app   at 20,0 size 208x146
+  Beta         app   at 180,150 size 222x152 focused
+[png after_fullscreen]
+[Alpha] mouse 16,38 buttons=0
+[Alpha] button 16,38 now=1 changed=1
+[Alpha] focus gained
+[Beta] focus lost
+[Alpha] button 16,38 now=0 changed=1
+[Alpha] key scan=0 char=99
+[gfx_close]
+[dos_exec echo hello]
+
+Press any key to return to the desktop...[gfx_open]
+[Alpha] console status 0
+[Alpha] close request
+[Beta] focus gained
+[Beta] close request
+[gfx_close]
+[gui returned]

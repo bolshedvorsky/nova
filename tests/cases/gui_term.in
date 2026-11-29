@@ -1,0 +1,33 @@
+# Terminal: commands through run_command, line editing, history, cd, scrollback, wrapping, console programs
+<png start>
+<text>
+ver<enter>echo hello world<enter>dir<enter>
+<text><png commands>
+# unknown commands report the shell's message; cd is handled by the terminal
+bad<enter>cd apps<enter>cd<enter>cd nosuch<enter>cd ..<enter>
+<text>
+# long output goes to the scrollback; PgUp / PgDn scroll it
+long<enter>
+<text>
+<pgup><pgup><text><png scrolled>
+<pgdn><pgdn><pgdn><pgdn>
+# history with the cursor keys, and line editing (left, backspace, home, delete, insert in the middle)
+<up><up><text>
+<enter>
+echo abcd<left><left><bs>X<home><del>Y<end>!<text>
+<enter>
+<esc>this is cleared<esc>
+# output wider than the window wraps
+wide<enter>
+<text><png wrapped>
+cls<enter>
+<text>
+# programs that need the whole screen run on the console through the service
+nc<enter>
+echo back<enter>
+<text>
+# the window can be resized: the grid follows
+<drag 520,300,600,380>
+<png resized>
+exit<enter>
+<wait 100>
