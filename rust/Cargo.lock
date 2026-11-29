@@ -31,6 +31,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "realms-core"
+version = "0.1.0"
+
+[[package]]
 name = "rhello"
 version = "0.1.0"
 dependencies = [
