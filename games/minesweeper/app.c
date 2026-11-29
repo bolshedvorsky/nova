@@ -328,12 +328,16 @@ int app_frame(const Input *in, unsigned now) {
             int k = in->keys[i];
             if (k == K_F2) { new_game(); menu = -1; continue; }
             if (k == K_F10) { if (menu >= 0) { menu = -1; menu_sel = -1; } else { menu = 0; menu_sel = next_item(0, -1, 1); } cur_x = -1; dirty = 1; continue; }
+            if (k == K_ESC && menu < 0) { quit = 1; continue; }          /* nothing open: Esc leaves the game */
             if (menu >= 0) menu_key(k, now);
             else if (dlg < 0) board_key(k, now);
             if (dlg >= 0) break;
         }
         if (dlg < 0) {
-            if (in->buttons != pbuttons || moved) {
+            /* the window's close box (control-menu box, top left): a click leaves the game */
+            if ((in->buttons & 1) && !(pbuttons & 1) && menu < 0 &&
+                in_rect(in->mx - win_x, in->my - win_y, lay.sys_x, lay.sys_y, 18, 18)) quit = 1;
+            else if (in->buttons != pbuttons || moved) {
                 if (moved || in->buttons) { if (cur_x >= 0 && (in->buttons || moved) && pmx >= 0) { cur_x = cur_y = -1; dirty = 1; } }
                 if (menu >= 0 || ((in->buttons & 1) && !(pbuttons & 1) && ms_menubar_hit(&lay, in->mx - win_x, in->my - win_y) >= 0 && !locked)) menu_mouse(in, now);
                 else board_mouse(in, now);

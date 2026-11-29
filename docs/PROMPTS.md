@@ -68,3 +68,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 57 | Add logging to the operating system so I can explore it myself | logging subsystem (agent running) |
 | 58 | Usual log levels (critical, error, debug, verbose...) for various logs | per-facility levels (agent running) |
 | 59 | Be able to see the logs in a log console | log viewer programs (agent running) |
+| 60 | Can't exit Minesweeper / close window; exit should return straight to the desktop | close box click and Esc quit the game; desktop skips "Press any key" after full-screen games (winmine, realms, doom) |
+| 61 | The file manager also needs to use the full screen when active | software text console in libs/tui (planned) |
+| 62 | Happy with the overall state; rewrite everything in Rust (offered to install the compiler) | Rust migration plan (docs/RUST.md) |

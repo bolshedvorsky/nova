@@ -441,6 +441,18 @@ static void draw_dialog(void) {
 /* ---- launching ---- */
 static void reset_input(void) { press.type = P_NONE; mbtn = 0; menu_open = -1; dirty = 1; }
 
+/* Full-screen graphical programs (games): the desktop returns to itself right after they exit, no "Press any key". */
+static int is_graphical(const char *cmd) {
+    const char *b = cmd;
+    for (const char *p = cmd; *p && *p != ' '; p++) if (*p == '/' || *p == '\\') b = p + 1;
+    static const char *const names[] = { "winmine", "realms", "doom" };
+    for (int i = 0; i < 3; i++) {
+        int n = 0; while (names[i][n] && ((b[n] | 32) == names[i][n])) n++;
+        if (!names[i][n] && (b[n] == 0 || b[n] == ' ' || b[n] == '.')) return 1;
+    }
+    return 0;
+}
+
 /* "@name" starts /apps/name.efi as a client window (one instance), anything else runs on the text console. */
 static void run_command(const char *cmd) {
     while (*cmd == ' ') cmd++;
@@ -449,7 +461,12 @@ static void run_command(const char *cmd) {
     char name[40]; int n = 0;
     if (*cmd == '@') cmd++;
     else if (seqi(cmd, "clock") || seqi(cmd, "calc") || seqi(cmd, "calculator") || seqi(cmd, "terminal")) { }
-    else { gui->run_console(cmd); reset_input(); return; }
+    else {
+        char line[160];
+        if (is_graphical(cmd)) { snprintf(line, sizeof line, "!%s", cmd); gui->run_console(line); }
+        else gui->run_console(cmd);
+        reset_input(); return;
+    }
     while (*cmd && *cmd != ' ' && n < 30) name[n++] = *cmd++;
     name[n] = 0;
     if (seqi(name, "calculator")) scpy(name, "calc", sizeof name);

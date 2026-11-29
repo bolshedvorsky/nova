@@ -504,16 +504,20 @@ static int api_launch(const char *path, const char *cmd, unsigned flags) {
     return task_new(path, cmd, 0) ? 0 : -E_NOMEM;
 }
 
-/* Leave graphics, run a command on the text console, wait for a key (except for a nested prompt), come back. */
+/* Leave graphics, run a command on the text console, wait for a key (except for a nested prompt), come back.
+ * A leading '!' marks a full-screen graphical program (game): it cleans up its own screen, so on a clean exit (status 0)
+ * the desktop comes straight back without "Press any key"; a failing program still pauses so its message can be read. */
 static int api_run_console(const char *cmd) {
     int w, h;
     while (*cmd == ' ') cmd++;
+    int quiet = *cmd == '!';
+    if (quiet) cmd++;
     if (!*cmd) return 0;
     os_gfx_close();
     dos_exec(cmd);
     int status = dos_status;
     int nested = lc(cmd[0]) == 'c' && lc(cmd[1]) == 'o' && lc(cmd[2]) == 'm' && lc(cmd[3]) == 'm' && lc(cmd[4]) == 'a';
-    if (!nested) { puts_("\nPress any key to return to the desktop..."); u16 sc; os_readkey(&sc); }
+    if (!nested && !(quiet && status == 0)) { puts_("\nPress any key to return to the desktop..."); u16 sc; os_readkey(&sc); }
     if (!os_gfx_open(&w, &h)) shutting = 1;          /* no graphics any more: end the session */
     press.type = P_NONE; mbtn = 0; capture = -1; drag.win = -1; sys_win = -1; dirty = 1;
     return status;

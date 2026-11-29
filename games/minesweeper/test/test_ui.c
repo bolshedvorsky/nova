@@ -222,6 +222,16 @@ int main(int argc, char **argv) {
     last_flags = 0; key(K_F10); key('x');
     CHECK((last_flags & APP_QUIT) != 0, "Exit returns APP_QUIT");
 
+    /* leaving the game: close box click, Esc (only when nothing is open) */
+    app_init(1); frames(2);
+    last_flags = 0; lclick(app_layout()->sys_x + 9, app_layout()->sys_y + 9);
+    CHECK((last_flags & APP_QUIT) != 0, "click on the close box returns APP_QUIT");
+    app_init(1); frames(2);
+    last_flags = 0; key(K_F10); key(K_ESC);
+    CHECK((last_flags & APP_QUIT) == 0 && app_menu() == -1, "Esc with a menu open only closes the menu");
+    last_flags = 0; key(K_ESC);
+    CHECK((last_flags & APP_QUIT) != 0, "Esc with nothing open returns APP_QUIT");
+
     /* persistence + unwritable file */
     app_init(1); CHECK(app_best()->time[0] == 999, "reset times persisted");
     app_set_ini("/nonexistent-dir/none.ini"); app_init(1);
