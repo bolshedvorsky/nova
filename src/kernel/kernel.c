@@ -179,6 +179,47 @@ static int  gfx_lw, gfx_lh, gfx_scale, gfx_ox, gfx_oy;       /* logical size, in
 static u32 *gfx_big; static UINTN gfx_big_n;                  /* scaled copy of the frame, allocated once */
 static int  ptr_x, ptr_y, ptr_b;                              /* pointer state in logical pixels */
 
+/* ---- USB HID tablet read directly through EFI_USB_IO_PROTOCOL ----------------------------------------------------
+ * The VirtualBox USB tablet is a HID device WITHOUT the boot protocol (class 3, subclass 0, protocol 0). The firmware's
+ * pointer drivers only bind boot-protocol mice, so nothing drives the tablet and the pointer protocols stay silent (the
+ * ones we can locate are empty shells from the console splitter). The firmware's USB bus driver still enumerates the
+ * device, so we start an asynchronous interrupt transfer ourselves and keep the latest report.
+ * Report layout (8 bytes, measured on the VM): [0] buttons (bit0 left, bit1 right, bit2 middle), [4..5] X and [6..7] Y,
+ * little endian, 0..0x7FFF over the whole screen. */
+static const EFI_GUID G_USBIO = {0x2B2F68D6, 0x0CD2, 0x44cf, {0x8E,0x8B,0xBB,0xA2,0x0B,0x1B,0x5B,0x75}};
+typedef struct { u8 len, type, num, alt, neps, cls, sub, proto, str; } USB_IF;
+typedef struct { u8 len, type, addr, attr; u16 maxpkt; u8 interval; } USB_EP;
+typedef EFI_STATUS (EFIAPI *USB_ASYNC_CB)(void *data, UINTN len, void *ctx, u32 result);
+static volatile u32 tab_x, tab_y, tab_b, tab_seq;       /* written by the transfer callback, read by os_pointer */
+static u32 tab_last_seq; static int tab_started;
+
+static EFI_STATUS EFIAPI tab_callback(void *data, UINTN len, void *ctx, u32 result) {
+    const u8 *d = (const u8 *)data; (void)ctx;
+    if (result == 0 && d && len >= 8) { tab_b = d[0] & 7; tab_x = (u32)d[4] | ((u32)d[5] << 8); tab_y = (u32)d[6] | ((u32)d[7] << 8); tab_seq++; }
+    return 0;
+}
+
+/* Start reading every non-boot HID interface that has an interrupt IN endpoint (once). */
+static void tablet_start(void) {
+    EFI_BOOT_SERVICES *bs = ST->BootServices;
+    typedef EFI_STATUS (EFIAPI *LocBufFn)(int, const void *, void *, UINTN *, EFI_HANDLE **);
+    UINTN n = 0; EFI_HANDLE *h = NULL;
+    if (tab_started) return;
+    tab_started = 1;
+    if (((LocBufFn)bs->slots3[6])(2 /* ByProtocol */, &G_USBIO, NULL, &n, &h) || !h) return;
+    for (UINTN i = 0; i < n && !tab_seq; i++) {
+        void **io = NULL; USB_IF id; USB_EP ep; int found = 0;
+        if (bs->HandleProtocol(h[i], &G_USBIO, (void **)&io) || !io) continue;
+        if (((EFI_STATUS (EFIAPI *)(void *, USB_IF *))io[8])(io, &id) || id.cls != 3 || id.proto != 0) continue;   /* HID, no boot protocol */
+        for (u8 e = 0; e < id.neps && !found; e++)
+            if (((EFI_STATUS (EFIAPI *)(void *, u8, USB_EP *))io[9])(io, e, &ep) == 0 && (ep.addr & 0x80) && (ep.attr & 3) == 3) found = 1;
+        if (!found || ep.maxpkt < 8) continue;
+        /* AsyncInterruptTransfer(This, Endpoint, IsNewTransfer, PollingInterval ms, DataLength, Callback, Context) */
+        ((EFI_STATUS (EFIAPI *)(void *, u8, u8, UINTN, UINTN, USB_ASYNC_CB, void *))io[2])(io, ep.addr, 1, 8, ep.maxpkt, tab_callback, NULL);
+    }
+    bs->FreePool(h);
+}
+
 /* Find the graphics output and pointer devices. Returns 0 if there is no graphics. */
 int os_gfx_open(int *w, int *h) {
     EFI_BOOT_SERVICES *bs = ST->BootServices;
@@ -186,6 +227,7 @@ int os_gfx_open(int *w, int *h) {
     if (bs->LocateProtocol(&G_GOP, NULL, (void **)&gop) || !gop || !gop->Mode || !gop->Mode->Info) { gop = NULL; return 0; }
     if (bs->LocateProtocol(&G_APP, NULL, (void **)&absp)) absp = NULL;
     if (bs->LocateProtocol(&G_SPP, NULL, (void **)&relp)) relp = NULL;
+    tablet_start();                                                 /* USB tablet without boot protocol (VirtualBox) */
     gfx_lw = *w = 640; gfx_lh = *h = 400;
     int sw = (int)gop->Mode->Info->H, sh = (int)gop->Mode->Info->V;
     gfx_scale = sw / gfx_lw < sh / gfx_lh ? sw / gfx_lw : sh / gfx_lh;
@@ -283,6 +325,12 @@ int os_pointer(int *x, int *y, int *buttons, int w, int h) {
             ptr_x = clampi((sx - gfx_ox) / gfx_scale, 0, w - 1); ptr_y = clampi((sy - gfx_oy) / gfx_scale, 0, h - 1);
             ptr_b = (int)(a.buttons & 3); got = 1;
         }
+    }
+    if (tab_seq != tab_last_seq) {                                  /* new report from the directly driven USB tablet */
+        u32 tx = tab_x, ty = tab_y, tb = tab_b; tab_last_seq = tab_seq;
+        long long sx = (long long)tx * gop->Mode->Info->H / 0x8000, sy = (long long)ty * gop->Mode->Info->V / 0x8000;
+        ptr_x = clampi((sx - gfx_ox) / gfx_scale, 0, w - 1); ptr_y = clampi((sy - gfx_oy) / gfx_scale, 0, h - 1);
+        ptr_b = (int)(tb & 3); got = 1;
     }
     if (relp) {
         REL_STATE r;

@@ -15,6 +15,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 | Single-process model | programs run synchronously via `LoadImage/StartImage`; POSIX is emulated on top (vfork emulation, posix_spawn, no real fork) | `libs/libc`, `os_exec` |
 | Services protocol | a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`) the kernel installs so programs can call back: run command, capture output, fs rescan, GUI | `src/kernel/services.c`, `libs/libc/include/nova/services.h` |
 | RAM file store mirrored to FAT | `src/fs` keeps files in RAM; `disk.c` syncs with the FAT volume through UEFI file protocol; programs write through UEFI directly, then the kernel `disk_rescan`s | `src/fs`, `src/kernel/disk.c` |
+| Pointer input on VirtualBox | the tablet is a non-boot HID device (`80ee:0021`); firmware pointer drivers only bind boot-protocol mice, so the pointer protocols are empty console-splitter shells. Nova reads the tablet itself through `EFI_USB_IO_PROTOCOL` (8-byte reports: buttons, X, Y 0..0x7FFF) | `src/kernel/kernel.c` (`tablet_start`), `examples/probe.c` |
 | UEFI directory handle semantics | a directory handle keeps its read position; only a fresh `Open` or `SetPosition(0)` restarts. Forgetting this emptied the file store once. Host fakes must model it. | `tests/host_disk.c` |
 | libc (`libs/libc`) | freestanding C library for the target; tested against the host libc (renamed `nova_`) plus an object check forbidding unintended self-calls (compilers turn `sqrt`, `memcpy` loops into recursion) | `tests/check_libc_obj.sh` |
 | libs/tui | screen/keyboard layer for text apps on the UEFI console; paints the GOP framebuffer black on clear | `libs/tui` |
@@ -45,7 +46,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 ### GUI
 | Idea | Status | Notes |
 |---|---|---|
-| Mouse does not move in the desktop (owner report); firmware exposes 1 absolute (0..65536) + 1 simple pointer; `apps/probe` now enumerates all pointer handles and counts events | investigating | needs owner to run `apps/probe` while moving the mouse |
+| Mouse did not move: firmware has no driver for the VirtualBox USB tablet (HID without boot protocol); kernel now reads it via EFI_USB_IO async interrupt transfer | done (VM: move, click, double-click) | `apps/probe` shows the USB devices and raw reports |
+| Ghost second pointer image seen after a window closed under the pointer (cursor sprite not restored?) | next | seen in VM screenshot after double-clicking a system box |
 | Keyboard close/move for client windows (Alt+F4, Alt+Space system menu): Calculator can only be closed with the mouse today | next | found in VM test of GUI v1 |
 | Realms, Minesweeper, Doom as exclusive-surface clients instead of `run_console` | later | |
 | Interruptible Terminal commands; kill stragglers at session end | later | |

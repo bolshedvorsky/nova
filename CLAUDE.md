@@ -27,7 +27,7 @@ Nova is a hobby ARM64 UEFI operating system written in C, run in VirtualBox on m
   `./scripts/run-vbox.sh` boots the VM (about 55 s to the prompt). The VM must be powered off before updating the disk:
   `VBoxManage controlvm Nova poweroff`.
 - Drive the VM with `VBoxManage controlvm Nova keyboardputstring "text"` plus `keyboardputscancode 1c 9c` (Enter) and
-  `screenshotpng`. **The mouse cannot be injected from the CLI**; mouse behaviour must be tested by the owner.
+  `screenshotpng`. Mouse: VBoxManage cannot inject it, but `scripts/mouse.sh <guest_x> <guest_y> [click|dclick]` moves the real macOS cursor over the VM window (CGEvent; brings the VM to the front and moves the owner's cursor, so use it briefly). Guest coordinates are 1920x1200 pixels. `apps/probe` shows USB devices and raw pointer reports.
 - `scripts/capture.sh <label>` and `scripts/tour.sh` capture screenshots into `docs/screenshots/`.
 
 ## Toolchain facts that bite
@@ -38,6 +38,8 @@ Nova is a hobby ARM64 UEFI operating system written in C, run in VirtualBox on m
 - **UEFI directory handles keep their read position**; restart with a fresh `Open` or `SetPosition(0)`. Host fakes
   must model this (`tests/host_disk.c`).
 - zsh does not word-split unquoted variables: use bash scripts or `make`.
+- VirtualBox USB tablet is a non-boot HID device: the firmware does not drive it; the kernel reads it through EFI_USB_IO (see IDEAS.md).
+- `scripts/run-vbox.sh` attaches the disk and sets the tablet; starting the VM with a bare `VBoxManage startvm` can leave the disk detached ("No bootable option").
 - Text console is tied to the firmware grid; `mode WxH` changes the GOP resolution and Nova blanks the rest.
 - Never run `VBoxManage clonemedium` against the registered disk without a scratch dir and cleanup: a failed clone once
   emptied the VM registry (including another VM, `server`).

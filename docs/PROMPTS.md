@@ -63,3 +63,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 52 | Document the architecture in diagrams, to keep iterating | docs/ARCHITECTURE.md (Mermaid diagrams) |
 | 53 | Created the GitHub repo bolshedvorsky/nova so changes can be pushed | origin added, main pushed |
 | 54 | Track `.claude` where useful and add a CLAUDE.md with instructions | .gitignore narrowed to .claude/worktrees and settings.local.json; CLAUDE.md |
+| 55 | I tried to use the mouse, it doesn't work | root cause: firmware has no driver for the non-boot USB tablet; kernel reads it via EFI_USB_IO; verified by injecting mouse input from macOS (tools/mouse.c, scripts/mouse.sh) |

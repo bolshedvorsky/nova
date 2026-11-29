@@ -3,6 +3,7 @@
  * A raw-UEFI program: it uses libc for printf/main and <nova/uefi.h> for the firmware protocols.
  */
 #include <stdio.h>
+#include <string.h>
 #include <nova/uefi.h>
 
 static const EFI_GUID SPP = { 0x31878c87, 0x0b75, 0x11d5, { 0x9a, 0x4f, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d } };   /* simple pointer */
@@ -33,6 +34,65 @@ static int enumerate(const EFI_GUID *guid, Dev *d) {
     return cnt;
 }
 
+/* Like the UEFI shell's "connect -r": start drivers on every handle so USB HID devices that firmware left unbound get their
+ * pointer protocols. Returns how many handles were visited. */
+static int connect_all(void) {
+    typedef EFI_STATUS (*LocAllFn)(int, const EFI_GUID *, void *, u64 *, void ***);
+    typedef EFI_STATUS (*ConnFn)(void *, void *, void *, int);
+    u64 n = 0; void **h = NULL;
+    if (((LocAllFn)nova_st->bs->fn[36])(0 /* AllHandles */, NULL, NULL, &n, &h) || !h) return 0;
+    for (u64 i = 0; i < n; i++) ((ConnFn)nova_st->bs->fn[30])(h[i], NULL, NULL, 1);
+    return (int)n;
+}
+
+/* List every USB device the firmware enumerated (EFI_USB_IO_PROTOCOL): vendor:product and the HID class triple
+ * (class 3 = HID; subclass 1, protocol 1 = boot keyboard, protocol 2 = boot mouse). */
+static const EFI_GUID USBIO = { 0x2B2F68D6, 0x0CD2, 0x44cf, { 0x8E, 0x8B, 0xBB, 0xA2, 0x0B, 0x1B, 0x5B, 0x75 } };
+typedef struct { u8 len, type; u16 usb; u8 cls, sub, proto, mps0; u16 vid, pid, rel; u8 m, p, s, nconf; } UsbDev;
+typedef struct { u8 len, type, num, alt, neps, cls, sub, proto, str; } UsbIf;
+static void list_usb(void) {
+    LocBufFn lb = (LocBufFn)nova_st->bs->fn[36];
+    u64 n = 0; void **h = NULL;
+    if (lb(2, &USBIO, NULL, &n, &h) || !h) { printf("usb: no USB IO handles\n"); return; }
+    printf("usb: %llu interface(s):\n", (unsigned long long)n);
+    for (u64 i = 0; i < n; i++) {
+        void **io = NULL; UsbDev dd; UsbIf id;
+        if (((EFI_STATUS (*)(void *, const EFI_GUID *, void **))nova_st->bs->fn[BS_HANDLE_PROTOCOL])(h[i], &USBIO, (void **)&io) || !io) continue;
+        if (((EFI_STATUS (*)(void *, UsbDev *))io[6])(io, &dd) || ((EFI_STATUS (*)(void *, UsbIf *))io[8])(io, &id)) continue;
+        printf("  usb %04x:%04x  interface class %u sub %u proto %u%s\n", dd.vid, dd.pid, id.cls, id.sub, id.proto,
+               id.cls == 3 ? (id.proto == 1 ? "  (HID boot keyboard)" : id.proto == 2 ? "  (HID boot mouse)" : "  (HID, no boot protocol)") : "");
+    }
+}
+
+/* Read raw HID reports straight from a non-boot HID device (the VirtualBox USB tablet) through EFI_USB_IO_PROTOCOL. */
+typedef struct { u8 len, type, addr, attr; u16 maxpkt; u8 interval; } UsbEp;
+static void read_tablet(void) {
+    LocBufFn lb = (LocBufFn)nova_st->bs->fn[36];
+    u64 n = 0; void **h = NULL;
+    if (lb(2, &USBIO, NULL, &n, &h) || !h) return;
+    for (u64 i = 0; i < n; i++) {
+        void **io = NULL; UsbIf id;
+        if (((EFI_STATUS (*)(void *, const EFI_GUID *, void **))nova_st->bs->fn[BS_HANDLE_PROTOCOL])(h[i], &USBIO, (void **)&io) || !io) continue;
+        if (((EFI_STATUS (*)(void *, UsbIf *))io[8])(io, &id) || id.cls != 3 || id.proto != 0) continue;
+        UsbEp ep; int found = 0;
+        for (u8 e = 0; e < id.neps; e++)
+            if (((EFI_STATUS (*)(void *, u8, UsbEp *))io[9])(io, e, &ep) == 0 && (ep.addr & 0x80) && (ep.attr & 3) == 3) { found = 1; break; }
+        if (!found) { printf("tablet: no interrupt IN endpoint\n"); continue; }
+        printf("tablet: endpoint 0x%02x maxpkt %u interval %u; reading reports for 8 s (move the mouse)\n", ep.addr, ep.maxpkt, ep.interval);
+        int got = 0, tmo = 0, other = 0;
+        for (int t = 0; t < 4000; t++) {
+            u8 buf[32]; u64 len = ep.maxpkt < sizeof buf ? ep.maxpkt : sizeof buf; u32 st = 0;
+            EFI_STATUS r = ((EFI_STATUS (*)(void *, u8, void *, u64 *, u64, u32 *))io[3])(io, ep.addr, buf, &len, 2, &st);
+            if (r == 0 && len) {
+                got++;
+                if (got <= 12 || got % 100 == 0) { printf("  report #%d len %llu:", got, (unsigned long long)len); for (u64 k = 0; k < len; k++) printf(" %02x", buf[k]); printf("\n"); }
+            } else if (r == 0x8000000000000012ULL /* EFI_TIMEOUT */) tmo++;
+            else { if (!other++) printf("  transfer status 0x%llx usb 0x%x\n", (unsigned long long)r, st); }
+        }
+        printf("tablet: %d reports, %d timeouts, %d other errors\n", got, tmo, other);
+    }
+}
+
 int main(void) {
     LocFn loc = (LocFn)nova_st->bs->fn[BS_LOCATE_PROTOCOL];
     EFI_GOP *g = NULL;
@@ -41,8 +101,14 @@ int main(void) {
     if (!loc(&NOVA_GOP_GUID, NULL, (void **)&g) && g)
         printf("GOP %ux%u fmt %u\n", g->Mode->Info->HRes, g->Mode->Info->VRes, g->Mode->Info->PixelFormat);
     else printf("no GOP\n");
+    list_usb();
+    read_tablet();
     int na = enumerate(&APP, ad), nr = enumerate(&SPP, rd);
-    printf("absolute pointer devices: %d, simple pointer devices: %d\n", na, nr);
+    printf("before connect: absolute pointer devices %d, simple pointer devices %d\n", na, nr);
+    printf("connecting all %d handles...\n", connect_all());
+    memset(ad, 0, sizeof ad); memset(rd, 0, sizeof rd);
+    na = enumerate(&APP, ad); nr = enumerate(&SPP, rd);
+    printf("after connect:  absolute pointer devices %d, simple pointer devices %d\n", na, nr);
     for (int i = 0; i < na; i++) {
         AbsMode *m = (AbsMode *)((AbsPtr *)ad[i].proto)->Mode;
         if (m) printf("  abs[%d] range x %llu..%llu y %llu..%llu attr %u\n", i, m->minx, m->maxx, m->miny, m->maxy, m->attr);
