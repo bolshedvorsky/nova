@@ -15,12 +15,11 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+nova-sys = { path = "../nova-sys" }
 nova-fs = { path = "../nova-fs" }
 
 [dev-dependencies]
-nova-sys = { path = "../nova-sys" }
 nova-fs = { path = "../nova-fs", features = ["std"] }
 
 [target.'cfg(target_os = "uefi")'.dependencies]
 nova-rt = { path = "../nova-rt" }
-nova-sys = { path = "../nova-sys" }

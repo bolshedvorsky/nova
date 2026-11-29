@@ -83,3 +83,14 @@ fn relative_paths_use_the_current_directory() {
     assert_eq!(g.cwd(), "/work");
     std::fs::remove_dir_all(d).ok();
 }
+
+#[test]
+fn argument_splitting_honours_quotes() {
+    use nova_fs::args::{parse_args, quote_arg};
+    assert_eq!(parse_args("prog a  b"), ["prog", "a", "b"]);
+    assert_eq!(parse_args("prog \"two words\" x\"y z\"w \"\" last"), ["prog", "two words", "xy zw", "", "last"]);
+    assert_eq!(parse_args("  "), Vec::<String>::new());
+    assert_eq!(parse_args("\"unterminated quote"), ["unterminated quote"]);
+    assert_eq!(quote_arg("a b"), "\"a b\"");
+    assert_eq!(parse_args(&format!("p {} {}", quote_arg("a b"), quote_arg(""))), ["p", "a b", ""]);
+}

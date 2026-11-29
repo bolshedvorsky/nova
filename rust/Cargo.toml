@@ -1,9 +1,9 @@
 # Nova in Rust (docs/RUST.md). Build: `make rust` (needs `. "$HOME/.cargo/env"`; target aarch64-unknown-uefi).
-# Host tests: `make rust-test` (cargo test -p nova-fs -p nova-tui -p rnc-core, on the Mac).
+# Host tests: `make rust-test` (cargo test -p nova-sys -p nova-fs -p nova-tui -p rnc-core -p redit-core -p rlogview-core, on the Mac).
 # No third-party crates: only `core`/`alloc` from the toolchain plus the crates in this workspace.
 [workspace]
 resolver = "2"
-members = ["nova-sys", "nova-rt", "nova-fs", "nova-tui", "rnc-core", "apps/rhello", "apps/rnc", "nova-kernel"]
+members = ["nova-sys", "nova-rt", "nova-fs", "nova-tui", "rnc-core", "apps/rhello", "apps/rnc", "rcc-core", "apps/rcc", "rdiag-core", "apps/rprobe", "apps/rgopmodes", "rsystest-core", "apps/rsystest", "redit-core", "apps/redit", "rlogview-core", "apps/rlogview", "nova-gui", "nova-clients", "apps/rclock", "apps/rcalc", "apps/rterminal", "apps/rlogwin", "apps/rprogman", "realms-core", "winmine-core", "nova-game", "apps/rrealms", "apps/rwinmine", "nova-kernel"]
 
 [profile.release]
 opt-level = "s"

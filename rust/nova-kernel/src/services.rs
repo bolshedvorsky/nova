@@ -7,8 +7,6 @@
 //! does), add its name to `FIELD_NAMES`, implement it in `imp`, put it in `build()`; the test `layout_matches_header`
 //! parses the C header and fails until both agree. Functions that wait for phase 5 return `-ENOSYS` (38) and carry a
 //! `TODO(phase5)` marker. Return convention (as in the C kernel): 0 / a count on success, `-errno` on failure.
-use core::ffi::c_void;
-use crate::klog::Entry;
 
 pub const VERSION: u32 = 4;
 pub const E_NOENT: i32 = 2;
@@ -18,35 +16,9 @@ pub const E_RANGE: i32 = 34;
 pub const E_NOSYS: i32 = 38;
 pub const ENV_BLOCK: usize = 10240;
 
-/// The table the kernel installs. Same layout as `NovaServices` in services.h (the first 13 fields are `nova_sys::Services`).
-#[repr(C)]
-pub struct Services {
-    pub version: u32,
-    pub size: u32,
-    pub get_context: unsafe extern "efiapi" fn(cwd: *mut u8, cwdmax: u64, env: *mut u8, envmax: u64) -> i32,
-    pub run_command: unsafe extern "efiapi" fn(line: *const u8, cwd: *const u8, env: *const u8, input: *const u8, inlen: u64,
-                                               out: *mut u8, outmax: u64, outlen: *mut u64) -> i32,
-    pub shell_getcwd: unsafe extern "efiapi" fn(buf: *mut u8, max: u64) -> i32,
-    pub shell_chdir: unsafe extern "efiapi" fn(path: *const u8) -> i32,
-    pub shell_getenv: unsafe extern "efiapi" fn(name: *const u8, value: *mut u8, max: u64) -> i32,
-    pub shell_setenv: unsafe extern "efiapi" fn(name: *const u8, value: *const u8) -> i32,
-    pub shell_environ: unsafe extern "efiapi" fn(block: *mut u8, max: u64) -> i32,
-    pub disk_rescan: unsafe extern "efiapi" fn(),
-    pub spawn: unsafe extern "efiapi" fn(path: *const u8, cmdline: *const u8, cwd: *const u8, env: *const u8,
-                                         out: *mut u8, outmax: u64, outlen: *mut u64, status: *mut u64) -> i32,
-    pub ms: unsafe extern "efiapi" fn() -> u64,
-    /// version 2: the GUI service table (`gui::table()`); null while the Rust kernel has no GUI service.
-    pub gui: *mut c_void,
-    /// version 3
-    pub pointer: unsafe extern "efiapi" fn(x: *mut u32, y: *mut u32, buttons: *mut u32) -> i32,
-    // version 4: the kernel log
-    pub log_write: unsafe extern "efiapi" fn(facility: *const u8, level: i32, msg: *const u8) -> i32,
-    pub log_read: unsafe extern "efiapi" fn(cursor: u64, buf: *mut Entry, max: u32, next: *mut u64) -> i32,
-    pub log_get_level: unsafe extern "efiapi" fn(facility: *const u8) -> i32,
-    pub log_set_level: unsafe extern "efiapi" fn(facility: *const u8, level: i32) -> i32,
-    pub log_facility: unsafe extern "efiapi" fn(index: u32) -> *const u8,
-    pub log_clear: unsafe extern "efiapi" fn(),
-}
+/// The table the kernel installs: `nova_sys::Services` (one definition for kernel and programs; its layout is checked
+/// against services.h by nova-sys' own test and again here).
+pub use nova_sys::Services;
 
 /// The field names in order, as declared in services.h (checked against the header by the tests).
 pub const FIELD_NAMES: [&str; 20] = [
@@ -221,9 +193,9 @@ mod imp {
         if k.on(f, l) { k.write(f, l, cstr(msg)); }
         0
     }
-    unsafe extern "efiapi" fn log_read(cursor: u64, b: *mut Entry, max: u32, next: *mut u64) -> i32 {
+    unsafe extern "efiapi" fn log_read(cursor: u64, b: *mut nova_sys::LogEntry, max: u32, next: *mut u64) -> i32 {
         if b.is_null() { return 0; }
-        let (n, nx) = klog::global().read(cursor, core::slice::from_raw_parts_mut(b, max as usize));
+        let (n, nx) = klog::global().read(cursor, core::slice::from_raw_parts_mut(b as *mut crate::klog::Entry, max as usize));
         if !next.is_null() { *next = nx; }
         n as i32
     }
@@ -246,7 +218,7 @@ mod imp {
         Services {
             version: VERSION, size: core::mem::size_of::<Services>() as u32,
             get_context, run_command, shell_getcwd, shell_chdir, shell_getenv, shell_setenv, shell_environ, disk_rescan, spawn, ms,
-            gui: crate::gui::table(), pointer,
+            gui: crate::gui::table() as *mut nova_sys::gui::Gui, pointer,
             log_write, log_read, log_get_level, log_set_level, log_facility, log_clear,
         }
     }
@@ -308,12 +280,10 @@ mod tests {
     }
 
     #[test]
-    fn prefix_is_nova_sys_services() {
-        use nova_sys::Services as Sys;
-        assert_eq!(offset_of!(Sys, pointer), offset_of!(Services, pointer));
-        assert_eq!(offset_of!(Sys, gui), offset_of!(Services, gui));
-        assert_eq!(offset_of!(Sys, spawn), offset_of!(Services, spawn));
-        assert_eq!(core::mem::size_of::<Sys>(), offset_of!(Services, log_write));
+    fn log_entry_matches_nova_sys() {
+        assert_eq!(core::mem::size_of::<nova_sys::LogEntry>(), core::mem::size_of::<crate::klog::Entry>());
+        assert_eq!(nova_sys::LOG_TEXT, crate::klog::TEXT);
+        assert_eq!(nova_sys::SERVICES_VERSION, VERSION);
     }
 
     #[test]

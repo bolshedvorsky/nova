@@ -55,15 +55,9 @@ mod imp {
     use core::sync::atomic::{AtomicBool, AtomicU64};
     use nova_sys::*;
 
-    #[repr(C)]
-    struct UsbIf { len: u8, kind: u8, num: u8, alt: u8, neps: u8, cls: u8, sub: u8, proto: u8, str_: u8 }
-    #[repr(C)]
-    struct UsbEp { len: u8, kind: u8, addr: u8, attr: u8, maxpkt: u16, interval: u8 }
-    type AsyncCb = unsafe extern "efiapi" fn(data: *mut c_void, len: usize, ctx: *mut c_void, result: u32) -> Status;
-    type GetIf = unsafe extern "efiapi" fn(*mut c_void, *mut UsbIf) -> Status;
-    type GetEp = unsafe extern "efiapi" fn(*mut c_void, u8, *mut UsbEp) -> Status;
     /// AsyncInterruptTransfer(This, Endpoint, IsNewTransfer, PollingInterval ms, DataLength, Callback, Context)
-    type Async = unsafe extern "efiapi" fn(*mut c_void, u8, u8, usize, usize, AsyncCb, *mut c_void) -> Status;
+    type AsyncCb = unsafe extern "efiapi" fn(data: *mut c_void, len: usize, ctx: *mut c_void, result: u32) -> Status;
+    type Async = unsafe extern "efiapi" fn(*mut UsbIo, u8, u8, usize, usize, AsyncCb, *mut c_void) -> Status;
 
     static STARTED: AtomicBool = AtomicBool::new(false);
     static LAST_LOG: AtomicU64 = AtomicU64::new(0);
@@ -99,22 +93,23 @@ mod imp {
         for i in 0..n {
             if SEQ.load(Relaxed) != 0 { break; }
             let mut io: *mut c_void = null_mut();
-            // SAFETY: protocol table of EFI_USB_IO: slot 2 AsyncInterruptTransfer, 8 GetInterfaceDescriptor, 9 GetEndpointDescriptor.
+            // SAFETY: nova_sys::UsbIo is the EFI_USB_IO table; AsyncInterruptTransfer is slot 2 (stored untyped there).
             unsafe {
                 if (bs.handle_protocol)(*h.add(i), &USB_IO_GUID, &mut io) != SUCCESS || io.is_null() { continue; }
-                let slots = io as *const *const c_void;
-                let (get_if, get_ep, async_xfer): (GetIf, GetEp, Async) = (core::mem::transmute(*slots.add(8)), core::mem::transmute(*slots.add(9)), core::mem::transmute(*slots.add(2)));
-                let mut id: UsbIf = core::mem::zeroed();
-                if get_if(io, &mut id) != SUCCESS || id.cls != 3 || id.proto != 0 { continue; }       // HID, no boot protocol
-                let mut ep: UsbEp = core::mem::zeroed();
+                let io = io as *mut UsbIo;
+                let async_xfer: Async = core::mem::transmute((*io).async_interrupt_transfer);
+                let mut id = UsbInterfaceDescriptor::default();
+                if ((*io).get_interface_descriptor)(io, &mut id) != SUCCESS || id.interface_class != 3 || id.interface_protocol != 0 { continue; }   // HID, no boot protocol
+                let mut ep = UsbEndpointDescriptor::default();
                 let mut found = false;
-                for e in 0..id.neps {
-                    if !found && get_ep(io, e, &mut ep) == SUCCESS && ep.addr & 0x80 != 0 && ep.attr & 3 == 3 { found = true; }
+                for e in 0..id.num_endpoints {
+                    if !found && ((*io).get_endpoint_descriptor)(io, e, &mut ep) == SUCCESS && ep.endpoint_address & 0x80 != 0 && ep.attributes & 3 == 3 { found = true; }
                 }
-                if !found || ep.maxpkt < 8 { continue; }
-                let rc = async_xfer(io, ep.addr, 1, 8, ep.maxpkt as usize, callback, null_mut());
+                let (addr, maxpkt) = (ep.endpoint_address, ep.max_packet_size);
+                if !found || maxpkt < 8 { continue; }
+                let rc = async_xfer(io, addr, 1, 8, maxpkt as usize, callback, null_mut());
                 if rc != SUCCESS { klog_warn!(Fac::Input, "USB HID interface {}: cannot start the interrupt transfer (status 0x{:x})", i, rc); }
-                else { klog_info!(Fac::Input, "USB tablet found: HID interface {}, endpoint 0x{:x}, packet {} bytes, polling started", i, ep.addr, ep.maxpkt); }
+                else { klog_info!(Fac::Input, "USB tablet found: HID interface {}, endpoint 0x{:x}, packet {} bytes, polling started", i, addr, maxpkt); }
             }
         }
         unsafe { (bs.free_pool)(h as *mut c_void); }
