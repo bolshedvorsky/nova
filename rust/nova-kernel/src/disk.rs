@@ -1,11 +1,112 @@
-//! Firmware volume access: the boot volume's root directory through the Simple File System protocol (port of the file
-//! half of src/kernel/disk.c). OWNER: the phase-5 store agent (RAM store mirror, rescan). Today it provides what the
-//! skeleton needs: open the volume, read a file, test files/directories, a census for the boot log, and
-//! `FirmwareVolume`, the `logfile::Volume` the log sink and nova.ini use.
+//! The boot volume: the firmware file protocol (EFI_SIMPLE_FILE_SYSTEM) and the disk mirror logic of the RAM store
+//! (port of src/kernel/disk.c). OWNER: the phase-5 store agent.
+//!
+//! Layers, so that everything except the firmware calls is host tested (`cargo test -p nova-kernel`):
+//! * `RawVolume` / `RawHandle`: the UEFI file protocol as traits. The firmware implements them (`fw`, UEFI only), the host
+//!   tests implement a fake that behaves like firmware: a directory handle keeps its read position, only a new `open` or
+//!   `set_position(0)` starts at the first entry, subdirectories list "." and "..", paths are UCS-2 with backslashes.
+//! * `VolBackend<V>`: the `store::Backend` on top of a `RawVolume`: write-through (save, mkdir, delete) and the directory
+//!   scans behind `load` and `rescan`. EVERY scan opens a fresh directory handle and also calls `set_position(0)`.
+//! * `fw` (UEFI only): opening the boot volume, `FwVolume: RawVolume`, `FirmwareVolume: logfile::Volume` for the log sink.
 //!
 //! Rules that bite (CLAUDE.md): a directory handle keeps its read position (open a fresh one per listing); paths on the
 //! wire are UCS-2 with backslashes, relative to the root.
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::vec::Vec;
+use nova_fs::Time;
+
+/// How the store opens something on the volume.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpenKind { Read, ReadWrite, CreateFile, CreateDir }
+
+/// One directory entry as the firmware reports it (EFI_FILE_INFO).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawEntry { pub name: String, pub is_dir: bool, pub size: u64, pub modified: Time, pub attr: u32 }
+
+/// An open firmware handle (closed on drop).
+pub trait RawHandle {
+    /// Next directory entry (including "." and ".." in subdirectories); `None` at the end of the directory or on an error.
+    fn next_entry(&mut self) -> Option<RawEntry>;
+    fn set_position(&mut self, pos: u64);
+    /// Read up to `size` bytes from the current position.
+    fn read_all(&mut self, size: usize) -> Option<Vec<u8>>;
+    /// All bytes written or false.
+    fn write_all(&mut self, data: &[u8]) -> bool;
+    /// Delete the file or empty directory (consumes the handle).
+    fn delete(self: Box<Self>) -> bool;
+}
+
+/// The volume root, as the file protocol's `Open`. `path` is "a/b" (no leading slash), "" is the root.
+pub trait RawVolume {
+    fn open(&mut self, path: &str, kind: OpenKind) -> Option<Box<dyn RawHandle>>;
+}
+
+/// A listed directory entry for the store (without "." / "..").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirItem { pub name: String, pub is_dir: bool, pub size: u64, pub modified: Time, pub attr: u32 }
+
+/// Fingerprint of a modification time (not a real timestamp), used to notice files changed behind the kernel's back.
+/// Always >= 2: 0 means "RAM only" and 1 "written by the kernel, time unknown" in the store.
+pub fn time_key(t: &Time) -> u64 {
+    ((((((t.year as u64 * 13 + t.month as u64) * 32 + t.day as u64) * 24 + t.hour as u64) * 60 + t.min as u64) * 60) + t.sec as u64) + 2
+}
+
+/// What the RAM store needs from the disk.
+pub trait Backend {
+    /// Write a whole file (replacing it).
+    fn save(&mut self, path: &str, data: &[u8]) -> bool;
+    fn mkdir(&mut self, path: &str) -> bool;
+    /// Delete a file or an empty directory.
+    fn delete(&mut self, path: &str) -> bool;
+    /// The entries of a directory read with a FRESH handle; `None` when it cannot be read (a failed or empty enumeration:
+    /// a real subdirectory always lists "." and ".."). The root may be empty.
+    fn scan_dir(&mut self, path: &str) -> Option<Vec<DirItem>>;
+    /// The content of a file (`size` bytes expected).
+    fn read(&mut self, path: &str, size: usize) -> Option<Vec<u8>>;
+}
+
+/// `Backend` over a `RawVolume`.
+pub struct VolBackend<V: RawVolume>(pub V);
+
+impl<V: RawVolume> Backend for VolBackend<V> {
+    fn save(&mut self, path: &str, data: &[u8]) -> bool {
+        if let Some(h) = self.0.open(path, OpenKind::ReadWrite) { h.delete(); }          // start from empty
+        let Some(mut h) = self.0.open(path, OpenKind::CreateFile) else { return false };
+        h.write_all(data)
+    }
+    fn mkdir(&mut self, path: &str) -> bool { self.0.open(path, OpenKind::CreateDir).is_some() }
+    fn delete(&mut self, path: &str) -> bool {
+        match self.0.open(path, OpenKind::ReadWrite) { Some(h) => h.delete(), None => false }
+    }
+    fn scan_dir(&mut self, path: &str) -> Option<Vec<DirItem>> {
+        let mut h = self.0.open(path, OpenKind::Read)?;      // a fresh handle: it starts at entry 0 ...
+        h.set_position(0);                                   // ... and we make sure, whatever the firmware does
+        let mut raw = 0usize;
+        let mut out = Vec::new();
+        while let Some(e) = h.next_entry() {
+            raw += 1;
+            if e.name == "." || e.name == ".." { continue; }
+            out.push(DirItem { name: e.name, is_dir: e.is_dir, size: e.size, modified: e.modified, attr: e.attr });
+        }
+        if raw == 0 && !path.is_empty() { return None; }     // nothing, not even "." and "..": the read failed
+        Some(out)
+    }
+    fn read(&mut self, path: &str, size: usize) -> Option<Vec<u8>> {
+        let mut h = self.0.open(path, OpenKind::Read)?;
+        let d = h.read_all(size)?;
+        Some(d)
+    }
+}
+
+#[cfg(target_os = "uefi")]
+pub use fw::*;
+
+#[cfg(target_os = "uefi")]
+mod fw {
 use crate::global::Global;
+use super::{OpenKind, RawEntry, RawHandle, RawVolume};
+use nova_fs::Time;
 use crate::klog::Fac;
 use crate::logfile::{Mode, VolFile, Volume};
 use crate::{klog_debug, klog_err};
@@ -124,31 +225,67 @@ pub fn read_file(path: &str) -> Result<Vec<u8>, Status> {
     Ok(data)
 }
 
-/// Names (and directory flags) in a directory, without "." and "..". A fresh handle per call.
-fn list(path: &str) -> Vec<(String, bool)> {
-    let mut out = Vec::new();
-    let Some(h) = open_raw(path, FILE_MODE_READ).map(FwFile) else { return out };
-    loop {
-        let mut buf = vec![0u64; 128];
-        let mut size = buf.len() * 8;
-        let s = unsafe { ((*h.0).read)(h.0, &mut size, buf.as_mut_ptr() as *mut u8) };
-        if s != SUCCESS || size == 0 { break; }
-        let n = (size.min(buf.len() * 8) - FILE_INFO_NAME_OFFSET) / 2;
-        let w = unsafe { core::slice::from_raw_parts((buf.as_ptr() as *const u8).add(FILE_INFO_NAME_OFFSET) as *const u16, n) };
-        let name: String = char::decode_utf16(w.iter().copied().take_while(|&u| u != 0)).map(|r| r.unwrap_or('?')).collect();
-        if name != "." && name != ".." { out.push((name, header(&buf).attribute & FILE_DIRECTORY != 0)); }
-    }
-    out
-}
+// ---------------------------------------------------------------- the mirror's view of the firmware
+/// A handle for the store's mirror: directory entries, whole-file reads and writes, delete.
+pub struct FwHandle(FwFile);
 
-/// (files, directories) on the whole volume, for the boot log.
-pub fn census() -> (usize, usize) {
-    let (mut files, mut dirs) = (0, 0);
-    let mut todo = vec![String::from("/")];
-    while let Some(d) = todo.pop() {
-        for (name, is_dir) in list(&d) {
-            if is_dir { dirs += 1; todo.push(if d == "/" { alloc::format!("/{}", name) } else { alloc::format!("{}/{}", d, name) }); } else { files += 1; }
+fn efi_time(t: &EfiTime) -> Time { Time { year: t.year, month: t.month, day: t.day, hour: t.hour, min: t.minute, sec: t.second } }
+
+impl RawHandle for FwHandle {
+    fn next_entry(&mut self) -> Option<RawEntry> {
+        let h = (self.0).0;
+        let mut buf = vec![0u64; 128];                                    // 1 KiB, grown when a name is longer
+        loop {
+            let mut size = buf.len() * 8;
+            // SAFETY: Read on a directory handle fills one EFI_FILE_INFO into our 8-byte aligned buffer.
+            let s = unsafe { ((*h).read)(h, &mut size, buf.as_mut_ptr() as *mut u8) };
+            if s == BUFFER_TOO_SMALL && size > buf.len() * 8 { buf = vec![0u64; size.div_ceil(8)]; continue; }
+            if s != SUCCESS || size < FILE_INFO_NAME_OFFSET { return None; }       // error or end of the directory
+            let hd = header(&buf);
+            let n = (size.min(buf.len() * 8) - FILE_INFO_NAME_OFFSET) / 2;
+            // SAFETY: the name follows the header, UCS-2, inside the buffer (n is clamped to it).
+            let w = unsafe { core::slice::from_raw_parts((buf.as_ptr() as *const u8).add(FILE_INFO_NAME_OFFSET) as *const u16, n) };
+            let name: String = char::decode_utf16(w.iter().copied().take_while(|&u| u != 0)).map(|r| r.unwrap_or('?')).collect();
+            return Some(RawEntry { name, is_dir: hd.attribute & FILE_DIRECTORY != 0, size: hd.file_size, modified: efi_time(&hd.modify), attr: hd.attribute as u32 });
         }
     }
-    (files, dirs)
+    fn set_position(&mut self, pos: u64) { let h = (self.0).0; unsafe { ((*h).set_position)(h, pos); } }
+    fn read_all(&mut self, size: usize) -> Option<Vec<u8>> {
+        let h = (self.0).0;
+        let mut data = vec![0u8; size];
+        let mut n = size;
+        // SAFETY: reading into our buffer of `size` bytes.
+        if unsafe { ((*h).read)(h, &mut n, data.as_mut_ptr()) } != SUCCESS { return None; }
+        data.truncate(n);
+        Some(data)
+    }
+    fn write_all(&mut self, data: &[u8]) -> bool { VolFile::write(&mut self.0, data) }
+    fn delete(self: Box<Self>) -> bool {
+        let h = (self.0).0;
+        core::mem::forget(self);                                          // Delete closes the handle itself
+        // SAFETY: Delete on a handle we own; it consumes the handle.
+        unsafe { ((*h).delete)(h) == SUCCESS }
+    }
+}
+
+/// The boot volume as a `RawVolume` (what `VolBackend` mirrors the RAM store onto).
+pub struct FwVolume;
+impl RawVolume for FwVolume {
+    fn open(&mut self, path: &str, kind: OpenKind) -> Option<Box<dyn RawHandle>> {
+        let (mode, attr) = match kind {
+            OpenKind::Read => (FILE_MODE_READ, 0),
+            OpenKind::ReadWrite => (FILE_MODE_READ | FILE_MODE_WRITE, 0),
+            OpenKind::CreateFile => (FILE_MODE_READ | FILE_MODE_WRITE | FILE_MODE_CREATE, 0),
+            OpenKind::CreateDir => (FILE_MODE_READ | FILE_MODE_WRITE | FILE_MODE_CREATE, FILE_DIRECTORY),
+        };
+        let r = root();
+        if r.is_null() { return None; }
+        let mut h: *mut FileProtocol = null_mut();
+        let w = widen(path);
+        // SAFETY: Open on the root directory handle with a NUL terminated wide path.
+        let s = unsafe { ((*r).open)(r, &mut h, w.as_ptr(), mode, attr) };
+        if s == SUCCESS && !h.is_null() { Some(Box::new(FwHandle(FwFile(h)))) } else { None }
+    }
+}
+
 }
