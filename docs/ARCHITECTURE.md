@@ -237,6 +237,33 @@ cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or
 key. Child programs (the editor, `.efi` files) get the screen back through `suspend()` and the grid is repainted after
 `resume()`. Details in [TUI.md](TUI.md).
 
+## 9. Rust GUI clients (phase 3C, host-tested; VM check pending)
+
+```mermaid
+flowchart TB
+  subgraph progs["programs (apps/r*, one .efi each)"]
+    rclock["rclock"] ~~~ rcalc["rcalc"] ~~~ rterm["rterminal"] ~~~ rlog["rlogwin"] ~~~ rpm["rprogman"]
+  end
+  clients["nova-clients: Clock, Calc, Terminal, LogWin + LogModel, ProgMan + ini<br/>generic over Gui, Host, LogSource (trait Client: event, tick, draw, run loop)"]
+  gui["nova-gui: Gui / Host / LogSource traits, Event enum,<br/>Surface (clipped primitives, 5x7 text) + Look (Win 3.1 widgets, icons, frames)"]
+  font["nova-tui font table (shared, not copied)"]
+  sys["nova-sys::gui: NovaGui table, events, surfaces, services v4 log record (checked against gui.h)"]
+  uefi["nova-gui::uefi: UefiGui, UefiHost, UefiLog (all unsafe here)"]
+  svc[("kernel GUI service (still C, src/gui/wm.c)<br/>windows, surfaces, events, launch, run_console")]
+  fake["host tests: FakeGui (real pixel buffers, event queue, virtual clock), FakeHost, FakeLog"]
+  progs --> clients --> gui
+  gui --> font
+  gui --> sys
+  uefi --> sys
+  progs -->|"UefiGui::connect()"| uefi
+  uefi --> svc
+  fake -.-> clients
+  ch[("tests/reference: C clients' pixel hashes (apps/*.c + gfx.c)")] -.->|"same pixels"| clients
+```
+
+The service is unchanged: a Rust client is a drop-in for its C twin (`rclock` for `clock`...). Program Manager resolves `@clock`
+to `/apps/clock`; a `[Launch]` group in `/progman.ini` (`clock=rclock`) points the names at the Rust programs.
+
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.
 - Keep one diagram per question ("what are the layers", "what happens at boot", ...). Add a new section rather than

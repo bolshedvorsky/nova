@@ -72,6 +72,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Editor/log viewer follow-ups: log milestones from the editors through `nova_rt::log::write`; Unicode text (the editors are ASCII like the C ones); a mouse-free "block select"; rlogview following several facilities with colours per facility | idea |
 | Software console follow-ups: `nova-gui`-style windows reuse the same font; scrollback; mixed single/double box glyphs; bigger fonts than 5x7 scaled | idea |
 | Share the file API with the POSIX layer (one `Fs` for C and Rust) | idea |
+| Phase 3C: `nova-gui` + `nova-clients`, programs `rclock rcalc rterminal rlogwin rprogman` (pixel-identical to the C clients, host-tested) | built and host-tested; VM check pending, then rename and delete the C clients |
+| GUI follow-ups: Terminal as one `Gui` window per tab, scrollback search; Program Manager `[Launch]` table also for non-`@` names; cursor blink from the service clock | idea |
 | Step 3B: `rcc`/`rrun` MiniC (C goldens reproduced), `rprobe`, `rgopmodes`, `rsystest` | built and host-tested; VM check pending, then drop `apps/cc`, `examples/probe.c`, `gopmodes.c`, `posixtest.c`/`libctest.c` with the libc |
 | MiniC ideas: a compile-to-`.efi` backend sharing `rcc-core`'s parser; function pointers; real `char` arrays (packed bytes) | idea |
 | Steps 3-6: editors, logview, cc/run, GUI clients and games, kernel, drop libc | later (see docs/RUST.md) |

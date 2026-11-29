@@ -1,0 +1,20 @@
+[package]
+name = "nova-gui"
+version = "0.1.0"
+edition = "2021"
+description = "GUI client library for Nova: safe wrapper of the GUI service, the Win 3.1 look (src/gui/gfx.c) on a Surface trait, a fake service for host tests"
+
+[features]
+# the in-memory fake GUI service and test helpers (host tests of this crate and of the clients)
+std = []
+
+[dependencies]
+nova-sys = { path = "../nova-sys" }
+nova-tui = { path = "../nova-tui" }
+
+[dev-dependencies]
+nova-gui = { path = ".", features = ["std"] }
+
+[target.'cfg(target_os = "uefi")'.dependencies]
+nova-rt = { path = "../nova-rt" }
+nova-fs = { path = "../nova-fs" }

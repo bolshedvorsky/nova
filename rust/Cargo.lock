@@ -3,10 +3,29 @@
 version = 4
 
 [[package]]
+name = "nova-clients"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-gui",
+]
+
+[[package]]
 name = "nova-fs"
 version = "0.1.0"
 dependencies = [
  "nova-fs",
+]
+
+[[package]]
+name = "nova-gui"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-gui",
+ "nova-rt",
+ "nova-sys",
+ "nova-tui",
 ]
 
 [[package]]
@@ -31,6 +50,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcalc"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
 name = "rcc"
 version = "0.1.0"
 dependencies = [
@@ -45,6 +73,15 @@ version = "0.1.0"
 dependencies = [
  "nova-fs",
  "nova-tui",
+]
+
+[[package]]
+name = "rclock"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
 ]
 
 [[package]]
@@ -100,6 +137,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rlogwin"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
 name = "rnc"
 version = "0.1.0"
 dependencies = [
@@ -126,6 +172,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rprogman"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
 name = "rsystest"
 version = "0.1.0"
 dependencies = [
@@ -138,4 +193,13 @@ name = "rsystest-core"
 version = "0.1.0"
 dependencies = [
  "nova-fs",
+]
+
+[[package]]
+name = "rterminal"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
 ]
