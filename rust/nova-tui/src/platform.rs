@@ -32,6 +32,8 @@ pub trait Platform {
     fn wants_snapshots(&self) -> bool { false }
     /// Test hook: called when the program waits for a key, with the grid as text (only if `wants_snapshots`).
     fn idle(&mut self, _screen: &[alloc::string::String]) {}
+    /// Test hook: the colour attribute of the first cell of every row, called just before `idle`.
+    fn idle_attrs(&mut self, _first_cells: &[u8]) {}
     /// The console takes the screen again after `restore` (hide the firmware cursor).
     fn reclaim(&mut self) {}
 }

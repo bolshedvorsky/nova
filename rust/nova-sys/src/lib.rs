@@ -5,6 +5,8 @@
 
 use core::ffi::c_void;
 
+pub mod gui;
+
 pub type Status = usize;
 pub type Handle = *mut c_void;
 pub const SUCCESS: Status = 0;
@@ -67,8 +69,8 @@ pub const BLT_VIDEO_FILL: u32 = 0;
 pub const BLT_BUFFER_TO_VIDEO: u32 = 2;
 #[repr(C)]
 pub struct Gop {
-    pub query_mode: *mut c_void,
-    pub set_mode: *mut c_void,
+    pub query_mode: unsafe extern "efiapi" fn(this: *mut Gop, mode: u32, size: *mut usize, info: *mut *mut GopInfo) -> Status,
+    pub set_mode: unsafe extern "efiapi" fn(this: *mut Gop, mode: u32) -> Status,
     /// buffer pixels are 4 bytes: blue, green, red, reserved
     pub blt: unsafe extern "efiapi" fn(this: *mut Gop, buffer: *mut c_void, op: u32, sx: usize, sy: usize, dx: usize, dy: usize,
                                        w: usize, h: usize, delta: usize) -> Status,
@@ -141,7 +143,8 @@ pub struct BootServices {
     pub unload_image: Fp, pub exit_boot_services: Fp, pub get_next_monotonic_count: Fp,
     pub stall: unsafe extern "efiapi" fn(microseconds: usize) -> Status,
     pub set_watchdog_timer: unsafe extern "efiapi" fn(usize, u64, usize, *const u16) -> Status,
-    pub connect_controller: Fp, pub disconnect_controller: Fp, pub open_protocol: Fp, pub close_protocol: Fp,
+    pub connect_controller: unsafe extern "efiapi" fn(controller: Handle, drivers: *mut Handle, remaining: *mut c_void, recursive: bool) -> Status,
+    pub disconnect_controller: Fp, pub open_protocol: Fp, pub close_protocol: Fp,
     pub open_protocol_information: Fp, pub protocols_per_handle: Fp,
     pub locate_handle_buffer: unsafe extern "efiapi" fn(search_type: u32, *const Guid, *mut c_void, *mut usize, *mut *mut Handle) -> Status,
     pub locate_protocol: unsafe extern "efiapi" fn(*const Guid, *mut c_void, *mut *mut c_void) -> Status,
@@ -180,8 +183,8 @@ pub struct LoadedImage {
     pub image_size: u64,
 }
 
-// ---- the Nova services protocol (nova/services.h), versions 1..3, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 3;
+// ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
+pub const SERVICES_VERSION: u32 = 4;
 
 #[repr(C)]
 pub struct Services {
@@ -199,6 +202,85 @@ pub struct Services {
     pub spawn: unsafe extern "efiapi" fn(path: *const u8, cmdline: *const u8, cwd: *const u8, env: *const u8,
                                          out: *mut u8, outmax: u64, outlen: *mut u64, status: *mut u64) -> i32,
     pub ms: unsafe extern "efiapi" fn() -> u64,
-    pub gui: *mut c_void,
+    pub gui: *mut gui::Gui,
     pub pointer: unsafe extern "efiapi" fn(x: *mut u32, y: *mut u32, buttons: *mut u32) -> i32,
+    // ---- version 4: the kernel log (see services.h for the semantics of each call) ----
+    pub log_write: unsafe extern "efiapi" fn(facility: *const u8, level: i32, msg: *const u8) -> i32,
+    pub log_read: unsafe extern "efiapi" fn(cursor: u64, buf: *mut LogEntry, max: u32, next: *mut u64) -> i32,
+    pub log_get_level: unsafe extern "efiapi" fn(facility: *const u8) -> i32,
+    pub log_set_level: unsafe extern "efiapi" fn(facility: *const u8, level: i32) -> i32,
+    /// name of facility number `index` as a NUL-terminated string, null past the last
+    pub log_facility: unsafe extern "efiapi" fn(index: u32) -> *const u8,
+    pub log_clear: unsafe extern "efiapi" fn(),
 }
+
+/// One kernel log record (NovaLogEntry, 128 bytes). Level 0 critical .. 5 verbose.
+pub const LOG_TEXT: usize = 112;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LogEntry { pub seq: u64, pub ms: u32, pub facility: u8, pub level: u8, pub len: u16, pub text: [u8; LOG_TEXT] }
+impl LogEntry {
+    pub const EMPTY: LogEntry = LogEntry { seq: 0, ms: 0, facility: 0, level: 0, len: 0, text: [0; LOG_TEXT] };
+}
+/// Number of log levels (critical, error, warning, info, debug, verbose).
+pub const LOG_LEVELS: usize = 6;
+
+// ---- USB IO protocol (EFI_USB_IO_PROTOCOL; table order of the spec) ----
+pub const TIMEOUT: Status = ERR | 18;
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct UsbDeviceDescriptor {
+    pub length: u8, pub descriptor_type: u8, pub bcd_usb: u16, pub device_class: u8, pub device_subclass: u8, pub device_protocol: u8,
+    pub max_packet0: u8, pub id_vendor: u16, pub id_product: u16, pub bcd_device: u16, pub manufacturer: u8, pub product: u8,
+    pub serial: u8, pub num_configurations: u8,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct UsbInterfaceDescriptor {
+    pub length: u8, pub descriptor_type: u8, pub interface_number: u8, pub alternate_setting: u8, pub num_endpoints: u8,
+    pub interface_class: u8, pub interface_subclass: u8, pub interface_protocol: u8, pub interface: u8,
+}
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct UsbEndpointDescriptor { pub length: u8, pub descriptor_type: u8, pub endpoint_address: u8, pub attributes: u8, pub max_packet_size: u16, pub interval: u8 }
+#[repr(C)]
+pub struct UsbIo {
+    pub control_transfer: Fp, pub bulk_transfer: Fp, pub async_interrupt_transfer: Fp,
+    pub sync_interrupt_transfer: unsafe extern "efiapi" fn(this: *mut UsbIo, endpoint: u8, data: *mut u8, len: *mut usize, timeout_ms: usize, status: *mut u32) -> Status,
+    pub isochronous_transfer: Fp, pub async_isochronous_transfer: Fp,
+    pub get_device_descriptor: unsafe extern "efiapi" fn(*mut UsbIo, *mut UsbDeviceDescriptor) -> Status,
+    pub get_config_descriptor: Fp,
+    pub get_interface_descriptor: unsafe extern "efiapi" fn(*mut UsbIo, *mut UsbInterfaceDescriptor) -> Status,
+    pub get_endpoint_descriptor: unsafe extern "efiapi" fn(*mut UsbIo, u8, *mut UsbEndpointDescriptor) -> Status,
+    pub get_string_descriptor: Fp, pub get_supported_languages: Fp, pub port_reset: Fp,
+}
+
+// ---- pointer protocols ----
+pub const ABSOLUTE_POINTER_GUID: Guid = Guid { a: 0x8D59D32B, b: 0xC655, c: 0x4AE9, d: [0x9B, 0x15, 0xF2, 0x59, 0x04, 0x99, 0x2A, 0x43] };
+pub const SIMPLE_POINTER_GUID: Guid = Guid { a: 0x31878c87, b: 0x0b75, c: 0x11d5, d: [0x9a, 0x4f, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d] };
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AbsoluteState { pub x: u64, pub y: u64, pub z: u64, pub active_buttons: u32 }
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AbsoluteMode { pub abs_min_x: u64, pub abs_min_y: u64, pub abs_min_z: u64, pub abs_max_x: u64, pub abs_max_y: u64, pub abs_max_z: u64, pub attributes: u32 }
+#[repr(C)]
+pub struct AbsolutePointer {
+    pub reset: Fp,
+    pub get_state: unsafe extern "efiapi" fn(*mut AbsolutePointer, *mut AbsoluteState) -> Status,
+    pub wait_for_input: *mut c_void,
+    pub mode: *mut AbsoluteMode,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct SimpleState { pub rel_x: i32, pub rel_y: i32, pub rel_z: i32, pub left: u8, pub right: u8 }
+#[repr(C)]
+pub struct SimplePointer {
+    pub reset: Fp,
+    pub get_state: unsafe extern "efiapi" fn(*mut SimplePointer, *mut SimpleState) -> Status,
+    pub wait_for_input: *mut c_void,
+    pub mode: *mut c_void,
+}
+/// LocateHandleBuffer search types.
+pub const ALL_HANDLES: u32 = 0;
+pub const BY_PROTOCOL: u32 = 2;

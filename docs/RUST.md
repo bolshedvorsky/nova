@@ -4,7 +4,9 @@ Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unk
 `nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
 **Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
 `nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
-once the VM checklist in [TESTING.md](TESTING.md) passes). Phase 3D (games in Rust) built and host-tested too. Next: step 3. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Phase 3C (GUI clients) built and host-tested, waiting for the VM check**: `nova-gui`, `nova-clients`, `rclock`, `rcalc`, `rterminal`, `rlogwin`, `rprogman` (see below). **Phase 3D (games `rrealms`, `rwinmine`) built and host-tested too.** Next: the other phase 3 parts, then phase 4. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Step 3B built and host-tested** (MiniC `rcc`/`rrun`, `rprobe`, `rgopmodes`, `rsystest`; see below), VM check pending. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Phase 3A (editors `redit`/`rnano`, `rlogview`, console polish) built and host-tested, waiting for the VM check.** Next: the rest of step 3. Build with `make rust` (also part of
 `make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
@@ -79,6 +81,32 @@ the final name and the C source is deleted in the same commit.
 that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `rust/apps/rhello` (20 KB `.efi`).
 Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 
+## Done: phase 3A (editors, log viewer, console polish; built and host-tested, waiting for the VM check)
+- `redit-core` + `apps/redit` (`redit.efi` blue keys, `rnano.efi` nano keys, two tiny mains around one core): port of `apps/edit`:
+  undo/redo operation log with merging, cut/paste buffer, search/replace, go to line, read file, save / save as with the overwrite
+  question, help, status messages, new file created only by its first save, 256 KB limit, Windows-style paths, case-insensitive
+  names. The viewport follows `Console::size()` (the C editor stopped at 200 columns). Host tests (`rust/redit-core/tests`) replay
+  all scripted C sessions on real temp dirs and compare with `edit.expected`, `edit_posix.expected`, `edit_case.expected`
+  **byte for byte** (no differences), plus 14 behaviour tests (1920x1200 grid, line numbers, find wrap, replace, undo limits,
+  size limit, text-console fallback...).
+- `rlogview-core` + `apps/rlogview` (`rlogview.efi`): port of `apps/logview` + `libs/logmodel` over a `LogSource` trait; the app
+  uses `nova_rt::log` (safe wrappers of the services v4 calls). `nova-sys::Services` now has `log_write/read/get_level/set_level/
+  facility/clear` (append-only, version 4) and `LogEntry`; a test checks version, function order and record layout against
+  `libs/libc/include/nova/services.h`. Golden: `logview.expected`.
+- `nova-tui` polish: cells are 6x9 units (one unit of line leading, box/block glyphs fill the whole cell so lines join), grids at
+  1920x1200 = 160x66 (was 160x75), 1280x800 = 106x44, 800x600 = 66x33, 4K = 213x80; the grid is centred and the remainder blank,
+  so the last row is always inside the framebuffer. New test hooks: `<idle>`, `<dumpc>`, Ctrl-\ / Ctrl-_ keys, a shared output sink.
+  Golden dumps did not change: the host harnesses use screens sized for 100x30 cells (1200x540 px instead of 1200x480).
+
+### Differences from the C versions (deliberate)
+- Full width: the C programs left the last screen column free (writing it scrolled the firmware console); `rlogview`'s bars and
+  rows use every column. Only one golden line is affected (the "not found: ..." header is one character longer), so the logview
+  golden test cuts dump rows to the C width of 99 before comparing, and says so.
+- The editors and the viewer are told about errors through an `Exit { status, message }` and the program prints the message after
+  the screen is given back (the C editor printed before taking the screen); the text is the same.
+- No `NLOG_*` log lines from the editors yet (a follow-up through `nova_rt::log::write`).
+- `rlogview` polls with a 50 ms firmware stall instead of `usleep`.
+
 ## Done: what step 2 built (waiting for the VM check)
 - `nova-tui`: character grid drawn on the GOP framebuffer, glyph scale 1..4 from the screen height (1920x1200 = 160x75 cells of
   12x16 px, 1280x800 = 106x50, 800x600 = 66x37, 4K = 213x90), own 5x7 font table plus procedural box/block/arrow glyphs,
@@ -103,6 +131,63 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 - `rename` onto an existing name is refused by `StdFs` like on FAT; the case-only rename path therefore also runs on a
   case-sensitive host (the C `nc_case` tests were skipped there).
 
+## Done: phase 3C, the GUI client library and the desktop clients (waiting for the VM check)
+Crates: `nova-sys::gui` (the `NovaGui` table, events, surfaces and the services v4 log record, exact C layout, checked against
+`gui.h`/`services.h` by `rust/nova-gui/tests/abi.rs`), `nova-gui` (traits `Gui`, `Host`, `LogSource`; `Event` enum; `Surface`
+trait with the clipped primitives and the 5x7 text of `gfx.c`, font shared from `nova-tui`; `Look`: bevels, buttons, sunken
+fields, frames, system/min/max gadgets, the 12 program icons, the pointer; `UefiGui`/`UefiHost`/`UefiLog` backends where all
+`unsafe` lives; `FakeGui`/`FakeHost`/`FakeLog` with real pixel buffers for host tests), `nova-clients` (the five clients as
+libraries generic over those traits, shared `Client` trait and run loop) and one thin program crate each:
+`rclock.efi`, `rcalc.efi`, `rterminal.efi`, `rlogwin.efi`, `rprogman.efi` (19-66 KB).
+- **Oracle**: `rust/nova-clients/tests/reference/` builds the C clients (`apps/*.c`, `src/gui/gfx.c`) with the host compiler for
+  fixed states and prints FNV-1a hashes of their surfaces (`gen.sh` -> `c_hashes.txt`, committed). The Rust tests render the same
+  states and require **identical hashes**: 6 clock faces, 7 calculator states, 12 Program Manager desktops (menus, dialogs, tile,
+  clicks), 7 terminal states (editing, scrollback, wrap, resize), 7 log console states. All match bit for bit.
+- **Scenarios**: the C scripts `gui_menu`, `gui_ini`, `gui_look`, `gui_term` are replayed (same token language) and compared with the
+  golden files (state blocks, `|` text grids, console commands); calculator cases of `gui_calc` (mouse and keys), clock times of
+  `gui_clock`; launching, `!` prefix for games, double-click timing, minimise/maximise/drag, dialogs, log filters/follow/clear.
+- `make test` runs 101 Rust tests in total (nova-gui 10, nova-clients 40, plus steps 1-2).
+- **Launch names**: `@clock`, `@calc`, `@terminal`, `@logwin` resolve to `/apps/<name>` (service tries `.efi`). The built-in default
+  desktop is an ini text (`nova_clients::ini::DEFAULT_INI`) with a `[Launch]` table; `/progman.ini` may contain
+  `[Launch]` `clock=rclock` (any `name=program`) to start the Rust twins; nothing changes by default.
+
+### Differences from the C clients (all deliberate or unavoidable)
+- Program Manager defers commands chosen inside an event until the event is handled (needs the GUI object); the order of effects is the same.
+- The Run dialog caret blinks from the service clock on every wake-up (C used the time of the last event, so it froze without input).
+- Terminal: `cd` checks the directory through the file protocol (`Host::is_dir`) and resolves `.`/`..`; the C one used libc `chdir`.
+  Output bytes > 126 print `?` (as C). The terminal needs the 32 KiB capture buffer per command (heap, not static).
+- Log Console: its own model (`logmodel.rs`, no shared code with the Rust log viewer); `Esc` closes like C; tick polls every 200 ms.
+- Windows have no fixed arrays (groups still limited to 14 windows and 16 items per group, captions 27 and commands 79 characters, as C).
+- Calculator uses `f64` formatting as the C code (12 digits, at most 8 decimals); the display text is identical for all tested inputs.
+
+### Limits
+- Only the pieces that talk to the kernel (`UefiGui`, `UefiHost`, `UefiLog`, RTC read) are not host-testable: VM checklist in TESTING.md.
+- The kernel service is still C; a Rust client cannot be tested against the real window manager on the host.
+## Done: phase 3B (MiniC compiler/VM and the system test programs), waiting for the VM check
+- `rcc-core` (library) + `apps/rcc` (`rcc.efi` compiles, `rrun.efi` compiles and runs; two bins around one lib): a line-by-line port
+  of `apps/cc/cc.c` (lexer, single-pass compiler, VM, MiniC prelude) and `ccmain.c` (driver). Generic over a `Host` trait (the
+  console hooks of `cc.h`) and `nova_fs::Fs`. On the VM the host is `PlatformHost<UefiPlatform>`: text through the firmware console
+  (colours kept: errors light red, colour restored), keys through ConIn (`poll_raw` for the Ctrl-C/Esc check, which keeps other
+  keys for `getchar`; function keys ignored, Enter becomes `\n`), files through `nova-rt::fs`, milestones to the kernel log.
+- Oracles reproduced as `cargo test -p rcc-core`: compiler cases a-e (output + `[exit N]`, byte for byte against
+  `tests/cases/{a..e}.expected`) and all 19 `cc`/`run` sessions of `tests/run_cc_tests.sh` against `tests/cases/cc.expected`
+  (including `ok: 516 instructions`, so the code generation is identical). 12 more tests: colours, faults, interruption, limits.
+- `rprobe`, `rgopmodes`: ports of `examples/probe.c` / `gopmodes.c` on new `nova-sys` structs (USB IO, absolute/simple pointer,
+  typed GOP `query_mode`/`set_mode` and `connect_controller`) and `nova-rt::devices` (all the firmware calls); the printed lines
+  are pure functions in `rdiag-core` (unit-tested against the C printf formats).
+- `rsystest` (`rsystest-core` + `apps/rsystest`): the Rust runtime's conformance test: 13 groups (allocator, formatting,
+  collections, argv, services context/env, `run_command`, `spawn` of `/apps/rhello`, kernel log, pointer/clock, files x4). It
+  runs against the traits `Sys` (services protocol) and `Fs`; the host test plugs in `StdFs` + a fake kernel (176 checks).
+- Also: `nova-sys` services struct v4 (log functions, `LogEntry`) and `nova-rt::svc` (safe wrappers of every services call),
+  `nova_fs::args::parse_args` (the argv rule, shared by `nova-rt` and tested on the host).
+
+### Differences from the C `cc`/`run` (deliberate)
+- Expression/statement nesting deeper than 150 levels is the compile error `nested too deeply` (the C compiler overflowed the stack).
+- All VM memory accesses are checked: a program that overwrites its own return address gets `bad memory access` or `corrupt
+  bytecode` instead of undefined behaviour. Integer arithmetic wraps (no C undefined behaviour).
+- Output bytes are sent to the console in lines (buffered, flushed before colour changes, key waits and the interruption check).
+- A source file over 4 MB prints `file too large` (same as C); `rcc` with a directory name is "no such file".
+- The kernel log lines are written without the program-name prefix the C library adds (`cc: ...` is already in the text).
 ## Done: phase 3D, the games (host-tested, waiting for the VM check)
 `realms-core` + `apps/rrealms` and `winmine-core` + `apps/rwinmine`, on a new shared crate `nova-game` (UEFI game platform:
 GOP integer scaling, ConIn keys, kernel tablet through the services `pointer` function with the firmware pointers as fallback,

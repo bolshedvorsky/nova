@@ -9,21 +9,11 @@ use core::ptr::null_mut;
 use nova_rt::{boot_services, system_table};
 use nova_sys::*;
 
-const SPP_GUID: Guid = Guid { a: 0x31878c87, b: 0x0b75, c: 0x11d5, d: [0x9a, 0x4f, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d] };
-const APP_GUID: Guid = Guid { a: 0x8D59D32B, b: 0xC655, c: 0x4AE9, d: [0x9B, 0x15, 0xF2, 0x59, 0x04, 0x99, 0x2A, 0x43] };
-
-#[repr(C)] struct AbsState { x: u64, y: u64, z: u64, act: u32 }
-#[repr(C)] struct AbsMode { minx: u64, miny: u64, minz: u64, maxx: u64, maxy: u64, maxz: u64, attr: u32 }
-#[repr(C)] struct AbsPtr {
-    reset: unsafe extern "efiapi" fn(*mut AbsPtr, bool) -> Status,
-    get_state: unsafe extern "efiapi" fn(*mut AbsPtr, *mut AbsState) -> Status,
-    wait: *mut c_void, mode: *mut AbsMode,
-}
-#[repr(C)] struct RelState { x: i32, y: i32, z: i32, l: u8, r: u8 }
-#[repr(C)] struct RelPtr {
-    reset: unsafe extern "efiapi" fn(*mut RelPtr, bool) -> Status,
-    get_state: unsafe extern "efiapi" fn(*mut RelPtr, *mut RelState) -> Status,
-    wait: *mut c_void, mode: *mut c_void,
+/// EFI `Reset(this, extended)` of a pointer protocol (nova-sys keeps the slot as an opaque function pointer).
+unsafe fn reset_pointer(this: *mut c_void, reset: *mut c_void) {
+    if reset.is_null() { return; }
+    let f: unsafe extern "efiapi" fn(*mut c_void, bool) -> Status = core::mem::transmute(reset);
+    f(this, false);
 }
 
 /// Which source feeds the pointer (for the log line and the VM checklist).
@@ -35,8 +25,8 @@ pub struct GameHw {
     place: Placement,
     swap_rb: bool,
     scaled: Vec<u32>,
-    absp: *mut AbsPtr,
-    relp: *mut RelPtr,
+    absp: *mut AbsolutePointer,
+    relp: *mut SimplePointer,
     px: i32, py: i32, abs_b: i32, rel_l: bool, rel_r: bool,
 }
 
@@ -65,9 +55,9 @@ impl GameHw {
                 scaled = vec![0u32; n];
             }
             if scaled.is_empty() && (pl.scale > 1 || swap_rb) { pl.scale = 1; }
-            let absp = locate(&APP_GUID) as *mut AbsPtr; let relp = locate(&SPP_GUID) as *mut RelPtr;
-            if !absp.is_null() { ((*absp).reset)(absp, false); }
-            if !relp.is_null() { ((*relp).reset)(relp, false); }
+            let absp = locate(&ABSOLUTE_POINTER_GUID) as *mut AbsolutePointer; let relp = locate(&SIMPLE_POINTER_GUID) as *mut SimplePointer;
+            if !absp.is_null() { reset_pointer(absp as *mut c_void, (*absp).reset); }
+            if !relp.is_null() { reset_pointer(relp as *mut c_void, (*relp).reset); }
             let con = system_table().con_out; let cin = system_table().con_in;
             ((*con).enable_cursor)(con, false); ((*con).clear_screen)(con);
             ((*cin).reset)(cin, false);
@@ -116,20 +106,20 @@ impl GameHw {
         if let Some((tx, ty, tb)) = tablet_state() {
             let (x, y) = self.place.from_tablet(tx, ty); self.px = x; self.py = y; abs_b = (tb & 7) as i32;
         } else if !self.absp.is_null() {
-            let mut s = AbsState { x: 0, y: 0, z: 0, act: 0 };
+            let mut s = AbsoluteState::default();
             // SAFETY: protocol pointers come from LocateProtocol and stay valid
             unsafe {
                 if ((*self.absp).get_state)(self.absp, &mut s) == SUCCESS {
                     let m = &*(*self.absp).mode;
-                    if let Some((x, y)) = self.place.from_absolute(s.x, s.y, m.minx, m.miny, m.maxx, m.maxy) { self.px = x; self.py = y; }
-                    abs_b = (s.act & 7) as i32;
+                    if let Some((x, y)) = self.place.from_absolute(s.x, s.y, m.abs_min_x, m.abs_min_y, m.abs_max_x, m.abs_max_y) { self.px = x; self.py = y; }
+                    abs_b = (s.active_buttons & 7) as i32;
                 }
             }
         }
         if !self.relp.is_null() {
-            let mut s = RelState { x: 0, y: 0, z: 0, l: 0, r: 0 };
+            let mut s = SimpleState::default();
             // SAFETY: as above
-            unsafe { if ((*self.relp).get_state)(self.relp, &mut s) == SUCCESS { self.px += s.x / 2; self.py += s.y / 2; self.rel_l = s.l != 0; self.rel_r = s.r != 0; } }
+            unsafe { if ((*self.relp).get_state)(self.relp, &mut s) == SUCCESS { self.px += s.rel_x / 2; self.py += s.rel_y / 2; self.rel_l = s.left != 0; self.rel_r = s.right != 0; } }
         }
         self.abs_b = abs_b;
         let b = abs_b | self.rel_l as i32 | (self.rel_r as i32) << 1;

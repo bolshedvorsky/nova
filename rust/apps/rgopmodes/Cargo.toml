@@ -1,0 +1,9 @@
+[package]
+name = "rgopmodes"
+version = "0.1.0"
+edition = "2021"
+description = "List the firmware's graphics modes and optionally switch (port of examples/gopmodes.c)"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+rdiag-core = { path = "../../rdiag-core" }

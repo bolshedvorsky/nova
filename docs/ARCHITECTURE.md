@@ -212,7 +212,25 @@ flowchart TB
   rt --> sfs & svc
   host["host tests: MemPlatform (fake screen, scripted keys) + StdFs (real temp dirs)"]
   host -.-> core
+  subgraph eds["redit.efi, rnano.efi (apps/redit)"]
+    ecore["redit-core: buffer, undo log, search, files<br/>one core, two key styles"]
+  end
+  subgraph lv["rlogview.efi (apps/rlogview)"]
+    lcore["rlogview-core: model, filters, search<br/>generic over Console and LogSource"]
+  end
+  ecore --> tui & fsa
+  lcore --> tui
+  rt -->|"nova_rt::log: services v4 log_read, log_clear"| svc
+  lcore -.->|"LogSource"| rt
 ```
+
+Phase 3B adds `rcc-core` (MiniC compiler + VM behind a `Host` trait: console, colours, keys; files via `Fs`), `rsystest-core`
+(conformance checks over `Sys` = the services protocol and `Fs`), `rdiag-core` (the lines of `rprobe`/`rgopmodes`), and in
+`nova-rt` the `svc` (safe services calls) and `devices` (GOP modes, USB IO, pointer protocols) modules. The `rcc`/`rrun`
+programs print through the firmware console (not the software console) like the C ones did.
+Phase 3A adds the editors and the log viewer on the same layers: `redit-core` talks to files through `Fs` only, `rlogview-core`
+reads the kernel log through the `LogSource` trait (the app implements it with `nova_rt::log`, the tests with a fake kernel).
+The console's cells are 6x9 font units (one unit of line leading) and the grid is centred in the framebuffer.
 
 `Console` keeps the characters it wants on screen and the characters it last drew; `flush` renders only the changed runs of
 cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or 4K screen without a full-screen redraw per
@@ -238,6 +256,33 @@ flowchart TB
   host2["host tests: scripted Platform, StdFs temp dir;<br/>C game results and frame hashes as oracle"]
   host2 -.-> rc & wc
 ```
+
+## 9. Rust GUI clients (phase 3C, host-tested; VM check pending)
+
+```mermaid
+flowchart TB
+  subgraph progs["programs (apps/r*, one .efi each)"]
+    rclock["rclock"] ~~~ rcalc["rcalc"] ~~~ rterm["rterminal"] ~~~ rlog["rlogwin"] ~~~ rpm["rprogman"]
+  end
+  clients["nova-clients: Clock, Calc, Terminal, LogWin + LogModel, ProgMan + ini<br/>generic over Gui, Host, LogSource (trait Client: event, tick, draw, run loop)"]
+  gui["nova-gui: Gui / Host / LogSource traits, Event enum,<br/>Surface (clipped primitives, 5x7 text) + Look (Win 3.1 widgets, icons, frames)"]
+  font["nova-tui font table (shared, not copied)"]
+  sys["nova-sys::gui: NovaGui table, events, surfaces, services v4 log record (checked against gui.h)"]
+  uefi["nova-gui::uefi: UefiGui, UefiHost, UefiLog (all unsafe here)"]
+  svc[("kernel GUI service (still C, src/gui/wm.c)<br/>windows, surfaces, events, launch, run_console")]
+  fake["host tests: FakeGui (real pixel buffers, event queue, virtual clock), FakeHost, FakeLog"]
+  progs --> clients --> gui
+  gui --> font
+  gui --> sys
+  uefi --> sys
+  progs -->|"UefiGui::connect()"| uefi
+  uefi --> svc
+  fake -.-> clients
+  ch[("tests/reference: C clients' pixel hashes (apps/*.c + gfx.c)")] -.->|"same pixels"| clients
+```
+
+The service is unchanged: a Rust client is a drop-in for its C twin (`rclock` for `clock`...). Program Manager resolves `@clock`
+to `/apps/clock`; a `[Launch]` group in `/progman.ini` (`clock=rclock`) points the names at the Rust programs.
 
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.
