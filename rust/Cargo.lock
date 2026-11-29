@@ -55,6 +55,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rlogview"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "rlogview-core",
+]
+
+[[package]]
+name = "rlogview-core"
+version = "0.1.0"
+dependencies = [
+ "nova-tui",
+]
+
+[[package]]
 name = "rnc"
 version = "0.1.0"
 dependencies = [

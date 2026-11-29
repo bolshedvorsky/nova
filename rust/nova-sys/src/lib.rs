@@ -180,8 +180,8 @@ pub struct LoadedImage {
     pub image_size: u64,
 }
 
-// ---- the Nova services protocol (nova/services.h), versions 1..3, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 3;
+// ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
+pub const SERVICES_VERSION: u32 = 4;
 
 #[repr(C)]
 pub struct Services {
@@ -201,4 +201,25 @@ pub struct Services {
     pub ms: unsafe extern "efiapi" fn() -> u64,
     pub gui: *mut c_void,
     pub pointer: unsafe extern "efiapi" fn(x: *mut u32, y: *mut u32, buttons: *mut u32) -> i32,
+    // ---- version 4: the kernel log (see services.h for the semantics of each call) ----
+    pub log_write: unsafe extern "efiapi" fn(facility: *const u8, level: i32, msg: *const u8) -> i32,
+    pub log_read: unsafe extern "efiapi" fn(cursor: u64, buf: *mut LogEntry, max: u32, next: *mut u64) -> i32,
+    pub log_get_level: unsafe extern "efiapi" fn(facility: *const u8) -> i32,
+    pub log_set_level: unsafe extern "efiapi" fn(facility: *const u8, level: i32) -> i32,
+    /// name of facility number `index` as a NUL-terminated string, null past the last
+    pub log_facility: unsafe extern "efiapi" fn(index: u32) -> *const u8,
+    pub log_clear: unsafe extern "efiapi" fn(),
 }
+
+/// Bytes of text in one kernel log record.
+pub const LOG_TEXT: usize = 112;
+/// One kernel log record (`NovaLogEntry`): 128 bytes, the kernel's ring-buffer entry as it is. `seq` numbers the entries
+/// from 0 in the order they were written; `ms` is milliseconds since Nova started; level 0 critical .. 5 verbose.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LogEntry { pub seq: u64, pub ms: u32, pub facility: u8, pub level: u8, pub len: u16, pub text: [u8; LOG_TEXT] }
+impl LogEntry {
+    pub const EMPTY: LogEntry = LogEntry { seq: 0, ms: 0, facility: 0, level: 0, len: 0, text: [0; LOG_TEXT] };
+}
+/// Number of log levels (critical, error, warning, info, debug, verbose).
+pub const LOG_LEVELS: usize = 6;
