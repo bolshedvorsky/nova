@@ -221,5 +221,7 @@ Then say so and I start with step 1 and 2.
 | rlogview | OK (coloured, FOLLOW, key bar at the bottom edge) |
 | rgopmodes | OK (31 modes, current marked) |
 | rclock, rcalc, rterminal, rlogwin via Run (`@rclock` and so on) | start and run on the desktop; Rust Terminal ran a command; Rust Log Console shows live entries |
-| rprogman as the desktop shell, rrealms, rwinmine, rcc compile errors, rnc copy/move/delete trees | **still to verify** |
+| rwinmine (mouse: reveal, flag, timer; Game > Exit) | OK, clean prompt |
+| rrealms (new tech-tree version: Start Game, select Town Hall with the mouse) | OK |
+| rprogman as the desktop shell, rcc compile errors, rnc copy/move/delete trees, rrealms full game play | **still to verify** |
 
