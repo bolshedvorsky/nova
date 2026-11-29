@@ -48,6 +48,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdiag-core"
+version = "0.1.0"
+
+[[package]]
+name = "rgopmodes"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "rdiag-core",
+]
+
+[[package]]
 name = "rhello"
 version = "0.1.0"
 dependencies = [
@@ -69,4 +81,28 @@ version = "0.1.0"
 dependencies = [
  "nova-fs",
  "nova-tui",
+]
+
+[[package]]
+name = "rprobe"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-sys",
+ "rdiag-core",
+]
+
+[[package]]
+name = "rsystest"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "rsystest-core",
+]
+
+[[package]]
+name = "rsystest-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
 ]

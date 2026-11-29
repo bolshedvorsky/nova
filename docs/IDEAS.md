@@ -70,6 +70,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Step 2: `nova-tui` software console, `nova-fs`, `nova-rt::fs`, `rnc` file manager (full screen) | built and host-tested; VM check pending, then rename `rnc` to `nc` and delete `apps/nc` |
 | Software console follow-ups: `nova-gui`-style windows reuse the same font; scrollback; mixed single/double box glyphs; bigger fonts than 5x7 scaled | idea |
 | Share the file API with the POSIX layer (one `Fs` for C and Rust) | idea |
+| Step 3B: `rcc`/`rrun` MiniC (C goldens reproduced), `rprobe`, `rgopmodes`, `rsystest` | built and host-tested; VM check pending, then drop `apps/cc`, `examples/probe.c`, `gopmodes.c`, `posixtest.c`/`libctest.c` with the libc |
+| MiniC ideas: a compile-to-`.efi` backend sharing `rcc-core`'s parser; function pointers; real `char` arrays (packed bytes) | idea |
 | Steps 3-6: editors, logview, cc/run, GUI clients and games, kernel, drop libc | later (see docs/RUST.md) |
 
 ### POSIX

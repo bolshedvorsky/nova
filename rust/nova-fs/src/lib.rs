@@ -6,6 +6,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
 
+pub mod args;
 pub mod path;
 #[cfg(feature = "std")]
 pub mod std_fs;

@@ -27,6 +27,7 @@ pub fn boot_services() -> &'static BootServices { boot() }
 
 pub mod fs;
 pub mod svc;
+pub mod devices;
 
 // ---------------------------------------------------------------- allocator (firmware pool, 8-byte aligned)
 struct PoolAlloc;
@@ -109,15 +110,7 @@ fn command_line(image: Handle) -> Vec<String> {
         let n = (li.load_options_size as usize) / 2;
         let w = core::slice::from_raw_parts(li.load_options as *const u16, n);
         let text: String = char::decode_utf16(w.iter().copied().take_while(|&u| u != 0)).map(|r| r.unwrap_or('?')).collect();
-        let mut cur = String::new(); let mut inq = false; let mut any = false;
-        for c in text.chars() {
-            match c {
-                '"' => { inq = !inq; any = true; }
-                ' ' if !inq => { if any { out.push(core::mem::take(&mut cur)); any = false; } }
-                _ => { cur.push(c); any = true; }
-            }
-        }
-        if any { out.push(cur); }
+        out = nova_fs::args::parse_args(&text);
     }
     out
 }

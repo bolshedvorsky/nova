@@ -140,3 +140,7 @@ pub fn log_facility(index: u32) -> Option<String> {
 pub fn log_clear() { if let Some(s) = log_service() { unsafe { (s.log_clear)(); } } }
 /// Text of a log entry.
 pub fn entry_text(e: &LogEntry) -> String { String::from_utf8_lossy(&e.text[..(e.len as usize).min(nova_sys::LOG_TEXT)]).into_owned() }
+/// A facility's log threshold, or a negative errno (-EINVAL for an unknown facility, -ENOSYS without the log service).
+pub fn log_get_level(facility: &str) -> i32 {
+    match log_service() { Some(s) => unsafe { (s.log_get_level)(cstr(facility).as_ptr()) }, None => ENOSYS }
+}

@@ -72,6 +72,24 @@ file protocol and the services calls can only be checked here. `rnc` is installe
 9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
 10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
 
+## Rust MiniC and system programs on the VM (`rcc`, `rrun`, `rprobe`, `rgopmodes`, `rsystest`)
+Host tests (`make test`) cover the compiler/VM against the C golden files and the conformance logic against a temp directory;
+only the firmware side is checked here. Power the VM off, `./scripts/make-disk.sh`, boot. The C `cc`/`run`/`probe`/`posixtest` stay.
+1. `rrun hello` (write it with `edit hello.c`: `int main() { prints("Hello!\n"); return 7; }`) prints `Hello!`, the shell shows
+   `[exit 0x7]`; `rcc hello` prints `ok: N instructions` (same N as `cc hello`); `rrun fib` with `fib(10)` prints 55.
+2. A syntax error prints `error: line N: ...` in **light red**, the prompt is back in the normal colour; same for a runtime
+   error (`return 5 / z;` -> `runtime error: division by zero`, exit 0xff).
+3. Keyboard input: a program with `readline` / `getchar` echoes what you type, Backspace edits, Enter ends the line.
+4. Ctrl-C and Esc stop `int main() { while (1) { } return 0; }` with `runtime error: interrupted`, and typed keys are not lost.
+5. `rrun` on the compiler cases (`tests/cases/a.c` .. `e.c`, copy to the disk) prints what `run` prints; compare both programs.
+6. `rsystest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
+   directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (file `rsystest-core/src/*.rs`); send it with
+   `log -n 40`. Groups that depend on the firmware (files: rename/remove_dir semantics, case-only rename) may need adjusting, not the kernel.
+7. `rgopmodes` lists the modes with the current one marked (same list as `gopmodes`); `rgopmodes 2` switches (then `cls`, and
+   `mode` back to the usual resolution).
+8. `rprobe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
+   (move the mouse), then the pointer devices before/after "connect all" like `probe`. Compare with the C `probe`.
+
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
 change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:

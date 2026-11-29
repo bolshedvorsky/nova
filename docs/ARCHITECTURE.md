@@ -214,6 +214,11 @@ flowchart TB
   host -.-> core
 ```
 
+Phase 3B adds `rcc-core` (MiniC compiler + VM behind a `Host` trait: console, colours, keys; files via `Fs`), `rsystest-core`
+(conformance checks over `Sys` = the services protocol and `Fs`), `rdiag-core` (the lines of `rprobe`/`rgopmodes`), and in
+`nova-rt` the `svc` (safe services calls) and `devices` (GOP modes, USB IO, pointer protocols) modules. The `rcc`/`rrun`
+programs print through the firmware console (not the software console) like the C ones did.
+
 `Console` keeps the characters it wants on screen and the characters it last drew; `flush` renders only the changed runs of
 cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or 4K screen without a full-screen redraw per
 key. Child programs (the editor, `.efi` files) get the screen back through `suspend()` and the grid is repainted after

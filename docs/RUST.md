@@ -4,7 +4,7 @@ Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unk
 `nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
 **Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
 `nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
-once the VM checklist in [TESTING.md](TESTING.md) passes). Next: step 3. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Step 3B built and host-tested** (MiniC `rcc`/`rrun`, `rprobe`, `rgopmodes`, `rsystest`; see below), VM check pending. Build with `make rust` (also part of
 `make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
@@ -102,6 +102,32 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 - Copy/move/delete use the entry data of the directory listing (size, directory flag) instead of a `stat` per entry.
 - `rename` onto an existing name is refused by `StdFs` like on FAT; the case-only rename path therefore also runs on a
   case-sensitive host (the C `nc_case` tests were skipped there).
+
+## Done: phase 3B (MiniC compiler/VM and the system test programs), waiting for the VM check
+- `rcc-core` (library) + `apps/rcc` (`rcc.efi` compiles, `rrun.efi` compiles and runs; two bins around one lib): a line-by-line port
+  of `apps/cc/cc.c` (lexer, single-pass compiler, VM, MiniC prelude) and `ccmain.c` (driver). Generic over a `Host` trait (the
+  console hooks of `cc.h`) and `nova_fs::Fs`. On the VM the host is `PlatformHost<UefiPlatform>`: text through the firmware console
+  (colours kept: errors light red, colour restored), keys through ConIn (`poll_raw` for the Ctrl-C/Esc check, which keeps other
+  keys for `getchar`; function keys ignored, Enter becomes `\n`), files through `nova-rt::fs`, milestones to the kernel log.
+- Oracles reproduced as `cargo test -p rcc-core`: compiler cases a-e (output + `[exit N]`, byte for byte against
+  `tests/cases/{a..e}.expected`) and all 24 `cc`/`run` sessions of `tests/run_cc_tests.sh` against `tests/cases/cc.expected`
+  (including `ok: 516 instructions`, so the code generation is identical). 12 more tests: colours, faults, interruption, limits.
+- `rprobe`, `rgopmodes`: ports of `examples/probe.c` / `gopmodes.c` on new `nova-sys` structs (USB IO, absolute/simple pointer,
+  typed GOP `query_mode`/`set_mode` and `connect_controller`) and `nova-rt::devices` (all the firmware calls); the printed lines
+  are pure functions in `rdiag-core` (unit-tested against the C printf formats).
+- `rsystest` (`rsystest-core` + `apps/rsystest`): the Rust runtime's conformance test: 13 groups (allocator, formatting,
+  collections, argv, services context/env, `run_command`, `spawn` of `/apps/rhello`, kernel log, pointer/clock, files x4). It
+  runs against the traits `Sys` (services protocol) and `Fs`; the host test plugs in `StdFs` + a fake kernel (176 checks).
+- Also: `nova-sys` services struct v4 (log functions, `LogEntry`) and `nova-rt::svc` (safe wrappers of every services call),
+  `nova_fs::args::parse_args` (the argv rule, shared by `nova-rt` and tested on the host).
+
+### Differences from the C `cc`/`run` (deliberate)
+- Expression/statement nesting deeper than 150 levels is the compile error `nested too deeply` (the C compiler overflowed the stack).
+- All VM memory accesses are checked: a program that overwrites its own return address gets `bad memory access` or `corrupt
+  bytecode` instead of undefined behaviour. Integer arithmetic wraps (no C undefined behaviour).
+- Output bytes are sent to the console in lines (buffered, flushed before colour changes, key waits and the interruption check).
+- A source file over 4 MB prints `file too large` (same as C); `rcc` with a directory name is "no such file".
+- The kernel log lines are written without the program-name prefix the C library adds (`cc: ...` is already in the text).
 
 ## What the owner needed to do (done)
 Install the toolchain (a few minutes, no sudo):
