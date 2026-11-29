@@ -288,8 +288,8 @@ test-winmine:
 # /apps that talk to it through nova/gui.h: progman (Program Manager), clock, calc, terminal. They draw with the same gfx.c
 # (compiled again for the library build) and find the service through libs/gui/guicli.c.
 GUICLI    := $(BUILD)/guicli/guicli.a
-GUI_INC   := -Isrc/gui -Ilibs/gui
-GUI_EFIS  := $(BUILD)/apps/progman.efi $(BUILD)/apps/clock.efi $(BUILD)/apps/calc.efi $(BUILD)/apps/terminal.efi
+GUI_INC   := -Isrc/gui -Ilibs/gui -Ilibs/logmodel
+GUI_EFIS  := $(BUILD)/apps/progman.efi $(BUILD)/apps/clock.efi $(BUILD)/apps/calc.efi $(BUILD)/apps/terminal.efi $(BUILD)/apps/logwin.efi
 .PHONY: guiapps
 guiapps: $(GUI_EFIS)
 all: $(GUI_EFIS)
@@ -316,6 +316,9 @@ $(BUILD)/apps/clock.efi: $(BUILD)/guiapps/clock/clock.o $(GUICLI) $(LIBC)
 $(BUILD)/apps/calc.efi: $(BUILD)/guiapps/calc/calc.o $(GUICLI) $(LIBC)
 	@mkdir -p $(@D)
 	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/logwin.efi: $(BUILD)/guiapps/logwin/logwin.o $(BUILD)/logmodel/logmodel.o $(GUICLI) $(LIBC)
+	@mkdir -p $(@D)
+	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/terminal.efi: $(BUILD)/guiapps/terminal/terminal.o $(GUICLI) $(LIBC)
 	@mkdir -p $(@D)
 	$(LLD) $(LDFLAGS) /out:$@ $^
@@ -323,9 +326,9 @@ $(BUILD)/apps/terminal.efi: $(BUILD)/guiapps/terminal/terminal.o $(GUICLI) $(LIB
 # Host tests of the GUI service: the service, the cooperative tasks and the real client programs run natively against a fake
 # display with scripted pointer, keys and time (tests/host_gui.c); each client's main() gets a new name. PNG frames go to
 # build/gui/. tests/cases/gui_*.in are the scripts, gui_*.expected the expected console output.
-HOSTGUI := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers -DNOVA_HOST_TEST -Itests/hostinc -Ilibs/gui -Isrc/gui -Isrc/kernel
+HOSTGUI := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers -DNOVA_HOST_TEST -Itests/hostinc -Ilibs/gui -Ilibs/logmodel -Isrc/gui -Isrc/kernel
 HOSTGUI_OBJS := $(BUILD)/guihost/host_gui.o $(BUILD)/guihost/host_gui_clients.o $(BUILD)/guihost/wm.o $(BUILD)/guihost/task.o \
-                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/klog.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o
+                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/klog.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o $(BUILD)/guihost/logwin.o $(BUILD)/guihost/logmodel.o
 $(BUILD)/guihost/host_gui.o: tests/host_gui.c src/gui/wm.h src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
@@ -353,6 +356,12 @@ $(BUILD)/guihost/clock.o: apps/clock/clock.c src/gui/gfx.h
 $(BUILD)/guihost/calc.o: apps/calc/calc.c src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -Dmain=calc_main -c $< -o $@
+$(BUILD)/guihost/logwin.o: apps/logwin/logwin.c src/gui/gfx.h libs/logmodel/logmodel.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -Dmain=logwin_main -c $< -o $@
+$(BUILD)/guihost/logmodel.o: libs/logmodel/logmodel.c libs/logmodel/logmodel.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
 $(BUILD)/guihost/terminal.o: apps/terminal/terminal.c src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -Dmain=terminal_main -Dgetcwd=host_getcwd -Dchdir=host_chdir -c $< -o $@
@@ -367,4 +376,5 @@ test-gui: $(BUILD)/guihost/hostgui
 	@$(BUILD)/guihost/hostgui tests/cases/gui_ini.in $(BUILD)/gui progman tests/cases/gui_progman.ini | diff - tests/cases/gui_ini.expected || exit 1
 	@echo "gui service + Program Manager, Clock, Calculator (desktop, mouse, menus, calculator, clock): OK"
 	@$(BUILD)/guihost/hostgui tests/cases/gui_wm.in $(BUILD)/gui testa | diff - tests/cases/gui_wm.expected && echo "gui service (two clients: focus, raise, overlap, drag, resize, close, routing, full screen): OK"
+	@$(BUILD)/guihost/hostgui tests/cases/gui_log.in $(BUILD)/gui logwin | diff - tests/cases/gui_log.expected && echo "log console window (scrollback, level/facility filters by keys and mouse, follow, clear): OK"
 	@$(BUILD)/guihost/hostgui tests/cases/gui_term.in $(BUILD)/gui terminal | diff - tests/cases/gui_term.expected && echo "terminal (commands, history, scrollback, cd, wrapping): OK"

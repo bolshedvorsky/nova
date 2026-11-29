@@ -60,6 +60,7 @@ static int focus = -1;            /* the active group window */
 static int icon_for(const char *cmd) {
     if (starts(cmd, "@clock")) return IC_CLOCK;
     if (starts(cmd, "@calc")) return IC_CALC;
+    if (starts(cmd, "@logwin")) return IC_NOTEPAD;
     if (starts(cmd, "@terminal") || starts(cmd, "command")) return IC_PROMPT;
     if (starts(cmd, "nc")) return IC_FILES;
     if (starts(cmd, "edit") || starts(cmd, "ed ")) return IC_NOTEPAD;
@@ -656,7 +657,7 @@ static void defaults(void) {
     add_item(g, "Text Editor", "edit notes.txt"); add_item(g, "Run...", "@run");
     g = add_group("Accessories");
     add_item(g, "Clock", "@clock"); add_item(g, "Calculator", "@calc");
-    add_item(g, "DOS Box", "command");
+    add_item(g, "DOS Box", "command"); add_item(g, "Log Console", "@logwin"); add_item(g, "Log (text)", "logview");
     g = add_group("Games");
     add_item(g, "Doom", "apps/doom"); add_item(g, "Primes", "run primes.c"); add_item(g, "Fibonacci", "run fib.c");
     add_item(g, "Minesweeper", "apps/winmine");

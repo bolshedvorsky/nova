@@ -25,6 +25,9 @@
 #include "gfx.h"
 #include "wm.h"
 #include "guicli.h"
+#include "klog.h"
+#include <stdarg.h>
+#include <nova/log.h>
 
 /* ---- the kernel interface the service needs ---- */
 void putc16(CHAR16 c) { putchar((int)c); }
@@ -37,13 +40,14 @@ void dos_exec(const char *line) { printf("[dos_exec %s]\n", line); }
 
 /* programs the service can start (each one's main() is compiled with a new name) */
 int progman_main(int, char **); int clock_main(int, char **); int calc_main(int, char **); int terminal_main(int, char **);
-int testa_main(int, char **); int testb_main(int, char **);
+int testa_main(int, char **); int testb_main(int, char **); int logwin_main(int, char **);
+void logwin_test_state(char *);
 void clock_test_state(char *); void calc_test_state(char *);
 void progman_test_state(char *, int *); int progman_test_group(int, char *); int progman_test_extra(char *, int *);
 void terminal_test_dump(char *, int);
 static const struct { const char *name; int (*fn)(int, char **); } programs[] = {
     { "progman", progman_main }, { "clock", clock_main }, { "calc", calc_main }, { "terminal", terminal_main },
-    { "testa", testa_main }, { "testb", testb_main },
+    { "testa", testa_main }, { "testb", testb_main }, { "logwin", logwin_main },
 };
 int gui_run_program(const char *path, const char *cmdline) {
     const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
@@ -53,6 +57,31 @@ int gui_run_program(const char *path, const char *cmdline) {
     return -1;
 }
 static const char *shell_prog = "progman";
+
+/* The kernel log as the libc would give it to a program: straight onto klog (the same ring the kernel uses). */
+static u64 log_clock_ms;
+static u64 log_clock(void) { return log_clock_ms += 137; }
+int nova_log_read(unsigned long long cursor, NovaLogEntry *buf, unsigned max, unsigned long long *next) { return klog_read(cursor, (KLogEntry *)buf, (int)max, next); }
+const char *nova_log_facility(unsigned i) { return klog_fac_name((int)i); }
+int nova_log_get_level(const char *f) { return klog_get_level(f ? klog_fac_id(f) : KLOG_DEFAULT); }
+int nova_log_set_level(const char *f, int l) { return klog_set_level(f ? klog_fac_id(f) : KLOG_DEFAULT, l) ? 0 : -22; }
+int nova_log_clear(void) { klog_clear(); return 0; }
+const char *nova_log_level_name(int l) { return klog_level_name(l); }
+char nova_log_level_letter(int l) { return klog_level_letter(l); }
+void nova_log_ident(const char *id) { (void)id; }
+void nova_vlog(const char *fac, int level, const char *fmt, va_list ap) { char b[200]; vsnprintf(b, sizeof b, fmt, ap); klog_write(fac ? klog_fac_id(fac) : KF_APP, level, b); }
+void nova_log(const char *fac, int level, const char *fmt, ...) { va_list ap; va_start(ap, fmt); nova_vlog(fac, level, fmt, ap); va_end(ap); }
+static void seed_log(void) {
+    static const char *const msgs[] = { "Nova starting", "volume loaded: 41 files", "file table nearly full", "start \"hello\" (3182 bytes)", "command: dir",
+        "mode 2 set: 1920x1200", "USB tablet found: HID interface 1", "client task 1 started: /apps/progman", "run_command \"dir\"", "winmine: started" };
+    klog_init(log_clock);
+    klog_set_all(KL_DEBUG);
+    for (int i = 0; i < 60; i++) {
+        int lvl = i % 17 == 5 ? KL_ERROR : i % 11 == 3 ? KL_WARNING : i == 20 ? KL_CRITICAL : i % 5 == 1 ? KL_DEBUG : KL_INFO;
+        klog_write(i % KF_COUNT, lvl, msgs[i % 10]);
+    }
+    klog_set_all(KL_INFO);
+}
 
 /* ---- the script ---- */
 enum { E_MOUSE, E_KEY, E_WAIT, E_TIME, E_PNG, E_STATE, E_TEXT };
@@ -204,6 +233,7 @@ static void print_state(void) {
         printf("state: t=%u %s\n", vtime, buf);
         for (int j = 0; j < nw; j++) if (progman_test_group(j, buf)) printf("  %s\n", buf);
     } else printf("state: t=%u\n", vtime);
+    if (!strcmp(shell_prog, "logwin")) { char b[200]; logwin_test_state(b); printf("  log: %s\n", b); }
     for (int i = 0; ; i++) {
         WmDebug d; if (!wm_debug_window(i, &d)) break;
         if (d.flags & NGUI_WF_DESKTOP) continue;
@@ -258,6 +288,7 @@ int main(int argc, char **argv) {
     if (!f) { fprintf(stderr, "cannot open %s\n", argv[1]); return 2; }
     static char buf[1 << 16]; size_t n = fread(buf, 1, sizeof buf - 1, f); buf[n] = 0; fclose(f);
     parse(buf);
+    if (!strcmp(shell_prog, "logwin")) seed_log();
     int w, h;
     os_gfx_open(&w, &h);
     char path[64]; snprintf(path, sizeof path, "/apps/%s", shell_prog);
