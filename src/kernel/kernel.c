@@ -10,17 +10,13 @@
 #include "fs.h"
 #include "nc.h"
 #include "cmd.h"
+#include "efi_file.h"
 #include "version.h"
 
-typedef u64                EFI_STATUS;
 typedef void              *EFI_HANDLE;
-
-#define EFIAPI
 
 typedef struct { u64 sig; u32 rev, size, crc, reserved; } EFI_TABLE_HEADER;
 typedef struct { u16 ScanCode; CHAR16 Unicode; } EFI_INPUT_KEY;
-typedef struct { u16 Year; u8 Month, Day, Hour, Minute, Second, Pad1;
-                 u32 Nanosecond; i16 TimeZone; u8 Daylight, Pad2; } EFI_TIME;
 typedef struct { u32 Type; u32 Pad; u64 PhysStart, VirtStart, NumPages, Attr; } EFI_MEMORY_DESCRIPTOR;
 
 typedef struct { int MaxMode, Mode, Attribute, CursorColumn, CursorRow; u8 CursorVisible; } EFI_TEXT_MODE;
@@ -94,27 +90,6 @@ static const EFI_GUID G_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0
 static const EFI_GUID G_SIMPLE_FS    = {0x964E5B22, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 
 typedef struct { u32 Revision; void *Parent; void *SystemTable; EFI_HANDLE DeviceHandle; void *FilePath; void *Reserved; u32 LoadOptionsSize; void *LoadOptions; } EFI_LOADED_IMAGE;
-
-typedef struct EFI_FILE {
-    u64 Revision;
-    EFI_STATUS (EFIAPI *Open)(struct EFI_FILE *, struct EFI_FILE **, CHAR16 *, u64 mode, u64 attrs);
-    EFI_STATUS (EFIAPI *Close)(struct EFI_FILE *);
-    EFI_STATUS (EFIAPI *Delete)(struct EFI_FILE *);
-    EFI_STATUS (EFIAPI *Read)(struct EFI_FILE *, UINTN *, void *);
-    EFI_STATUS (EFIAPI *Write)(struct EFI_FILE *, UINTN *, void *);
-} EFI_FILE;
-
-typedef struct EFI_SFS {
-    u64 Revision;
-    EFI_STATUS (EFIAPI *OpenVolume)(struct EFI_SFS *, EFI_FILE **);
-} EFI_SFS;
-
-typedef struct { u64 Size, FileSize, PhysicalSize; EFI_TIME Create, Access, Modify; u64 Attribute; CHAR16 FileName[1]; } EFI_FILE_INFO;
-
-#define FILE_READ   1ULL
-#define FILE_WRITE  2ULL
-#define FILE_CREATE 0x8000000000000000ULL
-#define ATTR_DIR    0x10ULL
 
 enum { RESET_COLD = 0, RESET_WARM = 1, RESET_SHUTDOWN = 2 };
 
@@ -514,129 +489,21 @@ usage:
 
 
 /* ---- persistence: files live in the root of the boot (FAT) volume ---- */
-static EFI_FILE *root;
-
 static void disk_init(EFI_HANDLE image) {
-    EFI_LOADED_IMAGE *li; EFI_SFS *sfs;
-    root = NULL;
+    EFI_LOADED_IMAGE *li; EFI_SFS *sfs; EFI_FILE *r = NULL;
+    disk_set_root(NULL);
     if (ST->BootServices->HandleProtocol(image, &G_LOADED_IMAGE, (void **)&li)) return;
     if (ST->BootServices->HandleProtocol(li->DeviceHandle, &G_SIMPLE_FS, (void **)&sfs)) return;
-    if (sfs->OpenVolume(sfs, &root)) root = NULL;
-}
-
-static int widen(const char *n, CHAR16 *w) {          /* "a/b" -> L"a\b" */
-    UINTN i = 0;
-    for (; n[i]; i++) { if (i >= PATHMAX + 1) return 0; w[i] = n[i] == '/' ? '\\' : (u8)n[i]; }
-    w[i] = 0; return 1;
-}
-
-int disk_save(File *f) {
-    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
-    if (f->big) return 0;                                 /* never overwrite a big file with its empty stub */
-    if (!root || !widen(f->name, w)) return 0;
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);  /* start from empty */
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, 0)) return 0;
-    UINTN n = f->len;
-    int ok = h->Write(h, &n, f->data) == 0 && n == f->len;
-    h->Close(h);
-    if (ok) f->mtime = 1;
-    return ok;
-}
-
-int disk_mkdir(const char *abs) {
-    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
-    if (!root || !widen(abs, w)) return 0;
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, ATTR_DIR)) return 0;
-    h->Close(h);
-    { File *d = fs_find_abs(abs); if (d) d->mtime = 1; }
-    return 1;
-}
-
-void disk_delete(const char *abs) {                    /* file or empty directory */
-    CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
-    if (!root || !widen(abs, w)) return;
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);
-}
-
-static int pathcat(char *out, const char *prefix, const char *name) {
-    int n = 0;
-    for (; prefix[n]; n++) out[n] = prefix[n];
-    if (n) out[n++] = '/';
-    for (int k = 0; name[k]; k++) { if (n >= PATHMAX - 1) return 0; out[n++] = name[k]; }
-    out[n] = 0; return 1;
-}
-
-static u64 time_key(const EFI_TIME *t) {            /* fingerprint of a modification time (not a real timestamp) */
-    return ((((((u64)t->Year * 13 + t->Month) * 32 + t->Day) * 24 + t->Hour) * 60 + t->Minute) * 60 + t->Second) + 2;
-}
-static int  rescan;                                  /* load_dir mode: 1 = bring an existing store up to date */
-static u8   seen[MAXFILES];                          /* rescan: entries found on the disk */
-
-/* Recursively mirror the boot volume into the RAM store. The firmware's own "EFI" directory is skipped.
- * In rescan mode only new or changed entries are (re)loaded and every entry found is marked in seen[]. */
-static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
-    u64 info[96];                                       /* one EFI_FILE_INFO, 8-byte aligned */
-    for (;;) {
-        UINTN sz = sizeof info;
-        if (dir->Read(dir, &sz, info) || sz == 0) break;
-        EFI_FILE_INFO *fi = (EFI_FILE_INFO *)info;
-        if (fi->FileName[0] == '.') continue;
-        char name[PATHMAX]; UINTN k = 0; int ok = 1;
-        for (; fi->FileName[k]; k++) { if (k >= PATHMAX - 6 || fi->FileName[k] > 127) { ok = 0; break; } name[k] = (char)fi->FileName[k]; }
-        name[k] = 0;
-        if (!ok) continue;
-        if (depth == 0 && (name[0] | 32) == 'e' && (name[1] | 32) == 'f' && (name[2] | 32) == 'i' && !name[3]) continue;
-        char path[PATHMAX]; CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
-        if (!pathcat(path, prefix, name)) continue;
-        int isd = (fi->Attribute & ATTR_DIR) != 0;
-        u64 key = time_key(&fi->Modify);
-        File *old = rescan ? fs_find_abs(path) : NULL;
-        if (old && old->isdir != isd) { fs_drop(old); old = NULL; }          /* a file became a directory or vice versa */
-        if (old && !isd && old->big != (fi->FileSize > FILESZ)) { fs_drop(old); old = NULL; }    /* crossed the RAM store size limit */
-        if (old) {
-            seen[old - files] = 1;
-            if (!isd && old->mtime == key && (old->big ? old->disksize : old->len) == (UINTN)fi->FileSize) continue;   /* unchanged */
-        }
-        if (!widen(path, w) || root->Open(root, &h, w, FILE_READ, 0)) continue;
-        if (isd) {
-            File *d = fs_create_abs(path, 1);
-            if (d) { d->mtime = 1; seen[d - files] = 1; }
-            if (d && depth < 12) load_dir(h, path, depth + 1);
-        } else {
-            if (fi->FileSize > FILESZ) {          /* too big for the RAM store: list it, but never load (or rewrite) it */
-                File *b = fs_create_big(path, (UINTN)fi->FileSize);
-                if (b) { b->mtime = key; seen[b - files] = 1; }
-                h->Close(h); continue;
-            }
-            UINTN want = (UINTN)fi->FileSize;
-            File *f = fs_create_abs(path, 0);
-            if (f) seen[f - files] = 1;
-            if (f && fs_reserve(f, want)) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; f->mtime = key; } }
-            else if (f) { color(C_YELLOW); puts_("note: out of memory loading "); puts_(path); putc16('\n'); color(C_WHITE); }
-        }
-        h->Close(h);
-    }
-}
-static void disk_load(void) { if (root) load_dir(root, "", 0); }
-
-/* Resync the RAM store with the disk after programs wrote files directly through UEFI: add what is new on the disk,
- * reload what changed (size or modification time), forget what vanished. Entries that were never on the disk
- * (mtime == 0, RAM-only) are left alone. */
-void disk_rescan(void) {
-    if (!root || rescan) return;
-    for (int i = 0; i < MAXFILES; i++) seen[i] = 0;
-    rescan = 1;
-    load_dir(root, "", 0);
-    rescan = 0;
-    for (int i = 0; i < MAXFILES; i++) if (files[i].used && !seen[i] && files[i].mtime) fs_drop(&files[i]);
-    if (fs_cwd()[0] && !fs_find_abs(fs_cwd())) fs_setcwd_abs("");          /* the current directory was removed */
+    if (sfs->OpenVolume(sfs, &r)) r = NULL;
+    disk_set_root(r);
 }
 
 /* Like os_exec, but the program is read from the disk (for programs too big for the file store). */
 int os_exec_file(const char *abs, UINTN size, const char *cmdline, u64 *status) {
     CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
     *status = 1;
-    if (!root || !widen(abs, w) || root->Open(root, &h, w, FILE_READ, 0)) return 0;
+    EFI_FILE *root = disk_root();
+    if (!root || !disk_widen(abs, w) || root->Open(root, &h, w, FILE_READ, 0)) return 0;
     void *buf = os_alloc(size);
     if (!buf) { h->Close(h); *status = 9; return 0; }
     UINTN n = size;
@@ -901,7 +768,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     fs_seed();
     display_apply_saved();                  /* the resolution chosen with `mode` (nova.ini), before anything is drawn */
     banner();
-    if (!root) { color(C_YELLOW); puts_("note: no writable disk found - files are RAM only.\n\n"); color(C_WHITE); }
+    if (!disk_root()) { color(C_YELLOW); puts_("note: no writable disk found - files are RAM only.\n\n"); color(C_WHITE); }
 #ifdef AUTONC     /* make with -DAUTONC: start the commander immediately (for screenshots) */
     nc_main();
 #endif

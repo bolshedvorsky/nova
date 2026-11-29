@@ -445,7 +445,8 @@ static void test_errno(void) {
     CHECK(bad == 0);
     char b[16];
     CHECK(strerror_r(ENOENT, b, sizeof b) == ERANGE && strlen(b) == 15);
-    CHECK(strerror_r(EIO, b, sizeof b) == 0 && !strcmp(b, "Input/output error"));
+    char big[64];
+    CHECK(strerror_r(EIO, big, sizeof big) == 0 && !strcmp(big, "Input/output error"));      /* (the 16-byte buffer above is too small for it) */
     errno = 0; FILE *f = fopen("/no/such/dir/file", "r");
     CHECK(f == NULL && errno == ENOENT);
     CHECK_STR(strsignal(SIGSEGV), "Segmentation fault");
