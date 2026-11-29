@@ -57,3 +57,7 @@ Nova is a hobby ARM64 UEFI operating system written in C, run in VirtualBox on m
 store; `src/gui` window service; `libs/{libc,tui,gui}` program libraries; `apps/` cc, edit, nc, progman, clock, calc,
 terminal; `examples/` hello, probe, libctest, posixtest; `games/` realms, minesweeper; `ports/` doom, quine;
 `tests/` host harnesses with fake console/disk/screen and golden files in `tests/cases`; `docs/` all documentation.
+
+## Releases
+- `v1` (0.5.62) is the last all-C snapshot (GitHub release with binaries). Make a release with `gh release create <tag> <files> --notes-file ...` after a tagged, tested commit; the owner decides when.
+- Rust: `. "$HOME/.cargo/env"` first (cargo is not on the default PATH). Target `aarch64-unknown-uefi` is installed. See docs/RUST.md.
