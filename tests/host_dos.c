@@ -7,6 +7,7 @@
 #include "fs.h"
 #include "cmd.h"
 
+static int fake_run(const char *cmdline, u64 *status);
 void console_putc(CHAR16 c) { putchar((int)c); }
 /* like the kernel: everything goes through putc16 (defined in dos.c) so output capture works */
 void putc16(CHAR16 c);
@@ -25,14 +26,33 @@ CHAR16 os_readkey(u16 *scan) { *scan = 0; return 'y'; }
 int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s) { *y = 2026; *mo = 11; *d = 28; *h = 12; *mi = 0; *s = 0; return 1; }
 void *os_alloc(UINTN n) { return malloc((size_t)n); }
 void  os_free(void *p) { free(p); }
-int  os_exec(const void *img, UINTN size, const char *cmdline, u64 *status) { (void)img; printf("[native program: %zu bytes, command line \"%s\"]\n", (size_t)size, cmdline); *status = 0; return 1; }
+int  os_exec(const void *img, UINTN size, const char *cmdline, u64 *status) { (void)img; if (!strncmp(cmdline, "run.efi ", 8)) return fake_run(cmdline, status); printf("[native program: %zu bytes, command line \"%s\"]\n", (size_t)size, cmdline); *status = 0; return 1; }
 int  os_exec_file(const char *abs, UINTN size, const char *cmdline, u64 *status) { printf("[native program from disk: %s, %zu bytes, command line \"%s\"]\n", abs, (size_t)size, cmdline); *status = 0; return 1; }
 int  disk_save(File *f) { (void)f; return 1; }
 int  disk_mkdir(const char *n) { fprintf(stderr, "  [disk_mkdir %s]\n", n); return 1; }
 void disk_delete(const char *n) { (void)n; }
 
-const Module modules[] = { { "dos", "dos", dos_init }, { "cc", "cc", cc_cmds_init } };
-const int n_modules = 2;
+const Module modules[] = { { "dos", "dos", dos_init } };
+const int n_modules = 1;
+
+/* ---- the MiniC runner: /apps/run.efi is a real program on the target (apps/cc, tested on real files by
+ * tests/run_cc_tests.sh). Here the fake firmware "starts" it by running the same compiler core on the source file
+ * named in the command line, with the console hooks writing through the shell's captured output. ---- */
+#include "cc.h"
+void cc_putc(int c) { putc16((CHAR16)(c & 0xFFFF)); }
+void cc_puts(const char *s) { puts_(s); }
+void cc_putnum(unsigned long long n) { putnum(n); }
+void cc_color(int attr) { (void)attr; }
+int  cc_interrupted(void) { return 0; }
+long long cc_getchar(void) { return 'x'; }
+static int fake_run(const char *cmdline, u64 *status) {
+    const char *a = strchr(cmdline, ' ');
+    File *f = a ? fs_find(a + 1) : NULL;
+    *status = 1;
+    if (!f || cc_compile(f->data)) return 1;
+    *status = (u64)(cc_run() & 0xFF);
+    return 1;
+}
 
 /* ---- the pieces the kernel's services protocol is built from (src/kernel/services.c): environment blocks,
  * commands run for a program with captured output / piped input, exit statuses, nested captures ---- */
@@ -85,10 +105,11 @@ static int services_checks(void) {
 
 int main(int argc, char **argv) {
     (void)argc;
-    cmd_set_module("dos"); dos_init(); cmd_set_module("cc"); cc_cmds_init(); cmd_set_module("exec"); exec_init();
+    cmd_set_module("dos"); dos_init(); cmd_set_module("exec"); exec_init();
     fs_put(fs_create("hello.c"), "int main() {\n    prints(\"Hello!\\n\");\n    return 7;\n}\n");
     fs_put(fs_create("fib.c"), "int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
     fs_create_big("huge.efi", 5000000);
+    fs_create_abs("apps", 1); fs_put(fs_create("apps/run.efi"), "MZ-run");   /* the installed MiniC runner (see fake_run) */
     fs_put(fs_create("tool.efi"), "MZ-pretend-binary");
     fs_put(fs_create("notes.txt"), "pear\nApple\nfig\nbanana\n");
     fs_put(fs_create("loop.bat"),
