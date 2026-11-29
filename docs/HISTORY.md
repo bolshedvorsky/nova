@@ -14,6 +14,12 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.5.71 - the Rust kernel boots
+
+![rust kernel](screenshots/v0.5.71-17-rust-kernel.png) **`nova-kernel` (Rust) booted on the VM, running C and Rust programs**
+
+---
+
 ## v0.5.71 - Rust desktop clients
 
 ![rust desktop clients](screenshots/v0.5.71-16-rust-desktop-clients.png) **Rust Terminal, Clock and Log Console running as desktop clients**

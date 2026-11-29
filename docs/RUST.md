@@ -225,3 +225,9 @@ Then say so and I start with step 1 and 2.
 | rrealms (new tech-tree version: Start Game, select Town Hall with the mouse) | OK |
 | rprogman as the desktop shell, rcc compile errors, rnc copy/move/delete trees, rrealms full game play | **still to verify** |
 
+## Rust kernel skeleton on the VM (phase 4)
+`KERNEL=rust ./scripts/make-disk.sh` boots `nova-kernel.efi` as BOOTAA64.EFI (the C kernel stays as EFI/BOOT/NOVAC.EFI; run
+`./scripts/make-disk.sh` without `KERNEL` to go back). Verified: banner `Nova 0.5.N (arm64) - Rust kernel`, prompt, `log`, `dir`, running C
+and Rust programs with correct argv and `[exit 0x..]` (hello 0x2a, rhello 0x2b), services v4 (152 bytes), `rsystest` 172/175 (the 3
+failures are `run_command` with capture needing shell built-ins such as `echo`: phase 5, DOS layer).
+
