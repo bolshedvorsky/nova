@@ -1,5 +1,7 @@
 # Nova - directions
 
+> Ideas, key concepts and the idea backlog live in [IDEAS.md](IDEAS.md).
+
 A high-level map of where Nova is, where it is going and why. Details live in the README and the source; this file is
 about *direction*. Keep it short and update it when a decision changes.
 

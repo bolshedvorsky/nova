@@ -313,3 +313,6 @@ game. Keys: arrows move a cell cursor, Space/Enter reveal (or chord on a number)
 F2 new game, F10 opens the menu (arrows, Enter, Esc, underlined letters); Game > Exit leaves. The code is split into
 pure logic (`mine.c`), drawing into caller-supplied surfaces (`render.c`), the front end (`app.c`) and two small
 platform layers (`platform_uefi.c`, `platform_host.c`); the game window is rendered into its own window-sized surface.
+
+
+Docs: [docs/DIRECTIONS.md](docs/DIRECTIONS.md) (principles, roadmap, status), [docs/IDEAS.md](docs/IDEAS.md) (key concepts, idea backlog), [docs/TESTING.md](docs/TESTING.md), [docs/PROMPTS.md](docs/PROMPTS.md).
