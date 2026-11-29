@@ -26,6 +26,7 @@ fn boot() -> &'static BootServices { unsafe { &*system_table().boot_services } }
 pub fn boot_services() -> &'static BootServices { boot() }
 
 pub mod fs;
+pub mod svc;
 
 // ---------------------------------------------------------------- allocator (firmware pool, 8-byte aligned)
 struct PoolAlloc;

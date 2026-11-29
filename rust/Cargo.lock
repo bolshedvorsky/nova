@@ -31,6 +31,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcc"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+ "nova-tui",
+ "rcc-core",
+]
+
+[[package]]
+name = "rcc-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
 name = "rhello"
 version = "0.1.0"
 dependencies = [
