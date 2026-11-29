@@ -168,3 +168,6 @@ change that, because the guest has no way to learn the window size. Two ways to 
 
 ## 3. What is verified where
 See the status table in [DIRECTIONS.md](DIRECTIONS.md).
+
+## Driving the mouse from a script (no Mac cursor needed)
+`scripts/vmmouse.py move|click|dclick|drag|wheel ...` sends absolute mouse events straight into the running VM through VirtualBox's own API, in guest pixels (1920x1200 by default). It needs the USB tablet that `scripts/run-vbox.sh` configures. Example: `python3 scripts/vmmouse.py dclick 1087 240` opens the Clock icon. Your Mac cursor stays yours.

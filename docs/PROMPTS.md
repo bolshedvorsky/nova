@@ -78,3 +78,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 67 | Wrap up ongoing work and complete the Rust migration | phase plan in docs/RUST.md; step 2 agent running, phases 3-6 queued; logging verified on the VM |
 | 68 | Update the Realms program and add more features so it plays like the classic 1994 RTS | Realms tech tree: lumber mill (lumber drop-off, arrow upgrades), blacksmith (weapon/armor upgrades), stables, church; knights, catapults (splash, double damage to buildings), clerics (heal with mana); peasant repair; AI climbs the tree; 129 sim checks + UI shots |
 | 69 | Let's carry on building the game | (continued the same work) |
+| 68 | Focus on rewriting everything to Rust | phases 3A-3D merged; phase 4 kernel skeleton and Realms sync running; verified rsystest 175/175, rrun, redit/rnano save, rlogview, rgopmodes on the VM |
+| 69 | Is there a way to simulate mouse movement in the VM so I can use my Mac meanwhile? | scripts/vmmouse.py: events injected through VirtualBox's API, Mac cursor untouched |

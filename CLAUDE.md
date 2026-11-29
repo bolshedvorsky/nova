@@ -28,7 +28,7 @@ Nova is a hobby ARM64 UEFI operating system written in C, run in VirtualBox on m
   `./scripts/run-vbox.sh` boots the VM (about 55 s to the prompt). The VM must be powered off before updating the disk:
   `VBoxManage controlvm Nova poweroff`.
 - Drive the VM with `VBoxManage controlvm Nova keyboardputstring "text"` plus `keyboardputscancode 1c 9c` (Enter) and
-  `screenshotpng`. Mouse: VBoxManage cannot inject it, but `scripts/mouse.sh <guest_x> <guest_y> [click|dclick]` moves the real macOS cursor over the VM window (CGEvent; brings the VM to the front and moves the owner's cursor, so use it briefly). Guest coordinates are 1920x1200 pixels. `apps/probe` shows USB devices and raw pointer reports.
+  `screenshotpng`. Mouse: `scripts/vmmouse.py` (and `scripts/mouse.sh <x> <y> [click|dclick]`) send mouse events straight into the VM through VirtualBox's Python API (guest pixels, e.g. 1920x1200; move/click/dclick/drag/right click/wheel). The Mac's real cursor is NOT touched, so the owner can keep using the Mac while a test runs. The old CGEvent approach (tools/mouse.c) moved the owner's cursor and needed the VM window in front: do not use it. `apps/probe` shows USB devices and raw pointer reports.
 - `scripts/capture.sh <label>` and `scripts/tour.sh` capture screenshots into `docs/screenshots/`.
 
 ## Toolchain facts that bite
