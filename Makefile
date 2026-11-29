@@ -55,6 +55,8 @@ test:
 	$(BUILD)/hostdisplay | diff - tests/cases/display.expected && echo "display (mode command): OK"
 	$(HOSTCC) -o $(BUILD)/hostklog tests/host_klog.c
 	$(BUILD)/hostklog
+	clang -O1 -Wall -Wextra -idirafter libs/libc/include -Ilibs/libc/src -o $(BUILD)/hostlibclog tests/host_libclog.c libs/libc/src/log.c
+	$(BUILD)/hostlibclog
 	$(HOSTCC) -o $(BUILD)/hostlog tests/host_log.c src/kernel/klog.c src/kernel/logfile.c src/kernel/logcmd.c src/kernel/disk.c src/fs/fs.c src/kernel/cmd.c
 	$(BUILD)/hostlog | diff - tests/cases/log.expected && echo "log command + /nova.log sink (rotation, batching, failures): OK"
 # Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
@@ -174,7 +176,7 @@ $(BUILD)/apps/run.efi: $(BUILD)/apps/cc/main_run.o $(BUILD)/apps/cc/ccmain.o $(B
 # keys) and run on REAL files in temp directories, so the POSIX paths go through the host's libc.
 #   hostedit: the editor; hostnc: the file manager (nc.c with rename() replaced by a harness function so that a firmware
 #   which cannot rename directories can be simulated: hostnc_nodir).
-HOSTAPP := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers $(APP_INC) -Itests
+HOSTAPP := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers $(APP_INC) -Itests -idirafter libs/libc/include
 .PHONY: test-apps
 test: test-apps
 test-apps:
@@ -191,6 +193,7 @@ test-apps:
 	@bash tests/run_nc_tests.sh main | diff - tests/cases/nc.expected && echo "nc (panels, copy/move/delete trees through POSIX calls; real files): OK"
 	$(HOSTAPP) -o $(BUILD)/hostcc tests/host_cc.c tests/host_tui.c apps/cc/ccmain.c apps/cc/cc.c
 	@bash tests/run_cc_tests.sh | diff - tests/cases/cc.expected && echo "cc, run (real files, exit status, errors, keyboard input; compiler cases a-e): OK"
+	@bash tests/run_applog_tests.sh | diff - tests/cases/applog.expected && echo "applications write to the kernel log (cc, run, edit, nc): OK"
 	@T=$$(mktemp -d /tmp/novacase.XXXXXX); touch $$T/Aa; \
 	 if [ -e $$T/aa ]; then rm -rf $$T; \
 	   bash tests/run_edit_posix_tests.sh case | diff - tests/cases/edit_case.expected && echo "editor (case-insensitive names): OK" && \

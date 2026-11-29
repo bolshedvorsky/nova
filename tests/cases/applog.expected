@@ -1,0 +1,25 @@
+== cc: compile a good file
+I app cc: compiling hello.c
+I app cc: hello.c compiled, 492 instructions
+== cc: a file with an error
+I app cc: compiling bad.c
+E app cc: bad.c did not compile
+== cc: no such file
+E app cc: no such file: missing.c
+== run: compile and run
+I app run: compiling hello.c
+I app run: hello.c finished with value 7
+== edit: open, change, save
+I app edit: editing notes.txt (existing, 18 bytes)
+I app edit: saved notes.txt (18 bytes)
+== edit: a new file
+I app edit: editing fresh.txt (new file, 0 bytes)
+I app edit: saved fresh.txt (1 bytes)
+== edit: a new file in a missing directory
+E app edit: cannot create nodir/x.txt (missing directory or bad name)
+== nc: start, create a directory
+I app nc: started in ~
+I app nc: created directory ~/newdir
+== nc: delete a file
+I app nc: started in ~
+I app nc: deleted ~/alpha.txt

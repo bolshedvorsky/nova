@@ -5,8 +5,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
+#include <nova/log.h>
 #include "tui.h"
 #include "host_tui.h"
+
+/* The kernel log on the host: with NOVA_LOGTRACE=<file> every nova_log() call of the program under test is appended there
+ * as "<level letter> <facility> <message>" (tests/run_applog_tests.sh checks what the applications log); otherwise ignored. */
+void nova_vlog(const char *facility, int level, const char *fmt, va_list ap) {
+    const char *path = getenv("NOVA_LOGTRACE");
+    FILE *f = path ? fopen(path, "a") : NULL;
+    if (!f) return;
+    fprintf(f, "%c %s ", "CEWIDV"[level < 0 || level > 5 ? 3 : level], facility ? facility : "app");
+    vfprintf(f, fmt, ap); fputc('\n', f); fclose(f);
+}
+void nova_log(const char *facility, int level, const char *fmt, ...) { va_list ap; va_start(ap, fmt); nova_vlog(facility, level, fmt, ap); va_end(ap); }
 
 static CHAR16 scr[HT_ROWS][HT_COLS]; static int cx, cy;
 static const char *script;

@@ -12,6 +12,7 @@
 #include <string.h>
 #include <nova/uefi.h>
 #include <nova/pointer.h>
+#include <nova/log.h>
 #include "app.h"
 
 typedef struct { u64 x, y, z; u32 act; } AbsState;
@@ -127,6 +128,7 @@ int main(int argc, char **argv) {
     st->cout->EnableCursor(st->cout, 0); st->cout->ClearScreen(st->cout);
     st->cin->Reset(st->cin, 0);
 
+    NLOG_INFO("winmine: started on a %ux%u screen, scale %d, mouse %s", (unsigned)hr, (unsigned)vr, scale, absp ? "absolute" : relp ? "relative" : "none");
     app_init(0);
     for (;;) {
         Input in; plat_poll(&in);
@@ -136,5 +138,6 @@ int main(int argc, char **argv) {
         plat_sleep_ms(20);
     }
     st->cout->ClearScreen(st->cout); st->cout->EnableCursor(st->cout, 1);
+    NLOG_INFO("winmine: closed");
     return 0;
 }
