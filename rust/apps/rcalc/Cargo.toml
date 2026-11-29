@@ -1,0 +1,10 @@
+[package]
+name = "rcalc"
+version = "0.1.0"
+edition = "2021"
+description = "Calculator in Rust: a client of the GUI service (rcalc.efi)"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-gui = { path = "../../nova-gui" }
+nova-clients = { path = "../../nova-clients" }
