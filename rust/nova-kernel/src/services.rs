@@ -71,6 +71,7 @@ mod imp {
     use crate::global::Global;
     use crate::klog::{self, Fac, Level};
     use crate::{console, disk, dos, exec, klog_debug, klog_err, klog_info, klog_warn, platform, tablet};
+    use core::ffi::c_void;
     use core::ptr::{null, null_mut};
     use nova_sys::{Guid, Handle, Status, NOVA_SERVICES_GUID, SUCCESS};
 
