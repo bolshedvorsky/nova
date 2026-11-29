@@ -106,3 +106,24 @@ Today the kernel still contains some applications as built-in modules; the targe
 - Use isolated agent worktrees for parallel features; one owner of the VM for verification at a time.
 - Record decisions here (name: **Nova**, chosen over MiniOS; target: ARM64 UEFI because the host is Apple Silicon;
   USB keyboard because the ARM firmware has no PS/2 driver; original game and art instead of porting proprietary titles).
+
+## Ideas from Pintos (reference guide, appendix A)
+
+Pintos is a teaching kernel for x86 with preemptive threads; Nova is a single-process UEFI/ARM64 system, so we take
+the concepts, not the code (originality principle).
+
+| Pintos idea | Fit for Nova | Plan |
+|---|---|---|
+| Thread = control block + own stack, `schedule()` only from block/yield/exit, new threads start through a faked stack frame | **High** (needed for POSIX Tier 2 green threads and GUI multi-client scheme) | cooperative threads reusing the setjmp register layout; fake first frame that calls the entry then `thread_exit` |
+| Semaphore, lock, condition variable (Mesa semantics), built on block/unblock | **High**, but cheap: cooperative scheduling means no interrupt masking, only run-queue handling | add after threads; used by pipes, `select/poll`, GUI event waits |
+| Interrupt level (`intr_disable/restore`) and `intr_yield_on_return` for time slices | **Medium**: UEFI gives us a timer event (`CreateEvent` + `SetTimer`) at TPL level, not raw IRQs | later: optional preemption via timer event; start cooperative |
+| Page allocator + size-class block allocator, poison freed memory | **Medium**: libc has malloc; a debug mode that poisons freed blocks (0xcc) and red zones is cheap | add to libs/libc malloc debug option |
+| Stack-overflow canary (`magic` field last in `struct thread`) | **High**, trivial | canary in every thread stack, checked on switch |
+| Intrusive lists / hash table (`list_elem`, `hash_elem`) | **Medium**: tidy for run queues, window lists, fd tables | small `libs/libc` intrusive list when threads land |
+| Two-level page tables with accessed/dirty bits, user/kernel split, syscalls via interrupts | **Low for now**: UEFI runs everything at EL2/EL1 with firmware page tables, programs are not isolated | revisit only if we ever leave UEFI boot services (own MMU setup, real processes, `fork`) |
+| Loader/boot sequence, init order in `main()` | **Low**: UEFI loads us; but a documented init order is useful | already roughly `efi_main`; keep documenting |
+| 4.4BSD scheduler (priorities, nice, recent_cpu, load_avg) | **Low now**, interesting once preemptive threads exist | later |
+| File system / buffer cache (other chapters of the guide) | **Medium**: our FS is FAT through UEFI with a RAM mirror | a write-back cache with explicit sync is the natural next step |
+
+Not covered on that page (links to other chapters): the 4.4BSD scheduler details, virtual memory/page-fault handling,
+backtraces; worth reading if we do preemption or memory protection.

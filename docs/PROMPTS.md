@@ -55,3 +55,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 44 | Carry on with all unfinished tasks | VM checks of Doom/Realms, then POSIX Tier 1 merge and app migration (in progress) |
 | 45 | Make sure there is a terminal app that can run all the console commands | Command Prompt verified; windowed Terminal planned (needs services protocol) |
 | 46 | Let's carry on | edit/nano/nc migrated to /apps (merged, VM-checked); cc migration and GUI service next |
+| 47 | Review the Pintos reference guide (appendix A) for concepts useful to Nova | Assessment added to docs/DIRECTIONS.md ("Ideas from Pintos") |
