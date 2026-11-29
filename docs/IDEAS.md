@@ -24,6 +24,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 | MiniC | tiny C subset compiled to a VM, with a library in MiniC; separate from the native toolchain | `src/lang/cc.c` |
 | Quine port | the user's own compiler running natively on Nova, self-hosting to a byte-identical fixed point | `ports/quine` |
 | Versioning | `Nova 0.5.<prompts>`: the count is the number of rows in `docs/PROMPTS.md`; every user request gets a row | `VERSION`, `docs/PROMPTS.md` |
+| Logging | one kernel log: structured entries {ms, facility, level, text} in a 128 KiB RAM ring; levels critical..verbose; facilities are a one-line table; sinks are the `log` command, `logview`, `logwin` and a batched `/nova.log`; programs write through services v4 / `syslog` | `docs/LOGGING.md`, `src/kernel/klog.c` |
 | Verification rule | run on the real VM and check exit codes, not greps; host tests with fake console/disk/screen are the regression oracle; agents never touch the VM | `docs/TESTING.md` |
 
 ## 2. Idea backlog
@@ -42,6 +43,14 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Write-back file cache with explicit sync | later | Pintos (file system chapters) | disk.c |
 | Intrusive list helpers in libc | later | Pintos | threads |
 | Debug malloc: poison freed memory, red zones | later | Pintos | libc malloc |
+
+### Logging
+| Idea | Status | Source | Depends on |
+|---|---|---|---|
+| Kernel log: ring buffer, levels, facilities, `/nova.log`, `log` command, text + desktop viewers, `syslog` | done (VM check pending) | logging prompt | services v4 |
+| Capture boot messages before `nova.ini` is read at the configured level (early mode, trim afterwards) | maybe | logging limits | - |
+| Log to a serial port / network sink, remote tail | maybe | - | a driver |
+| Structured fields beyond text (pid, program name per entry) | maybe | - | programs as tasks |
 
 ### GUI
 | Idea | Status | Notes |

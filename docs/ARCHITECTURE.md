@@ -122,12 +122,34 @@ flowchart TB
 `run_console` and pause every other window; no keyboard close for client windows.
 **Planned:** exclusive full-screen surface clients for games, interruptible Terminal commands.
 
+## 5b. Logging (built, VM check pending)
+
+```mermaid
+flowchart LR
+  subgraph producers
+    K["kernel code<br/>klog_info(KF_DISK, ...)"]
+    A["programs<br/>nova_log / NLOG_* / syslog"]
+    CB["firmware callback<br/>(USB tablet, raised TPL)"]
+  end
+  A -- "services v4 log_write" --> R
+  K --> R
+  CB -- "RAM only, klog_atomic" --> R
+  R[("ring buffer<br/>1024 x 128 B<br/>{ms, facility, level, text}<br/>oldest overwritten, drop counters")]
+  T{{"thresholds<br/>per facility + default (info)<br/>checked before formatting"}} -. filters .-> R
+  R --> C["log / dmesg command"]
+  R -- "services v4 log_read(cursor)" --> V["logview.efi (text)<br/>logwin.efi (desktop)"]
+  R -- "flush at safe points:<br/>after command, program exit, error, log save, shutdown<br/>batched, file threshold (info)" --> F[("/nova.log<br/>rotated to /nova.log.1 at boot")]
+  INI[("nova.ini<br/>loglevel= logfile= log.&lt;facility&gt;=")] -. read at boot .-> T
+```
+Facilities: kernel, disk, fs, exec, shell, display, input, gui, posix, app. Levels: critical, error, warning, info,
+debug, verbose. Details: [LOGGING.md](LOGGING.md).
+
 ## 6. Where the code lives
 
 ```mermaid
 flowchart LR
   subgraph src
-    kernel["src/kernel: kernel.c, disk.c, display.c, services.c, cmd.c, modules.c"]
+    kernel["src/kernel: kernel.c, disk.c, display.c, services.c, cmd.c, modules.c, klog.c, logfile.c, logcmd.c"]
     shell["src/shell: dos.c"]
     fs["src/fs: fs.c"]
     gui["src/gui: wm.c, task.c, gfx.c"]
@@ -135,10 +157,11 @@ flowchart LR
   subgraph libs
     libc["libs/libc (+ nova/uefi.h, nova/services.h, nova/gui.h)"]
     tui["libs/tui"]
+    lm["libs/logmodel"]
     guic["libs/gui"]
   end
   subgraph progs["Programs"]
-    apps["apps/: cc, edit, nc, progman, clock, calc, terminal"]
+    apps["apps/: cc, edit, nc, logview, logwin, progman, clock, calc, terminal"]
     examples["examples/: hello, probe, libctest, posixtest"]
     games["games/: realms, minesweeper"]
     ports["ports/: doom, quine"]

@@ -8,6 +8,7 @@ const Module modules[] = {
     { "exec", "run native ARM64 programs (.efi)",                         exec_init   },
     { "display", "screen resolution: mode",                              display_init },
     { "gui",  "Program Manager desktop (mouse + keyboard)",             gui_init    },
+    { "log",  "kernel log: log command, /nova.log",                    log_init    },
 };
 const int n_modules = (int)(sizeof modules / sizeof modules[0]);
 

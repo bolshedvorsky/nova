@@ -11,6 +11,7 @@
 #include "os.h"
 #include "fs.h"
 #include "cmd.h"
+#include "klog.h"
 #include "version.h"
 
 #define CAPSZ FILESZ            /* pipe / redirect buffers */
@@ -760,6 +761,7 @@ static void exec_cmd(char *cmdline) {
         if (x) { char l[LINE]; l[0] = '/'; scpy(l + 1, ef->name, LINE - 1); int k = slen(l); if (*args && k < LINE - 2) { l[k++] = ' '; scpy(l + k, args, LINE - k); } x->fn(l); return; }
     }
     dos_status = 127;
+    klog_info(KF_SHELL, "command not found: %s", cmd);
     puts_("Bad command or file name\n");
 }
 

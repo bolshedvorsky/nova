@@ -7,6 +7,7 @@
 #include "os.h"
 #include "fs.h"
 #include "efi_file.h"
+#include "klog.h"
 
 static EFI_FILE *root;                                 /* the volume's root directory */
 void disk_set_root(EFI_FILE *r) { root = r; }
@@ -23,19 +24,21 @@ int disk_save(File *f) {
     if (f->big) return 0;                                 /* never overwrite a big file with its empty stub */
     if (!root || !disk_widen(f->name, w)) return 0;
     if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);  /* start from empty */
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, 0)) return 0;
+    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, 0)) { klog_err(KF_DISK, "cannot create /%s on the disk", f->name); return 0; }
     UINTN n = f->len;
     int ok = h->Write(h, &n, f->data) == 0 && n == f->len;
     h->Close(h);
-    if (ok) f->mtime = 1;
+    if (ok) { f->mtime = 1; klog_debug(KF_DISK, "saved /%s (%u bytes)", f->name, (unsigned)f->len); }
+    else klog_err(KF_DISK, "write of /%s failed (%u bytes): kept in RAM only", f->name, (unsigned)f->len);
     return ok;
 }
 
 int disk_mkdir(const char *abs) {
     CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
     if (!root || !disk_widen(abs, w)) return 0;
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, ATTR_DIR)) return 0;
+    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE | FILE_CREATE, ATTR_DIR)) { klog_err(KF_DISK, "cannot create directory /%s on the disk", abs); return 0; }
     h->Close(h);
+    klog_debug(KF_DISK, "created directory /%s", abs);
     { File *d = fs_find_abs(abs); if (d) d->mtime = 1; }
     return 1;
 }
@@ -43,7 +46,8 @@ int disk_mkdir(const char *abs) {
 void disk_delete(const char *abs) {                    /* file or empty directory */
     CHAR16 w[PATHMAX + 2]; EFI_FILE *h;
     if (!root || !disk_widen(abs, w)) return;
-    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) h->Delete(h);
+    if (root->Open(root, &h, w, FILE_READ | FILE_WRITE, 0) == 0) { h->Delete(h); klog_debug(KF_DISK, "deleted /%s", abs); }
+    else klog_warn(KF_DISK, "cannot delete /%s: not on the disk", abs);
 }
 
 static int pathcat(char *out, const char *prefix, const char *name) {
@@ -59,6 +63,7 @@ static u64 time_key(const EFI_TIME *t) {            /* fingerprint of a modifica
 }
 static int  rescan;                                  /* load_dir mode: 1 = bring an existing store up to date */
 static u8   seen[MAXFILES];                          /* rescan: entries found on the disk */
+static int  n_loaded;                                /* entries (re)read by the current load or rescan */
 
 /* Recursively mirror the boot volume into the RAM store. The firmware's own "EFI" directory is skipped.
  * In rescan mode only new or changed entries are (re)loaded and every entry found is marked in seen[]. */
@@ -94,14 +99,18 @@ static void load_dir(EFI_FILE *dir, const char *prefix, int depth) {
         } else {
             if (fi->FileSize > FILESZ) {          /* too big for the RAM store: list it, but never load (or rewrite) it */
                 File *b = fs_create_big(path, (UINTN)fi->FileSize);
-                if (b) { b->mtime = key; seen[b - files] = 1; }
+                if (b) { b->mtime = key; seen[b - files] = 1; klog_debug(KF_DISK, "listed big file /%s (%u bytes, not loaded)", path, (unsigned)fi->FileSize); }
                 h->Close(h); continue;
             }
             UINTN want = (UINTN)fi->FileSize;
             File *f = fs_create_abs(path, 0);
             if (f) seen[f - files] = 1;
-            if (f && fs_reserve(f, want)) { UINTN n = want; if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; f->mtime = key; } }
-            else if (f) { os_color(0x0E); puts_("note: out of memory loading "); puts_(path); putc16('\n'); os_reset_color(); }
+            if (f && fs_reserve(f, want)) {
+                UINTN n = want;
+                if (h->Read(h, &n, f->data) == 0) { f->len = n; f->data[n] = 0; f->mtime = key; n_loaded++; klog_debug(KF_DISK, "%s /%s (%u bytes)", old ? "reloaded" : "loaded", path, (unsigned)n); }
+                else klog_err(KF_DISK, "read of /%s failed", path);
+            }
+            else if (f) { klog_warn(KF_DISK, "out of memory loading /%s (%u bytes)", path, (unsigned)want); os_color(0x0E); puts_("note: out of memory loading "); puts_(path); putc16('\n'); os_reset_color(); }
         }
         h->Close(h);
     }
@@ -114,13 +123,19 @@ void disk_load(void) { if (root) load_dir(root, "", 0); }
 void disk_rescan(void) {
     if (!root || rescan) return;
     for (int i = 0; i < MAXFILES; i++) seen[i] = 0;
+    n_loaded = 0;
     rescan = 1;
     load_dir(root, "", 0);
     rescan = 0;
     int any = 0;
     for (int i = 0; i < MAXFILES; i++) if (seen[i]) any = 1;
-    if (any)                                                /* a scan that found nothing is a failed scan: forget nothing */
-        for (int i = 0; i < MAXFILES; i++) if (files[i].used && !seen[i] && files[i].mtime) fs_drop(&files[i]);
+    int gone = 0;
+    if (any) {                                              /* a scan that found nothing is a failed scan: forget nothing */
+        for (int i = 0; i < MAXFILES; i++)
+            if (files[i].used && !seen[i] && files[i].mtime) { klog_debug(KF_DISK, "forgot /%s (gone from the disk)", files[i].name); fs_drop(&files[i]); gone++; }
+    } else klog_warn(KF_DISK, "rescan found nothing on the volume: keeping the file store as it is");
+    if (n_loaded || gone) klog_info(KF_DISK, "rescan: %d files read or updated, %d gone", n_loaded, gone);
+    else klog_debug(KF_DISK, "rescan: no changes");
     if (fs_cwd()[0] && !fs_find_abs(fs_cwd())) fs_setcwd_abs("");          /* the current directory was removed */
 }
 

@@ -45,14 +45,20 @@ test:
 	@mkdir -p $(BUILD)
 	$(HOSTCC) -o $(BUILD)/hosttest tests/host_test.c apps/cc/cc.c
 	@for t in a b c d e; do $(BUILD)/hosttest tests/cases/$$t.c | diff - tests/cases/$$t.expected || exit 1; done; echo "compiler: OK"
-	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/apps/exec.c apps/cc/cc.c
+	$(HOSTCC) -o $(BUILD)/hostdos tests/host_dos.c src/shell/dos.c src/fs/fs.c src/kernel/cmd.c src/kernel/klog.c src/apps/exec.c apps/cc/cc.c
 	$(BUILD)/hostdos tests/cases/dos.in | diff - tests/cases/dos.expected && echo "dos layer: OK"
 	$(BUILD)/hostdos --services
-	$(HOSTCC) -o $(BUILD)/hostdisk tests/host_disk.c src/kernel/disk.c src/fs/fs.c
+	$(HOSTCC) -o $(BUILD)/hostdisk tests/host_disk.c src/kernel/disk.c src/fs/fs.c src/kernel/klog.c
 	$(BUILD)/hostdisk
 
-	$(HOSTCC) -o $(BUILD)/hostdisplay tests/host_display.c src/kernel/display.c src/fs/fs.c src/kernel/cmd.c
+	$(HOSTCC) -o $(BUILD)/hostdisplay tests/host_display.c src/kernel/display.c src/fs/fs.c src/kernel/cmd.c src/kernel/klog.c
 	$(BUILD)/hostdisplay | diff - tests/cases/display.expected && echo "display (mode command): OK"
+	$(HOSTCC) -o $(BUILD)/hostklog tests/host_klog.c
+	$(BUILD)/hostklog
+	clang -O1 -Wall -Wextra -idirafter libs/libc/include -Ilibs/libc/src -o $(BUILD)/hostlibclog tests/host_libclog.c libs/libc/src/log.c
+	$(BUILD)/hostlibclog
+	$(HOSTCC) -o $(BUILD)/hostlog tests/host_log.c src/kernel/klog.c src/kernel/logfile.c src/kernel/logcmd.c src/kernel/disk.c src/fs/fs.c src/kernel/cmd.c
+	$(BUILD)/hostlog | diff - tests/cases/log.expected && echo "log command + /nova.log sink (rotation, batching, failures): OK"
 # Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
 # Typical use:   make everything && make run
 .PHONY: everything
@@ -134,9 +140,9 @@ $(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/l
 # runner: two tiny mains around apps/cc/ccmain.c + the compiler core apps/cc/cc.c).
 TUI       := $(BUILD)/tui/tui.a
 TUI_HDRS  := $(wildcard libs/tui/*.h)
-APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc -Iapps/cc
+APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc -Iapps/cc -Iapps/logview -Ilibs/logmodel
 APP_HDRS  := $(wildcard apps/*/*.h)
-APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi $(BUILD)/apps/cc.efi $(BUILD)/apps/run.efi
+APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi $(BUILD)/apps/cc.efi $(BUILD)/apps/run.efi $(BUILD)/apps/logview.efi
 
 .PHONY: tui apps
 tui: $(TUI)
@@ -161,6 +167,11 @@ $(BUILD)/apps/nano.efi: $(BUILD)/apps/edit/main_nano.o $(BUILD)/apps/edit/edit.o
 	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/nc.efi: $(BUILD)/apps/nc/main.o $(BUILD)/apps/nc/nc.o $(TUI) $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/logmodel/logmodel.o: libs/logmodel/logmodel.c libs/logmodel/logmodel.h $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) -c $< -o $@
+$(BUILD)/apps/logview.efi: $(BUILD)/apps/logview/main.o $(BUILD)/apps/logview/logview.o $(BUILD)/logmodel/logmodel.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/cc.efi: $(BUILD)/apps/cc/main_cc.o $(BUILD)/apps/cc/ccmain.o $(BUILD)/apps/cc/cc.o $(TUI) $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/run.efi: $(BUILD)/apps/cc/main_run.o $(BUILD)/apps/cc/ccmain.o $(BUILD)/apps/cc/cc.o $(TUI) $(LIBC)
@@ -170,7 +181,7 @@ $(BUILD)/apps/run.efi: $(BUILD)/apps/cc/main_run.o $(BUILD)/apps/cc/ccmain.o $(B
 # keys) and run on REAL files in temp directories, so the POSIX paths go through the host's libc.
 #   hostedit: the editor; hostnc: the file manager (nc.c with rename() replaced by a harness function so that a firmware
 #   which cannot rename directories can be simulated: hostnc_nodir).
-HOSTAPP := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers $(APP_INC) -Itests
+HOSTAPP := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers $(APP_INC) -Itests -idirafter libs/libc/include
 .PHONY: test-apps
 test: test-apps
 test-apps:
@@ -187,6 +198,10 @@ test-apps:
 	@bash tests/run_nc_tests.sh main | diff - tests/cases/nc.expected && echo "nc (panels, copy/move/delete trees through POSIX calls; real files): OK"
 	$(HOSTAPP) -o $(BUILD)/hostcc tests/host_cc.c tests/host_tui.c apps/cc/ccmain.c apps/cc/cc.c
 	@bash tests/run_cc_tests.sh | diff - tests/cases/cc.expected && echo "cc, run (real files, exit status, errors, keyboard input; compiler cases a-e): OK"
+	$(HOSTAPP) -Dusleep=host_usleep -c apps/logview/logview.c -o $(BUILD)/hostapps/logview.o
+	$(HOSTAPP) -o $(BUILD)/hostlogview tests/host_logview.c tests/host_tui.c $(BUILD)/hostapps/logview.o libs/logmodel/logmodel.c
+	@bash tests/run_logview_tests.sh | diff - tests/cases/logview.expected && echo "logview (scroll, follow, level/facility filters, search, clear): OK"
+	@bash tests/run_applog_tests.sh | diff - tests/cases/applog.expected && echo "applications write to the kernel log (cc, run, edit, nc): OK"
 	@T=$$(mktemp -d /tmp/novacase.XXXXXX); touch $$T/Aa; \
 	 if [ -e $$T/aa ]; then rm -rf $$T; \
 	   bash tests/run_edit_posix_tests.sh case | diff - tests/cases/edit_case.expected && echo "editor (case-insensitive names): OK" && \
@@ -273,8 +288,8 @@ test-winmine:
 # /apps that talk to it through nova/gui.h: progman (Program Manager), clock, calc, terminal. They draw with the same gfx.c
 # (compiled again for the library build) and find the service through libs/gui/guicli.c.
 GUICLI    := $(BUILD)/guicli/guicli.a
-GUI_INC   := -Isrc/gui -Ilibs/gui
-GUI_EFIS  := $(BUILD)/apps/progman.efi $(BUILD)/apps/clock.efi $(BUILD)/apps/calc.efi $(BUILD)/apps/terminal.efi
+GUI_INC   := -Isrc/gui -Ilibs/gui -Ilibs/logmodel
+GUI_EFIS  := $(BUILD)/apps/progman.efi $(BUILD)/apps/clock.efi $(BUILD)/apps/calc.efi $(BUILD)/apps/terminal.efi $(BUILD)/apps/logwin.efi
 .PHONY: guiapps
 guiapps: $(GUI_EFIS)
 all: $(GUI_EFIS)
@@ -301,6 +316,9 @@ $(BUILD)/apps/clock.efi: $(BUILD)/guiapps/clock/clock.o $(GUICLI) $(LIBC)
 $(BUILD)/apps/calc.efi: $(BUILD)/guiapps/calc/calc.o $(GUICLI) $(LIBC)
 	@mkdir -p $(@D)
 	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/apps/logwin.efi: $(BUILD)/guiapps/logwin/logwin.o $(BUILD)/logmodel/logmodel.o $(GUICLI) $(LIBC)
+	@mkdir -p $(@D)
+	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/terminal.efi: $(BUILD)/guiapps/terminal/terminal.o $(GUICLI) $(LIBC)
 	@mkdir -p $(@D)
 	$(LLD) $(LDFLAGS) /out:$@ $^
@@ -308,9 +326,9 @@ $(BUILD)/apps/terminal.efi: $(BUILD)/guiapps/terminal/terminal.o $(GUICLI) $(LIB
 # Host tests of the GUI service: the service, the cooperative tasks and the real client programs run natively against a fake
 # display with scripted pointer, keys and time (tests/host_gui.c); each client's main() gets a new name. PNG frames go to
 # build/gui/. tests/cases/gui_*.in are the scripts, gui_*.expected the expected console output.
-HOSTGUI := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers -DNOVA_HOST_TEST -Itests/hostinc -Ilibs/gui -Isrc/gui -Isrc/kernel
+HOSTGUI := clang -O1 -g -Wall -Wextra -Wno-missing-field-initializers -DNOVA_HOST_TEST -Itests/hostinc -Ilibs/gui -Ilibs/logmodel -Isrc/gui -Isrc/kernel
 HOSTGUI_OBJS := $(BUILD)/guihost/host_gui.o $(BUILD)/guihost/host_gui_clients.o $(BUILD)/guihost/wm.o $(BUILD)/guihost/task.o \
-                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o
+                $(BUILD)/guihost/gfx.o $(BUILD)/guihost/klog.o $(BUILD)/guihost/progman.o $(BUILD)/guihost/clock.o $(BUILD)/guihost/calc.o $(BUILD)/guihost/terminal.o $(BUILD)/guihost/logwin.o $(BUILD)/guihost/logmodel.o
 $(BUILD)/guihost/host_gui.o: tests/host_gui.c src/gui/wm.h src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
@@ -318,6 +336,9 @@ $(BUILD)/guihost/host_gui_clients.o: tests/host_gui_clients.c src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
 $(BUILD)/guihost/wm.o: src/gui/wm.c src/gui/wm.h src/gui/gfx.h src/gui/task.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
+$(BUILD)/guihost/klog.o: src/kernel/klog.c src/kernel/klog.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -c $< -o $@
 $(BUILD)/guihost/task.o: src/gui/task.c src/gui/task.h
@@ -335,6 +356,12 @@ $(BUILD)/guihost/clock.o: apps/clock/clock.c src/gui/gfx.h
 $(BUILD)/guihost/calc.o: apps/calc/calc.c src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -Dmain=calc_main -c $< -o $@
+$(BUILD)/guihost/logwin.o: apps/logwin/logwin.c src/gui/gfx.h libs/logmodel/logmodel.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -Dmain=logwin_main -c $< -o $@
+$(BUILD)/guihost/logmodel.o: libs/logmodel/logmodel.c libs/logmodel/logmodel.h
+	@mkdir -p $(@D)
+	$(HOSTGUI) -c $< -o $@
 $(BUILD)/guihost/terminal.o: apps/terminal/terminal.c src/gui/gfx.h
 	@mkdir -p $(@D)
 	$(HOSTGUI) -Dmain=terminal_main -Dgetcwd=host_getcwd -Dchdir=host_chdir -c $< -o $@
@@ -349,6 +376,7 @@ test-gui: $(BUILD)/guihost/hostgui
 	@$(BUILD)/guihost/hostgui tests/cases/gui_ini.in $(BUILD)/gui progman tests/cases/gui_progman.ini | diff - tests/cases/gui_ini.expected || exit 1
 	@echo "gui service + Program Manager, Clock, Calculator (desktop, mouse, menus, calculator, clock): OK"
 	@$(BUILD)/guihost/hostgui tests/cases/gui_wm.in $(BUILD)/gui testa | diff - tests/cases/gui_wm.expected && echo "gui service (two clients: focus, raise, overlap, drag, resize, close, routing, full screen): OK"
+	@$(BUILD)/guihost/hostgui tests/cases/gui_log.in $(BUILD)/gui logwin | diff - tests/cases/gui_log.expected && echo "log console window (scrollback, level/facility filters by keys and mouse, follow, clear): OK"
 	@$(BUILD)/guihost/hostgui tests/cases/gui_term.in $(BUILD)/gui terminal | diff - tests/cases/gui_term.expected && echo "terminal (commands, history, scrollback, cd, wrapping): OK"
 
 # ---- Rust (docs/RUST.md): `make rust` builds the cargo workspace in rust/ for aarch64-unknown-uefi ----

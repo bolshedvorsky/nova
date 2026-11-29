@@ -20,6 +20,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <nova/log.h>
 #include "tui.h"
 #include "edit.h"
 
@@ -245,7 +246,8 @@ static int store(const char *path) {
         if (w <= 0) ok = 0; else off += (int)w;
     }
     if (fd >= 0 && close(fd) != 0) ok = 0;
-    if (!ok) { scpy(msg, "DISK WRITE FAILED", sizeof msg); return 0; }
+    if (!ok) { scpy(msg, "DISK WRITE FAILED", sizeof msg); NLOG_ERROR("edit: writing %s failed (errno %d)", path, errno); return 0; }
+    NLOG_INFO("edit: saved %s (%d bytes)", path, len);
     saved_opn = opn;
     disklen = len;
     return 1;
@@ -403,13 +405,16 @@ static int run(const char *name, int style_nano) {
     if (!b || !ops || !pool) { free(b); free(ops); free(pool); printf("out of memory\n"); return -1; }
     int rc = is_new ? R_OK_ : slurp(name, b, &len);
     if (is_new) len = 0;
+    if (rc != R_OK_) NLOG_ERROR("edit: cannot open %s (%s)", name, rc == R_DIR ? "a directory" : rc == R_BIG ? "too large" : "read error");
     if (rc == R_DIR) { printf("that is a directory\n"); free(b); free(ops); free(pool); return -1; }
     if (rc == R_BIG) { printf("that file is too large to edit\n"); free(b); free(ops); free(pool); return -1; }
     if (rc != R_OK_) { printf("cannot read that file\n"); free(b); free(ops); free(pool); return -1; }
     if (is_new && !parent_ok(name)) {
+        NLOG_ERROR("edit: cannot create %s (missing directory or bad name)", name);
         printf("cannot create file (bad name, missing directory, or disk full)\n");
         free(b); free(ops); free(pool); return -1;
     }
+    NLOG_INFO("%s: editing %s (%s, %d bytes)", style_nano ? "nano" : "edit", name, is_new ? "new file" : "existing", len);
     scpy(fname, name, PATHMAX); disklen = len; nano = style_nano;
     cur = top = nums = 0; modified = 0; last_cut = 0; cliplen = 0;
     nops = opn = saved_opn = poolused = 0;

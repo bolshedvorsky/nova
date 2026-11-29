@@ -97,6 +97,15 @@ static void test_context(void) {
         char cwd[PATH_MAX], env[4096];
         CHECK(svc->shell_getcwd(cwd, sizeof cwd) == 0 && strcmp(cwd, start_cwd) == 0);   /* chdir in this program does not move the shell */
         CHECK(svc->get_context(cwd, sizeof cwd, env, sizeof env) == 0);
+        /* the kernel log (services version 4): write a message, read it back */
+        unsigned long long lcur = 0; NovaLogEntry le[8];
+        CHECK(svc->size >= sizeof *svc && svc->log_write && svc->log_read && svc->log_facility && svc->log_facility(0) != NULL);
+        if (svc->log_write && svc->log_read) {
+            CHECK(svc->log_write("app", 3, "posixtest: log write check") == 0 && svc->log_write("app", 9, "x") < 0);
+            int found = 0, got;
+            while ((got = svc->log_read(lcur, le, 8, &lcur)) > 0) for (int i = 0; i < got; i++) if (strstr(le[i].text, "posixtest: log write check")) found++;
+            CHECK(found == 1 && svc->log_get_level("app") >= 0 && svc->log_get_level("nosuch") < 0);
+        }
         unsigned long long t1 = svc->ms();
         usleep(20000);
         CHECK(svc->ms() > t1);

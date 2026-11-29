@@ -1,5 +1,6 @@
 #include "os.h"
 #include "fs.h"
+#include "klog.h"
 
 File files[MAXFILES];
 static char big_stub[2];                      /* data of big files: writable, always empty */
@@ -110,12 +111,14 @@ File *fs_create_abs(const char *abs, int isdir) {
         f = &files[i]; f->used = 1; f->isdir = isdir; f->len = 0; f->cap = 0; f->data = NULL; f->big = 0; f->disksize = 0; f->mtime = 0;
         if (!isdir) {
             f->data = os_alloc(256);
-            if (!f->data) { f->used = 0; return NULL; }
+            if (!f->data) { f->used = 0; klog_err(KF_FS, "out of memory creating /%s", abs); return NULL; }
             f->cap = 256; f->data[0] = 0;
         }
         cpy_(f->name, abs, PATHMAX);
+        klog_debug(KF_FS, "created %s /%s", isdir ? "directory" : "file", abs);
         return f;
     }
+    klog_warn(KF_FS, "file table full (%d entries): cannot create /%s", MAXFILES, abs);
     return NULL;
 }
 
@@ -156,7 +159,7 @@ int fs_reserve(File *f, UINTN need) {
     if (cap < need + 1) cap = need + 1;
     if (cap > FILESZ + 1) cap = FILESZ + 1;
     char *nd = os_alloc(cap);
-    if (!nd) return 0;
+    if (!nd) { klog_err(KF_FS, "out of memory growing /%s to %u bytes", f->name, (unsigned)cap); return 0; }
     UINTN keep = f->data ? f->len : 0;
     for (UINTN i = 0; i < keep; i++) nd[i] = f->data[i];
     nd[keep] = 0;

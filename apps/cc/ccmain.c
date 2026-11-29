@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <nova/log.h>
 #include "tui.h"
 #include "cc.h"
 #include "ccmain.h"
@@ -63,12 +64,14 @@ static char *load_source(const char *name) {
 int cc_main(int argc, char **argv, int do_run) {
     if (argc < 2) { puts(do_run ? "usage: run <file.c>   (the .c is optional)" : "usage: cc <file.c>   (the .c is optional)"); return 1; }
     char *src = load_source(argv[1]);
-    if (!src) { puts("no such file"); return 1; }
+    if (!src) { NLOG_ERROR("%s: no such file: %s", do_run ? "run" : "cc", argv[1]); puts("no such file"); return 1; }
+    NLOG_INFO("%s: compiling %s", do_run ? "run" : "cc", argv[1]);
     int bad = cc_compile(src);
     free(src);
-    if (bad) { fflush(stdout); return 1; }
-    if (!do_run) { printf("ok: %d instructions\n", cc_code_size()); return 0; }
+    if (bad) { NLOG_ERROR("%s: %s did not compile", do_run ? "run" : "cc", argv[1]); fflush(stdout); return 1; }
+    if (!do_run) { NLOG_INFO("cc: %s compiled, %d instructions", argv[1], cc_code_size()); printf("ok: %d instructions\n", cc_code_size()); return 0; }
     long long r = cc_run();
+    NLOG_INFO("run: %s finished with value %lld", argv[1], r);
     fflush(stdout);
     return (int)(r & 0xFF);                           /* the shell shows it as "[exit 0x..]" like any program */
 }

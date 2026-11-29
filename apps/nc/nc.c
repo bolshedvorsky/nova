@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <nova/log.h>
 #include "tui.h"
 #include "nc.h"
 
@@ -550,8 +551,8 @@ static void copy_or_move(int copy, const char *src, char *want) {
     if (same) ok = !is_dir_path(src) && case_rename(src, dst);
     else if (is_inside(dst, src) && is_dir_path(src)) ok = 0;     /* a directory into itself */
     else ok = copy ? copy_tree(src, dst, 0) : move_path(src, dst);
-    if (!ok) scpy(msg, "failed (bad destination, or a directory into itself)", 80);
-    else { scpy(msg, copy ? "copied" : "moved", 80); if (!copy) scpy(want, base_of(dst), PATHMAX); }
+    if (!ok) { scpy(msg, "failed (bad destination, or a directory into itself)", 80); NLOG_ERROR("nc: %s %s -> %s failed", copy ? "copy" : "move", src, dst); }
+    else { NLOG_INFO("nc: %s %s -> %s", copy ? "copied" : "moved", src, dst); scpy(msg, copy ? "copied" : "moved", 80); if (!copy) scpy(want, base_of(dst), PATHMAX); }
 }
 
 /* F8 */
@@ -560,8 +561,8 @@ static void delete_entry(Panel *pa, const Ent *cur) {
     scpy(q, cur->isdir ? "Delete directory " : "Delete ", 20); scpy(q + slen(q), cur->name, 40);
     if (!confirm(q)) return;
     ent_path(pa, cur, path);
-    if (cur->isdir ? rmdir(path) == 0 : unlink(path) == 0) { scpy(msg, "deleted ", 10); scpy(msg + 8, cur->name, 40); }
-    else scpy(msg, cur->isdir ? "directory is not empty" : "cannot delete that file", 80);
+    if (cur->isdir ? rmdir(path) == 0 : unlink(path) == 0) { NLOG_INFO("nc: deleted %s", path); scpy(msg, "deleted ", 10); scpy(msg + 8, cur->name, 40); }
+    else { NLOG_ERROR("nc: cannot delete %s", path); scpy(msg, cur->isdir ? "directory is not empty" : "cannot delete that file", 80); }
 }
 
 /* F2: create an empty file in the active panel's directory and edit it */
@@ -570,7 +571,7 @@ static void new_file(Panel *pa, char *want) {
     if (!prompt("New file name: ", nm, PATHMAX)) return;
     join_path(pa->cwd, nm, path);
     int fd = is_dir_path(path) ? -1 : open(path, O_WRONLY | O_CREAT, 0644);
-    if (fd < 0) { scpy(msg, "cannot create file (bad name or disk full)", 80); return; }
+    if (fd < 0) { NLOG_ERROR("nc: cannot create %s", path); scpy(msg, "cannot create file (bad name or disk full)", 80); return; }
     close(fd);
     scpy(want, nm, PATHMAX);
     edit_path(path);
@@ -581,8 +582,8 @@ static void make_dir(Panel *pa, char *want) {
     char nm[PATHMAX] = "", path[PATHMAX];
     if (!prompt("Make directory: ", nm, PATHMAX)) return;
     join_path(pa->cwd, nm, path);
-    if (exists(path) || mkdir(path, 0755) != 0) scpy(msg, "cannot create directory (exists, bad name or disk full)", 80);
-    else scpy(want, nm, PATHMAX);
+    if (exists(path) || mkdir(path, 0755) != 0) { NLOG_ERROR("nc: cannot create directory %s", path); scpy(msg, "cannot create directory (exists, bad name or disk full)", 80); }
+    else { NLOG_INFO("nc: created directory %s", path); scpy(want, nm, PATHMAX); }
 }
 
 /* `nc [directory]`: both panels start in the directory (default: the current one) */
@@ -595,6 +596,7 @@ int nc_main(int argc, char **argv) {
     if (argc > 1) { char t[PATHMAX]; if (norm_path(start, argv[1], t) && is_dir_path(t)) scpy(start, t, PATHMAX); }
     for (int i = 0; i < 2; i++) { scpy(P[i].cwd, start, PATHMAX); P[i].sel = P[i].top = P[i].quick = 0; }
     act = 0;
+    NLOG_INFO("nc: started in %s", start);
     char want[PATHMAX] = "";
     int need_build = 1;                                            /* the disk is only read again after something may have changed */
     msg[0] = 0;

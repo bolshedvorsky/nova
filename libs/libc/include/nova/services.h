@@ -26,9 +26,20 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 3        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer` */
+#define NOVA_SERVICES_VERSION 4        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions */
 
 struct NovaGui;
+
+/* One kernel log record (see nova/log.h): 128 bytes, the kernel's ring-buffer entry as it is. `seq` numbers the entries
+ * from 0 in the order they were written; `ms` is milliseconds since Nova started; level 0 critical .. 5 verbose. */
+#define NOVA_LOG_TEXT 112
+typedef struct NovaLogEntry {
+    unsigned long long seq;
+    unsigned int ms;
+    unsigned char facility, level;
+    unsigned short len;
+    char text[NOVA_LOG_TEXT];
+} NovaLogEntry;
 
 /* GUID 4e6f7661-5365-7276-a10b-4e6f76615376  ("NovaSrv" in the bytes) */
 #define NOVA_SERVICES_GUID_INIT { 0x4e6f7661u, 0x5365, 0x7276, { 0xa1, 0x0b, 0x4e, 0x6f, 0x76, 0x61, 0x53, 0x76 } }
@@ -81,6 +92,21 @@ typedef struct NovaServices {
      * 0..32767 across the whole screen, buttons bit0 left / bit1 right / bit2 middle. Returns 1 when a tablet has
      * reported, 0 when there is none (then use the firmware's pointer protocols). */
     int (*pointer)(unsigned int *x, unsigned int *y, unsigned int *buttons);
+
+    /* Version 4: the kernel log (nova/log.h wraps these). Facility names: "kernel", "disk", ... "app" (see log_facility).
+     * log_write: add a message (unknown or NULL facility = "app"); level 0 critical .. 5 verbose; 0 / -EINVAL.
+     * log_read: copy up to `max` entries with seq >= cursor into buf and store the cursor to continue with in *next;
+     *   entries overwritten before they were read are skipped (the first seq returned shows the gap). Returns the count.
+     * log_get_level / log_set_level: the threshold of a facility; NULL, "" or "default" is the global default, "all" (set
+     *   only) sets the default and clears every facility's own setting. Get returns the level or -EINVAL.
+     * log_facility: name of facility number i, NULL past the last (facility ids are the entries' `facility` field).
+     * log_clear: forget every entry written so far (cursors stay valid; the sequence numbers go on). */
+    int (*log_write)(const char *facility, int level, const char *msg);
+    int (*log_read)(unsigned long long cursor, NovaLogEntry *buf, unsigned int max, unsigned long long *next);
+    int (*log_get_level)(const char *facility);
+    int (*log_set_level)(const char *facility, int level);
+    const char *(*log_facility)(unsigned int index);
+    void (*log_clear)(void);
 } NovaServices;
 
 #endif
