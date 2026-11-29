@@ -72,6 +72,28 @@ file protocol and the services calls can only be checked here. `rnc` is installe
 9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
 10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
 
+## Rust games (`rrealms`, `rwinmine`) on the VM
+Install with `./scripts/make-disk.sh` (it copies every `rust/target/.../*.efi` to `/apps`). Run from the shell prompt AND from
+the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 and once after `mode 1920x1200`.
+1. `rrealms`: the title screen appears centred and scaled (2x / 3x), cursor visible. Move the mouse: **the arrow follows the
+   pointer exactly** (this is the services `pointer` path; if it only works with arrows/keys, say so). Left click on map buttons,
+   Difficulty, Start Game. Keys 1-3, arrows, Enter work.
+2. In game: click the town hall, **T** trains a peasant (gold 400 -> 350); drag a box around the 3 peasants, right click a gold mine
+   (they mine), **B** then **F** then click to place a farm; minimap click jumps, right click on it orders; **P** pauses, **Space**
+   jumps to an attack, **F10** menu: Resume / Restart / Quit to Nova. Esc in game opens the same menu.
+3. `rrealms` exits: title Quit button, Esc on the title, menu > Quit to Nova. Each returns to a **clean shell prompt** (black screen,
+   cursor, typing works). Run it again right after.
+4. Compare with the C `realms` side by side (same map Greenwood, Normal): same start, same look, same speed.
+5. `rwinmine`: the grey desktop with the Win 3.1 window appears centred. Left click opens cells (first click safe), right click
+   cycles flag / ? / none, both buttons (or middle) on a number chords, the smiley starts a new game, the LED timer counts.
+6. Menus: click **Game** / **Help**, hover, F10 + arrows + Enter, underlined letters (e.g. F10 then X). Game > Marks (?), levels
+   (window resizes, stays centred), Best Times..., Help > About. Win a Beginner game under 999 s: the name dialog appears, type,
+   Enter: Best Times opens and `winmine.ini` is written (`type winmine.ini` in the cwd).
+7. `rwinmine` exits: **click the window's close box (top-left)**, **Esc with nothing open** (Esc with a menu open only closes
+   the menu), Game > Exit. Each returns to a clean shell prompt.
+8. Keyboard play: arrows move a dotted cursor, Space/Enter reveal (chord on a number), F flag, M question mark, C chord, F2 new game.
+9. The C `realms` and `winmine` still work unchanged.
+
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
 change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:

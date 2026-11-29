@@ -219,6 +219,26 @@ cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or
 key. Child programs (the editor, `.efi` files) get the screen back through `suspend()` and the grid is repainted after
 `resume()`. Details in [TUI.md](TUI.md).
 
+### Rust games (phase 3D, host-tested; VM check pending)
+
+```mermaid
+flowchart TB
+  subgraph progs["rrealms.efi / rwinmine.efi"]
+    rc["realms-core: game, AI, renderer, UI<br/>(Platform trait)"]
+    wc["winmine-core: board, renderer, menus, dialogs<br/>(Platform trait, Fs for winmine.ini)"]
+  end
+  ng["nova-game: GameHw (scale + centre, keys, pointer, timer)"]
+  rt2["nova-rt (UefiFs, services())"]
+  gop2[("GOP Blt, integer scale")]
+  tab[("services v3 pointer<br/>kernel USB tablet 0..32767")]
+  fw[("firmware absolute / simple pointer<br/>(fallback)")]
+  rc & wc -.->|"Platform"| ng
+  wc --> rt2
+  ng --> gop2 & tab & fw
+  host2["host tests: scripted Platform, StdFs temp dir;<br/>C game results and frame hashes as oracle"]
+  host2 -.-> rc & wc
+```
+
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.
 - Keep one diagram per question ("what are the layers", "what happens at boot", ...). Add a new section rather than

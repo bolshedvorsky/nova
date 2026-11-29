@@ -4,7 +4,7 @@ Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unk
 `nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
 **Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
 `nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
-once the VM checklist in [TESTING.md](TESTING.md) passes). Next: step 3. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). Phase 3D (games in Rust) built and host-tested too. Next: step 3. Build with `make rust` (also part of
 `make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
@@ -102,6 +102,18 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 - Copy/move/delete use the entry data of the directory listing (size, directory flag) instead of a `stat` per entry.
 - `rename` onto an existing name is refused by `StdFs` like on FAT; the case-only rename path therefore also runs on a
   case-sensitive host (the C `nc_case` tests were skipped there).
+
+## Done: phase 3D, the games (host-tested, waiting for the VM check)
+`realms-core` + `apps/rrealms` and `winmine-core` + `apps/rwinmine`, on a new shared crate `nova-game` (UEFI game platform:
+GOP integer scaling, ConIn keys, kernel tablet through the services `pointer` function with the firmware pointers as fallback,
+ARM timer). The cores are `no_std` + alloc behind a small `Platform` trait; `unsafe` is only in `nova-game::uefi`.
+Host tests (`cargo test`, 75 tests in `make test` together with step 2): the C test scripts ported with all their assertions
+(Minesweeper 40 + 63 checks, Realms simulations and UI session), plus the C games as oracle: map hashes, six complete AI-vs-AI
+games (winner, duration, kills, world hash), 13 + 14 frame hashes (pixel-identical renderers) and a hash over 3000 boards.
+Details and differences: [GAMES.md](GAMES.md); VM checklist in [TESTING.md](TESTING.md). Binaries: `rrealms.efi` (95 KB),
+`rwinmine.efi` (51 KB). Swap rule as always: after the VM check the C games are deleted and the `r` prefix dropped.
+Known limits: `make everything` needs the Doom assets (`scripts/fetch-doom.sh`); the games are full-screen programs, not
+GUI clients yet (the `Platform` traits make that one new implementation).
 
 ## What the owner needed to do (done)
 Install the toolchain (a few minutes, no sudo):

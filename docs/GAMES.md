@@ -50,3 +50,36 @@ game. Keys: arrows move a cell cursor, Space/Enter reveal (or chord on a number)
 F2 new game, F10 opens the menu (arrows, Enter, Esc, underlined letters); Game > Exit leaves. The code is split into
 pure logic (`mine.c`), drawing into caller-supplied surfaces (`render.c`), the front end (`app.c`) and two small
 platform layers (`platform_uefi.c`, `platform_host.c`); the game window is rendered into its own window-sized surface.
+
+## Rust versions: `rrealms` and `rwinmine` (rust/, phase 3D of [RUST.md](RUST.md); VM check pending)
+
+Both games exist a second time in Rust, as separate programs next to the C ones (`/apps/rrealms.efi`, `/apps/rwinmine.efi`;
+the C games stay until the VM check passes, then the C source is deleted and the `r` is dropped). Same maps, rules, AI, art
+(pixel for pixel), menus and key bindings.
+
+    make rust                 # builds rrealms.efi and rwinmine.efi (also part of make everything)
+    make test                 # runs the Rust host tests, including both games against the C games
+
+Crates: `realms-core` (game, AI, 640x400 software renderer, UI state machine; `no_std`) and `winmine-core` (board logic,
+Win 3.1 renderer, menus, dialogs, mouse/keyboard state machines, best times through `nova-fs`), each behind a small
+`Platform` trait (clock, poll input, present frame, sleep). `nova-game` is the shared UEFI platform: the 640x400 picture
+is integer-scaled and centred on the GOP (2x on 1280x800, 3x on 1920x1200), keys come from ConIn, the **mouse comes from the
+kernel's USB tablet through the services `pointer` function** (services v3, whole-screen 0..32767 mapped through the picture
+offset and scale; the firmware's absolute and simple pointer protocols are the fallback and are polled too), time from the ARM
+generic timer. `rwinmine` keeps its best times in `winmine.ini` through `nova-rt::fs`. Quitting restores a black screen,
+a cleared text console and the cursor, so the shell prompt comes back clean.
+
+Quit paths: Realms: Esc on the title, F10/Esc in game then "Quit to Nova", the title's Quit button. Minesweeper: **click on
+the window's close box** (top-left control box), **Esc when no menu/dialog is open**, Game > Exit.
+
+How the port is verified (host tests, `cargo test`): the C tests are re-created with the same scripts and assertions
+(Minesweeper: all 40 logic and 63 UI checks; Realms: the simulation scenarios and the scripted UI session), and the C games
+themselves serve as oracle: `tests/oracle/*.c` in each core crate are small C programs that print the C game's results, which
+the Rust tests hard-code: the three generated maps (terrain hash and RNG state), six complete AI-vs-AI games (winner, duration,
+kills, gold, world hash), 13 Realms and 14 Minesweeper frames (a hash of all 256000 pixels each, so the renderers are
+byte-identical) and a hash over 3000 Minesweeper boards. Set `REALMS_SHOTS=dir` / `WINMINE_SHOTS=dir` to write the frames as PNG.
+
+Differences from the C games (all deliberate or unobservable): Realms: the build menu leaves the four unused button slots
+empty (C read uninitialised stack there); entity fields that were `u8`/`u16` are `i32` (no value ever wraps). Minesweeper:
+names in `winmine.ini` keep printable ASCII only (C also let bytes >= 128 through); the 640x400 desktop surface and window
+surfaces are separate buffers as before.
