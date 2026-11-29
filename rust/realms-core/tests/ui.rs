@@ -25,6 +25,7 @@ impl H {
     fn key(&mut self, k: i32) { self.keys.push(k); self.frames(1); }
     fn shot(&mut self, name: &str) {
         let h = fnv(self.app.fb()); self.shots.push((name.to_string(), h));
+        if let Ok(dir) = std::env::var("REALMS_RAW") { let b: Vec<u8> = self.app.fb().iter().flat_map(|p| p.to_le_bytes()).collect(); std::fs::write(format!("{dir}/raw_r_{}.bin", &name[..2]), b).unwrap(); }
         if let Ok(dir) = std::env::var("REALMS_SHOTS") { write_png(&format!("{dir}/{name}.png"), self.app.fb()); }
     }
 }
@@ -81,7 +82,9 @@ fn scripted_session_matches_the_c_game() {
     let (cx, cy) = t.app.g.ents[pe].center();
     t.click(cx - camx, cy - camy);
     t.key(b'b' as i32); t.key(b'f' as i32);
-    let bx = t.app.g.ents[hall].tx * 16 + 24 - camx + 90; let by = t.app.g.ents[hall].ty * 16 + 24 - camy + 30;
+    let (hx_, hy_) = (t.app.g.ents[hall].tx, t.app.g.ents[hall].ty);
+    let (sx0, sy0) = t.app.g.find_site(0, E_FARM, hx_ + 1, hy_ + 1, 4, 7).expect("a visible farm site near the hall");
+    let (bx, by) = (sx0 * 16 + 16 - camx, sy0 * 16 + 16 - camy);       // the ghost is centred on the cursor
     t.mouse(bx, by, 0); t.frames(1);
     t.shot("05_build_ghost");
     let (farms0, g1) = (t.app.g.count_type(0, E_FARM, false), t.app.g.gold[0]);
@@ -118,11 +121,53 @@ fn scripted_session_matches_the_c_game() {
     t.app.center_cam(hx2, hy2);
     t.frames(3); t.shot("11_midgame_base");
     let (cx, cy) = (t.app.camx, t.app.camy); t.click(hx2 + 24 - cx, hy2 + 24 - cy); t.shot("12_midgame_hall_selected");
+    // the tech tree: build menu with requirements, a blacksmith researching, a mixed army with the new units
+    t.app.g.gold[0] = 5000; t.app.g.lumber[0] = 5000;
+    let pz = (0..MAXENT).find(|&i| { let e = &t.app.g.ents[i]; e.alive && e.owner == 0 && e.typ == E_PEASANT && !e.hidden });
+    if let Some(pz) = pz {
+        let (px0, py0) = (t.app.g.ents[pz].tx * 16, t.app.g.ents[pz].ty * 16); t.app.center_cam(px0, py0); t.frames(1);
+        let (px, py) = t.app.g.ents[pz].center(); let (cx, cy) = (t.app.camx, t.app.camy); t.click(px - cx, py - cy);
+        t.key(b'b' as i32); t.mouse(484 + 52 + 10, 232 + 88 + 10, 0); t.shot("13_build_menu");
+        t.key(K_ESC);
+    }
+    let (hx3, hy3) = (t.app.g.ents[h2].tx, t.app.g.ents[h2].ty); let mut sm = None;
+    for v in t.app.g.vis[0].iter_mut() { *v = 2; }
+    for ty_ in [E_MILL, E_SMITH, E_STABLE, E_CHURCH, E_BARRACKS] {
+        if let Some((sx, sy)) = t.app.g.find_site(0, ty_, hx3 + 1, hy3 + 1, 3, 14) { let b = t.app.g.spawn_building(0, ty_, sx, sy, true); if ty_ == E_SMITH { sm = b; } }
+    }
+    assert!(sm.is_some(), "a blacksmith stands");
+    if let Some(sm) = sm {
+        let (sx, sy) = (t.app.g.ents[sm].tx * 16 + 16, t.app.g.ents[sm].ty * 16 + 16);
+        t.app.center_cam(sx, sy); t.frames(1);
+        let (cx, cy) = (t.app.camx, t.app.camy); t.click(sx - cx, sy - cy);
+        t.app.g.upg[0][RS_ARMOR] = 0; t.app.g.upg_busy[0][RS_ARMOR] = false; t.frames(1);
+        let gw = t.app.g.gold[0]; t.key(b'r' as i32); assert!(t.app.g.upg_busy[0][RS_ARMOR] && t.app.g.gold[0] < gw, "R at the blacksmith starts the armor upgrade");
+        t.frames(30); t.shot("14_blacksmith_research");
+        t.frames((RESEARCH[RS_ARMOR].time + 40) as usize); assert_eq!(t.app.g.upg[0][RS_ARMOR], 1, "the upgrade completes");
+    }
+    let (ex2, ey2) = (32, 30);
+    for i in 0..MAXENT {
+        let (alive, ty_, tx_, tyy) = { let e = &t.app.g.ents[i]; (e.alive, e.typ, e.tx, e.ty) };
+        if alive && is_unit(ty_) && tx_ > 24 && tx_ < 40 && tyy > 22 && tyy < 38 { let o = ti(tx_, tyy); t.app.g.occ[o] = 0; t.app.g.ents[i].alive = false; }
+    }
+    let army = [E_KNIGHT, E_FOOTMAN, E_CLERIC, E_ARCHER, E_CATAPULT, E_KNIGHT];
+    for i in 0..6usize {
+        let off = |k: i32| if i == 2 || i == 4 { k } else { 0 };
+        t.app.g.spawn_unit(0, army[i], ex2 - 5 + off(-2), ey2 + i as i32); t.app.g.spawn_unit(1, army[i], ex2 + 4 + off(2), ey2 + i as i32);
+    }
+    for i in 0..MAXENT {
+        let e = &t.app.g.ents[i];
+        if e.alive && is_unit(e.typ) && e.typ != E_PEASANT && e.ty >= ey2 && e.ty < ey2 + 6 && e.tx > 24 && e.tx < 40 { let o = e.owner; t.app.g.cmd_move(i, if o != 0 { ex2 - 1 } else { ex2 + 1 }, ey2 + 3, true); }
+    }
+    t.app.center_cam(ex2 * 16, ey2 * 16 + 48); t.frames(30); t.shot("15_new_units"); t.frames(50); t.shot("16_new_units_battle");
+    let kn = (0..MAXENT).rev().find(|&i| { let e = &t.app.g.ents[i]; e.alive && e.owner == 0 && e.typ == E_CLERIC });
+    if let Some(kn) = kn { let (qx, qy) = t.app.g.ents[kn].center(); let (cx, cy) = (t.app.camx, t.app.camy); t.click(qx - cx, qy - cy); t.shot("17_cleric_selected"); }
 
     // the C renderer's frame hashes for the same script (tests/oracle/dump_ui.c; build and run it to regenerate)
-    let want = [("01_title", 0x0b51a210u32), ("02_hall_selected", 0x70dbf467), ("03_box_select", 0x52d0e6ba), ("04_mining", 0x29643289),
-        ("05_build_ghost", 0x075558e9), ("06_minimap_jump", 0x9e32b729), ("07_menu", 0x5af5c862), ("08_battle", 0x7a446a7c), ("08b_battle", 0x0f876a49),
-        ("09_victory", 0x3d923f35), ("10_title_again", 0x1ecb14c5), ("11_midgame_base", 0x06cc2371), ("12_midgame_hall_selected", 0xa40c06e6)];
+    let want = [("01_title", 0x93ae38fcu32), ("02_hall_selected", 0x70dbf467), ("03_box_select", 0xfa0baad3), ("04_mining", 0x29643289),
+        ("05_build_ghost", 0xbd1bb1f1), ("06_minimap_jump", 0xdeca3529), ("07_menu", 0x3a7bf5fe), ("08_battle", 0x7016c510), ("08b_battle", 0x9ea5b6c6),
+        ("09_victory", 0xa7c06164), ("10_title_again", 0xc9e89d21), ("11_midgame_base", 0x6b1df7c8), ("12_midgame_hall_selected", 0xfe774e42),
+        ("13_build_menu", 0xac572328), ("14_blacksmith_research", 0x3d522a81), ("15_new_units", 0xdc585539), ("16_new_units_battle", 0xb814097f), ("17_cleric_selected", 0x4ba81900)];
     assert_eq!(t.shots.len(), want.len());
     let bad: Vec<String> = t.shots.iter().zip(want.iter()).filter(|(a, b)| a.0 != b.0 || a.1 != b.1).map(|(a, b)| format!("{} got {:08x} want {:08x}", a.0, a.1, b.1)).collect();
     assert!(bad.is_empty(), "frames differ from the C renderer: {bad:?}");

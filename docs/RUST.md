@@ -197,6 +197,8 @@ Host tests (`cargo test`, 75 tests in `make test` together with step 2): the C t
 games (winner, duration, kills, world hash), 13 + 14 frame hashes (pixel-identical renderers) and a hash over 3000 boards.
 Details and differences: [GAMES.md](GAMES.md); VM checklist in [TESTING.md](TESTING.md). Binaries: `rrealms.efi` (95 KB),
 `rwinmine.efi` (51 KB). Swap rule as always: after the VM check the C games are deleted and the `r` prefix dropped.
+Update: `realms-core` was brought back to exact parity with the C Realms tech-tree update (e8f3d0f): see GAMES.md (18 frame
+hashes, 6 full AI games and the new scenarios all identical to the C game).
 Known limits: `make everything` needs the Doom assets (`scripts/fetch-doom.sh`); the games are full-screen programs, not
 GUI clients yet (the `Platform` traits make that one new implementation).
 

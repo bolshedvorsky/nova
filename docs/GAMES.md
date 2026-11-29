@@ -98,6 +98,15 @@ the Rust tests hard-code: the three generated maps (terrain hash and RNG state),
 kills, gold, world hash), 13 Realms and 14 Minesweeper frames (a hash of all 256000 pixels each, so the renderers are
 byte-identical) and a hash over 3000 Minesweeper boards. Set `REALMS_SHOTS=dir` / `WINMINE_SHOTS=dir` to write the frames as PNG.
 
+Realms parity with the tech-tree update (C commit e8f3d0f: knights, catapults, clerics, lumber mill, blacksmith, stables, church,
+three upgrades, repair, new AI steps, new HUD/art): `realms-core` follows the C game; the oracle programs were regenerated from the
+new C sources. The Rust tests reproduce the 3 map hashes, the six AI-vs-AI games (winner, duration, kills, gold, world hash) and all
+**18 frames** of the extended UI script (build menu with requirements, blacksmith research, new units fighting, cleric selected)
+bit for bit; the new C scenarios (tech tree, research, repair, mill drop-off, cleric healing, catapult splash, knights) are ported.
+Quirks kept on purpose: a research button that is already busy counts as enabled (a C macro precedence effect; the click answers
+"Nothing to do"). The C check "AI researches upgrades" (`test_sim.c` line 268) is red on the current C game; the Rust test pins the
+same outcome (0 upgrades in that window) instead of asserting `>= 1`.
+
 Differences from the C games (all deliberate or unobservable): Realms: the build menu leaves the four unused button slots
 empty (C read uninitialised stack there); entity fields that were `u8`/`u16` are `i32` (no value ever wraps). Minesweeper:
 names in `winmine.ini` keep printable ASCII only (C also let bytes >= 128 through); the 640x400 desktop surface and window

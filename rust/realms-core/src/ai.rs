@@ -3,9 +3,12 @@
 //! town hall, trains a mixed army, defends the base and launches waves.
 use crate::game::*;
 
-fn army_member(e: &Ent, p: i32) -> bool { e.alive && e.owner == p && (e.typ == E_FOOTMAN || e.typ == E_ARCHER) }
+fn army_member(e: &Ent, p: i32) -> bool { e.alive && e.owner == p && is_unit(e.typ) && e.typ != E_PEASANT }
 
 impl Game {
+    fn first_done(&self, p: i32, typ: i32) -> Option<usize> {
+        self.ents.iter().position(|e| e.alive && e.owner == p && e.typ == typ && e.done)
+    }
     /// A peasant that is not already building, preferring idle ones and ones close to (tx,ty).
     fn pick_builder(&self, p: i32, tx: i32, ty: i32) -> Option<usize> {
         let (mut best, mut bs) = (None, 1 << 30);
@@ -24,6 +27,7 @@ impl Game {
         self.cmd_build(b, typ, x, y) == OK
     }
 
+    #[allow(unused_assignments)]
     pub fn ai_think(&mut self, p: usize) {
         let pi = p as i32;
         let normal = self.difficulty >= 1; let en = 1 - pi; let enu = en as usize;
@@ -34,6 +38,7 @@ impl Game {
         if let Some(h) = hall { hx = self.ents[h].tx + 1; hy = self.ents[h].ty + 1; }
 
         // census
+        let (mut nmill, mut nmill_done, mut nsmith, mut nstable, mut nchurch) = (0, 0, 0, 0, 0);
         let (mut npeas, mut nwood, mut nfarm, mut nfarm_done, mut nbar, mut nbar_done, mut ntow, mut nhall, mut builders, mut army, mut queued_peas) = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         for e in self.ents.iter() {
             if !e.alive || e.owner != pi { continue; }
@@ -42,6 +47,10 @@ impl Game {
                 E_FARM => { nfarm += 1; nfarm_done += e.done as i32; }
                 E_BARRACKS => { nbar += 1; nbar_done += e.done as i32; }
                 E_TOWER => ntow += 1,
+                E_MILL => { nmill += 1; nmill_done += e.done as i32; }
+                E_SMITH => nsmith += 1,
+                E_STABLE => nstable += 1,
+                E_CHURCH => nchurch += 1,
                 E_HALL => { nhall += 1; queued_peas += e.qlen; }
                 _ => if army_member(e, pi) { army += 1; },
             }
@@ -99,15 +108,37 @@ impl Game {
                 }
             }
         }
+        // 5b. the tech tree: lumber mill, blacksmith, then (normal) stables and a church
+        if builders < 2 && nbar_done > 0 {
+            if nmill == 0 && npeas >= 7 { self.try_build(pi, E_MILL, hx, hy, 5, 12); }
+            else if nsmith == 0 && army >= 2 { self.try_build(pi, E_SMITH, hx, hy, 5, 13); }
+            else if normal && nstable == 0 && army >= 5 && self.gold[p] > 350 && self.missing_req(pi, E_STABLE) < 0 { self.try_build(pi, E_STABLE, hx, hy, 5, 14); }
+            else if normal && nchurch == 0 && army >= 7 && self.gold[p] > 400 && nmill_done != 0 { self.try_build(pi, E_CHURCH, hx, hy, 5, 14); }
+        }
+        // 5c. upgrades once the economy has a surplus
+        for rs in 0..RS_N {
+            let Some(b) = self.first_done(pi, RESEARCH[rs].at) else { continue };
+            if self.ents[b].qlen != 0 { continue; }
+            let Some((_, g, w)) = self.research_cost(pi, rs) else { continue };
+            if self.gold[p] >= g + if normal { 250 } else { 450 } && self.lumber[p] >= w + 100 { self.cmd_research(b, rs); }
+        }
         // 6. towers on normal once the army exists
-        if normal && ntow < 2 && army >= 6 && nbar_done > 0 && builders < 2 && self.gold[p] > 300 {
+        if normal && nmill_done > 0 && ntow < 2 && army >= 6 && nbar_done > 0 && builders < 2 && self.gold[p] > 300 {
             let (ex, ey) = (self.start[enu][0], self.start[enu][1]);
             let tx = hx + if ex > hx { 6 } else { -6 }; let ty = hy + if ey > hy { 4 } else { -4 } + ntow * 4;
             self.try_build(pi, E_TOWER, tx, ty, 0, 6);
         }
         // 7. army production
-        let (mut nfoot, mut narch) = (0, 0);
-        for e in self.ents.iter() { if e.alive && e.owner == pi { nfoot += (e.typ == E_FOOTMAN) as i32; narch += (e.typ == E_ARCHER) as i32; } }
+        let (mut nfoot, mut narch, mut nknight, mut ncat, mut nclr) = (0, 0, 0, 0, 0);
+        for e in self.ents.iter() {
+            if e.alive && e.owner == pi { nfoot += (e.typ == E_FOOTMAN) as i32; narch += (e.typ == E_ARCHER) as i32; nknight += (e.typ == E_KNIGHT) as i32; ncat += (e.typ == E_CATAPULT) as i32; nclr += (e.typ == E_CLERIC) as i32; }
+        }
+        for e in self.ents.iter() {
+            if e.alive && e.owner == pi && is_building(e.typ) { for k in 0..e.qlen as usize { let t = e.queue[k]; nknight += (t == E_KNIGHT) as i32; ncat += (t == E_CATAPULT) as i32; nclr += (t == E_CLERIC) as i32; } }
+        }
+        if let Some(c) = self.first_done(pi, E_CHURCH) {
+            if self.ents[c].qlen == 0 && nclr < if normal { 2 } else { 1 } { self.cmd_train(c, E_CLERIC); nclr += 1; }
+        }
         for i in 0..MAXENT {
             let b = &self.ents[i];
             if !b.alive || b.owner != pi || b.typ != E_BARRACKS || !b.done { continue; }
@@ -117,7 +148,9 @@ impl Game {
             }
             let keep = if normal { if self.gold[p] > 500 { 4 } else { 2 } } else { 1 };
             if self.ents[i].qlen >= keep { continue; }
-            let want_arch = nfoot >= 2 * narch + 2;
+            let want_arch = nfoot + nknight >= 2 * narch + 2;
+            if ncat < if normal { 2 } else { 1 } && self.missing_req(pi, E_CATAPULT) < 0 && narch + nfoot >= 4 { if self.cmd_train(i, E_CATAPULT) == OK { ncat += 1; continue; } }
+            if self.missing_req(pi, E_KNIGHT) < 0 && nknight * 2 < nfoot + 1 { if self.cmd_train(i, E_KNIGHT) == OK { nknight += 1; continue; } }
             let mut r = if want_arch { self.cmd_train(i, E_ARCHER) } else { self.cmd_train(i, E_FOOTMAN) };
             if r == ERR_WOOD { r = self.cmd_train(i, E_FOOTMAN); }
             if r == OK { if want_arch { narch += 1; } else { nfoot += 1; } }
