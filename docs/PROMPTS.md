@@ -61,3 +61,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 50 | I can't use the mouse, it doesn't move | probe.efi rewritten to enumerate every pointer device and count events; investigating |
 | 51 | Capture and document screenshots for each major iteration | scripts/capture.sh, scripts/tour.sh, docs/HISTORY.md, docs/screenshots/ |
 | 52 | Document the architecture in diagrams, to keep iterating | docs/ARCHITECTURE.md (Mermaid diagrams) |
+| 53 | Created the GitHub repo bolshedvorsky/nova so changes can be pushed | origin added, main pushed |
