@@ -96,7 +96,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
 | Desktop (`gui`, becoming a service) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
 | Quine compiler port | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
-| Nova Realms | yes (sims + UI) | **not yet run** |
+| Nova Realms | yes (sims + UI) | **partly: menu and map render at 1920x1200, Start Game, F10 menu, Quit to Nova return cleanly (keyboard); mouse and gameplay still to be tried by the owner** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes: `apps/posixtest` 282/282 pass on the VM, twice in a row (a `disk_rescan` bug that emptied the RAM store was found there and fixed)** |
 
 ## How we work
