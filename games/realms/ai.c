@@ -28,7 +28,11 @@ static int try_build(int p, int type, int ax, int ay, int minr, int maxr) {
     return cmd_build(b, type, x, y) == OK;
 }
 
-static int army_member(const Ent *e, int p) { return e->alive && e->owner == p && (e->type == E_FOOTMAN || e->type == E_ARCHER); }
+static int army_member(const Ent *e, int p) { return e->alive && e->owner == p && IS_UNIT(e->type) && e->type != E_PEASANT; }
+static int first_done(int p, int type) {
+    for (int i = 0; i < MAXENT; i++) { const Ent *e = &G.ents[i]; if (e->alive && e->owner == p && e->type == type && e->done) return i; }
+    return -1;
+}
 
 void ai_think(int p) {
     AIState *a = &G.ai[p];
@@ -42,6 +46,7 @@ void ai_think(int p) {
 
     /* census */
     int npeas = 0, nwood = 0, nfarm = 0, nfarm_done = 0, nbar = 0, nbar_done = 0, ntow = 0, nhall = 0, builders = 0, army = 0, queued_peas = 0;
+    int nmill = 0, nmill_done = 0, nsmith = 0, nstable = 0, nchurch = 0;
     for (int i = 0; i < MAXENT; i++) {
         const Ent *e = &G.ents[i]; if (!e->alive || e->owner != p) continue;
         switch (e->type) {
@@ -49,6 +54,10 @@ void ai_think(int p) {
         case E_FARM: nfarm++; nfarm_done += e->done; break;
         case E_BARRACKS: nbar++; nbar_done += e->done; break;
         case E_TOWER: ntow++; break;
+        case E_MILL: nmill++; nmill_done += e->done; break;
+        case E_SMITH: nsmith++; break;
+        case E_STABLE: nstable++; break;
+        case E_CHURCH: nchurch++; break;
         case E_HALL: nhall++; queued_peas += e->qlen; break;
         default: if (army_member(e, p)) army++;
         }
@@ -101,23 +110,40 @@ void ai_think(int p) {
             if (b >= 0 && cmd_build(b, E_HALL, x, y) == OK) a->expanded = 1;
         }
     }
+    /* 5b. the tech tree: lumber mill, blacksmith, then (normal) stables and a church */
+    if (builders < 2 && nbar_done > 0) {
+        if (nmill == 0 && npeas >= 7) try_build(p, E_MILL, hx, hy, 5, 12);
+        else if (nsmith == 0 && army >= 2) try_build(p, E_SMITH, hx, hy, 5, 13);
+        else if (normal && nstable == 0 && army >= 5 && G.gold[p] > 350 && missing_req(p, E_STABLE) < 0) try_build(p, E_STABLE, hx, hy, 5, 14);
+        else if (normal && nchurch == 0 && army >= 7 && G.gold[p] > 400 && nmill_done) try_build(p, E_CHURCH, hx, hy, 5, 14);
+    }
+    /* 5c. upgrades once the economy has a surplus */
+    for (int rs = 0; rs < RS_N; rs++) {
+        int b = first_done(p, RESEARCH[rs].at), g, w;
+        if (b < 0 || G.ents[b].qlen || !research_cost(p, rs, &g, &w)) continue;
+        if (G.gold[p] >= g + (normal ? 250 : 450) && G.lumber[p] >= w + 100) cmd_research(b, rs);
+    }
     /* 6. towers on normal once the army exists */
-    if (normal && ntow < 2 && army >= 6 && nbar_done > 0 && builders < 2 && G.gold[p] > 300) {
+    if (normal && nmill_done > 0 && ntow < 2 && army >= 6 && nbar_done > 0 && builders < 2 && G.gold[p] > 300) {
         int ex = G.start[en][0], ey = G.start[en][1];
         int tx = hx + (ex > hx ? 6 : -6), ty = hy + (ey > hy ? 4 : -4) + ntow * 4;
         try_build(p, E_TOWER, tx, ty, 0, 6);
     }
     /* 7. army production */
-    int nfoot = 0, narch = 0;
-    for (int i = 0; i < MAXENT; i++) { const Ent *e = &G.ents[i]; if (e->alive && e->owner == p) { nfoot += e->type == E_FOOTMAN; narch += e->type == E_ARCHER; } }
+    int nfoot = 0, narch = 0, nknight = 0, ncat = 0, nclr = 0;
+    for (int i = 0; i < MAXENT; i++) { const Ent *e = &G.ents[i]; if (e->alive && e->owner == p) { nfoot += e->type == E_FOOTMAN; narch += e->type == E_ARCHER; nknight += e->type == E_KNIGHT; ncat += e->type == E_CATAPULT; nclr += e->type == E_CLERIC; } }
+    for (int i = 0; i < MAXENT; i++) { const Ent *e = &G.ents[i]; if (e->alive && e->owner == p && IS_BUILDING(e->type)) for (int k = 0; k < e->qlen; k++) { int t = e->queue[k]; nknight += t == E_KNIGHT; ncat += t == E_CATAPULT; nclr += t == E_CLERIC; } }
+    { int c = first_done(p, E_CHURCH); if (c >= 0 && G.ents[c].qlen == 0 && nclr < (normal ? 2 : 1)) { cmd_train(c, E_CLERIC); nclr++; } }
     for (int i = 0; i < MAXENT; i++) {
         Ent *b = &G.ents[i];
         if (!b->alive || b->owner != p || b->type != E_BARRACKS || !b->done) continue;
         if (b->rkind == R_NONE) { int sx, sy; if (free_tile_near(hx + (G.start[en][0] > hx ? 7 : -7), hy + (G.start[en][1] > hy ? 5 : -5), 1, 1, &sx, &sy)) cmd_rally(i, sx, sy); }
         int keep = normal ? (G.gold[p] > 500 ? 4 : 2) : 1;
         if (b->qlen >= keep) continue;
-        int want_arch = nfoot >= 2 * narch + 2;
-        int r = want_arch ? cmd_train(i, E_ARCHER) : cmd_train(i, E_FOOTMAN);
+        int want_arch = nfoot + nknight >= 2 * narch + 2, r = ERR_BAD;
+        if (ncat < (normal ? 2 : 1) && missing_req(p, E_CATAPULT) < 0 && narch + nfoot >= 4) { r = cmd_train(i, E_CATAPULT); if (r == OK) { ncat++; continue; } }
+        if (missing_req(p, E_KNIGHT) < 0 && nknight * 2 < nfoot + 1) { r = cmd_train(i, E_KNIGHT); if (r == OK) { nknight++; continue; } }
+        r = want_arch ? cmd_train(i, E_ARCHER) : cmd_train(i, E_FOOTMAN);
         if (r == ERR_WOOD) r = cmd_train(i, E_FOOTMAN);
         if (r == OK) { if (want_arch) narch++; else nfoot++; }
     }

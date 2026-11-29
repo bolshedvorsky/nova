@@ -14,11 +14,33 @@ const Stat STAT[E_NTYPES] = {
     { { "Peasant", "Drudge" },           30, 0, 3, 3, 1, 16, 4, 11,  50,  0, 240, 1, 1 },
     { { "Footman", "Reaver" },           60, 2, 6, 4, 1, 14, 5, 12,  80,  0, 300, 1, 1 },
     { { "Archer", "Slinger" },           40, 0, 5, 4, 5, 20, 6, 12,  70, 30, 340, 1, 1 },
+    { { "Knight", "Wolf Rider" },        90, 4, 8, 4, 1, 14, 5, 19, 110, 20, 420, 1, 1 },
+    { { "Catapult", "Boulder Hurler" }, 110, 0, 22, 12, 7, 64, 6, 7, 120, 150, 520, 1, 1 },
+    { { "Cleric", "Shaman" },            40, 0, 3, 3, 1, 18, 6, 11,  80, 10, 380, 1, 1 },
     { { "Town Hall", "Stronghold" },    600, 3, 0, 0, 0,  0, 7,  0, 300, 200, 700, 3, 3 },
     { { "Farm", "Hovel" },              200, 1, 0, 0, 0,  0, 3,  0,  80,  40, 280, 2, 2 },
     { { "Barracks", "War Camp" },       450, 2, 0, 0, 0,  0, 4,  0, 200,  80, 500, 3, 3 },
     { { "Guard Tower", "Watch Spike" }, 250, 3, 9, 5, 7, 22, 8,  0, 120,  60, 400, 2, 2 },
+    { { "Lumber Mill", "Sawpit" },      300, 2, 0, 0, 0,  0, 4,  0, 150,  60, 450, 2, 2 },
+    { { "Blacksmith", "Forge" },        300, 2, 0, 0, 0,  0, 4,  0, 170,  60, 450, 2, 2 },
+    { { "Stables", "Kennels" },         350, 2, 0, 0, 0,  0, 4,  0, 180, 100, 500, 3, 3 },
+    { { "Church", "Shrine" },           350, 2, 0, 0, 0,  0, 5,  0, 200, 120, 550, 3, 3 },
     { { "Gold Mine", "Gold Mine" },    9999, 0, 0, 0, 0,  0, 0,  0,   0,   0,   0, 3, 3 },
+};
+
+/* upgrades: weapons (+2 melee for footmen and knights), armor (+1 for every unit), arrows (+2 for archers and towers) */
+const Research RESEARCH[RS_N] = {
+    { "Weapons", 200, 100, 600, E_SMITH },
+    { "Armor",   200, 150, 600, E_SMITH },
+    { "Arrows",  150, 100, 500, E_MILL },
+};
+
+/* tech tree: up to two buildings (finished) a player needs before building or training a type */
+static const signed char REQ[E_NTYPES][2] = {
+    [E_PEASANT] = { -1, -1 }, [E_FOOTMAN] = { -1, -1 }, [E_ARCHER] = { -1, -1 }, [E_KNIGHT] = { E_STABLE, -1 },
+    [E_CATAPULT] = { E_SMITH, E_MILL }, [E_CLERIC] = { -1, -1 },
+    [E_HALL] = { -1, -1 }, [E_FARM] = { -1, -1 }, [E_BARRACKS] = { -1, -1 }, [E_TOWER] = { E_MILL, -1 }, [E_MILL] = { -1, -1 },
+    [E_SMITH] = { E_BARRACKS, -1 }, [E_STABLE] = { E_SMITH, -1 }, [E_CHURCH] = { E_MILL, -1 }, [E_MINE] = { -1, -1 },
 };
 
 /* ------------------------------------------------------------------------------------------ small helpers */
@@ -31,6 +53,23 @@ static int inmap(int x, int y) { return x >= 0 && y >= 0 && x < MAPW && y < MAPH
 
 const char *ent_name(const Ent *e) { return STAT[e->type].name[e->owner == 1 ? 1 : 0]; }
 int train_time(int type) { return STAT[type].time; }
+int count_type(int p, int type, int doneonly);
+int missing_req(int p, int type) {
+    for (int k = 0; k < 2; k++) { int r = REQ[type][k]; if (r >= 0 && count_type(p, r, 1) == 0) return r; }
+    return -1;
+}
+int trainer_of(int type) { return type == E_PEASANT ? E_HALL : type == E_CLERIC ? E_CHURCH : IS_UNIT(type) ? E_BARRACKS : -1; }
+int research_cost(int p, int rs, int *gold, int *wood) {
+    int lvl = G.upg[p][rs] + 1; if (lvl > UPG_MAX) return 0;
+    *gold = RESEARCH[rs].gold * lvl; *wood = RESEARCH[rs].wood * lvl; return lvl;
+}
+int unit_armor(const Ent *e) { return STAT[e->type].armor + (IS_UNIT(e->type) && e->owner < 2 ? G.upg[e->owner][RS_ARMOR] : 0); }
+int unit_dmg(const Ent *e) {
+    int d = STAT[e->type].dmg; if (e->owner > 1) return d;
+    if (e->type == E_FOOTMAN || e->type == E_KNIGHT) d += 2 * G.upg[e->owner][RS_WEAPON];
+    if (e->type == E_ARCHER || e->type == E_TOWER) d += 2 * G.upg[e->owner][RS_ARROW];
+    return d;
+}
 int tile_walkable(int x, int y) { return inmap(x, y) && !G.blk[TI(x, y)]; }
 int ent_valid(int idx, u32 uid) { return idx >= 0 && idx < MAXENT && G.ents[idx].alive && G.ents[idx].uid == uid && uid; }
 
@@ -111,7 +150,7 @@ int spawn_unit(int owner, int type, int tx, int ty) {
     int i = new_ent(); if (i < 0) return -1;
     Ent *e = &G.ents[i];
     e->type = (u8)type; e->owner = (u8)owner; e->tx = (u8)tx; e->ty = (u8)ty; e->nx = e->tx; e->ny = e->ty;
-    e->hp = e->maxhp = STAT[type].hp; e->done = 1; e->face = 4; e->anim = (u8)(game_rnd() & 15);
+    e->hp = e->maxhp = STAT[type].hp; e->done = 1; e->face = 4; e->anim = (u8)(game_rnd() & 15); e->mana = type == E_CLERIC ? 50 : 0;
     G.occ[TI(tx, ty)] = (u16)(i + 1);
     return i;
 }
@@ -231,7 +270,7 @@ static void recount(void) {
     for (int i = 0; i < MAXENT; i++) {
         const Ent *e = &G.ents[i]; if (!e->alive || e->owner > 1) continue;
         if (IS_UNIT(e->type)) G.used[e->owner]++;
-        else { G.used[e->owner] += e->qlen; if (e->done && (e->type == E_HALL || e->type == E_FARM)) G.cap[e->owner] += 4; }
+        else { for (int k = 0; k < e->qlen; k++) G.used[e->owner] += e->queue[k] < QR_BASE; if (e->done && (e->type == E_HALL || e->type == E_FARM)) G.cap[e->owner] += 4; }
     }
     for (int p = 0; p < 2; p++) if (G.cap[p] > MAX_SUPPLY) G.cap[p] = MAX_SUPPLY;
 }
@@ -375,14 +414,14 @@ static void kill_ent(int idx) {
         for (int k = 0; k < 4; k++) fx_add(FX_PUFF, cx + (int)(game_rnd() % (unsigned)(e->w * TILE)) - e->w * 8, cy + (int)(game_rnd() % (unsigned)(e->h * TILE)) - e->h * 8, 10 + k * 3, 0);
     } else {
         if (!e->hidden) { if (G.occ[TI(e->tx, e->ty)] == idx + 1) G.occ[TI(e->tx, e->ty)] = 0; if (G.occ[TI(e->nx, e->ny)] == idx + 1) G.occ[TI(e->nx, e->ny)] = 0; }
-        fx_add(FX_CORPSE, cx, cy, 60, e->owner * 4 + e->type);
+        fx_add(FX_CORPSE, cx, cy, 60, e->owner * 16 + e->type);
     }
     e->alive = 0;
 }
 
 static void hurt(int tidx, int raw, int attacker) {
     Ent *t = &G.ents[tidx]; if (!t->alive || t->owner == NEUTRAL) return;
-    int d = raw - STAT[t->type].armor; if (d < 1) d = 1;
+    int d = raw - unit_armor(t); if (d < 1) d = 1;
     t->hp -= d; t->flash = 4;
     if (t->owner == 0 && (G.alert_tick == 0 || G.tick - (u32)G.alert_tick > 100)) { G.alert_tick = (int)G.tick; G.alert_x = t->tx; G.alert_y = t->ty; }
     if (t->hp <= 0) {
@@ -437,6 +476,7 @@ int cmd_build(int idx, int type, int tx, int ty) {
     Ent *u = &G.ents[idx];
     if (!u->alive || u->type != E_PEASANT || !IS_BUILDING(type) || type == E_MINE) return ERR_BAD;
     int p = u->owner;
+    if (missing_req(p, type) >= 0) return ERR_REQ;
     if (G.gold[p] < STAT[type].gold) return ERR_GOLD;
     if (G.lumber[p] < STAT[type].wood) return ERR_WOOD;
     if (!can_place(p, type, tx, ty)) return ERR_SITE;
@@ -451,10 +491,29 @@ int cmd_continue_build(int idx, int bld) {
     reset_order(u); u->order = O_BUILD; u->tidx = (u16)bld; u->tuid = b->uid; u->gx0 = 255;
     return OK;
 }
+int cmd_repair(int idx, int bld) {
+    Ent *u = &G.ents[idx], *b = &G.ents[bld];
+    if (!u->alive || u->type != E_PEASANT || !b->alive || !IS_BUILDING(b->type) || b->type == E_MINE || !b->done || b->owner != u->owner) return ERR_BAD;
+    if (b->hp >= b->maxhp) return ERR_DONE;
+    reset_order(u); u->order = O_REPAIR; u->tidx = (u16)bld; u->tuid = b->uid; u->gx0 = 255;
+    return OK;
+}
+int cmd_research(int bidx, int rs) {
+    Ent *b = &G.ents[bidx]; if (!b->alive || !b->done || b->owner > 1 || rs < 0 || rs >= RS_N || b->type != RESEARCH[rs].at) return ERR_BAD;
+    int p = b->owner, g, w;
+    if (G.upg_busy[p][rs] || !research_cost(p, rs, &g, &w)) return ERR_DONE;
+    if (b->qlen >= QMAX) return ERR_QUEUE;
+    if (G.gold[p] < g) return ERR_GOLD;
+    if (G.lumber[p] < w) return ERR_WOOD;
+    G.gold[p] -= g; G.lumber[p] -= w; G.upg_busy[p][rs] = 1;
+    b->queue[b->qlen++] = (u8)(QR_BASE + rs);
+    return OK;
+}
 int cmd_train(int bidx, int type) {
     Ent *b = &G.ents[bidx]; if (!b->alive || !b->done || b->owner > 1) return ERR_BAD;
-    if (!((b->type == E_HALL && type == E_PEASANT) || (b->type == E_BARRACKS && (type == E_FOOTMAN || type == E_ARCHER)))) return ERR_BAD;
+    if (!IS_UNIT(type) || trainer_of(type) != b->type) return ERR_BAD;
     int p = b->owner;
+    if (missing_req(p, type) >= 0) return ERR_REQ;
     if (b->qlen >= QMAX) return ERR_QUEUE;
     if (G.gold[p] < STAT[type].gold) return ERR_GOLD;
     if (G.lumber[p] < STAT[type].wood) return ERR_WOOD;
@@ -466,7 +525,8 @@ int cmd_train(int bidx, int type) {
 void cmd_cancel(int bidx, int slot) {
     Ent *b = &G.ents[bidx]; if (!b->alive || slot < 0 || slot >= b->qlen) return;
     int type = b->queue[slot], p = b->owner;
-    G.gold[p] += STAT[type].gold; G.lumber[p] += STAT[type].wood;
+    if (type >= QR_BASE) { int g, w; G.upg_busy[p][type - QR_BASE] = 0; if (research_cost(p, type - QR_BASE, &g, &w)) { G.gold[p] += g; G.lumber[p] += w; } }
+    else { G.gold[p] += STAT[type].gold; G.lumber[p] += STAT[type].wood; }
     for (int i = slot; i < b->qlen - 1; i++) b->queue[i] = b->queue[i + 1];
     b->qlen--; if (slot == 0) b->qprog = 0;
 }
@@ -555,7 +615,7 @@ static int find_enemy(const Ent *u, int radius) {
         int dx = e->tx - u->tx, dy = e->ty - u->ty, d2 = dx * dx + dy * dy;
         if (IS_BUILDING(e->type)) d2 = gap2(u->tx, u->ty, e->tx, e->ty, e->tx + e->w - 1, e->ty + e->h - 1);
         if (d2 > radius * radius) continue;
-        int score = d2 + (IS_BUILDING(e->type) ? (e->type == E_TOWER ? 20 : 80) : 0) + (e->type == E_PEASANT ? 24 : 0);
+        int score = d2 + (IS_BUILDING(e->type) ? (u->type == E_CATAPULT ? 0 : e->type == E_TOWER ? 20 : 80) : (u->type == E_CATAPULT ? 30 : 0)) + (e->type == E_PEASANT ? 24 : 0);
         if (score < bs) { bs = score; best = i; }
     }
     return best;
@@ -575,15 +635,25 @@ static void proj_update(void) {
         if (ent_valid(p->tidx, p->tuid)) ent_center(&G.ents[p->tidx], &p->tx, &p->ty);
         int dx = p->tx * 8 - p->x, dy = p->ty * 8 - p->y, adx = iabs(dx), ady = iabs(dy);
         int dist = adx > ady ? adx + ady / 2 : ady + adx / 2;
-        int spd = 56;                                              /* 7 px per tick */
+        int spd = p->kind == 2 ? 32 : 56;                          /* 7 px per tick (boulders 4) */
         if (dist <= spd) {
             p->alive = 0;
-            if (ent_valid(p->tidx, p->tuid)) { hurt(p->tidx, p->dmg, p->owner); fx_add(FX_SPARK, p->tx, p->ty, 4, 0); }
+            if (p->kind == 2) {                                    /* boulder: double damage to buildings, splash on units around */
+                fx_add(FX_BLAST, p->tx, p->ty, 10, 0);
+                for (int k = 0; k < MAXENT; k++) {
+                    const Ent *e = &G.ents[k];
+                    if (!e->alive || e->hidden || e->owner == p->owner || e->owner == NEUTRAL || (ent_valid(p->tidx, p->tuid) && k == p->tidx)) continue;
+                    if (!IS_UNIT(e->type)) continue;
+                    int ex, ey; ent_center(e, &ex, &ey);
+                    if (iabs(ex - p->tx) <= 18 && iabs(ey - p->ty) <= 18) hurt(k, p->dmg / 2, p->owner);
+                }
+                if (ent_valid(p->tidx, p->tuid)) hurt(p->tidx, IS_BUILDING(G.ents[p->tidx].type) ? p->dmg * 2 : p->dmg, p->owner);
+            } else if (ent_valid(p->tidx, p->tuid)) { hurt(p->tidx, p->dmg, p->owner); fx_add(FX_SPARK, p->tx, p->ty, 4, 0); }
         } else { p->x += dx * spd / dist; p->y += dy * spd / dist; }
     }
 }
 
-static int attack_roll(const Ent *u) { return STAT[u->type].dmg + (int)(game_rnd() % (unsigned)(STAT[u->type].dvar + 1)); }
+static int attack_roll(const Ent *u) { return unit_dmg(u) + (int)(game_rnd() % (unsigned)(STAT[u->type].dvar + 1)); }
 
 /* Pursue and strike the current target (acquiring one when allowed).  Returns 1 if it used this tick. */
 static int combat_step(Ent *u, int explicit_) {
@@ -593,7 +663,7 @@ static int combat_step(Ent *u, int explicit_) {
     if (t && !explicit_) { int dx = t->tx - u->tx, dy = t->ty - u->ty, lk = s->sight + 5; if (dx * dx + dy * dy > lk * lk) t = 0; }
     if (!t) {
         u->tuid = 0;
-        if (explicit_ || u->type == E_PEASANT) return 0;
+        if (explicit_ || u->type == E_PEASANT || u->type == E_CLERIC) return 0;
         if (u->acq > 0) { u->acq--; return 0; }
         u->acq = (u8)(4 + (game_rnd() & 3));
         int e = find_enemy(u, s->sight);
@@ -605,7 +675,7 @@ static int combat_step(Ent *u, int explicit_) {
         face_ent(u, t);
         if (u->cooldown == 0) {
             u->cooldown = (u16)s->cd;
-            if (s->range > 1) shoot(u, 0, (int)(t - G.ents), attack_roll(u));
+            if (s->range > 1) shoot(u, u->type == E_CATAPULT ? 2 : 0, (int)(t - G.ents), attack_roll(u));
             else hurt((int)(t - G.ents), attack_roll(u), u->owner);
         }
         return 1;
@@ -677,6 +747,11 @@ static void harvest_update(Ent *u) {
         }
     } else {                                                                       /* H_RETURN */
         int h = find_nearest(p, E_HALL, u->tx, u->ty, 1);
+        if (u->carry_type == 1) {                                                  /* lumber also goes to a lumber mill */
+            int m = find_nearest(p, E_MILL, u->tx, u->ty, 1);
+            if (m >= 0 && (h < 0 || gap2(u->tx, u->ty, G.ents[m].tx, G.ents[m].ty, G.ents[m].tx + 1, G.ents[m].ty + 1) <
+                                    gap2(u->tx, u->ty, G.ents[h].tx, G.ents[h].ty, G.ents[h].tx + 2, G.ents[h].ty + 2))) h = m;
+        }
         if (h < 0) { reset_order(u); return; }
         Ent *hall = &G.ents[h]; goal_rect_of(u, hall, 2);
         int r = nav(u);
@@ -685,11 +760,32 @@ static void harvest_update(Ent *u) {
     }
 }
 
+/* clerics heal the most wounded friendly unit in range */
+static void heal_step(Ent *u) {
+    int best = -1, bm = 0;
+    for (int i = 0; i < MAXENT; i++) {
+        const Ent *e = &G.ents[i];
+        if (!e->alive || e->hidden || e->owner != u->owner || !IS_UNIT(e->type) || e->type == E_CATAPULT || e->hp >= e->maxhp) continue;
+        int dx = e->tx - u->tx, dy = e->ty - u->ty; if (dx * dx + dy * dy > HEAL_RANGE * HEAL_RANGE) continue;
+        int miss = e->maxhp - e->hp; if (miss > bm) { bm = miss; best = i; }
+    }
+    if (best < 0) return;
+    Ent *t = &G.ents[best]; int cx, cy;
+    t->hp += HEAL_HP; if (t->hp > t->maxhp) t->hp = t->maxhp;
+    u->mana = (u8)(u->mana - HEAL_COST); u->cooldown = 20; G.st[u->owner].healed++;
+    if (t != u) face_ent(u, t);
+    ent_center(t, &cx, &cy); fx_add(FX_HEAL, cx, cy, 10, 0);
+}
+
 static void unit_update(int idx) {
     Ent *u = &G.ents[idx];
     if (u->cooldown) u->cooldown--;
     if (u->flash) u->flash--;
     u->anim++;
+    if (u->type == E_CLERIC) {
+        if ((G.tick % 6) == 0 && u->mana < MANA_MAX) u->mana++;
+        if (!u->mv && u->cooldown == 0 && u->mana >= HEAL_COST) heal_step(u);
+    }
     if (u->mv) { advance_move(u); if (u->mv) return; }
     switch (u->order) {
     case O_IDLE:
@@ -710,6 +806,22 @@ static void unit_update(int idx) {
     case O_HARVEST:
         harvest_update(u);
         break;
+    case O_REPAIR: {
+        if (!ent_valid(u->tidx, u->tuid)) { reset_order(u); break; }
+        Ent *b = &G.ents[u->tidx];
+        if (b->hp >= b->maxhp || b->owner != u->owner) { reset_order(u); break; }
+        goal_rect_of(u, b, 2);
+        int r = nav(u);
+        if (r < 0) { reset_order(u); break; }
+        if (r == 0) {
+            face_ent(u, b);
+            if (++u->timer >= 8) {                                  /* 10 hp for 1 gold + 1 lumber every 8 ticks */
+                u->timer = 0;
+                if (G.gold[u->owner] < 1 || G.lumber[u->owner] < 1) { reset_order(u); break; }
+                G.gold[u->owner]--; G.lumber[u->owner]--; b->hp += 10; if (b->hp > b->maxhp) b->hp = b->maxhp;
+            }
+        }
+        break; }
     case O_BUILD: {
         if (u->hidden) { if (!ent_valid(u->tidx, u->tuid) || G.ents[u->tidx].done) { reset_order(u); } break; }
         if (!ent_valid(u->tidx, u->tuid) || G.ents[u->tidx].done) { reset_order(u); break; }
@@ -751,7 +863,14 @@ static void building_update(int idx) {
         return;
     }
     if (b->cooldown) b->cooldown--;
-    if (b->qlen > 0) {
+    if (b->qlen > 0 && b->queue[0] >= QR_BASE) {                   /* research */
+        int rs = b->queue[0] - QR_BASE;
+        if (++b->qprog >= RESEARCH[rs].time) {
+            G.upg[b->owner][rs]++; G.upg_busy[b->owner][rs] = 0; G.st[b->owner].researched++;
+            for (int i = 0; i < b->qlen - 1; i++) b->queue[i] = b->queue[i + 1];
+            b->qlen--; b->qprog = 0;
+        }
+    } else if (b->qlen > 0) {
         int type = b->queue[0];
         if (b->qprog < STAT[type].time) b->qprog++;
         if (b->qprog >= STAT[type].time) {
@@ -777,7 +896,7 @@ static void building_update(int idx) {
                 int dx = e->tx - b->tx, dy = e->ty - b->ty, d2 = dx * dx + dy * dy;
                 if (d2 <= 49 && d2 < bestd) { bestd = d2; best = i; }
             }
-            if (best >= 0) { b->cooldown = (u16)STAT[E_TOWER].cd; shoot(b, 1, best, STAT[E_TOWER].dmg + (int)(game_rnd() % (unsigned)(STAT[E_TOWER].dvar + 1))); }
+            if (best >= 0) { b->cooldown = (u16)STAT[E_TOWER].cd; shoot(b, 1, best, unit_dmg(b) + (int)(game_rnd() % (unsigned)(STAT[E_TOWER].dvar + 1))); }
         }
     }
 }

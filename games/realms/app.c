@@ -6,13 +6,13 @@
 #include "render.h"
 
 enum { S_TITLE, S_PLAY, S_END };
-enum { A_NONE, A_MOVE, A_STOP, A_ATTACK, A_BUILDMENU, A_CANCEL, A_BUILD = 100, A_TRAIN = 200 };
+enum { A_NONE, A_MOVE, A_STOP, A_ATTACK, A_BUILDMENU, A_CANCEL, A_REPAIR, A_BUILD = 100, A_TRAIN = 200, A_RESEARCH = 300 };
 #define MINI_X 496
 #define MINI_Y 8
 #define BTN_X 484
 #define BTN_Y 232
 
-typedef struct { int act, key, icon; const char *label; int gold, wood, enabled; } Btn;
+typedef struct { int act, key, icon; const char *label; int gold, wood, enabled, req; } Btn;   /* req: missing building type, -2 busy, -1 none */
 typedef struct { int x, y, kind, ttl; } Mark;
 
 static struct {
@@ -84,35 +84,58 @@ static void box_select(int x0, int y0, int x1, int y1) {
 }
 
 /* ------------------------------------------------------------------ command buttons */
+static int type_icon(int t) {
+    switch (t) {
+    case E_PEASANT: return IC_PEASANT; case E_FOOTMAN: return IC_FOOTMAN; case E_ARCHER: return IC_ARCHER; case E_KNIGHT: return IC_KNIGHT;
+    case E_CATAPULT: return IC_CATAPULT; case E_CLERIC: return IC_CLERIC; case E_HALL: return IC_HALL; case E_FARM: return IC_FARM;
+    case E_BARRACKS: return IC_BARRACKS; case E_TOWER: return IC_TOWER; case E_MILL: return IC_MILL; case E_SMITH: return IC_SMITH;
+    case E_STABLE: return IC_STABLE; default: return IC_CHURCH;
+    }
+}
+static int queue_icon(int q) { return q >= QR_BASE ? IC_WEAPON + (q - QR_BASE) : type_icon(q); }
+static const int RS_KEY[RS_N] = { 'w', 'r', 'a' };
+
 static int make_buttons(Btn *b) {
     int n = 0, f = sel_first(); if (f < 0) return 0;
     const Ent *e = &G.ents[f]; if (e->owner != 0) return 0;
     int p = 0;
-#define ADD(a, k, ic, lb, g, w, en) do { b[n].act = a; b[n].key = k; b[n].icon = ic; b[n].label = lb; b[n].gold = g; b[n].wood = w; b[n].enabled = en; n++; } while (0)
+#define ADD(a, k, ic, lb, g, w, rq) do { b[n].act = a; b[n].key = k; b[n].icon = ic; b[n].label = lb; b[n].gold = g; b[n].wood = w; b[n].req = rq; \
+        b[n].enabled = rq == -1 && G.gold[p] >= (g) && G.lumber[p] >= (w); n++; } while (0)
+#define ADDTYPE(a, k, t) ADD(a, k, type_icon(t), STAT[t].name[0], STAT[t].gold, STAT[t].wood, missing_req(p, t))
     if (IS_UNIT(e->type)) {
         if (e->type == E_PEASANT && A.bmenu) {
-            static const int bt[4] = { E_HALL, E_FARM, E_BARRACKS, E_TOWER }, bk[4] = { 'h', 'f', 'r', 't' }, bi[4] = { IC_HALL, IC_FARM, IC_BARRACKS, IC_TOWER };
-            static const char *bl[4] = { "Hall", "Farm", "Barracks", "Tower" };
-            for (int i = 0; i < 4; i++) ADD(A_BUILD + bt[i], bk[i], bi[i], bl[i], STAT[bt[i]].gold, STAT[bt[i]].wood, G.gold[p] >= STAT[bt[i]].gold && G.lumber[p] >= STAT[bt[i]].wood);
-            n = 8; ADD(A_CANCEL, K_ESC, IC_CANCEL, "Cancel", 0, 0, 1);
+            static const int bt[8] = { E_HALL, E_FARM, E_BARRACKS, E_MILL, E_SMITH, E_TOWER, E_STABLE, E_CHURCH }, bk[8] = { 'h', 'f', 'r', 'l', 's', 't', 'k', 'c' };
+            for (int i = 0; i < 8; i++) ADDTYPE(A_BUILD + bt[i], bk[i], bt[i]);
+            ADD(A_CANCEL, K_ESC, IC_CANCEL, "Cancel", 0, 0, -1);
             return 9;
         }
-        ADD(A_MOVE, 'm', IC_MOVE, "Move", 0, 0, 1); ADD(A_STOP, 's', IC_STOP, "Stop", 0, 0, 1);
-        if (e->type != E_PEASANT) ADD(A_ATTACK, 'a', IC_ATTACK, "Attack", 0, 0, 1); else ADD(A_BUILDMENU, 'b', IC_BUILD, "Build", 0, 0, 1);
-    } else if (e->done && e->type == E_HALL) {
-        ADD(A_TRAIN + E_PEASANT, 't', IC_PEASANT, "Peasant", STAT[E_PEASANT].gold, 0, G.gold[p] >= STAT[E_PEASANT].gold);
-    } else if (e->done && e->type == E_BARRACKS) {
-        ADD(A_TRAIN + E_FOOTMAN, 't', IC_FOOTMAN, "Footman", STAT[E_FOOTMAN].gold, 0, G.gold[p] >= STAT[E_FOOTMAN].gold);
-        ADD(A_TRAIN + E_ARCHER, 'a', IC_ARCHER, "Archer", STAT[E_ARCHER].gold, STAT[E_ARCHER].wood, G.gold[p] >= STAT[E_ARCHER].gold && G.lumber[p] >= STAT[E_ARCHER].wood);
+        ADD(A_MOVE, 'm', IC_MOVE, "Move", 0, 0, -1); ADD(A_STOP, 's', IC_STOP, "Stop", 0, 0, -1);
+        if (e->type != E_PEASANT) ADD(A_ATTACK, 'a', IC_ATTACK, "Attack", 0, 0, -1);
+        else { ADD(A_BUILDMENU, 'b', IC_BUILD, "Build", 0, 0, -1); ADD(A_REPAIR, 'r', IC_REPAIR, "Repair", 0, 0, -1); }
+    } else if (e->done && e->owner == 0) {
+        for (int t = 0; t <= E_CLERIC; t++) if (trainer_of(t) == e->type) {
+            static const int tk[E_CLERIC + 1] = { 't', 't', 'a', 'k', 'c', 't' };
+            ADDTYPE(A_TRAIN + t, tk[t], t);
+        }
+        for (int rs = 0; rs < RS_N; rs++) if (RESEARCH[rs].at == e->type) {
+            int g, w; if (!research_cost(p, rs, &g, &w)) continue;
+            ADD(A_RESEARCH + rs, RS_KEY[rs], IC_WEAPON + rs, RESEARCH[rs].name, g, w, G.upg_busy[p][rs] ? -2 : -1);
+        }
     }
     return n;
+}
+static void btn_refuse(const Btn *b) {
+    if (b->req >= 0) { char m[56] = "Requires "; int l = 9; const char *nm = STAT[b->req].name[0]; while (*nm && l < 54) m[l++] = *nm++; m[l] = 0; say(m); }
+    else if (b->req == -2) say("Already researching that");
+    else say(G.gold[0] < b->gold ? "Not enough gold" : "Not enough lumber");
 }
 
 static void err_msg(int r) {
     switch (r) {
     case ERR_GOLD: say("Not enough gold"); break; case ERR_WOOD: say("Not enough lumber"); break;
     case ERR_SUPPLY: say("Build more farms: supply limit reached"); break; case ERR_QUEUE: say("Training queue is full"); break;
-    case ERR_SITE: say("Cannot build there"); break; default: break;
+    case ERR_SITE: say("Cannot build there"); break; case ERR_REQ: say("Missing a required building"); break;
+    case ERR_DONE: say("Nothing to do"); break; default: break;
     }
 }
 
@@ -123,6 +146,8 @@ static void do_action(int act) {
     else if (act == A_STOP) { for (int i = 0; i < A.nsel; i++) cmd_stop(A.sel[i]); }
     else if (act == A_BUILDMENU) { A.bmenu = 1; }
     else if (act == A_CANCEL) { A.bmenu = 0; A.place = -1; }
+    else if (act == A_REPAIR) { A.cmdmode = 3; say("Click a damaged building to repair (Esc cancels)"); }
+    else if (act >= A_RESEARCH && f >= 0) { int r = cmd_research(f, act - A_RESEARCH); if (r) err_msg(r); else say("Research started"); }
     else if (act >= A_TRAIN && f >= 0) { int r = cmd_train(f, act - A_TRAIN); if (r) err_msg(r); }
     else if (act >= A_BUILD) {
         int t = act - A_BUILD;
@@ -172,6 +197,10 @@ static void context_order(int wx, int wy) {
         for (int i = 0; i < A.nsel; i++) if (G.ents[A.sel[i]].type == E_PEASANT) cmd_harvest_mine(A.sel[i], e); else cmd_move(A.sel[i], tx, ty, 0);
         return;
     }
+    if (e >= 0 && G.ents[e].owner == 0 && IS_BUILDING(G.ents[e].type) && G.ents[e].done && G.ents[e].hp < G.ents[e].maxhp) {
+        int any = 0; for (int i = 0; i < A.nsel; i++) if (G.ents[A.sel[i]].type == E_PEASANT) any |= cmd_repair(A.sel[i], e) == OK;
+        if (any) { say("Repairing"); return; }
+    }
     if (e >= 0 && G.ents[e].owner == 0 && IS_BUILDING(G.ents[e].type) && !G.ents[e].done) {
         for (int i = 0; i < A.nsel; i++) if (G.ents[A.sel[i]].type == E_PEASANT) cmd_continue_build(A.sel[i], e); else cmd_move(A.sel[i], tx, ty, 0);
         return;
@@ -203,6 +232,11 @@ static void left_down(int mx, int my) {
             if (r) err_msg(r); else { add_mark(tx * TILE + STAT[A.place].w * 8, ty * TILE + STAT[A.place].h * 8, FX_MARK_MOVE); A.place = -1; }
             return;
         }
+        if (A.cmdmode == 3) {
+            A.cmdmode = 0; int e = vis_ent_at(wx, wy), any = 0;
+            if (e >= 0) for (int i = 0; i < A.nsel; i++) if (G.ents[A.sel[i]].type == E_PEASANT) any |= cmd_repair(A.sel[i], e) == OK;
+            say(any ? "Repairing" : "Pick one of your damaged buildings"); return;
+        }
         if (A.cmdmode) {
             int m = A.cmdmode; A.cmdmode = 0;
             add_mark(wx, wy, m == 2 ? FX_MARK_ATK : FX_MARK_MOVE); group_move(wx / TILE, wy / TILE, m == 2); return;
@@ -212,7 +246,7 @@ static void left_down(int mx, int my) {
     if (mx >= SIDE_X) {
         for (int i = 0; i < n; i++) {
             int x = BTN_X + (i % 3) * 52, y = BTN_Y + (i / 3) * 44;
-            if (mx >= x && mx < x + 48 && my >= y && my < y + 40) { if (b[i].enabled) do_action(b[i].act); else err_msg(G.gold[0] < b[i].gold ? ERR_GOLD : ERR_WOOD); return; }
+            if (mx >= x && mx < x + 48 && my >= y && my < y + 40) { if (b[i].enabled) do_action(b[i].act); else btn_refuse(&b[i]); return; }
         }
         int f = sel_first();
         if (f >= 0 && A.nsel > 1) {                                             /* pick one unit out of a group */
@@ -268,7 +302,7 @@ static void key_press(int k) {
     else if (k == 'y' && A.nsel) { /* rally hint */ say("Right-click the ground to set a rally point"); }
     else {
         Btn b[9]; int n = make_buttons(b);
-        for (int i = 0; i < n; i++) if (b[i].key == k && b[i].label) { if (b[i].enabled) do_action(b[i].act); else err_msg(G.gold[0] < b[i].gold ? ERR_GOLD : ERR_WOOD); break; }
+        for (int i = 0; i < n; i++) if (b[i].key == k && b[i].label) { if (b[i].enabled) do_action(b[i].act); else btn_refuse(&b[i]); break; }
     }
     clamp_cam();
 }
@@ -290,19 +324,34 @@ static void draw_hud(int hover) {
             char hb[24]; r_num(tb, e->hp); int l = 0; while (tb[l]) { hb[l] = tb[l]; l++; } hb[l++] = '/'; r_num(hb + l, e->maxhp);
             r_text(528, 160, hb, 0xa0e0a0);
             if (IS_UNIT(e->type)) {
-                r_text(528, 170, "Armor", 0xa0a8c0); r_num(tb, STAT[e->type].armor); r_text(564, 170, tb, COL_TEXT);
-                r_text(528, 180, "Damage", 0xa0a8c0); r_num(tb, STAT[e->type].dmg); r_text(570, 180, tb, COL_TEXT);
-                char d2[8]; r_num(d2, STAT[e->type].dmg + STAT[e->type].dvar); r_text(576, 180, "-", COL_TEXT); r_text(582, 180, d2, COL_TEXT);
+                r_text(528, 170, "Armor", 0xa0a8c0); r_num(tb, unit_armor(e)); r_text(564, 170, tb, unit_armor(e) > STAT[e->type].armor ? 0x80e0ff : COL_TEXT);
+                r_text(528, 180, "Damage", 0xa0a8c0); r_num(tb, unit_dmg(e)); unsigned dc = unit_dmg(e) > STAT[e->type].dmg ? 0x80e0ff : COL_TEXT; r_text(570, 180, tb, dc);
+                char d2[8]; r_num(d2, unit_dmg(e) + STAT[e->type].dvar); int dl = r_text_w(tb); r_text(570 + dl, 180, "-", dc); r_text(576 + dl, 180, d2, dc);
+                if (e->type == E_CLERIC) { r_text(490, 192, "Mana", 0xa0a8c0); r_rect(520, 193, 104, 5, 0x101018); r_rect(520, 193, 104 * e->mana / MANA_MAX, 5, 0x5080ff); r_text(490, 210, "Heals nearby wounded", 0xa0a8c0); }
                 if (e->carry) { r_text(490, 200, e->carry_type ? "Carrying lumber" : "Carrying gold", e->carry_type ? COL_WOOD : COL_GOLD); }
                 else if (e->order == O_HARVEST) r_text(490, 200, "Harvesting", 0xa0a8c0);
                 else if (e->order == O_BUILD) r_text(490, 200, "Building", 0xa0a8c0);
+                else if (e->order == O_REPAIR) r_text(490, 200, "Repairing", 0xa0a8c0);
                 else if (e->order == O_ATTACK || e->order == O_ATTACKMOVE) r_text(490, 200, "Fighting", 0xff9080);
             } else {
                 if (!e->done) { r_text(528, 170, "Under construction", 0xe0d080); r_rect(490, 210, 140, 6, 0x101018); r_rect(490, 210, 140 * (STAT[e->type].time - e->cons) / STAT[e->type].time, 6, 0xe0c030); }
                 else if (e->owner == 0) {
-                    for (int i = 0; i < e->qlen; i++) r_icon(e->queue[i] == E_PEASANT ? IC_PEASANT : e->queue[i] == E_FOOTMAN ? IC_FOOTMAN : IC_ARCHER, 0, 488 + i * 28, 190);
-                    if (e->qlen) { int t = STAT[e->queue[0]].time; r_rect(490, 218, 136, 5, 0x101018); r_rect(490, 218, 136 * e->qprog / t, 5, 0x40c0e0); }
-                    else r_text(528, 170, e->type == E_TOWER ? "Shoots enemies" : e->type == E_FARM ? "Supplies 4 food" : "Ready", 0xa0a8c0);
+                    for (int i = 0; i < e->qlen; i++) r_icon(queue_icon(e->queue[i]), 0, 488 + i * 28, 190);
+                    if (e->qlen) { int q = e->queue[0], t = q >= QR_BASE ? RESEARCH[q - QR_BASE].time : STAT[q].time; r_rect(490, 218, 136, 5, 0x101018); r_rect(490, 218, 136 * e->qprog / t, 5, q >= QR_BASE ? 0xe0a040 : 0x40c0e0); }
+                    else {
+                        const char *d = "Ready";
+                        switch (e->type) {
+                        case E_TOWER: d = "Shoots enemies"; break; case E_FARM: d = "Supplies 4 food"; break;
+                        case E_MILL: d = "Takes lumber"; break; case E_SMITH: d = "Forges upgrades"; break;
+                        case E_STABLE: d = "Allows knights"; break; case E_CHURCH: d = "Trains clerics"; break;
+                        case E_HALL: d = "Takes gold+lumber"; break; default: break;
+                        }
+                        r_text(528, 170, d, 0xa0a8c0);
+                        if (e->type == E_SMITH || e->type == E_MILL) for (int rs = 0; rs < RS_N; rs++) if (RESEARCH[rs].at == e->type) {
+                            char lv[24]; int l = 0; const char *nm = RESEARCH[rs].name; while (*nm) lv[l++] = *nm++; lv[l++] = ' '; r_num(lv + l, G.upg[0][rs]); while (lv[l]) l++; lv[l++] = '/'; lv[l++] = '0' + UPG_MAX; lv[l] = 0;
+                            r_text(490, 192 + (rs == RS_ARMOR) * 10, lv, 0x80e0ff);
+                        }
+                    }
                 }
             }
         }
@@ -328,7 +377,12 @@ static void draw_hud(int hover) {
         if (b[i].wood) { r_num(c, b[i].wood); r_text(x + 3 + l + (l ? 3 : 0), y + 29, c, COL_WOOD); }
         if (!b[i].gold && !b[i].wood) r_text(x + 3, y + 29, b[i].label, 0xb0b8d0);
     }
-    r_text(488, 366, "B build  P pause", 0x606880); r_text(488, 376, "F10 menu  Space alert", 0x606880);
+    int tip = -1; for (int i = 0; i < n; i++) { int x = BTN_X + (i % 3) * 52, y = BTN_Y + (i / 3) * 44; if (b[i].label && A.mx >= x && A.mx < x + 48 && A.my >= y && A.my < y + 40) tip = i; }
+    if (tip >= 0) {
+        r_text(488, 366, b[tip].label, COL_TEXT);
+        if (b[tip].req >= 0) { r_text(488, 376, "Needs", 0xff8070); r_text(524, 376, STAT[b[tip].req].name[0], 0xff8070); }
+        else if (b[tip].req == -2) r_text(488, 376, "Researching...", 0xe0a040);
+    } else { r_text(488, 366, "B build  P pause", 0x606880); r_text(488, 376, "F10 menu  Space alert", 0x606880); }
     /* bottom bar */
     r_panel(0, VIEW_H, VIEW_W, 32, 0);
     char nb[16];
@@ -365,7 +419,8 @@ static void draw_title(int mx, int my) {
     r_panel(398, 130, 190, 190, 0);
     r_text(408, 138, "Preview", 0xa0a8c0);
     r_minimap(430, 160, 9999, 9999, -1);
-    r_text(40, 340, "Gold, lumber and farms. Train footmen and archers. Destroy every enemy building and unit.", 0xd0d0e0);
+    r_text(24, 334, "Gold, lumber and farms. Mill, blacksmith, stables and church open knights, catapults,", 0xd0d0e0);
+    r_text(24, 346, "clerics and upgrades. Destroy every enemy building and unit.", 0xd0d0e0);
 }
 
 static void draw_end(void) {
@@ -374,14 +429,14 @@ static void draw_end(void) {
     r_panel(170, 70, 300, 250, 0);
     { const char *t = win ? "VICTORY" : "DEFEAT"; r_text_big(320 - r_text_w(t) * 3 / 2, 84, t, win ? COL_GOLD : 0xff6050, 3); }
     r_text_center(320, 124, win ? "The Marauders are vanquished." : "Your kingdom has fallen.", COL_TEXT);
-    static const char *lab[6] = { "Time", "Units trained", "Enemies slain", "Units lost", "Gold mined", "Lumber cut" };
-    int secs = (int)G.tick / TICKS_PER_SEC, val[6] = { 0, G.st[0].trained, G.st[0].kills, G.st[0].lost, G.st[0].gold_mined, G.st[0].wood_cut };
-    for (int i = 0; i < 6; i++) {
+    static const char *lab[7] = { "Time", "Units trained", "Enemies slain", "Units lost", "Gold mined", "Lumber cut", "Upgrades" };
+    int secs = (int)G.tick / TICKS_PER_SEC, val[7] = { 0, G.st[0].trained, G.st[0].kills, G.st[0].lost, G.st[0].gold_mined, G.st[0].wood_cut, G.st[0].researched };
+    for (int i = 0; i < 7; i++) {
         char nb[16]; r_text(200, 150 + i * 18, lab[i], 0xa0a8c0);
         if (i == 0) { r_num(nb, secs / 60); int l = 0; while (nb[l]) l++; nb[l++] = ':'; nb[l++] = (char)('0' + secs % 60 / 10); nb[l++] = (char)('0' + secs % 10); nb[l] = 0; } else r_num(nb, val[i]);
         r_text(380, 150 + i * 18, nb, COL_TEXT);
     }
-    r_button(250, 275, 140, 28, 1); r_text_center(320, 285, "Back to title", COL_TEXT);
+    r_button(250, 280, 140, 28, 1); r_text_center(320, 290, "Back to title", COL_TEXT);
 }
 
 /* ------------------------------------------------------------------ frame */
@@ -419,7 +474,7 @@ int app_frame(const Input *in, unsigned now) {
 
     if (A.scene == S_END) {
         for (int i = 0; i < in->nkeys; i++) if (in->keys[i] == K_ENTER || in->keys[i] == K_ESC) { A.scene = S_TITLE; title_preview(); return A.quit; }
-        if (lpress && mx >= 250 && mx < 390 && my >= 275 && my < 303) { A.scene = S_TITLE; title_preview(); return A.quit; }
+        if (lpress && mx >= 250 && mx < 390 && my >= 280 && my < 308) { A.scene = S_TITLE; title_preview(); return A.quit; }
         goto play_render;
     }
 

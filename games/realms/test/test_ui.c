@@ -70,7 +70,8 @@ int main(int argc, char **argv) {
     int cx, cy; ent_center(&G.ents[pe], &cx, &cy);
     click(cx - camx, cy - camy);
     key('b'); key('f');
-    int bx = G.ents[hall].tx * 16 + 24 - camx + 90, by = G.ents[hall].ty * 16 + 24 - camy + 30;
+    int sx0, sy0; CHECK(find_site(0, E_FARM, G.ents[hall].tx + 1, G.ents[hall].ty + 1, 4, 7, &sx0, &sy0), "a visible farm site near the hall");
+    int bx = sx0 * 16 + 16 - camx, by = sy0 * 16 + 16 - camy;   /* the ghost is centred on the cursor */
     mouse(bx, by, 0); frames(1);
     shot("05_build_ghost");
     int farms0 = count_type(0, E_FARM, 0), g1 = G.gold[0];
@@ -103,6 +104,37 @@ int main(int argc, char **argv) {
     int h2 = find_nearest(0, E_HALL, 0, 0, 1); extern void app_center(int, int); app_center(G.ents[h2].tx * 16, G.ents[h2].ty * 16);
     frames(3); shot("11_midgame_base");
     click(G.ents[h2].tx * 16 + 24 - app_camx(), G.ents[h2].ty * 16 + 24 - app_camy()); shot("12_midgame_hall_selected");
+    /* the tech tree: build menu with requirements, a blacksmith researching, a mixed army with the new units */
+    G.gold[0] = 5000; G.lumber[0] = 5000;
+    int pz = -1; for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && G.ents[i].owner == 0 && G.ents[i].type == E_PEASANT && !G.ents[i].hidden) { pz = i; break; }
+    if (pz >= 0) {
+        app_center(G.ents[pz].tx * 16, G.ents[pz].ty * 16); frames(1);
+        int px, py; ent_center(&G.ents[pz], &px, &py); click(px - app_camx(), py - app_camy());
+        key('b'); mouse(484 + 52 + 10, 232 + 88 + 10, 0); shot("13_build_menu");
+        key(K_ESC);
+    }
+    int sm = -1, hx3 = G.ents[h2].tx, hy3 = G.ents[h2].ty;
+    for (int i = 0; i < NTILES; i++) G.vis[0][i] = 2;
+    int sx, sy;
+    static const int tech[5] = { E_MILL, E_SMITH, E_STABLE, E_CHURCH, E_BARRACKS };
+    for (int k = 0; k < 5; k++) if (find_site(0, tech[k], hx3 + 1, hy3 + 1, 3, 14, &sx, &sy)) { int b = spawn_building(0, tech[k], sx, sy, 1); if (tech[k] == E_SMITH) sm = b; }
+    CHECK(sm >= 0, "a blacksmith stands");
+    if (sm >= 0) {
+        app_center(G.ents[sm].tx * 16 + 16, G.ents[sm].ty * 16 + 16); frames(1);
+        click(G.ents[sm].tx * 16 + 16 - app_camx(), G.ents[sm].ty * 16 + 16 - app_camy());
+        G.upg[0][RS_ARMOR] = 0; G.upg_busy[0][RS_ARMOR] = 0; frames(1);
+        int gw = G.gold[0]; key('r'); CHECK(G.upg_busy[0][RS_ARMOR] && G.gold[0] < gw, "R at the blacksmith starts the armor upgrade");
+        frames(30); shot("14_blacksmith_research");
+        frames(RESEARCH[RS_ARMOR].time + 40); CHECK(G.upg[0][RS_ARMOR] == 1, "the upgrade completes");
+    }
+    int ex2 = 32, ey2 = 30;
+    for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && IS_UNIT(G.ents[i].type) && G.ents[i].tx > 24 && G.ents[i].tx < 40 && G.ents[i].ty > 22 && G.ents[i].ty < 38) { G.occ[G.ents[i].ty * MAPW + G.ents[i].tx] = 0; G.ents[i].alive = 0; }
+    static const int army[6] = { E_KNIGHT, E_FOOTMAN, E_CLERIC, E_ARCHER, E_CATAPULT, E_KNIGHT };
+    for (int i = 0; i < 6; i++) { spawn_unit(0, army[i], ex2 - 5 + (i == 2 || i == 4 ? -2 : 0), ey2 + i); spawn_unit(1, army[i], ex2 + 4 + (i == 2 || i == 4 ? 2 : 0), ey2 + i); }
+    for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && IS_UNIT(G.ents[i].type) && G.ents[i].type != E_PEASANT && G.ents[i].ty >= ey2 && G.ents[i].ty < ey2 + 6 && G.ents[i].tx > 24 && G.ents[i].tx < 40) cmd_move(i, G.ents[i].owner ? ex2 - 1 : ex2 + 1, ey2 + 3, 1);
+    app_center(ex2 * 16, ey2 * 16 + 48); frames(30); shot("15_new_units"); frames(50); shot("16_new_units_battle");
+    int kn = -1; for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && G.ents[i].owner == 0 && G.ents[i].type == E_CLERIC) kn = i;
+    if (kn >= 0) { int qx, qy; ent_center(&G.ents[kn], &qx, &qy); click(qx - app_camx(), qy - app_camy()); shot("17_cleric_selected"); }
     printf(fails ? "UI TESTS FAILED (%d)\n" : "ui tests: OK\n", fails);
     return fails ? 1 : 0;
 }

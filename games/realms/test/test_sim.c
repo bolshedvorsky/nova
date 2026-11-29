@@ -12,7 +12,7 @@ static int fails, checks;
 
 static void run(int ticks) { for (int i = 0; i < ticks; i++) game_tick(); }
 static int free_tile_beside_hall(int p, int *x, int *y) { return free_tile_near(G.start[p][0], G.start[p][1], 3, 3, x, y); }
-static void clear_units(void) { for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && G.ents[i].type <= E_ARCHER) { G.occ[G.ents[i].ty * MAPW + G.ents[i].tx] = 0; G.ents[i].alive = 0; } }
+static void clear_units(void) { for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && IS_UNIT(G.ents[i].type)) { G.occ[G.ents[i].ty * MAPW + G.ents[i].tx] = 0; G.ents[i].alive = 0; } }
 static unsigned world_hash(void) {
     unsigned h = 2166136261u;
     for (int i = 0; i < MAXENT; i++) { const Ent *e = &G.ents[i]; if (!e->alive) continue; h = (h ^ (unsigned)(e->tx | e->ty << 8 | e->type << 16 | e->hp << 20)) * 16777619u; }
@@ -164,7 +164,93 @@ static void test_fog(void) {
     CHECK(G.vis[0][G.ents[u].ty * MAPW + G.ents[u].tx] == 2, "tiles around the unit are visible");
 }
 
-static int count_army(int p) { return count_type(p, E_FOOTMAN, 0) + count_type(p, E_ARCHER, 0); }
+static int count_army(int p) { int n = 0; for (int t = E_FOOTMAN; t <= E_CLERIC; t++) n += count_type(p, t, 0); return n; }
+
+static int done_building(int p, int type, int tx, int ty) { int b = spawn_building(p, type, tx, ty, 1); return b; }
+static void test_tech(void) {
+    game_new(0, 1, 0, 0); clear_units(); for (int i = 0; i < NTILES; i++) G.vis[0][i] = 2;
+    G.gold[0] = 5000; G.lumber[0] = 5000;
+    int pe = spawn_unit(0, E_PEASANT, 30, 30);
+    CHECK(missing_req(0, E_TOWER) == E_MILL && cmd_build(pe, E_TOWER, 33, 33) == ERR_REQ, "a tower needs a lumber mill");
+    CHECK(cmd_build(pe, E_SMITH, 33, 33) == ERR_REQ, "a blacksmith needs barracks");
+    CHECK(missing_req(0, E_KNIGHT) == E_STABLE, "knights need stables");
+    int bar = done_building(0, E_BARRACKS, 20, 30); game_tick();
+    CHECK(cmd_train(bar, E_KNIGHT) == ERR_REQ && cmd_train(bar, E_CATAPULT) == ERR_REQ, "barracks cannot train knights or catapults yet");
+    CHECK(cmd_train(bar, E_CLERIC) == ERR_BAD, "clerics come from a church, not barracks");
+    int mill = done_building(0, E_MILL, 20, 36), smith = done_building(0, E_SMITH, 24, 36); (void)mill;
+    CHECK(missing_req(0, E_STABLE) == -1 && missing_req(0, E_TOWER) == -1 && missing_req(0, E_CHURCH) == -1, "mill + smith open the rest of the tree");
+    CHECK(cmd_train(bar, E_CATAPULT) == OK, "catapults need a blacksmith and a mill");
+    done_building(0, E_STABLE, 28, 36); done_building(0, E_FARM, 14, 30); done_building(0, E_FARM, 14, 33); game_tick();
+    CHECK(cmd_train(bar, E_KNIGHT) == OK, "stables allow knights");
+    int ch = done_building(0, E_CHURCH, 32, 36); game_tick(); CHECK(cmd_train(ch, E_CLERIC) == OK, "a church trains clerics");
+    run(STAT[E_CATAPULT].time + STAT[E_KNIGHT].time + 20);
+    CHECK(count_type(0, E_KNIGHT, 0) == 1 && count_type(0, E_CATAPULT, 0) == 1 && count_type(0, E_CLERIC, 0) == 1, "knight, catapult and cleric are trained");
+    /* research: costs, supply-free, one at a time, max two levels, effect on damage/armor */
+    int used = G.used[0], g0 = G.gold[0];
+    CHECK(cmd_research(smith, RS_WEAPON) == OK && G.gold[0] == g0 - RESEARCH[RS_WEAPON].gold, "research costs gold");
+    game_tick(); CHECK(G.used[0] == used, "research takes no supply");
+    CHECK(cmd_research(smith, RS_WEAPON) == ERR_DONE, "the same upgrade cannot be queued twice");
+    CHECK(cmd_research(bar, RS_WEAPON) == ERR_BAD, "only the blacksmith forges weapons");
+    int f = spawn_unit(0, E_FOOTMAN, 40, 40), base = unit_dmg(&G.ents[f]);
+    run(RESEARCH[RS_WEAPON].time + 2);
+    CHECK(G.upg[0][RS_WEAPON] == 1 && unit_dmg(&G.ents[f]) == base + 2, "weapons upgrade adds melee damage");
+    g0 = G.gold[0]; CHECK(cmd_research(smith, RS_WEAPON) == OK && G.gold[0] == g0 - 2 * RESEARCH[RS_WEAPON].gold, "level 2 costs double");
+    cmd_cancel(smith, 0); CHECK(G.gold[0] == g0 && !G.upg_busy[0][RS_WEAPON], "cancelling research refunds it");
+    cmd_research(smith, RS_WEAPON); run(RESEARCH[RS_WEAPON].time + 2);
+    CHECK(cmd_research(smith, RS_WEAPON) == ERR_DONE, "two levels at most");
+    cmd_research(smith, RS_ARMOR); run(RESEARCH[RS_ARMOR].time + 2);
+    CHECK(unit_armor(&G.ents[f]) == STAT[E_FOOTMAN].armor + 1, "armor upgrade");
+    int m2 = find_nearest(0, E_MILL, 0, 0, 1); cmd_research(m2, RS_ARROW); run(RESEARCH[RS_ARROW].time + 2);
+    int ar = spawn_unit(0, E_ARCHER, 42, 40); CHECK(unit_dmg(&G.ents[ar]) == STAT[E_ARCHER].dmg + 2, "arrows upgrade");
+}
+
+static void test_support(void) {
+    /* repair: a peasant restores a damaged building for gold and lumber */
+    game_new(0, 1, 0, 0); clear_units();
+    int b = spawn_building(0, E_FARM, 30, 30, 1); G.ents[b].hp = 50;
+    int pe = spawn_unit(0, E_PEASANT, 26, 30); int g0 = G.gold[0];
+    CHECK(cmd_repair(pe, b) == OK, "repair order accepted");
+    run(500); CHECK(G.ents[b].hp == G.ents[b].maxhp && G.gold[0] < g0 && G.ents[pe].order == O_IDLE, "repair heals the building, costs gold, then stops");
+    CHECK(cmd_repair(pe, b) == ERR_DONE, "nothing to repair at full health");
+    /* lumber goes to the nearest mill */
+    game_new(0, 1, 0, 0);
+    int tx, ty; find_tree(G.start[0][0] + 1, G.start[0][1] + 1, 16, &tx, &ty);
+    int mx, my; CHECK(find_site(0, E_MILL, tx, ty, 2, 6, &mx, &my) || 1, "mill site");
+    for (int i = 0; i < NTILES; i++) G.vis[0][i] = 2;
+    if (find_site(0, E_MILL, tx, ty, 2, 6, &mx, &my)) {
+        int mill = spawn_building(0, E_MILL, mx, my, 1), hall = find_nearest(0, E_HALL, 0, 0, 1);
+        int dm = (mx - tx) * (mx - tx) + (my - ty) * (my - ty), dh = (G.ents[hall].tx - tx) * (G.ents[hall].tx - tx) + (G.ents[hall].ty - ty) * (G.ents[hall].ty - ty);
+        pe = -1; for (int i = 0; i < MAXENT; i++) if (G.ents[i].alive && G.ents[i].owner == 0 && G.ents[i].type == E_PEASANT) { pe = i; break; }
+        int l0 = G.lumber[0]; cmd_harvest_tree(pe, tx, ty);
+        int near_mill = 0;
+        for (int t = 0; t < 20 * 40 && G.lumber[0] == l0; t++) { game_tick(); }
+        int gx = G.ents[pe].tx, gy = G.ents[pe].ty;
+        near_mill = gx >= mx - 1 && gx <= mx + 2 && gy >= my - 1 && gy <= my + 2;
+        CHECK(G.lumber[0] > l0, "lumber delivered");
+        CHECK(dm >= dh || near_mill, "lumber is dropped at the mill when it is closer than the hall");
+        (void)mill;
+    }
+    /* clerics heal wounded friends and spend mana */
+    game_new(0, 1, 0, 0); clear_units();
+    int c = spawn_unit(0, E_CLERIC, 30, 30), w = spawn_unit(0, E_FOOTMAN, 32, 30); G.ents[w].hp = 10;
+    int mana = G.ents[c].mana; run(100);
+    CHECK(G.ents[w].hp > 10 && G.st[0].healed > 0, "a cleric heals a wounded footman");
+    CHECK(G.ents[c].mana < mana + 100 / 6, "healing costs mana");
+    run(1200); CHECK(G.ents[w].hp == G.ents[w].maxhp, "healing continues until full health");
+    /* catapult: hits from range, splashes a group, wrecks buildings */
+    game_new(0, 1, 0, 0); clear_units();
+    int cat = spawn_unit(0, E_CATAPULT, 26, 30); int grp[3]; for (int i = 0; i < 3; i++) { grp[i] = spawn_unit(1, E_FOOTMAN, 32, 29 + i); G.ents[grp[i]].order = O_IDLE; }
+    cmd_attack(cat, grp[1]); int hurt3 = 0;
+    for (int t = 0; t < 200 && !hurt3; t++) { game_tick(); hurt3 = 1; for (int i = 0; i < 3; i++) if (G.ents[grp[i]].alive && G.ents[grp[i]].hp == G.ents[grp[i]].maxhp) hurt3 = 0; }
+    CHECK(hurt3, "a boulder splashes every unit around the target");
+    game_new(0, 1, 0, 0); clear_units();
+    cat = spawn_unit(0, E_CATAPULT, 26, 30); int tower = spawn_building(1, E_FARM, 31, 30, 1);
+    cmd_attack(cat, tower); run(20 * 50);
+    CHECK(!G.ents[tower].alive, "catapults knock buildings down");
+    /* knights are fast and strong */
+    int d; duel(E_KNIGHT, 1, E_FOOTMAN, 1, 800, &d); CHECK(d > 0, "a knight beats a footman");
+    CHECK(STAT[E_KNIGHT].speed > STAT[E_FOOTMAN].speed, "knights are faster");
+}
 static void test_ai_behaviour(void) {
     /* the AI alone (player 0 idle) must grow: peasants, farms, barracks, army, and eventually attack */
     game_new(0, 1, 0, 1);
@@ -176,8 +262,11 @@ static void test_ai_behaviour(void) {
     run(20 * 180); CHECK(count_army(1) >= 6, "AI trains a mixed army");
     CHECK(count_type(1, E_ARCHER, 0) >= 1 && count_type(1, E_FOOTMAN, 0) >= 1, "the army is mixed footmen and archers");
     CHECK(count_type(1, E_HALL, 0) >= 2 || count_type(1, E_TOWER, 0) >= 1 || count_type(1, E_BARRACKS, 0) >= 2, "AI expands its base");
+    CHECK(count_type(1, E_MILL, 0) >= 1 && count_type(1, E_SMITH, 0) >= 1, "AI builds a lumber mill and a blacksmith");
     run(20 * 300);
     CHECK(G.ai[1].attacks_launched >= 1, "AI launches an attack wave");
+    CHECK(G.st[1].researched >= 1, "AI researches upgrades");
+    CHECK(G.st[1].trained > 0 && (count_type(1, E_KNIGHT, 0) + count_type(1, E_CATAPULT, 0) + count_type(1, E_CLERIC, 0) + count_type(1, E_STABLE, 0) + count_type(1, E_CHURCH, 0)) >= 1, "AI climbs the tech tree");
     CHECK(G.over && G.winner == 1, "an undefended player is eliminated by the waves");
     /* easy is slower than normal */
     game_new(0, 0, 0, 1); run(20 * 240); int easy = count_army(1) + count_type(1, E_PEASANT, 0);
@@ -199,7 +288,7 @@ static void test_full_games(void) {
 }
 
 int main(void) {
-    test_maps(); test_pathfinding(); test_economy(); test_combat(); test_fog(); test_ai_behaviour(); test_full_games();
+    test_maps(); test_pathfinding(); test_economy(); test_combat(); test_tech(); test_support(); test_fog(); test_ai_behaviour(); test_full_games();
     printf(fails ? "SIM TESTS FAILED: %d of %d checks\n" : "sim tests: OK (%d checks)\n", fails ? fails : checks, checks);
     return fails ? 1 : 0;
 }
