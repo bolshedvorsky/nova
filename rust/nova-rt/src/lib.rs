@@ -28,6 +28,7 @@ pub fn boot_services() -> &'static BootServices { boot() }
 pub mod fs;
 pub mod svc;
 pub mod devices;
+pub mod log;
 
 // ---------------------------------------------------------------- allocator (firmware pool, 8-byte aligned)
 struct PoolAlloc;
@@ -127,6 +128,9 @@ pub fn services() -> Option<&'static Services> {
 
 /// Milliseconds since power-on (the kernel's clock), 0 without services.
 pub fn ms() -> u64 { services().map(|s| unsafe { (s.ms)() }).unwrap_or(0) }
+
+/// Wait `ms` milliseconds (firmware Stall).
+pub fn sleep_ms(ms: usize) { unsafe { (boot().stall)(ms * 1000); } }
 
 /// The program's current directory as the kernel passed it ("/" when unknown).
 pub fn cwd() -> String {

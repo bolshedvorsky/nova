@@ -68,6 +68,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 |---|---|
 | Step 1: workspace, `nova-sys`, `nova-rt`, `rhello` on the VM | done |
 | Step 2: `nova-tui` software console, `nova-fs`, `nova-rt::fs`, `rnc` file manager (full screen) | built and host-tested; VM check pending, then rename `rnc` to `nc` and delete `apps/nc` |
+| Phase 3A: `redit`/`rnano` editors (one core, two key styles) and `rlogview` on the software console; console polish (line leading, centred grid) | built and host-tested against the C golden files; VM check pending, then rename to `edit`/`nano`/`logview` and delete the C sources |
+| Editor/log viewer follow-ups: log milestones from the editors through `nova_rt::log::write`; Unicode text (the editors are ASCII like the C ones); a mouse-free "block select"; rlogview following several facilities with colours per facility | idea |
 | Software console follow-ups: `nova-gui`-style windows reuse the same font; scrollback; mixed single/double box glyphs; bigger fonts than 5x7 scaled | idea |
 | Share the file API with the POSIX layer (one `Fs` for C and Rust) | idea |
 | Step 3B: `rcc`/`rrun` MiniC (C goldens reproduced), `rprobe`, `rgopmodes`, `rsystest` | built and host-tested; VM check pending, then drop `apps/cc`, `examples/probe.c`, `gopmodes.c`, `posixtest.c`/`libctest.c` with the libc |

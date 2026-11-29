@@ -5,6 +5,7 @@ Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unk
 **Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
 `nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
 once the VM checklist in [TESTING.md](TESTING.md) passes). **Step 3B built and host-tested** (MiniC `rcc`/`rrun`, `rprobe`, `rgopmodes`, `rsystest`; see below), VM check pending. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Phase 3A (editors `redit`/`rnano`, `rlogview`, console polish) built and host-tested, waiting for the VM check.** Next: the rest of step 3. Build with `make rust` (also part of
 `make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
@@ -78,6 +79,32 @@ the final name and the C source is deleted in the same commit.
 `rust/nova-sys` (own UEFI + services bindings), `rust/nova-rt` (entry macro `nova_main!`, pool allocator, `print!`, panic handler
 that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `rust/apps/rhello` (20 KB `.efi`).
 Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
+
+## Done: phase 3A (editors, log viewer, console polish; built and host-tested, waiting for the VM check)
+- `redit-core` + `apps/redit` (`redit.efi` blue keys, `rnano.efi` nano keys, two tiny mains around one core): port of `apps/edit`:
+  undo/redo operation log with merging, cut/paste buffer, search/replace, go to line, read file, save / save as with the overwrite
+  question, help, status messages, new file created only by its first save, 256 KB limit, Windows-style paths, case-insensitive
+  names. The viewport follows `Console::size()` (the C editor stopped at 200 columns). Host tests (`rust/redit-core/tests`) replay
+  all scripted C sessions on real temp dirs and compare with `edit.expected`, `edit_posix.expected`, `edit_case.expected`
+  **byte for byte** (no differences), plus 14 behaviour tests (1920x1200 grid, line numbers, find wrap, replace, undo limits,
+  size limit, text-console fallback...).
+- `rlogview-core` + `apps/rlogview` (`rlogview.efi`): port of `apps/logview` + `libs/logmodel` over a `LogSource` trait; the app
+  uses `nova_rt::log` (safe wrappers of the services v4 calls). `nova-sys::Services` now has `log_write/read/get_level/set_level/
+  facility/clear` (append-only, version 4) and `LogEntry`; a test checks version, function order and record layout against
+  `libs/libc/include/nova/services.h`. Golden: `logview.expected`.
+- `nova-tui` polish: cells are 6x9 units (one unit of line leading, box/block glyphs fill the whole cell so lines join), grids at
+  1920x1200 = 160x66 (was 160x75), 1280x800 = 106x44, 800x600 = 66x33, 4K = 213x80; the grid is centred and the remainder blank,
+  so the last row is always inside the framebuffer. New test hooks: `<idle>`, `<dumpc>`, Ctrl-\ / Ctrl-_ keys, a shared output sink.
+  Golden dumps did not change: the host harnesses use screens sized for 100x30 cells (1200x540 px instead of 1200x480).
+
+### Differences from the C versions (deliberate)
+- Full width: the C programs left the last screen column free (writing it scrolled the firmware console); `rlogview`'s bars and
+  rows use every column. Only one golden line is affected (the "not found: ..." header is one character longer), so the logview
+  golden test cuts dump rows to the C width of 99 before comparing, and says so.
+- The editors and the viewer are told about errors through an `Exit { status, message }` and the program prints the message after
+  the screen is given back (the C editor printed before taking the screen); the text is the same.
+- No `NLOG_*` log lines from the editors yet (a follow-up through `nova_rt::log::write`).
+- `rlogview` polls with a 50 ms firmware stall instead of `usleep`.
 
 ## Done: what step 2 built (waiting for the VM check)
 - `nova-tui`: character grid drawn on the GOP framebuffer, glyph scale 1..4 from the screen height (1920x1200 = 160x75 cells of

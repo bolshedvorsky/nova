@@ -1,0 +1,18 @@
+[package]
+name = "redit"
+version = "0.1.0"
+edition = "2021"
+description = "Nova text editors in Rust: redit.efi (blue edit keys) and rnano.efi (nano keys), one core"
+
+[[bin]]
+name = "redit"
+path = "src/bin/redit.rs"
+
+[[bin]]
+name = "rnano"
+path = "src/bin/rnano.rs"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-tui = { path = "../../nova-tui" }
+redit-core = { path = "../../redit-core" }

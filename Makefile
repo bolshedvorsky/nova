@@ -397,7 +397,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (cd rust && cargo test -p nova-fs -p nova-tui -p rnc-core -p rcc-core -p rdiag-core -p rsystest-core) > $(BUILD)/rust-test.log 2>&1; then \
-	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-fs, nova-tui software console, rnc file manager, rcc MiniC goldens, rsystest; C golden files): OK"; \
+	  if (cd rust && cargo test -p nova-sys -p nova-fs -p nova-tui -p rnc-core -p redit-core -p rlogview-core -p rcc-core -p rdiag-core -p rsystest-core) > $(BUILD)/rust-test.log 2>&1; then \
+	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, rnc, redit, rlogview, rcc MiniC goldens, rsystest; C golden files): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi

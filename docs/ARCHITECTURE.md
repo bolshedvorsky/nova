@@ -212,12 +212,25 @@ flowchart TB
   rt --> sfs & svc
   host["host tests: MemPlatform (fake screen, scripted keys) + StdFs (real temp dirs)"]
   host -.-> core
+  subgraph eds["redit.efi, rnano.efi (apps/redit)"]
+    ecore["redit-core: buffer, undo log, search, files<br/>one core, two key styles"]
+  end
+  subgraph lv["rlogview.efi (apps/rlogview)"]
+    lcore["rlogview-core: model, filters, search<br/>generic over Console and LogSource"]
+  end
+  ecore --> tui & fsa
+  lcore --> tui
+  rt -->|"nova_rt::log: services v4 log_read, log_clear"| svc
+  lcore -.->|"LogSource"| rt
 ```
 
 Phase 3B adds `rcc-core` (MiniC compiler + VM behind a `Host` trait: console, colours, keys; files via `Fs`), `rsystest-core`
 (conformance checks over `Sys` = the services protocol and `Fs`), `rdiag-core` (the lines of `rprobe`/`rgopmodes`), and in
 `nova-rt` the `svc` (safe services calls) and `devices` (GOP modes, USB IO, pointer protocols) modules. The `rcc`/`rrun`
 programs print through the firmware console (not the software console) like the C ones did.
+Phase 3A adds the editors and the log viewer on the same layers: `redit-core` talks to files through `Fs` only, `rlogview-core`
+reads the kernel log through the `LogSource` trait (the app implements it with `nova_rt::log`, the tests with a fake kernel).
+The console's cells are 6x9 font units (one unit of line leading) and the grid is centred in the framebuffer.
 
 `Console` keeps the characters it wants on screen and the characters it last drew; `flush` renders only the changed runs of
 cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or 4K screen without a full-screen redraw per

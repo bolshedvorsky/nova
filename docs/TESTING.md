@@ -54,8 +54,8 @@ If something fails, note the command and what you saw; that is enough to debug.
 Host tests (`make test`) replay the C file manager's scripted sessions on the Rust port; the GOP drawing, ConIn, the firmware
 file protocol and the services calls can only be checked here. `rnc` is installed to `/apps` by `scripts/make-disk.sh`
 (power the VM off first). The C `nc` stays available for comparison.
-1. `mode 1920x1200`, then `rnc`: the panels fill the **whole** screen (160x75 characters, no black border at the right or
-   bottom); text is the small 5x7 font at 2x. Try `mode 1280x800` (106x50) and, if offered, a 4K mode (3x glyphs).
+1. `mode 1920x1200`, then `rnc`: the panels fill the **whole** screen (160x66 characters of 12x18 pixels, no black border at the right; the grid is centred, the last row (function-key bar)
+   is fully visible and rows of text no longer touch). Try `mode 1280x800` (106x44) and, if offered, a 4K mode (3x glyphs).
 2. Keys as in `nc`: Up/Down/PgUp/PgDn/Home/End, Tab, Enter on a directory and on `..`, Backspace goes up; `p` preview in the
    other panel; F1 help; F3 viewer (scroll with arrows/PgDn/End, Esc closes); F10 or Esc quits.
 3. Moving the selection bar and scrolling feel instant (only changed cells are redrawn); no flicker.
@@ -89,6 +89,29 @@ only the firmware side is checked here. Power the VM off, `./scripts/make-disk.s
    `mode` back to the usual resolution).
 8. `rprobe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
    (move the mouse), then the pointer devices before/after "connect all" like `probe`. Compare with the C `probe`.
+## Rust editors (`redit`, `rnano`) and log viewer (`rlogview`) on the VM
+Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)
+byte for byte; the GOP drawing, ConIn, the firmware file protocol and the log service calls can only be checked here. Power the
+VM off, `./scripts/make-disk.sh`, boot. The C `edit`/`nano`/`logview` stay for comparison.
+1. `mode 1920x1200`, `redit notes.txt`: blue editor on the **whole** screen (160x66; header, 64 text rows, F-key bar on the last
+   row, fully visible, rows of text do not touch). Type, Enter keeps indentation, Tab = 4 spaces, arrows/PgUp/PgDn/Home/End.
+2. Ctrl-S saves ("saved" in the header), Ctrl-Z undo, F12 redo, Ctrl-K cut line (twice = two lines), Ctrl-U paste, Ctrl-F
+   find (Ctrl-N next, wraps: "Search Wrapped"), Ctrl-G go to line, Ctrl-L / F8 line numbers, F1 help (any key returns),
+   Ctrl-Q or Esc on a modified file asks "Save changes?" (y / n / Esc).
+3. `redit newfile.txt` and quit without saving: no file is created; save once: it appears (`dir`).
+4. `rnano notes.txt`: header "Nova nano 1.0", two-line key bar at the bottom. ^O write out (edit the name = save as; an existing
+   other file asks "File exists, OVERWRITE ?"), ^R insert a file, ^W search, ^\ replace (Y/N/A), ^_ go to line (Ctrl-Shift-- or
+   Ctrl-/ on some keyboards), ^C cursor position, ^K ^K ^U paste, ^Z undo, F12 redo, ^X exit (asks to save), ^G help.
+5. A directory, a file over 256 KB and a missing directory in the path (`redit nodir\x.txt`) are refused with a message on
+   the shell screen; Windows-style paths (`redit src\a.c`) and other letter case (`redit NOTES.TXT`) open the same file.
+6. From `rnc`: F4 on a file starts the editor named `edit` (the C one until the rename); `rnano` and `redit` work from the
+   shell prompt. After quitting, the shell prompt is clean (visible cursor, normal colours).
+7. `rlogview` (after `mode 1920x1200`): full-screen log, coloured by level (critical white on red, error red, warning
+   yellow, info grey, debug cyan, verbose dark grey), header says FOLLOW. Up/PgUp pause, End follows again, `3` shows
+   warnings and worse, `6` everything, `f`/`F` step through facilities, `/tablet` Enter then `n`/`N`, Space toggles follow,
+   Left/Right scroll sideways, `c` clears the kernel log (check with `log`), `q`, Esc or F10 quit cleanly.
+8. While `rlogview` follows, run another program that logs (for example start `winmine`): new lines
+   appear within a fraction of a second without flicker.
 
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
