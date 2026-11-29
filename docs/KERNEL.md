@@ -30,8 +30,8 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
 | `services` | the services protocol v4 table, all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
 | `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state | skeleton (done); display agent extends | pure + firmware |
-| `disk` | firmware volume: open, read, census, `FirmwareVolume: Volume` | **store agent** | firmware |
-| `store` | **home**: RAM file store + disk mirror + rescan + `StoreFs: nova_fs::Fs` | **store agent** | pure + firmware |
+| `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
+| `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
 | `gui` | **home**: window manager, compositor, `NovaGui` table, `gui` command | **GUI agent** | pure + firmware |
 | `display` | saved resolution, GOP modes, `black*`; **home** of the `mode` command and graphics open/present | **display/input agent** | pure + firmware |
 | `ini` | `key=value` helpers for nova.ini | skeleton | pure |
@@ -61,6 +61,7 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 | services context snapshot + table | `services` | programs (through the protocol) |
 | tablet state | `tablet` | `services::pointer`, the GUI |
 | boot volume root handle | `disk` | `FirmwareVolume`, `exec` |
+| the RAM file store `store::STORE` (entries, disk backend) | `store` | `StoreFs` (`store::fs()`), `store::{rescan, copy_tree, move_tree, chkdsk, read_ini}`, `boot`, `services` |
 
 ## Call rules
 1. **Logging**: `klog_info!(Fac::Disk, "loaded {} files", n)` anywhere. Filtered levels cost a lookup and do not evaluate
@@ -69,8 +70,8 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    `klog::global().flush()` only at safe points (after a command, after a program).
 2. **Output** from commands goes through `cx.io` (`out!(cx.io, "...")`), never straight to the firmware: that is what lets
    `run_command`/pipes capture it. Modules that are not commands use `console::puts`, which captures too.
-3. **Files**: commands use `cx.fs` (`nova_fs::Fs`). Boot code and the log use `logfile::Volume`. Today both are firmware
-   backed; the store agent makes `cx.fs` the RAM store and keeps `Volume` for `/nova.log` (written through the firmware on purpose).
+3. **Files**: commands use `cx.fs` (`nova_fs::Fs`). Boot code and the log use `logfile::Volume`. `cx.fs` is `store::fs()` (`StoreFs`, the RAM store mirrored to the volume;
+   it follows `dos::cwd()`); `Volume` stays for `/nova.log` and programs are read straight from the firmware (written through on purpose).
 4. **Programs** are started only through `exec::run_image/run_file` (it handles the capture proxy, rescan, flush).
 5. **Panics** end the kernel (nova-rt's handler returns to the firmware): prefer `Option`/`Result`.
 
@@ -103,14 +104,14 @@ fails until the header and the struct agree (`layout_matches_header` parses the 
 on a new handle with the same GUID as the C kernel, so C and Rust programs work unchanged.
 
 Status of the functions: `get_context`, `run_command` (built-ins and programs, capture; no stdin/pipes), `shell_*`, `spawn`,
-`ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (a log line today). `gui` is **null** (TODO(phase5) GUI
+`ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (the real resync; `exec` calls it after every program too). `gui` is **null** (TODO(phase5) GUI
 agent: programs must check it before use; the C kernel's pointer is never null).
 
 ## Extension points for phase 5 (the contract)
 | agent | replaces / adds | must keep |
 |---|---|---|
 | shell/DOS | `dos::execute(cx, line)` (pipes, `>`, batch, `.c` run), DOS commands, `autoexec`; stdin for `run_command` | `shell::run_line` signature, `dos::{cwd,set_cwd,getenv,setenv,environ_block,status}` used by `services`/`exec` |
-| store | `StoreFs: nova_fs::Fs` as `Cx::fs`, `store::{load, rescan, read_ini}`, seed files; move `/nova.log` through `Volume` only | `logfile::Volume`, the "volume loaded" log line |
+| store (done) | `StoreFs: nova_fs::Fs` as `Cx::fs`, `store::{load, rescan, read_ini, write_ini, seed, copy_tree, move_tree, chkdsk}` | `logfile::Volume`, the "volume loaded" log line |
 | GUI | `gui::{table, register}`, desktop session, `gui_run_program` via `exec::run_file` | services `gui` field semantics (`nova/gui.h`) |
 | display/input | `mode` command, graphics open/present/close, pointer mapping | `display::{apply_saved, black, black_outside_text}`, `tablet::latest()` |
 
@@ -127,6 +128,18 @@ and exit marker, version, tablet report parsing, resolution parsing, shell sessi
 `services.h` (field order, offsets, version, GUID, log entry size). The firmware parts (console, disk, exec, tablet, boot)
 can only be exercised on the VM.
 
+## The RAM store and the disk (phase 5B)
+`store::STORE` holds every file and directory (limits of the C store: 512 entries, 256 KB per file, paths under 96
+characters; bigger files on the disk are listed as size-only "big" stubs: deletable and executable, nothing else).
+Writes go to the disk when a file is closed (`StoreFs::close`/drop), directories and deletes at once.
+`rescan` (after every program, and the `disk_rescan` service) re-reads the volume with a FRESH directory handle per
+directory and never deletes anything on the disk; a failed or empty enumeration forgets nothing; RAM-only entries survive.
+DOS-layer helpers beyond `Fs`: `store::copy_tree(from, to, overwrite)`, `store::move_tree(...)` (never a directory into
+itself, never overwrites a file unless `overwrite`; paths are user paths relative to `dos::cwd()`), `store::chkdsk()`
+(bytes, files, dirs, free of 512, 256 KB max per file), `store::STORE.with(|s| s.children(..))` for listings. `Fs::rename`
+is a move (copy + delete, case-only change in place, never overwrites). `store::set_clock` can stamp times on new files.
+Boot order: `disk::init` -> `store::load` -> `store::read_ini` -> logfile -> `store::seed` -> tablet ...
+
 ## What is not in the skeleton
-Pipes/redirection/batch/DOS commands, the RAM store, `mode`, the GUI service, `color`, `time`, `mem`, `mods`, `calc`, `ed`,
-`cat`. The shell runs `cd`, `dir`, `type` straight on the firmware volume (temporary).
+Pipes/redirection/batch/DOS commands, `mode`, the GUI service, `color`, `time`, `mem`, `mods`, `calc`, `ed`,
+`cat`. The shell runs the temporary `cd`, `dir`, `type` on the RAM store.

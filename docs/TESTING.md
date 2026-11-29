@@ -89,7 +89,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 3. `log -n 40` shows the boot entries in C order: starting, boot volume (debug), volume loaded: N files, M directories, previous
    log moved to /nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
    (version 4, 152 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
-4. `dir`, `dir apps`, `cd apps`, `cd ..`, `type nova.ini` (temporary commands on the firmware volume), `cd nothere` complains.
+4. `dir`, `dir apps`, `cd apps`, `cd ..`, `type nova.ini` (temporary commands on the RAM store), `cd nothere` complains.
 5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `rhello` (shows `[exit 0x2b]`, argv, and
    `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `rnc`, `edit`, `logview` (shows the kernel log through
    the services `log_*` functions), `cc`/`run`. After a program that wrote files, `dir` shows them.
@@ -98,6 +98,22 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 7. Mouse: `probe` or Minesweeper shows pointer reports from the USB tablet (services `pointer`).
 8. Up/Down recall history, Backspace edits; Ctrl-C in `log tail` is not needed (any key).
 9. `reboot` restarts, `shutdown` powers off, `exit` returns to the firmware menu. After a reboot `type nova.log` has the entries.
+
+RAM store and disk (phase 5B; `KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
+10. `dir` shows the seeded `hello.c fib.c primes.c demo.bat strings.c structs.c` next to the disk's files; `log -n 40` has
+    `volume loaded: N files, M directories in T ms` (N, M equal to the C kernel's on the same disk, the `EFI` directory not counted).
+11. Programs that create files show up at once: run `cc`/`edit` (or `rhello` if it writes), save a file, quit, `dir` lists it
+    (this is the rescan after every program: `log level disk debug` then `log -n 10` shows `rescan: 1 files read or updated`).
+    Run a program twice in a row: the second time `rescan: no changes` (debug), nothing is forgotten.
+12. Persistence: `cd apps`, `cd ..`; create files with `edit`; `reboot`; the files and directories are still there. Files saved by
+    kernel commands (redirect, `copy`, `ren`, `md`, `del`, `rd`) are on the disk too: power off, boot the C kernel
+    (`./scripts/make-disk.sh` without KERNEL) and `dir` shows the same. Deleting or renaming in the Rust kernel removes the old name on the disk.
+13. Tree copy/move (once the DOS layer's `copy`/`move` use `store::copy_tree/move_tree`, or `ren dir newdir`): copy a directory
+    with a subdirectory, the copy has all files; a directory into itself is refused; an existing file is not overwritten without asking.
+14. A program that creates a directory and a file in it (e.g. `posixtest`, or `md x` then a program writing `x\a`): after the
+    program, `dir x` shows the file; `echo hi > x\sys.txt` works. Delete a file with a program; `dir` no longer lists it.
+15. A big file (over 256 KB, e.g. `/apps/doom.efi` if installed): `dir` lists it with its real size, `type` shows nothing, `del` removes it on the disk, `doom` still starts.
+16. nova.ini: with `nova.ini` edited behind the kernel's back by `mode` (display agent) the next rescan reloads it; `type nova.ini` shows the new line.
 10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
 ## Rust games (`rrealms`, `rwinmine`) on the VM
 Install with `./scripts/make-disk.sh` (it copies every `rust/target/.../*.efi` to `/apps`). Run from the shell prompt AND from

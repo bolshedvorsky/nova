@@ -264,7 +264,19 @@ flowchart TB
   progs -- "services protocol, same GUID as the C kernel" --> svc
   exec -- "StartImage" --> progs
 ```
-Pure modules are host-tested; `console`, `disk`, `boot`, and the firmware halves of `exec`, `tablet`, `display`, `services`
+The store mirrors the boot volume (phase 5B):
+
+```mermaid
+flowchart LR
+  cmd["DOS commands (cx.fs: StoreFs)"] --> ram["store::STORE (RAM entries)"]
+  ram -- "write-through on close / mkdir / delete" --> be["disk::VolBackend"]
+  be -- "RawVolume: fresh handle per directory" --> fw["firmware FAT volume"]
+  prog["programs (UEFI file protocol)"] -- "write behind the kernel's back" --> fw
+  fw -- "rescan after every program + disk_rescan" --> be
+  be -- "load / rescan: add, reload, forget" --> ram
+```
+Pure modules are host-tested (including `store` and the mirror logic of `disk`, against a fake volume that keeps directory
+handle positions); `console`, the firmware half of `disk`, `boot`, and the firmware halves of `exec`, `tablet`, `display`, `services`
 need the VM. Module owners, global state and call rules: [KERNEL.md](KERNEL.md).
 ### Rust games (phase 3D, host-tested; VM check pending)
 
