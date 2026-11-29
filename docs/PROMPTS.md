@@ -62,3 +62,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 51 | Capture and document screenshots for each major iteration | scripts/capture.sh, scripts/tour.sh, docs/HISTORY.md, docs/screenshots/ |
 | 52 | Document the architecture in diagrams, to keep iterating | docs/ARCHITECTURE.md (Mermaid diagrams) |
 | 53 | Created the GitHub repo bolshedvorsky/nova so changes can be pushed | origin added, main pushed |
+| 54 | Track `.claude` where useful and add a CLAUDE.md with instructions | .gitignore narrowed to .claude/worktrees and settings.local.json; CLAUDE.md |

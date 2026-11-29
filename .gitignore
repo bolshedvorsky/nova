@@ -3,4 +3,7 @@ disk/
 .DS_Store
 third_party/
 assets/
-.claude/
+# Claude Code: shared project config (.claude/settings.json, agents, commands, skills) IS tracked;
+# agent worktrees are full repo copies and settings.local.json is per-user.
+.claude/worktrees/
+.claude/settings.local.json
