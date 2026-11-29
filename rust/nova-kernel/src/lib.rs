@@ -37,7 +37,6 @@ pub mod display;
 // ---- firmware-only modules
 #[cfg(target_os = "uefi")]
 pub mod console;
-#[cfg(target_os = "uefi")]
 pub mod disk;
 #[cfg(target_os = "uefi")]
 pub mod boot;

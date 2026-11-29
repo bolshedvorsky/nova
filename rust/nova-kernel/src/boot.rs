@@ -1,7 +1,7 @@
 //! Boot sequence of the kernel (port of `efi_main` in kernel.c), in the same order and with the same log messages:
 //! klog init, watchdog off, console, disk, volume census, log file (nova.ini keys, rotation), USB tablet, saved resolution,
 //! banner, command registration, services protocol, autoexec hook, "boot complete", then the shell loop.
-//! The temporary `UefiFs` (firmware files) is the `Fs` the shell hands to commands until `store` provides one.
+//! `store::fs()` (the RAM store mirrored to the volume) is the `Fs` the shell hands to commands.
 use crate::cmd::Cx;
 use crate::console::{self, Console};
 use crate::io::Io;
@@ -9,7 +9,6 @@ use crate::klog::{self, Fac};
 use crate::lineedit::History;
 use crate::{cmd, disk, display, dos, logfile, platform, services, shell, store, tablet, version};
 use crate::{klog_info, klog_warn};
-use nova_rt::fs::UefiFs;
 use nova_sys::Handle;
 
 fn banner(io: &mut dyn Io) {
@@ -22,7 +21,7 @@ fn banner(io: &mut dyn Io) {
 
 /// Run one command line on the real console and volume (used by the `run_command` service).
 pub fn run_command_line(line: &str) -> i32 {
-    let (mut io, mut fs) = (Console, UefiFs::new());
+    let (mut io, mut fs) = (Console, store::fs());
     let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
     shell::run_line(&mut cx, line)
 }
@@ -42,6 +41,7 @@ pub fn run(image: Handle) -> usize {
     store::load();
     let ini = store::read_ini();
     logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // nova.ini log keys, /nova.log rotation, first flush
+    store::seed();                                           // sample files (hello.c, fib.c, demo.bat ...), the user's versions win
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
     let mut io = Console;
@@ -52,8 +52,8 @@ pub fn run(image: Handle) -> usize {
     let modules = cmd::REGISTRY.with(|r| { let mut m: alloc::vec::Vec<&str> = r.all().iter().map(|(_, m)| *m).collect(); m.sort_unstable(); m.dedup(); m.len() });
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", modules, cmd::count());
     services::install();
-    let mut fs = UefiFs::new();
-    if disk::is_file("autoexec.bat") {
+    let mut fs = store::fs();
+    if store::STORE.with(|s| s.find("autoexec.bat").is_some()) {
         klog_info!(Fac::Shell, "running autoexec.bat");
         dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });
     }
