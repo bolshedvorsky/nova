@@ -90,7 +90,7 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Area | Host tests | Real VM |
 |---|---|---|
 | Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
-| Editors (`edit`, `nano`) and file manager (`nc`) as `/apps` programs on `libs/tui` + POSIX | yes (golden sessions on real files, tree copy/move, case-insensitive names) | **not yet** (were verified as kernel modules) |
+| Editors (`edit`, `nano`) and file manager (`nc`) as `/apps` programs on `libs/tui` + POSIX | yes (golden sessions on real files, tree copy/move, case-insensitive names) | **partly:** nano edit+save, nc listing/quit verified; nc trees, F4/F9, desktop launch to try |
 | MiniC compiler (struct, printf, pointers) | yes | yes |
 | C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
