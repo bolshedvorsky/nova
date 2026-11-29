@@ -17,7 +17,12 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0; `make test
 | Editors (programs `/apps/nano.efi`, `/apps/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
 | File manager (program `/apps/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
 | MiniC (programs `/apps/cc.efi`, `/apps/run.efi`) | `run fib.c`, `run structs.c`, `strings.c` (by name), `hello.c`, `cc fib.c` (`ok: N instructions`), a file with a syntax error (`error: line N: ...`); from nc (Enter on a `.c`, F9) and from the desktop (C Hello, Fibonacci icons); Ctrl-C stops `while(1){}` | printed output, then `[exit 0x..]` (the program's `main` result in hex) |
-| Desktop | `gui` | Program Manager; **try the mouse**: click, double-click an icon, drag a title bar, open menus; open Clock/Calculator |
+| Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |
+| Clock, Calculator | in Program Manager: Accessories > Clock, Calculator (double click or Enter) | each opens its own window; both can be open at once; drag them, click to raise/focus (title bar goes navy), calculator buttons by mouse and keys, Esc closes the Clock, minimise shows an icon at the bottom right |
+| Terminal | Main > Command Prompt | a black window; type `ver`, `dir`, `echo hi`, `cd apps`, `dir`, Up arrow recalls, PgUp scrolls, drag its border to resize, `exit` closes it; `nc` or `edit x.txt` inside it switches to the console and comes back after a key |
+| DOS Box | Accessories > DOS Box | nested shell full screen; `exit` returns to the desktop |
+| Games from the desktop | Games > Minesweeper, Doom; Realms via Run... `apps/realms` | full-screen program, quitting returns to the desktop (key press) |
+| Resolution | `mode 1920x1200`, then `gui` | the desktop is 3x scaled, mouse position matches |
 | C library | `apps/libctest` | `212 checks, 0 failed: ALL PASS` |
 | POSIX layer | `apps/posixtest` (run it twice) | `282 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |
 | Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` |

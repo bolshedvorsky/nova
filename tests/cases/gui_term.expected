@@ -1,0 +1,160 @@
+[gfx_open]
+[png start]
+|Nova Terminal - type a command; `exit` closes the window.
+|nova:/> 
+|Nova Terminal - type a command; `exit` closes the window.
+|nova:/> ver
+|Nova 0.5 (host test)
+|nova:/> echo hello world
+|hello world
+|nova:/> dir
+| Directory of /
+|
+|HELLO   C        28
+|NOTES   TXT       0
+|        2 file(s)
+|nova:/> 
+[png commands]
+|Nova Terminal - type a command; `exit` closes the window.
+|nova:/> ver
+|Nova 0.5 (host test)
+|nova:/> echo hello world
+|hello world
+|nova:/> dir
+| Directory of /
+|
+|HELLO   C        28
+|NOTES   TXT       0
+|        2 file(s)
+|nova:/> bad
+|Bad command or file name
+|nova:/> cd apps
+|nova:/apps> cd
+|/apps
+|nova:/apps> cd nosuch
+|The system cannot find the path specified.
+|nova:/apps> cd ..
+|nova:/> 
+|line 19
+|line 20
+|line 21
+|line 22
+|line 23
+|line 24
+|line 25
+|line 26
+|line 27
+|line 28
+|line 29
+|line 30
+|line 31
+|line 32
+|line 33
+|line 34
+|line 35
+|line 36
+|line 37
+|line 38
+|line 39
+|line 40
+|nova:/> 
+|Nova Terminal - type a command; `exit` closes the window.
+|nova:/> ver
+|Nova 0.5 (host test)
+|nova:/> echo hello world
+|hello world
+|nova:/> dir
+| Directory of /
+|
+|HELLO   C        28
+|NOTES   TXT       0
+|        2 file(s)
+|nova:/> bad
+|Bad command or file name
+|nova:/> cd apps
+|nova:/apps> cd
+|/apps
+|nova:/apps> cd nosuch
+[png scrolled]
+|line 19
+|line 20
+|line 21
+|line 22
+|line 23
+|line 24
+|line 25
+|line 26
+|line 27
+|line 28
+|line 29
+|line 30
+|line 31
+|line 32
+|line 33
+|line 34
+|line 35
+|line 36
+|line 37
+|line 38
+|line 39
+|line 40
+|nova:/> cd ..
+|line 20
+|line 21
+|line 22
+|line 23
+|line 24
+|line 25
+|line 26
+|line 27
+|line 28
+|line 29
+|line 30
+|line 31
+|line 32
+|line 33
+|line 34
+|line 35
+|line 36
+|line 37
+|line 38
+|line 39
+|line 40
+|nova:/> cd ..
+|nova:/> Ycho aXcd!
+|line 25
+|line 26
+|line 27
+|line 28
+|line 29
+|line 30
+|line 31
+|line 32
+|line 33
+|line 34
+|line 35
+|line 36
+|line 37
+|line 38
+|line 39
+|line 40
+|nova:/> cd ..
+|nova:/> Ycho aXcd!
+|Bad command or file name
+|nova:/> wide
+|0123456789012345678901234567890123456789012345678901234567890123456789012345
+|678901234567890123456789
+|nova:/> 
+[png wrapped]
+|nova:/> 
+[gfx_close]
+[dos_exec nc]
+
+Press any key to return to the desktop...[gfx_open]
+|nova:/> nc
+|nova:/> echo back
+|back
+|nova:/> 
+[png resized]
+[gfx_close]
+[gui returned]

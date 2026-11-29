@@ -43,8 +43,8 @@ Today the kernel still contains some applications as built-in modules; the targe
 | File store (`src/fs`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the POSIX file API; kernel resyncs after programs run |
 | Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
 | Libraries (`libs/`) | `libc` (freestanding, tested against the host libc, with the POSIX layer: fds, dirs, stat, process emulation), `tui` (text screen + keyboard on the UEFI console, used by `edit`/`nano`/`nc`) | + the GUI client API |
-| GUI service | `gui` module in the kernel: Program Manager, windows, mouse, built-in Clock/Calculator, all in one | **system service** (display, pointer, focus, window compositor) + client API; Program Manager becomes its first client |
-| Applications | **in kernel:** Clock/Calculator inside `gui` - **separate programs in `/apps`:** `edit`, `nano`, `nc` (on `libs/tui` + POSIX), MiniC `cc` and `run` (`apps/cc`, files through libc; `name.c` goes through the shell's PATH lookup of `run`), Doom, Quine `qcc`, Realms, Minesweeper, samples | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
+| GUI service | **done (v1, VM verification pending):** `src/gui` in the kernel: window manager + compositor + pointer/keyboard router + cooperative client tasks; client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal are clients | native-resolution surfaces, games as exclusive-surface clients, a software console |
+| Applications | **separate programs in `/apps`:** GUI clients `progman`, `clock`, `calc`, `terminal`; `edit`, `nano`, `nc` (on `libs/tui` + POSIX), MiniC `cc` and `run` (`apps/cc`, files through libc; `name.c` goes through the shell's PATH lookup of `run`), Doom, Quine `qcc`, Realms, Minesweeper, samples | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
 
 ## Roadmap
 **Now**
@@ -58,20 +58,15 @@ Today the kernel still contains some applications as built-in modules; the targe
 - **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano`, `nc` and the MiniC `cc`/`run` are
   done (host-tested, **VM verification pending** for cc/run); next move Clock/Calculator out of the desktop. Add
   `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
-- **Terminal app:** today the desktop's "Command Prompt" runs the nested shell full-screen (verified: every console
-  command works in it, `exit` returns to the desktop). The target is a real **Terminal program** (`/apps/terminal.efi`)
-  that is a GUI-service client: a resizable window with its own text grid and scrollback that runs any command through
-  the services protocol (run command with captured output) and any program through spawn, so several terminals can
-  coexist with other windows. The nested shell stays as the fallback when no graphics are available.
+- **Terminal app:** done (v1): `/apps/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
+  commands through the services protocol's captured `run_command`; programs that need the whole screen go through the
+  service's `run_console`. Open: interrupting a running command, programs that read the keyboard while captured.
 - **Own text console:** the UEFI text console is tied to the firmware's 1280x800 grid, so text stays small and in the
   top-left corner at larger resolutions. The GUI service should provide a software console (our font, scalable, any
   resolution, installed as ConOut so every program uses it) and that is also what the Terminal window reuses.
-- **Design the GUI service API:** windows as client-owned pixel surfaces (shared memory) plus an event queue
-  (mouse, keys, focus, close), window management and z-order in the service, exclusive full-screen mode for games, and
-  a text-mode "DOS box" for console programs. Then turn the current `gui` module into that service and the Program
-  Manager into its first client. Windowed apps (Minesweeper, a graphical File Manager, Notepad) target this API; until it
-  exists, standalone graphics apps (Realms, Minesweeper) keep their graphics behind a small platform layer so they can
-  switch over.
+- **GUI service, next steps:** port Realms/Minesweeper to exclusive full-screen surfaces (the API exists: `NGUI_WF_FULLSCREEN`;
+  today they still draw through the GOP directly and Program Manager starts them with `run_console`), native-resolution
+  surfaces, keyboard system menu for client windows, a software console installed as ConOut.
 - Quine: stage B is done (self-hosting fixed point reached on Nova). Next: grow the language/runtime (floating point,
   `getenv`, `qsort`, function pointers) and use it to build Nova's own small programs on Nova.
 - Add Nova Realms (and other apps) to the desktop's groups.
@@ -96,10 +91,34 @@ Today the kernel still contains some applications as built-in modules; the targe
 | MiniC compiler (struct, printf, pointers) | yes | yes |
 | C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
 | Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
-| Desktop (`gui`, becoming a service) | yes (PNG snapshots) | keyboard/launch yes, **mouse not yet** |
+| GUI service + Program Manager, Clock, Calculator, Terminal | yes (scripted pointer/keys, two fake clients, PNG snapshots) | **not yet run on the VM since the split into a service + clients** (before it: keyboard/launch yes, mouse not yet) |
 | Quine compiler port | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
 | Nova Realms | yes (sims + UI) | **partly: menu and map render at 1920x1200, Start Game, F10 menu, Quit to Nova return cleanly (keyboard); mouse and gameplay still to be tried by the owner** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes: `apps/posixtest` 282/282 pass on the VM, twice in a row (a `disk_rescan` bug that emptied the RAM store was found there and fixed)** |
+
+## GUI service design (v1)
+The service (`src/gui/wm.c`) is part of the kernel; clients are separate EFI programs that find it as `NovaServices.gui`
+(`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
+- **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
+  (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the
+  Windows 3.1 frame (title bar, sys/min/max gadgets, borders) and does move, raise, focus, minimise, maximise, border resize and the
+  system menu itself. Flags: resizable, no frame (Program Manager's full-screen desktop window), desktop layer (always at the back),
+  no minimise, **full screen** (exclusive: only that window is composed and all input goes to it).
+- **Events:** one queue per window (key with scan code + character, pointer move and button with client-relative coordinates,
+  focus gained/lost, close request, resize); the client blocks in `wait_event(timeout)`. Pointer and keyboard polling stay in the
+  service; keys go to the focused window, the pointer to the window under it (captured by the window where a button went down).
+- **Presentation:** everything is composed into the 640x400 logical frame and scaled by the kernel (`os_gfx_present`) as before.
+- **Multi-client scheme (cooperative tasks):** programs run synchronously under UEFI `StartImage`, so the service gives each client
+  its own 2 MiB stack (`task.c`: an AArch64 register-switch coroutine, no preemption). The session loop polls input, composes when
+  something changed, then resumes every client task, which runs until it calls `wait_event` (or `present` after a while) and yields back.
+  `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Program Manager, Clock, Calculator and
+  Terminal really run side by side. When Program Manager exits the session ends: all other clients get a close request and are given 2 s.
+- **Limits (honest list):** (1) no preemption: a client that never waits freezes everything; (2) `run_console` (editors, nc, games, the
+  nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile and a running command cannot be
+  interrupted; (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
+  that is not the most recently started image would fail; our clients return from `main` instead) - **unverified on the VM**;
+  (4) clients that ignore the close request at session end are abandoned (leaked), not killed; (5) games (Realms, Minesweeper, Doom)
+  are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.
 
 ## How we work
 - Work in small commits; keep `make` warning-free and `make test` at exit code 0.

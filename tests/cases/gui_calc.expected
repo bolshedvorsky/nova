@@ -114,10 +114,10 @@ state: t=660 active=Accessories menu=-1 sel=0 dlg=0
   Calculator   app   at 200,80 size 220x194 min sel=0
   calc="0" mem=0 auto=1 clock=10:09:30
 state: t=850 active=Calculator menu=-1 sel=1 dlg=0
-  Games        group at 0,188 size 320x152 sel=0
-  Applications group at 320,188 size 320x152 sel=0
-  Main         group at 0,36 size 320x152 sel=0
-  Accessories  group at 320,36 size 320x152 sel=1
+  Games        group at 0,218 size 320x182 sel=0
+  Applications group at 320,218 size 320x182 sel=0
+  Main         group at 0,36 size 320x182 sel=0
+  Accessories  group at 320,36 size 320x182 sel=1
   Calculator   app   at 200,80 size 220x194 sel=0
   calc="0" mem=0 auto=1 clock=10:09:30
 [end of script]

@@ -6,6 +6,7 @@
 #include "os.h"
 #include "fs.h"
 #include "../../libs/libc/include/nova/services.h"
+#include "../gui/wm.h"
 
 #define E_NOENT  2
 #define E_NOEXEC 8
@@ -138,7 +139,14 @@ static NovaServices services = {
     NOVA_SERVICES_VERSION, sizeof(NovaServices),
     svc_get_context, svc_run_command, svc_getcwd, svc_chdir, svc_getenv, svc_setenv, svc_environ,
     svc_rescan, svc_spawn, svc_ms,
+    &nova_gui,
 };
+
+/* The GUI service starts every client program through here (on the client's own task stack). */
+int gui_run_program(const char *path, const char *cmdline) {
+    u64 status = 0;
+    return svc_spawn(path, cmdline, NULL, NULL, NULL, 0, NULL, &status);
+}
 
 void services_init(void) {
     services_child_begin();

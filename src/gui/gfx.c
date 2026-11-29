@@ -1,6 +1,9 @@
 #include "gfx.h"
 
-u32 gfx_fb[GW * GH];
+/* The drawing target: every primitive clips to it. Clients point it at their window surface, the compositor at its
+ * own 640x400 frame. `stride` is in pixels. */
+static u32 *tg_px; static int tg_w, tg_h, tg_stride;
+void gfx_target(u32 *pixels, int w, int h, int stride) { tg_px = pixels; tg_w = w; tg_h = h; tg_stride = stride; }
 
 /* ---- 5x7 font (the classic public-domain "glcd" font), ASCII 32..126, 5 columns, bit0 = top row ---- */
 static const u8 font[95][5] = {
@@ -30,15 +33,29 @@ static const u8 font[95][5] = {
  {0x00,0x00,0x77,0x00,0x00},{0x00,0x41,0x36,0x08,0x00},{0x02,0x01,0x02,0x04,0x02}
 };
 
-static inline void px(int x, int y, u32 c) { if ((unsigned)x < GW && (unsigned)y < GH) gfx_fb[y * GW + x] = c; }
+static inline void px(int x, int y, u32 c) { if (tg_px && (unsigned)x < (unsigned)tg_w && (unsigned)y < (unsigned)tg_h) tg_px[y * tg_stride + x] = c; }
 
-void gfx_clear(u32 c) { for (int i = 0; i < GW * GH; i++) gfx_fb[i] = c; }
+void gfx_clear(u32 c) { gfx_rect(0, 0, tg_w, tg_h, c); }
 void gfx_rect(int x, int y, int w, int h, u32 c) {
+    if (!tg_px) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > GW) w = GW - x;
-    if (y + h > GH) h = GH - y;
-    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) gfx_fb[(y + j) * GW + x + i] = c;
+    if (x + w > tg_w) w = tg_w - x;
+    if (y + h > tg_h) h = tg_h - y;
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) tg_px[(y + j) * tg_stride + x + i] = c;
+}
+/* Copy a w*h block of pixels (source stride in pixels) to (x, y), clipped to the target. */
+void gfx_blit(int x, int y, const u32 *src, int w, int h, int sstride) {
+    if (!tg_px) return;
+    int sx = 0, sy = 0;
+    if (x < 0) { sx = -x; w += x; x = 0; }
+    if (y < 0) { sy = -y; h += y; y = 0; }
+    if (x + w > tg_w) w = tg_w - x;
+    if (y + h > tg_h) h = tg_h - y;
+    for (int j = 0; j < h; j++) {
+        const u32 *s = src + (sy + j) * sstride + sx; u32 *d = tg_px + (y + j) * tg_stride + x;
+        for (int i = 0; i < w; i++) d[i] = s[i];
+    }
 }
 void gfx_hline(int x, int y, int w, u32 c) { gfx_rect(x, y, w, 1, c); }
 void gfx_vline(int x, int y, int h, u32 c) { gfx_rect(x, y, 1, h, c); }
@@ -185,4 +202,44 @@ void gfx_cursor(int x, int y) {
         char c = arrow[j][i];
         if (c == 'X') px(x + i, y + j, C_BLACK); else if (c == '.') px(x + i, y + j, C_WHITE);
     }
+}
+
+/* ---- Windows 3.1 window frame: used by the window service for top-level windows and by Program Manager for the
+ * group windows it draws inside its own surface ---- */
+static void tri_down(int x, int y, int n) { for (int r = 0; r < n; r++) gfx_hline(x + r, y + r, 2 * (n - r) - 1, C_BLACK); }
+static void tri_up(int x, int y, int n)   { for (int r = 0; r < n; r++) gfx_hline(x + n - 1 - r, y + r, 2 * r + 1, C_BLACK); }
+
+void gfx_sys_button(int bx, int by) {
+    gfx_rect(bx, by, 17, 17, C_GRAY); gfx_bevel(bx, by, 17, 17, 1);
+    gfx_rect(bx + 3, by + 7, 10, 4, C_WHITE); gfx_box(bx + 3, by + 7, 10, 4, C_BLACK);
+    gfx_vline(bx + 17, by, 18, C_BLACK);
+}
+void gfx_arrow_button(int bx, int by, int kind, int down) {   /* kind: 0 minimise, 1 maximise, 2 restore */
+    gfx_vline(bx - 1, by, 18, C_BLACK);
+    gfx_rect(bx, by, 17, 17, C_GRAY); gfx_bevel(bx, by, 17, 17, !down);
+    int o = down;
+    if (kind == 0) tri_down(bx + 5 + o, by + 6 + o, 4);
+    else if (kind == 1) tri_up(bx + 5 + o, by + 6 + o, 4);
+    else { tri_up(bx + 5 + o, by + 3 + o, 4); tri_down(bx + 5 + o, by + 9 + o, 4); }
+}
+void gfx_frame(int x, int y, int w, int h, const char *title, int fl) {
+    int active = fl & FR_ACTIVE;
+    gfx_rect(x, y, w, h, C_GRAY);
+    gfx_box(x, y, w, h, C_BLACK);
+    gfx_hline(x + 1, y + 1, w - 2, C_WHITE); gfx_vline(x + 1, y + 1, h - 2, C_WHITE);
+    gfx_hline(x + 1, y + h - 2, w - 2, C_DGRAY); gfx_vline(x + w - 2, y + 1, h - 2, C_DGRAY);
+    gfx_box(x + 3, y + 3, w - 6, h - 6, C_BLACK);
+    int tx = x + 4, ty = y + 4, tw = w - 8;
+    gfx_rect(tx, ty, tw, GFX_TITLE_H, active ? C_NAVY : C_WHITE);
+    gfx_hline(tx, ty + GFX_TITLE_H, tw, C_BLACK);
+    gfx_sys_button(tx, ty);
+    int left = tx + 18, right = tx + tw;
+    if (fl & FR_MAX) { gfx_arrow_button(tx + tw - 18, ty, (fl & FR_RESTORE) ? 2 : 1, (fl & FR_DOWN_MAX) != 0); right -= 19;
+                       if (fl & FR_MIN) { gfx_arrow_button(tx + tw - 36, ty, 0, (fl & FR_DOWN_MIN) != 0); right -= 18; } }
+    else if (fl & FR_MIN) { gfx_arrow_button(tx + tw - 18, ty, 0, (fl & FR_DOWN_MIN) != 0); right -= 19; }
+    int tl = 0; while (title[tl]) tl++;
+    int avail = right - left; tl = tl * 6 + 1;
+    if (tl > avail) tl = avail;
+    gfx_text_clip(left + (avail - tl) / 2, ty + 5, avail, title, active ? C_WHITE : C_BLACK);
+    gfx_text_clip(left + (avail - tl) / 2 + 1, ty + 5, avail, title, active ? C_WHITE : C_BLACK);
 }
