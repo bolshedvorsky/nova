@@ -208,3 +208,16 @@ source "$HOME/.cargo/env"
 rustup target add aarch64-unknown-uefi
 ```
 Then say so and I start with step 1 and 2.
+
+## VM verification log (owner's VM, 1920x1200)
+| Program | Result |
+|---|---|
+| rhello, rnc (list/navigate/mkdir/quit) | OK (step 1-2) |
+| rsystest | **175/175 pass** (after fixing two wrong test assumptions about the program context) |
+| rrun (MiniC fib) | OK, same output as C |
+| redit (full screen, typing, F2 save), rnano (^O save, ^X) | OK, files saved and visible to the shell |
+| rlogview | OK (coloured, FOLLOW, key bar at the bottom edge) |
+| rgopmodes | OK (31 modes, current marked) |
+| rclock, rcalc, rterminal, rlogwin via Run ( ...) | start and run on the desktop; Rust Terminal ran a command; Rust Log Console shows live entries |
+| rprogman as the desktop shell, rrealms, rwinmine, rcc compile errors, rnc copy/move/delete trees | **still to verify** |
+
