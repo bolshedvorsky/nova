@@ -19,6 +19,7 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0), `make tes
 | MiniC | `run fib.c`, `run structs.c`, `strings.c` | printed output |
 | Desktop | `gui` | Program Manager; **try the mouse**: click, double-click an icon, drag a title bar, open menus; open Clock/Calculator |
 | C library | `apps/libctest` | `212 checks, 0 failed: ALL PASS` |
+| POSIX layer | `apps/posixtest` (run it twice) | `282 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |
 | Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` |
 | Doom | `apps/doom` (arrows, `z` fire, Space use, Esc menu) | game runs, quitting returns to Nova |
 | Strategy game | `apps/realms` (mouse: select, drag box, right-click orders) | title screen, playable skirmish |
