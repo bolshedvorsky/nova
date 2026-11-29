@@ -1,13 +1,10 @@
-//! The command loop: prompt, line editing with history, dispatch of a line to a registered command or to a program on
-//! the volume. This is the *minimal* shell of the skeleton (no pipes, no redirection, no batch files): phase 5's `dos`
-//! module takes over `run_line` (keeping its signature) and adds those.
-//!
-//! Dispatch order for the first word: registered command (case-insensitive), then a program (cwd, PATH, `.efi`
-//! optional), else "Bad command or file name" with status 127.
-use crate::cmd::{self, Cx};
+//! The command loop: prompt, line editing with history, and `run_line`, which hands the line to the DOS layer
+//! (`dos::execute`: pipes, redirection, batch files, commands, programs; unknown words give "Bad command or file name"
+//! with status 127).
+use crate::cmd::Cx;
 use crate::io::Io;
 use crate::lineedit::{read_line, History, LINE_MAX};
-use crate::{dos, klog_debug, klog_info, out};
+use crate::{dos, klog_debug, out};
 use crate::klog::Fac;
 use core::sync::atomic::{AtomicBool, Ordering};
 use nova_fs::Fs;
@@ -29,31 +26,25 @@ pub fn split_command(line: &str) -> (&str, &str) {
     match line.find(' ') { Some(i) => (&line[..i], line[i + 1..].trim_start()), None => (line, "") }
 }
 
-/// Run a program by name when the platform can (UEFI); `None` = no such program.
-fn run_program(io: &mut dyn Io, name: &str, args: &str) -> Option<i32> {
-    #[cfg(target_os = "uefi")]
-    { crate::exec::run_by_name(io, name, args) }
-    #[cfg(not(target_os = "uefi"))]
-    { let _ = (io, name, args); None }
+/// Run one command line (expansion, pipes, redirection, commands, batch files, programs: all in `dos`); returns its
+/// exit status (also stored with `dos::set_status`, i.e. `%ERRORLEVEL%`). A blank line changes nothing.
+pub fn run_line(cx: &mut Cx, line: &str) -> i32 {
+    if line.trim().is_empty() { return dos::status(); }
+    dos::execute(cx, line)
 }
 
-/// Run one command line; returns its exit status (also stored with `dos::set_status`).
-pub fn run_line(cx: &mut Cx, line: &str) -> i32 {
-    let (word, args) = split_command(line.trim_end());
-    if word.is_empty() { return dos::status(); }
-    let status = if let Some(c) = cmd::find(word) {
-        cx.status = 0;
-        (c.run)(cx, args);
-        cx.status
-    } else if let Some(s) = run_program(cx.io, word, args) {
-        s
-    } else {
-        klog_info!(Fac::Shell, "command not found: {}", word);
-        cx.io.write_str("Bad command or file name\n");
-        127
-    };
-    dos::set_status(status);
-    status
+/// The nested prompt of the `command` command: lines run until `exit`.
+pub fn run_nested(cx: &mut Cx) {
+    let mut hist = History::new();
+    loop {
+        prompt(&mut *cx.io);
+        let line = read_line(&mut *cx.io, Some(&hist), LINE_MAX);
+        hist.push(&line);
+        if line.trim().eq_ignore_ascii_case("exit") { return; }
+        klog_debug!(Fac::Shell, "command: {}", line);
+        run_line(cx, &line);
+        crate::klog::global().flush();
+    }
 }
 
 /// The loop. Returns only after `exit`.
@@ -84,7 +75,7 @@ mod tests {
     #[test]
     fn dispatch_and_unknown_command() {
         fn hello(cx: &mut Cx, args: &str) { out!(cx.io, "hello [{}]\n", args); cx.status = 7; }
-        cmd::register_all("test", &[cmd::Command { name: "hellotest", group: None, usage: "", help: "", run: hello }]);
+        crate::cmd::register_all("test", &[crate::cmd::Command { name: "hellotest", group: None, usage: "", help: "", run: hello }]);
         let mut io = TestIo::new();
         let _g = crate::dos::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut fs = nova_fs::std_fs::StdFs::new(&std::env::temp_dir(), "/");

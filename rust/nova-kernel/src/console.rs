@@ -184,4 +184,8 @@ impl Io for Console {
     fn read_key(&mut self) -> Key { read_key() }
     fn sleep_ms(&mut self, ms: u32) { sleep_ms(ms); }
     fn capturing(&self) -> bool { capturing() }
+    fn size(&self) -> (usize, usize) { size().unwrap_or((80, 25)) }
+    fn interrupted(&mut self) -> bool { interrupted() }
+    fn clear(&mut self) { clear(); }
+    fn set_base_color(&mut self, attr: u8) { set_base_color(attr); clear(); }
 }

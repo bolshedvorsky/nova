@@ -18,6 +18,7 @@ pub mod keys;
 pub mod lineedit;
 pub mod cmd;
 pub mod ini;
+pub mod memfs;
 // ---- logging sinks and command (pure, generic over Volume / Io)
 pub mod logfile;
 pub mod logcmd;
