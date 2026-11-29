@@ -229,7 +229,7 @@ realms: $(BUILD)/games/realms.efi
 
 $(BUILD)/games/realms/%.o: games/realms/%.c $(REALMS_HDRS)
 	@mkdir -p $(@D)
-	$(CLANG) $(REALMS_CFLAGS) -c $< -o $@
+	$(CLANG) $(REALMS_CFLAGS) -Ilibs/libc/include -c $< -o $@
 
 $(BUILD)/games/realms.efi: $(REALMS_OBJS)
 	$(LLD) $(LDFLAGS) /out:$@ $(REALMS_OBJS)

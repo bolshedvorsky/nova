@@ -220,6 +220,14 @@ static void tablet_start(void) {
     bs->FreePool(h);
 }
 
+/* Latest tablet state for programs (services protocol `pointer`). The transfer is started at boot, so it is live in every program. */
+int os_tablet(unsigned int *x, unsigned int *y, unsigned int *buttons) {
+    tablet_start();
+    if (!tab_seq) return 0;
+    *x = tab_x; *y = tab_y; *buttons = tab_b;
+    return 1;
+}
+
 /* Find the graphics output and pointer devices. Returns 0 if there is no graphics. */
 int os_gfx_open(int *w, int *h) {
     EFI_BOOT_SERVICES *bs = ST->BootServices;
@@ -812,6 +820,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     st->ConOut->ClearScreen(st->ConOut);
     disk_init(image);
     disk_load();
+    tablet_start();                                  /* USB tablet: read it ourselves, programs get it via the services protocol */
     fs_seed();
     display_apply_saved();                  /* the resolution chosen with `mode` (nova.ini), before anything is drawn */
     banner();

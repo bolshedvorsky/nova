@@ -26,7 +26,7 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 2        /* 2: added `gui` (the GUI service, nova/gui.h) */
+#define NOVA_SERVICES_VERSION 3        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer` */
 
 struct NovaGui;
 
@@ -76,6 +76,11 @@ typedef struct NovaServices {
     /* Version 2: the GUI service (windows, pointer, keyboard focus; see nova/gui.h). Its functions work only while a
      * desktop session (the `gui` command) is running. Check offsetof(NovaServices, gui) < size before reading it. */
     struct NovaGui *gui;
+
+    /* Version 3: the latest absolute pointer state of the kernel-driven USB tablet (see nova/pointer.h): x, y in
+     * 0..32767 across the whole screen, buttons bit0 left / bit1 right / bit2 middle. Returns 1 when a tablet has
+     * reported, 0 when there is none (then use the firmware's pointer protocols). */
+    int (*pointer)(unsigned int *x, unsigned int *y, unsigned int *buttons);
 } NovaServices;
 
 #endif

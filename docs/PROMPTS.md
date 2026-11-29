@@ -64,3 +64,7 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 53 | Created the GitHub repo bolshedvorsky/nova so changes can be pushed | origin added, main pushed |
 | 54 | Track `.claude` where useful and add a CLAUDE.md with instructions | .gitignore narrowed to .claude/worktrees and settings.local.json; CLAUDE.md |
 | 55 | I tried to use the mouse, it doesn't work | root cause: firmware has no driver for the non-boot USB tablet; kernel reads it via EFI_USB_IO; verified by injecting mouse input from macOS (tools/mouse.c, scripts/mouse.sh) |
+| 56 | Minesweeper lost the mouse; make sure all apps can use the mouse in gui mode | kernel serves the tablet to programs via services v3 `pointer` (nova/pointer.h); Minesweeper and Realms use it; verified in Minesweeper on the VM |
+| 57 | Add logging to the operating system so I can explore it myself | logging subsystem (agent running) |
+| 58 | Usual log levels (critical, error, debug, verbose...) for various logs | per-facility levels (agent running) |
+| 59 | Be able to see the logs in a log console | log viewer programs (agent running) |

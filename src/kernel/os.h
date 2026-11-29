@@ -74,6 +74,7 @@ int  os_time(int *y, int *mo, int *d, int *h, int *mi, int *s);
 int  os_gfx_open(int *w, int *h);                          /* find GOP + pointers; 0 if no graphics; *w,*h = logical size */
 void os_gfx_present(const u32 *px, int w, int h);          /* show a frame, integer-scaled and centred */
 void os_gfx_close(void);                                   /* back to the text console */
+int  os_tablet(unsigned int *x, unsigned int *y, unsigned int *buttons);   /* kernel-driven USB tablet: 0..32767 over the screen; 0 if none */
 int  os_pointer(int *x, int *y, int *buttons, int w, int h); /* 1 if new data; logical pixels; bit0 left, bit1 right */
 int  os_key_poll(u16 *scan, CHAR16 *c);                    /* non-blocking key read */
 u32  os_ms(void);                                          /* milliseconds, monotonic */

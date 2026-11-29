@@ -49,6 +49,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Mouse did not move: firmware has no driver for the VirtualBox USB tablet (HID without boot protocol); kernel now reads it via EFI_USB_IO async interrupt transfer | done (VM: move, click, double-click) | `apps/probe` shows the USB devices and raw reports |
 | Ghost second pointer image seen after a window closed under the pointer (cursor sprite not restored?) | next | seen in VM screenshot after double-clicking a system box |
 | Keyboard close/move for client windows (Alt+F4, Alt+Space system menu): Calculator can only be closed with the mouse today | next | found in VM test of GUI v1 |
+| Mouse for full-screen games: kernel-served tablet via services v3 `pointer` | done (VM: Minesweeper; Realms uses the same code) | Doom has no mouse code |
 | Realms, Minesweeper, Doom as exclusive-surface clients instead of `run_console` | later | |
 | Interruptible Terminal commands; kill stragglers at session end | later | |
 | Windows larger than 640x400 logical; client system menu | later | |

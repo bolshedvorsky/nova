@@ -6,6 +6,7 @@
  *   time  : the ARM generic timer
  * Quit clears the text console and returns EFI_SUCCESS so Nova's shell comes back.
  */
+#include <nova/pointer.h>
 #include "platform.h"
 
 typedef unsigned long long u64; typedef unsigned int u32; typedef unsigned short u16; typedef unsigned char u8;
@@ -61,6 +62,7 @@ static EFI_SYSTEM_TABLE *ST;
 static EFI_GOP *gop; static AbsPtr *absp; static RelPtr *relp;
 static u32 *scaled; static int scale = 1; static u64 org_x, org_y; static int swap_rb;
 static int px = SCR_W / 2, py = SCR_H / 2, buttons;
+static void *tab_locate;                        /* LocateProtocol, to reach the kernel's tablet (nova/pointer.h) */
 
 unsigned plat_ms(void) {
     u64 c, f; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(c)); __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
@@ -81,7 +83,12 @@ void plat_poll(Input *in) {
     in->nkeys = 0;
     EFI_INPUT_KEY k;
     while (in->nkeys < MAXKEYS && ST->cin->ReadKeyStroke(ST->cin, &k) == 0) { int c = map_scan(k.ScanCode, k.Unicode); if (c) in->keys[in->nkeys++] = c; }
-    if (absp) {
+    unsigned tx, ty, tb;
+    if (nova_tablet(tab_locate, &tx, &ty, &tb)) {              /* the kernel-driven USB tablet: whole-screen 0..32767 */
+        long sx = (long)((u64)tx * gop->Mode->Info->HRes / 0x8000), sy = (long)((u64)ty * gop->Mode->Info->VRes / 0x8000);
+        px = (int)((sx - (long)org_x) / scale); py = (int)((sy - (long)org_y) / scale);
+        buttons = (int)(tb & 3);
+    } else if (absp) {
         AbsState s;
         if (absp->GetState(absp, &s) == 0) {
             u64 rx = absp->Mode->maxx - absp->Mode->minx + 1, ry = absp->Mode->maxy - absp->Mode->miny + 1;
@@ -126,6 +133,7 @@ EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     int sx = (int)(hr / SCR_W), sy = (int)(vr / SCR_H); scale = sx < sy ? sx : sy; if (scale < 1) scale = 1;
     org_x = (hr - (u32)(SCR_W * scale)) / 2; org_y = (vr - (u32)(SCR_H * scale)) / 2;
     if (scale > 1) { if (((PoolFn)st->bs->fn[BS_ALLOCATE_POOL])(2, (u64)SCR_W * scale * SCR_H * scale * 4, (void **)&scaled) || !scaled) scale = 1; }
+    tab_locate = (void *)loc;
     if (loc(&APP_GUID, 0, (void **)&absp) || !absp) absp = 0;
     if (loc(&SPP_GUID, 0, (void **)&relp) || !relp) relp = 0;
     if (absp) absp->Reset(absp, 0);

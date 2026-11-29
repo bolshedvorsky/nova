@@ -135,11 +135,14 @@ static int svc_spawn(const char *path, const char *cmdline, const char *cwd, con
     return j.ran ? 0 : -E_NOEXEC;
 }
 
+static int svc_pointer(unsigned int *x, unsigned int *y, unsigned int *b) { return os_tablet(x, y, b); }
+
 static NovaServices services = {
     NOVA_SERVICES_VERSION, sizeof(NovaServices),
     svc_get_context, svc_run_command, svc_getcwd, svc_chdir, svc_getenv, svc_setenv, svc_environ,
     svc_rescan, svc_spawn, svc_ms,
     &nova_gui,
+    svc_pointer,
 };
 
 /* The GUI service starts every client program through here (on the client's own task stack). */

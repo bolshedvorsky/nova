@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <nova/uefi.h>
+#include <nova/pointer.h>
 #include "app.h"
 
 typedef struct { u64 x, y, z; u32 act; } AbsState;
@@ -28,6 +29,7 @@ typedef EFI_STATUS (*StallFn)(u64);
 static EFI_GOP *gop; static AbsPtr *absp; static RelPtr *relp;
 static u32 *scaled; static int scale = 1; static u64 org_x, org_y; static int swap_rb;
 static int px = SCR_W / 2, py = SCR_H / 2, buttons;
+static void *tab_locate;                        /* LocateProtocol, to reach the kernel's tablet (nova/pointer.h) */
 static int rel_l, rel_r;
 
 unsigned plat_ms(void) {
@@ -58,7 +60,12 @@ void plat_poll(Input *in) {
     EFI_INPUT_KEY k;
     while (in->nkeys < MAXKEYS && nova_st->cin->ReadKeyStroke(nova_st->cin, &k) == 0) { int c = map_scan(k.ScanCode, k.Unicode); if (c) in->keys[in->nkeys++] = c; }
     int abs_b = 0;
-    if (absp) {
+    unsigned tx, ty, tb;
+    if (nova_tablet(tab_locate, &tx, &ty, &tb)) {              /* the kernel-driven USB tablet: whole-screen 0..32767 */
+        long sx = (long)((u64)tx * gop->Mode->Info->HRes / 0x8000), sy = (long)((u64)ty * gop->Mode->Info->VRes / 0x8000);
+        px = (int)((sx - (long)org_x) / scale); py = (int)((sy - (long)org_y) / scale);
+        abs_b = (int)(tb & 7);
+    } else if (absp) {
         AbsState s;
         if (absp->GetState(absp, &s) == 0) {
             u64 rx = absp->Mode->maxx - absp->Mode->minx + 1, ry = absp->Mode->maxy - absp->Mode->miny + 1;
@@ -112,6 +119,7 @@ int main(int argc, char **argv) {
         scaled = malloc((size_t)SCR_W * scale * SCR_H * scale * 4);
         if (!scaled) { scale = 1; if (swap_rb) { say("winmine: out of memory\n"); return 1; } }
     }
+    tab_locate = (void *)loc;
     if (loc(&APP_GUID, 0, (void **)&absp) || !absp) absp = 0;
     if (loc(&SPP_GUID, 0, (void **)&relp) || !relp) relp = 0;
     if (absp) absp->Reset(absp, 0);
