@@ -42,6 +42,14 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Intrusive list helpers in libc | later | Pintos | threads |
 | Debug malloc: poison freed memory, red zones | later | Pintos | libc malloc |
 
+### GUI
+| Idea | Status | Notes |
+|---|---|---|
+| Keyboard close/move for client windows (Alt+F4, Alt+Space system menu): Calculator can only be closed with the mouse today | next | found in VM test of GUI v1 |
+| Realms, Minesweeper, Doom as exclusive-surface clients instead of `run_console` | later | |
+| Interruptible Terminal commands; kill stragglers at session end | later | |
+| Windows larger than 640x400 logical; client system menu | later | |
+
 ### POSIX
 | Idea | Status |
 |---|---|
