@@ -22,6 +22,10 @@ static mut TABLE: *mut SystemTable = null_mut();
 /// The firmware system table (valid after `start`).
 pub fn system_table() -> &'static SystemTable { unsafe { &*TABLE } }
 fn boot() -> &'static BootServices { unsafe { &*system_table().boot_services } }
+/// The firmware boot services (valid after `start`).
+pub fn boot_services() -> &'static BootServices { boot() }
+
+pub mod fs;
 
 // ---------------------------------------------------------------- allocator (firmware pool, 8-byte aligned)
 struct PoolAlloc;

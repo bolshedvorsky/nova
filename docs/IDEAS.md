@@ -67,7 +67,9 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Idea | Status |
 |---|---|
 | Step 1: workspace, `nova-sys`, `nova-rt`, `rhello` on the VM | done |
-| Step 2: `nova-tui` software console + `nc` in Rust (full-screen file manager) | next |
+| Step 2: `nova-tui` software console, `nova-fs`, `nova-rt::fs`, `rnc` file manager (full screen) | built and host-tested; VM check pending, then rename `rnc` to `nc` and delete `apps/nc` |
+| Software console follow-ups: `nova-gui`-style windows reuse the same font; scrollback; mixed single/double box glyphs; bigger fonts than 5x7 scaled | idea |
+| Share the file API with the POSIX layer (one `Fs` for C and Rust) | idea |
 | Steps 3-6: editors, logview, cc/run, GUI clients and games, kernel, drop libc | later (see docs/RUST.md) |
 
 ### POSIX

@@ -1,0 +1,114 @@
+//! The file API Nova programs in Rust use, as traits, so the same program logic runs on the firmware (`nova-rt::fs`) and
+//! on the Mac against real temp directories (`std_fs::StdFs`, feature `std`, used by the host tests).
+//!
+//! Paths are `/`-separated strings, absolute ("/apps/edit.efi") or relative to the program's current directory.
+//! Names are case-insensitive, like the FAT volume Nova lives on.
+#![cfg_attr(not(feature = "std"), no_std)]
+extern crate alloc;
+
+pub mod path;
+#[cfg(feature = "std")]
+pub mod std_fs;
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FsError { NotFound, Exists, NotEmpty, NotDir, IsDir, Denied, NoSpace, Invalid, TooLong, Io, Unsupported }
+pub type Result<T> = core::result::Result<T, FsError>;
+
+/// A timestamp as the firmware reports it (no time zone handling).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Time { pub year: u16, pub month: u8, pub day: u8, pub hour: u8, pub min: u8, pub sec: u8 }
+
+/// EFI_FILE attribute bits (also used by the host implementation).
+pub const ATTR_READ_ONLY: u32 = 0x01;
+pub const ATTR_HIDDEN: u32 = 0x02;
+pub const ATTR_SYSTEM: u32 = 0x04;
+pub const ATTR_DIRECTORY: u32 = 0x10;
+pub const ATTR_ARCHIVE: u32 = 0x20;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirEntry { pub name: String, pub is_dir: bool, pub size: u64, pub attr: u32, pub modified: Time }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stat { pub is_dir: bool, pub size: u64, pub modified: Time }
+
+/// How `Fs::open` treats the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenMode {
+    /// existing file, read only
+    Read,
+    /// existing file, read and write, content kept
+    Write,
+    /// created empty when missing, content kept otherwise (like O_CREAT)
+    Create,
+    /// must not exist yet (like O_CREAT|O_EXCL): never overwrites
+    CreateNew,
+    /// created, or emptied when it exists (like O_TRUNC)
+    Truncate,
+}
+
+pub type Fd = usize;
+
+pub trait Fs {
+    /// The current directory ("/" when unknown).
+    fn cwd(&self) -> String;
+    fn stat(&mut self, path: &str) -> Result<Stat>;
+    /// The entries of a directory without "." and "..", at most `max` of them, in disk order. Always starts at the
+    /// first entry (a fresh directory handle: UEFI handles keep their read position).
+    fn list(&mut self, path: &str, max: usize) -> Result<Vec<DirEntry>>;
+    fn open(&mut self, path: &str, mode: OpenMode) -> Result<Fd>;
+    fn read(&mut self, fd: Fd, buf: &mut [u8]) -> Result<usize>;
+    fn write(&mut self, fd: Fd, buf: &[u8]) -> Result<usize>;
+    /// Truncate or extend the open file to `len` bytes.
+    fn set_len(&mut self, fd: Fd, len: u64) -> Result<()>;
+    fn close(&mut self, fd: Fd) -> Result<()>;
+    fn remove_file(&mut self, path: &str) -> Result<()>;
+    /// Remove an EMPTY directory (`NotEmpty` otherwise).
+    fn remove_dir(&mut self, path: &str) -> Result<()>;
+    fn create_dir(&mut self, path: &str) -> Result<()>;
+    /// Rename or move (the destination must not exist). May be `Unsupported` for directories on some firmware.
+    fn rename(&mut self, from: &str, to: &str) -> Result<()>;
+    /// Tell the kernel files changed behind its back (services `disk_rescan`). Called after changes.
+    fn rescan(&mut self) {}
+}
+
+/// Starting other programs (through the Nova services protocol on the real system).
+pub trait Spawn {
+    /// Run a program (a path, or a name looked up on PATH) with arguments (argv[0] is added), wait, return its exit status.
+    fn spawn(&mut self, program: &str, args: &[&str], cwd: &str) -> Result<i32>;
+    /// Run a shell command line (`run prog.c`, batch files...) in `cwd`; returns its exit status.
+    fn command(&mut self, line: &str, cwd: &str) -> Result<i32>;
+}
+
+/// Read up to `max` bytes of a file.
+pub fn read_file<F: Fs + ?Sized>(fs: &mut F, path: &str, max: usize) -> Result<Vec<u8>> {
+    let fd = fs.open(path, OpenMode::Read)?;
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    while out.len() < max {
+        let want = (max - out.len()).min(buf.len());
+        match fs.read(fd, &mut buf[..want]) {
+            Ok(0) => break,
+            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Err(e) => { let _ = fs.close(fd); return Err(e); }
+        }
+    }
+    fs.close(fd)?;
+    Ok(out)
+}
+
+/// Write a whole file (created or truncated).
+pub fn write_file<F: Fs + ?Sized>(fs: &mut F, path: &str, data: &[u8]) -> Result<()> {
+    let fd = fs.open(path, OpenMode::Truncate)?;
+    let mut off = 0;
+    while off < data.len() {
+        match fs.write(fd, &data[off..]) {
+            Ok(0) => { let _ = fs.close(fd); return Err(FsError::NoSpace); }
+            Ok(n) => off += n,
+            Err(e) => { let _ = fs.close(fd); return Err(e); }
+        }
+    }
+    fs.close(fd)
+}

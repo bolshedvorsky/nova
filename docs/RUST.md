@@ -2,7 +2,10 @@
 
 Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unknown-uefi`; workspace `rust/` with `nova-sys`,
 `nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
-Next: step 2 (`nova-tui` software console + `nc`). Build with `make rust` (also part of `make everything`).
+**Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
+`nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
+once the VM checklist in [TESTING.md](TESTING.md) passes). Next: step 3. Build with `make rust` (also part of
+`make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
 Nova is already split into separate `.efi` programs that talk to the kernel through the **services protocol**
@@ -24,7 +27,9 @@ then the C is deleted in the same commit.
 |---|---|---|
 | `nova-sys` | UEFI types/protocols, services protocol (all versions), GUI API structs, USB IO | `nova/uefi.h`, `services.h`, `gui.h`, `pointer.h` |
 | `nova-rt` | entry point, panic handler (prints and exits), bump/pool allocator, `print!`, `fs`/`env`/`spawn` wrappers, logging macros | libc crt0 + the parts of libc programs really use |
-| `nova-tui` | **software text console**: any resolution, own font, key queue, colours | `libs/tui` (and fixes "file manager must use the whole screen") |
+| `nova-fs` | `Fs` / `Spawn` traits, path helpers, a std-backed `StdFs` for host tests (feature `std`) | the POSIX calls programs used |
+| `nova-tui` | **software text console**: any resolution, own font, key queue, colours (see [TUI.md](TUI.md)) | `libs/tui` (and fixes "file manager must use the whole screen") |
+| `rnc-core` + `apps/rnc` | the file manager logic (generic over screen, `Fs`, `Spawn`) and the `rnc.efi` program | `apps/nc` (kept until the VM check) |
 | `nova-gui` | GUI client library, widgets | `libs/gui`, `src/gui/gfx.c` drawing |
 | apps (`nc`, `edit`/`nano`, `cc`/`run`, `progman`, `clock`, `calc`, `terminal`, `logview`, `logwin`, games, tests) | one crate each, one `.efi` each | the C apps |
 | `nova-kernel` | boot, shell/DOS layer, RAM store + disk, services, window manager, log ring | `src/` |
@@ -73,6 +78,30 @@ the final name and the C source is deleted in the same commit.
 `rust/nova-sys` (own UEFI + services bindings), `rust/nova-rt` (entry macro `nova_main!`, pool allocator, `print!`, panic handler
 that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `rust/apps/rhello` (20 KB `.efi`).
 Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
+
+## Done: what step 2 built (waiting for the VM check)
+- `nova-tui`: character grid drawn on the GOP framebuffer, glyph scale 1..4 from the screen height (1920x1200 = 160x75 cells of
+  12x16 px, 1280x800 = 106x50, 800x600 = 66x37, 4K = 213x90), own 5x7 font table plus procedural box/block/arrow glyphs,
+  EDK2 palette, shadow grid with one Blt per run of changed cells, inverse-video cursor, `suspend`/`resume` for handing the
+  screen to child programs, restore on exit, firmware text console fallback without GOP. Details in [TUI.md](TUI.md).
+- `nova-fs`: the traits that let one program run on firmware files and on a Mac temp directory.
+- `nova-rt::fs`: `UefiFs` (Simple File System: fresh handle per listing, `\` paths on the wire, create/truncate/delete/rename/mkdir,
+  `disk_rescan` after changes) and `UefiSpawn` (`spawn`, `run_command` of the services protocol, PATH lookup).
+- `rnc`: port of `apps/nc`. Host tests (`rust/rnc-core/tests`) replay all 15 scripted C sessions on real temp directories and
+  compare them with `tests/cases/nc.expected` and `nc_case.expected` **byte for byte** at the same 100x30 screen, plus 20 more
+  scenarios (grid sizes, tree copy/move, `..`, 512 cap, big files, editor round trip, text fallback...).
+- Unsafe code is confined to `nova-sys`, `nova-rt` (`fs`, startup) and `nova-tui::uefi`.
+- Not on the VM yet: the UEFI backends (GOP Blt, ConIn, file protocol, services calls) can only be exercised there.
+
+### Differences from the C `nc` (all deliberate)
+- The panels, lists, viewer and bars scale with the whole grid (the C program capped the width at 200 and used the firmware grid).
+- The selection is clamped to the list on every key (the C program let `sel` go to -1 / n between rebuilds and read outside the
+  array).
+- A name longer than the column is cut and padded with spaces (the C one left a stray `.` where its string terminator was).
+- Non-ASCII characters in names are passed to the console, which draws `?` for glyphs it lacks (C: `.` per byte).
+- Copy/move/delete use the entry data of the directory listing (size, directory flag) instead of a `stat` per entry.
+- `rename` onto an existing name is refused by `StdFs` like on FAT; the case-only rename path therefore also runs on a
+  case-sensitive host (the C `nc_case` tests were skipped there).
 
 ## What the owner needed to do (done)
 Install the toolchain (a few minutes, no sudo):

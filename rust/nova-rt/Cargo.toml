@@ -2,7 +2,8 @@
 name = "nova-rt"
 version = "0.1.0"
 edition = "2021"
-description = "Runtime for Nova programs in Rust: entry, panic handler, allocator, console, arguments, services"
+description = "Runtime for Nova programs in Rust: entry, panic handler, allocator, console, arguments, services, files"
 
 [dependencies]
 nova-sys = { path = "../nova-sys" }
+nova-fs = { path = "../nova-fs" }
