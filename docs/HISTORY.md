@@ -14,9 +14,9 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
-## v0.5.62 - first Rust program on Nova (extra capture)
+## v0.5.64 - first Rust program on Nova (extra capture)
 
-![rust hello](screenshots/v0.5.62-13-rust-hello.png) **`rhello.efi`, written in Rust: argv, heap, services v3, exit 0x2b**
+![rust hello](screenshots/v0.5.64-13-rust-hello.png) **`rhello.efi`, written in Rust: argv, heap, services v3, exit 0x2b**
 
 ---
 

@@ -56,7 +56,7 @@ then the C is deleted in the same commit.
 ## Done: what step 1 proved
 `rust/nova-sys` (own UEFI + services bindings), `rust/nova-rt` (entry macro `nova_main!`, pool allocator, `print!`, panic handler
 that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `rust/apps/rhello` (20 KB `.efi`).
-Screenshot: `docs/screenshots/v0.5.62-13-rust-hello.png`.
+Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 
 ## What the owner needed to do (done)
 Install the toolchain (a few minutes, no sudo):
