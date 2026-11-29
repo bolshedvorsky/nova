@@ -14,6 +14,12 @@ Up/Down recall command history. Examples:
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `autoexec.bat` to run commands at every boot.
 
+## Starting on the desktop
+`make run` boots straight into the desktop: `scripts/make-disk.sh` adds `startup=gui` to `/nova.ini` when the file has no `startup=`
+line, and the kernel runs that command after boot (before the first prompt). When the desktop ends (File > Exit Nova) the shell
+prompt follows. To get the prompt first, set an empty value or `startup=none` in `nova.ini` (it is never overwritten once present);
+any shell command works there, e.g. `startup=nc`.
+
 ## Files and persistence
 Files and directories live on the boot disk (`disk/nova.vdi`, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be

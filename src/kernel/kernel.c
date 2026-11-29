@@ -849,6 +849,26 @@ static void c_command(const char *a) {
     shell_loop(1);
 }
 
+/* nova.ini `startup=<command>`: run after boot (before the first prompt), e.g. `startup=gui` opens the desktop. Empty or
+ * `none` disables it; when the command ends (the desktop's File > Exit) the shell prompt follows as usual. */
+static void run_startup(void) {
+    File *f = fs_find("nova.ini");
+    if (!f || f->isdir || !f->data) return;
+    const char *p = (const char *)f->data, *end = p + f->len;
+    while (p < end) {
+        const char *eol = p; while (eol < end && *eol != '\n' && *eol != '\r') eol++;
+        if (eol - p > 8 && p[0] == 's' && p[1] == 't' && p[2] == 'a' && p[3] == 'r' && p[4] == 't' && p[5] == 'u' && p[6] == 'p' && p[7] == '=') {
+            char cmd[96]; int n = 0;
+            for (const char *v = p + 8; v < eol && n < 94; v++) cmd[n++] = *v;
+            while (n > 0 && (cmd[n - 1] == ' ' || cmd[n - 1] == '\t')) n--;
+            cmd[n] = 0;
+            if (n && !seq(cmd, "none")) { klog_info(KF_SHELL, "startup command: %s", cmd); dos_exec(cmd); }
+            return;
+        }
+        p = eol; while (p < end && (*p == '\n' || *p == '\r')) p++;
+    }
+}
+
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     ST = st;
     self_image = image;
@@ -873,6 +893,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     klog_info(KF_KERNEL, "%d modules, %d commands registered", n_modules, cmd_count());
     services_init();
     if (fs_find("autoexec.bat")) { klog_info(KF_SHELL, "running autoexec.bat"); dos_exec("autoexec.bat"); }
+    run_startup();                                   /* nova.ini startup=gui: `make run` lands on the desktop */
 #ifdef AUTOCMD        /* -DAUTOCMD: run tests/autocmd.inc at boot (headless checks) */
 #include "autocmd.inc"
 #endif

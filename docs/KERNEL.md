@@ -43,7 +43,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 `store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (nova.ini log keys, rotate the previous
 log, install the sink, first flush) -> `tablet::start` -> `display::apply_saved` -> banner -> register commands ("N modules,
 M commands registered") -> `services::install` ("services protocol published (version 4, 152 bytes)") -> `autoexec.bat`
-hook -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
+hook -> nova.ini `startup=<command>` (the C kernel runs it after autoexec; `make run` sets `startup=gui`; the Rust kernel must do the same) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
 
 ## Ownership of global state
 One pattern: `static X: Global<T>` and `X.with(|t| ...)` (a `RefCell` behind an `unsafe impl Sync`; the kernel is single

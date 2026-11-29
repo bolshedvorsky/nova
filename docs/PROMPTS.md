@@ -80,3 +80,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 69 | Let's carry on building the game | (continued the same work) |
 | 68 | Focus on rewriting everything to Rust | phases 3A-3D merged; phase 4 kernel skeleton and Realms sync running; verified rsystest 175/175, rrun, redit/rnano save, rlogview, rgopmodes on the VM |
 | 69 | Is there a way to simulate mouse movement in the VM so I can use my Mac meanwhile? | scripts/vmmouse.py: events injected through VirtualBox's API, Mac cursor untouched |
+| 70 | Make sure the GUI loads when someone runs `make run` | nova.ini `startup=` key run by the kernel after boot; make-disk.sh adds `startup=gui` if absent; verified on the VM (boots into Program Manager) |
+| 71 | Make sure there are tests for all questions and directions I ask, to prevent regressions | requirements traceability + VM regression suite (agent) |

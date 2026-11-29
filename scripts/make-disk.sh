@@ -72,6 +72,12 @@ for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
 if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
   cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi
+# `make run` should land on the desktop: add startup=gui to nova.ini unless the owner already set a startup= line
+# (an empty value or `none` turns it off; the kernel runs the command after boot, the prompt follows when it ends)
+if ! grep -q '^startup=' "$MNT/nova.ini" 2>/dev/null; then
+  if [ -s "$MNT/nova.ini" ] && [ -n "$(tail -c1 "$MNT/nova.ini")" ]; then printf '\n' >> "$MNT/nova.ini"; fi
+  printf 'startup=gui\n' >> "$MNT/nova.ini"
+fi
 sync
 hdiutil detach "$DEV" >/dev/null 2>&1
 
