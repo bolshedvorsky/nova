@@ -4,7 +4,7 @@ Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unk
 `nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
 **Step 2 built and host-tested, waiting for the owner's VM check**: `nova-tui` (software console), `nova-fs` (file API traits),
 `nova-rt::fs` (firmware files) and `rnc` (the file manager in Rust, `rnc.efi`, next to the C `nc.efi`; the swap is a rename
-once the VM checklist in [TESTING.md](TESTING.md) passes). Next: step 3. Build with `make rust` (also part of
+once the VM checklist in [TESTING.md](TESTING.md) passes). **Phase 4 built and host-tested, waiting for the owner's VM check**: the kernel skeleton `nova-kernel` ([KERNEL.md](KERNEL.md); boots beside the C kernel with `KERNEL=rust`). Next: phase 5 (parallel kernel parts). Build with `make rust` (also part of
 `make everything`); host tests with `make test` (or `make rust-test`).
 
 ## Approach: program by program, kernel last (not a big bang)
@@ -52,7 +52,7 @@ Each phase ends with `make test` green, the VM verified, docs/diagrams/screensho
 |---|---|---|
 | 2 (running) | `nova-tui` software console, `nova-rt::fs`, `rnc` | - |
 | 3 | A: editors `edit`/`nano` + `logview`. B: MiniC `cc`/`run` + test programs (`hello`, `probe`, `libctest`, `posixtest` equivalents). C: `nova-gui` client crate + `clock`, `calc`, `terminal`, `progman`, `logwin`. D: games (Realms, Minesweeper) | step 2 merged |
-| 4 | Kernel skeleton crate `nova-kernel` (boot, console, services publishing, klog) booting beside the C kernel | nova-rt |
+| 4 (built, VM check pending) | Kernel skeleton crate `nova-kernel` (boot, console, services publishing, klog, tablet, exec, minimal shell) booting beside the C kernel: [KERNEL.md](KERNEL.md) | nova-rt |
 | 5 | Kernel parts in parallel: shell/DOS layer + command registry; RAM file store + disk + rescan; GUI service (window manager, compositor, coroutine tasks); display/input (tablet, modes) | skeleton |
 | 6 | Swap `BOOTAA64.EFI` to the Rust kernel, delete C kernel, libc, libs/tui/gui; release `v2` | all |
 
