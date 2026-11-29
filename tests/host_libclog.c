@@ -27,6 +27,8 @@ static int f_read(unsigned long long cur, NovaLogEntry *b, unsigned max, unsigne
 }
 static int f_get(const char *fac) { return fac && !strcmp(fac, "disk") ? 4 : 3; }
 static int f_set(const char *fac, int lvl) { return fac && !strcmp(fac, "bad") ? -22 : lvl; }
+static int cleared;
+static void f_clear(void) { cleared++; }
 static const char *f_facility(unsigned i) { static const char *n[] = { "kernel", "disk" }; return i < 2 ? n[i] : NULL; }
 
 static int fails;
@@ -40,7 +42,7 @@ static void expect(int level, const char *msg) {
 
 int main(void) {
     fake.version = NOVA_SERVICES_VERSION; fake.size = sizeof fake;
-    fake.log_write = f_write; fake.log_read = f_read; fake.log_get_level = f_get; fake.log_set_level = f_set; fake.log_facility = f_facility;
+    fake.log_write = f_write; fake.log_read = f_read; fake.log_get_level = f_get; fake.log_set_level = f_set; fake.log_facility = f_facility; fake.log_clear = f_clear;
     use_fake = 1;
 
     nova_log("disk", NOVA_LOG_WARNING, "slow write: %d ms", 250);
@@ -88,13 +90,14 @@ int main(void) {
     CHECK(!strcmp(nova_log_facility(1), "disk") && nova_log_facility(5) == NULL);
     CHECK(nova_log_get_level("disk") == 4 && nova_log_get_level(NULL) == 3);
     CHECK(nova_log_set_level("app", 2) == 2 && nova_log_set_level("bad", 2) == -22);
+    CHECK(nova_log_clear() == 0 && cleared == 1);
     CHECK(!strcmp(nova_log_level_name(0), "critical") && !strcmp(nova_log_level_name(5), "verbose") && !strcmp(nova_log_level_name(9), "?"));
     CHECK(nova_log_level_letter(2) == 'W' && nova_log_level_letter(-1) == '?');
 
     /* an older kernel: a table that ends before the log functions */
     fake.size = (unsigned)offsetof(NovaServices, log_write);
     writes = 0; NLOG_ERROR("nobody hears this"); syslog(LOG_ERR, "nor this"); CHECK(writes == 0);
-    CHECK(nova_log_read(0, e, 2, &next) == -38 && nova_log_facility(0) == NULL && nova_log_get_level("disk") == -38 && nova_log_set_level("disk", 1) == -38);
+    CHECK(nova_log_read(0, e, 2, &next) == -38 && nova_log_facility(0) == NULL && nova_log_get_level("disk") == -38 && nova_log_set_level("disk", 1) == -38 && nova_log_clear() == -38);
     /* and no services at all (a program run by another loader) */
     use_fake = 0; NLOG_ERROR("x"); CHECK(writes == 0 && nova_log_read(0, e, 1, &next) == -38);
 

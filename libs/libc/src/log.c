@@ -103,6 +103,12 @@ int nova_log_set_level(const char *facility, int level) {
     NovaServices *s = log_services(offsetof(NovaServices, log_set_level), sizeof s->log_set_level);
     return s && s->log_set_level ? s->log_set_level(facility, level) : -NOSYS;
 }
+int nova_log_clear(void) {
+    NovaServices *s = log_services(offsetof(NovaServices, log_clear), sizeof s->log_clear);
+    if (!s || !s->log_clear) return -NOSYS;
+    s->log_clear();
+    return 0;
+}
 const char *nova_log_level_name(int l) {
     static const char *const n[NOVA_LOG_LEVELS] = { "critical", "error", "warning", "info", "debug", "verbose" };
     return l >= 0 && l < NOVA_LOG_LEVELS ? n[l] : "?";

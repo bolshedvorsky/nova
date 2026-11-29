@@ -99,12 +99,14 @@ typedef struct NovaServices {
      *   entries overwritten before they were read are skipped (the first seq returned shows the gap). Returns the count.
      * log_get_level / log_set_level: the threshold of a facility; NULL, "" or "default" is the global default, "all" (set
      *   only) sets the default and clears every facility's own setting. Get returns the level or -EINVAL.
-     * log_facility: name of facility number i, NULL past the last (facility ids are the entries' `facility` field). */
+     * log_facility: name of facility number i, NULL past the last (facility ids are the entries' `facility` field).
+     * log_clear: forget every entry written so far (cursors stay valid; the sequence numbers go on). */
     int (*log_write)(const char *facility, int level, const char *msg);
     int (*log_read)(unsigned long long cursor, NovaLogEntry *buf, unsigned int max, unsigned long long *next);
     int (*log_get_level)(const char *facility);
     int (*log_set_level)(const char *facility, int level);
     const char *(*log_facility)(unsigned int index);
+    void (*log_clear)(void);
 } NovaServices;
 
 #endif

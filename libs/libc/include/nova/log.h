@@ -37,6 +37,7 @@ int         nova_log_read(unsigned long long cursor, NovaLogEntry *buf, unsigned
 const char *nova_log_facility(unsigned index);            /* name of facility `index` (the entries' `facility` field); NULL past the end */
 int         nova_log_get_level(const char *facility);     /* NULL = the default; the level, or -EINVAL */
 int         nova_log_set_level(const char *facility, int level);   /* "all" = default and clear every facility's own setting */
+int         nova_log_clear(void);                         /* forget every entry; 0, or -ENOSYS */
 const char *nova_log_level_name(int level);               /* "critical" .. "verbose" */
 char        nova_log_level_letter(int level);             /* 'C' 'E' 'W' 'I' 'D' 'V' */
 #endif

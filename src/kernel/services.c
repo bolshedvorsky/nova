@@ -181,6 +181,7 @@ static int svc_log_set_level(const char *facility, int level) {
     return t == -3 || !klog_set_level(t, level) ? -E_INVAL : 0;
 }
 static const char *svc_log_facility(unsigned i) { return klog_fac_name((int)i); }
+static void svc_log_clear(void) { klog_clear(); }
 
 static NovaServices services = {
     NOVA_SERVICES_VERSION, sizeof(NovaServices),
@@ -188,7 +189,7 @@ static NovaServices services = {
     svc_rescan, svc_spawn, svc_ms,
     &nova_gui,
     svc_pointer,
-    svc_log_write, svc_log_read, svc_log_get_level, svc_log_set_level, svc_log_facility,
+    svc_log_write, svc_log_read, svc_log_get_level, svc_log_set_level, svc_log_facility, svc_log_clear,
 };
 
 /* The GUI service starts every client program through here (on the client's own task stack). */

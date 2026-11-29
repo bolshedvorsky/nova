@@ -140,9 +140,9 @@ $(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/l
 # runner: two tiny mains around apps/cc/ccmain.c + the compiler core apps/cc/cc.c).
 TUI       := $(BUILD)/tui/tui.a
 TUI_HDRS  := $(wildcard libs/tui/*.h)
-APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc -Iapps/cc
+APP_INC   := -Ilibs/tui -Iapps/edit -Iapps/nc -Iapps/cc -Iapps/logview -Ilibs/logmodel
 APP_HDRS  := $(wildcard apps/*/*.h)
-APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi $(BUILD)/apps/cc.efi $(BUILD)/apps/run.efi
+APP_EFIS  := $(BUILD)/apps/edit.efi $(BUILD)/apps/nano.efi $(BUILD)/apps/nc.efi $(BUILD)/apps/cc.efi $(BUILD)/apps/run.efi $(BUILD)/apps/logview.efi
 
 .PHONY: tui apps
 tui: $(TUI)
@@ -166,6 +166,11 @@ $(BUILD)/apps/edit.efi: $(BUILD)/apps/edit/main_edit.o $(BUILD)/apps/edit/edit.o
 $(BUILD)/apps/nano.efi: $(BUILD)/apps/edit/main_nano.o $(BUILD)/apps/edit/edit.o $(TUI) $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/nc.efi: $(BUILD)/apps/nc/main.o $(BUILD)/apps/nc/nc.o $(TUI) $(LIBC)
+	$(LLD) $(LDFLAGS) /out:$@ $^
+$(BUILD)/logmodel/logmodel.o: libs/logmodel/logmodel.c libs/logmodel/logmodel.h $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(LIBC_CFLAGS) -c $< -o $@
+$(BUILD)/apps/logview.efi: $(BUILD)/apps/logview/main.o $(BUILD)/apps/logview/logview.o $(BUILD)/logmodel/logmodel.o $(TUI) $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $^
 $(BUILD)/apps/cc.efi: $(BUILD)/apps/cc/main_cc.o $(BUILD)/apps/cc/ccmain.o $(BUILD)/apps/cc/cc.o $(TUI) $(LIBC)
 	$(LLD) $(LDFLAGS) /out:$@ $^
@@ -193,6 +198,9 @@ test-apps:
 	@bash tests/run_nc_tests.sh main | diff - tests/cases/nc.expected && echo "nc (panels, copy/move/delete trees through POSIX calls; real files): OK"
 	$(HOSTAPP) -o $(BUILD)/hostcc tests/host_cc.c tests/host_tui.c apps/cc/ccmain.c apps/cc/cc.c
 	@bash tests/run_cc_tests.sh | diff - tests/cases/cc.expected && echo "cc, run (real files, exit status, errors, keyboard input; compiler cases a-e): OK"
+	$(HOSTAPP) -Dusleep=host_usleep -c apps/logview/logview.c -o $(BUILD)/hostapps/logview.o
+	$(HOSTAPP) -o $(BUILD)/hostlogview tests/host_logview.c tests/host_tui.c $(BUILD)/hostapps/logview.o libs/logmodel/logmodel.c
+	@bash tests/run_logview_tests.sh | diff - tests/cases/logview.expected && echo "logview (scroll, follow, level/facility filters, search, clear): OK"
 	@bash tests/run_applog_tests.sh | diff - tests/cases/applog.expected && echo "applications write to the kernel log (cc, run, edit, nc): OK"
 	@T=$$(mktemp -d /tmp/novacase.XXXXXX); touch $$T/Aa; \
 	 if [ -e $$T/aa ]; then rm -rf $$T; \
