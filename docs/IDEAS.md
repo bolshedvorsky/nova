@@ -80,6 +80,11 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | MiniC ideas: a compile-to-`.efi` backend sharing `rcc-core`'s parser; function pointers; real `char` arrays (packed bytes) | idea |
 | Steps 3-6: editors, logview, cc/run, GUI clients and games, kernel, drop libc | later (see docs/RUST.md) |
 
+### Known issues
+| Issue | Notes |
+|---|---|
+| C Realms `make test-realms`: 1 of 129 checks fails on main ("AI researches upgrades", test_sim.c ~line 268): the AI does not research in that window; the Rust port reproduces the behaviour and pins the same value | from the tech-tree commit e8f3d0f; decide whether to tune the AI or the test (in Rust, after the swap) |
+
 ### POSIX
 | Idea | Status |
 |---|---|
