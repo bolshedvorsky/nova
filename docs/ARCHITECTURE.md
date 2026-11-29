@@ -159,11 +159,41 @@ flowchart TB
   P2["POSIX Tier 2: pthreads, signals at yield points, alarm, blocking select/poll"]
   P3["POSIX Tier 3: sh + core utilities as programs"]
   G["GUI service v2: exclusive surfaces, windowed apps incl. games"]
-  C["Own software text console at any resolution"]
+  C["Own software text console at any resolution (built in Rust: nova-tui, see section 8)"]
   K2 --> T --> P2 --> P3
   T --> G
   G --> C
 ```
+
+## 8. Rust crates and the software console (step 2, host-tested; VM check pending)
+
+```mermaid
+flowchart TB
+  subgraph prog["rnc.efi (apps/rnc)"]
+    core["rnc-core: panels, viewer, copy/move/delete<br/>generic over Console, Fs, Spawn"]
+  end
+  tui["nova-tui: Console (cell grid, shadow grid, colours, keys)"]
+  fsa["nova-fs: Fs and Spawn traits, path helpers"]
+  rt["nova-rt: entry, allocator, print!, UefiFs, UefiSpawn"]
+  sys["nova-sys: UEFI + services protocol structs"]
+  gop[("GOP framebuffer<br/>Blt of changed cells")]
+  conin[("ConIn: ReadKeyStroke")]
+  sfs[("Simple File System<br/>fresh handle per listing")]
+  svc[("Nova services:<br/>spawn, run_command, disk_rescan")]
+  core --> tui & fsa
+  tui -->|"UefiPlatform"| rt
+  rt --> fsa
+  rt --> sys
+  tui -.->|"Platform trait"| gop & conin
+  rt --> sfs & svc
+  host["host tests: MemPlatform (fake screen, scripted keys) + StdFs (real temp dirs)"]
+  host -.-> core
+```
+
+`Console` keeps the characters it wants on screen and the characters it last drew; `flush` renders only the changed runs of
+cells into pixel buffers and Blts them, so the file manager fills a 1920x1200 or 4K screen without a full-screen redraw per
+key. Child programs (the editor, `.efi` files) get the screen back through `suspend()` and the grid is repainted after
+`resume()`. Details in [TUI.md](TUI.md).
 
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.

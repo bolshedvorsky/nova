@@ -36,6 +36,28 @@ Notes: the mouse needs the USB tablet (configured by `scripts/run-vbox.sh`); the
 appear after a reboot because Nova rescans the disk at boot (the services layer in POSIX Tier 1 will remove that).
 If something fails, note the command and what you saw; that is enough to debug.
 
+## Rust file manager (`rnc`) on the VM
+Host tests (`make test`) replay the C file manager's scripted sessions on the Rust port; the GOP drawing, ConIn, the firmware
+file protocol and the services calls can only be checked here. `rnc` is installed to `/apps` by `scripts/make-disk.sh`
+(power the VM off first). The C `nc` stays available for comparison.
+1. `mode 1920x1200`, then `rnc`: the panels fill the **whole** screen (160x75 characters, no black border at the right or
+   bottom); text is the small 5x7 font at 2x. Try `mode 1280x800` (106x50) and, if offered, a 4K mode (3x glyphs).
+2. Keys as in `nc`: Up/Down/PgUp/PgDn/Home/End, Tab, Enter on a directory and on `..`, Backspace goes up; `p` preview in the
+   other panel; F1 help; F3 viewer (scroll with arrows/PgDn/End, Esc closes); F10 or Esc quits.
+3. Moving the selection bar and scrolling feel instant (only changed cells are redrawn); no flicker.
+4. F7 make a directory, F2 new file (the editor opens on it: F2 saves, Esc exits and returns to a repainted `rnc`), F4 edit
+   an existing file, save, come back and check the size in the panel.
+5. F5 copy a whole directory tree to the other panel's directory (give it a different name by editing the destination: the
+   prompt is prefilled with the other panel's path), check files and sizes; F6 move a tree; copying onto an existing name,
+   a directory into itself, and deleting a non-empty directory are refused with the same messages as `nc`.
+6. F9 on a `.c` file and Enter on an `.efi` file show "Running ..." on the plain console, the exit status, "Press any key",
+   then the file manager is back, repainted.
+7. Names in other letter case: rename `Notes` to `NOTES` (F6) works; opening `rnc SRC` finds `src`.
+8. Quit with F10: the **shell prompt returns cleanly** (blank screen, visible text cursor, normal colours, typing works).
+   Run `rnc` again afterwards, and `rnc /apps`.
+9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
+10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
+
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
 change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:
