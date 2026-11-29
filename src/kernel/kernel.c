@@ -6,7 +6,6 @@
  */
 
 #include "os.h"
-#include "cc.h"
 #include "fs.h"
 #include "cmd.h"
 #include "efi_file.h"

@@ -8,10 +8,12 @@
  *
  * Single pass recursive descent, emitting bytecode directly.
  */
-#include "os.h"
 #include "cc.h"
 
+/* The compiler core is freestanding: no OS headers, all console I/O goes through the hooks declared in cc.h. */
 typedef long long i64;
+typedef unsigned long long u64;
+typedef unsigned char u8;
 
 #define MAXCODE 32768
 #define MEMSZ   262144
@@ -691,9 +693,9 @@ int cc_compile(const char *src) {
         else code[0].a = fns[mi].addr;
     }
     if (err) {
-        os_color(0x0C);
-        puts_("error: line "); putnum(errline); puts_(": "); puts_(errmsg); putc16('\n');
-        os_reset_color();
+        cc_color(0x0C);
+        cc_puts("error: line "); cc_putnum(errline); cc_puts(": "); cc_puts(errmsg); cc_putc('\n');
+        cc_color(-1);
         return 1;
     }
     return 0;
@@ -703,12 +705,12 @@ int cc_compile(const char *src) {
 /* Output one printf field: `n` characters from `ch` (each in its own slot), optional '-' sign, padded to `width`. */
 static i64 out_field(const i64 *ch, i64 n, int neg, i64 width, int left, int zero) {
     i64 cnt = 0, pad = width > n + neg ? width - n - neg : 0;
-    if (!left && !zero) for (i64 i = 0; i < pad; i++) { putc16(' '); cnt++; }
-    if (neg) { putc16('-'); cnt++; }
-    if (!left && zero) for (i64 i = 0; i < pad; i++) { putc16('0'); cnt++; }
-    for (i64 i = 0; i < n; i++) putc16((CHAR16)ch[i]);
+    if (!left && !zero) for (i64 i = 0; i < pad; i++) { cc_putc(' '); cnt++; }
+    if (neg) { cc_putc('-'); cnt++; }
+    if (!left && zero) for (i64 i = 0; i < pad; i++) { cc_putc('0'); cnt++; }
+    for (i64 i = 0; i < n; i++) cc_putc((int)ch[i]);
     cnt += n;
-    if (left) for (i64 i = 0; i < pad; i++) { putc16(' '); cnt++; }
+    if (left) for (i64 i = 0; i < pad; i++) { cc_putc(' '); cnt++; }
     return cnt;
 }
 
@@ -717,7 +719,7 @@ static i64 out_field(const i64 *ch, i64 n, int neg, i64 width, int left, int zer
 static i64 vm_printf(i64 fmt, const i64 *args, int nargs) {
     i64 count = 0; int ai = 0;
     for (i64 a = fmt; a >= 0 && a < MEMSZ && mem[a]; a++) {
-        if (mem[a] != '%') { putc16((CHAR16)mem[a]); count++; continue; }
+        if (mem[a] != '%') { cc_putc((int)mem[a]); count++; continue; }
         a++;
         if (a >= MEMSZ || !mem[a]) break;
         int left = 0, zero = 0; i64 width = 0;
@@ -740,8 +742,8 @@ static i64 vm_printf(i64 fmt, const i64 *args, int nargs) {
             i64 len = 0;
             while (v >= 0 && v + len < MEMSZ && mem[v + len]) len++;
             count += out_field(v >= 0 && v < MEMSZ ? &mem[v] : digs, v >= 0 && v < MEMSZ ? len : 0, 0, width, left, 0);
-        } else if (conv == '%') { putc16('%'); count++; }
-        else { putc16('%'); putc16((CHAR16)conv); count += 2; }
+        } else if (conv == '%') { cc_putc('%'); count++; }
+        else { cc_putc('%'); cc_putc((int)conv); count += 2; }
     }
     return count;
 }
@@ -750,7 +752,7 @@ long long cc_run(void) {
     i64 sp = nglobals, fp = nglobals; int pc = 0; u64 steps = 0;
     const char *fault = 0;
     for (;;) {
-        if ((++steps & 0xFFFF) == 0 && os_interrupted()) { fault = "interrupted"; break; }
+        if ((++steps & 0xFFFF) == 0 && cc_interrupted()) { fault = "interrupted"; break; }
         if (sp + 8 >= MEMSZ) { fault = "stack overflow"; break; }
         const Ins *i = &code[pc++];
         switch (i->op) {
@@ -798,13 +800,13 @@ long long cc_run(void) {
         }
         case O_PRINT: {
             i64 v = mem[sp - 1];
-            if (v < 0) { putc16('-'); putnum((u64)0 - (u64)v); } else putnum((u64)v);
-            putc16('\n'); mem[sp - 1] = 0; break;
+            if (v < 0) { cc_putc('-'); cc_putnum((u64)0 - (u64)v); } else cc_putnum((u64)v);
+            cc_putc('\n'); mem[sp - 1] = 0; break;
         }
-        case O_PUTC:   putc16((CHAR16)mem[sp - 1]); mem[sp - 1] = 0; break;
+        case O_PUTC:   cc_putc((int)mem[sp - 1]); mem[sp - 1] = 0; break;
         case O_PRINTS: {                       /* pop address, print NUL-terminated string from VM memory */
             i64 a = mem[sp - 1];
-            while (a >= 0 && a < MEMSZ && mem[a]) { putc16((CHAR16)mem[a]); a++; }
+            while (a >= 0 && a < MEMSZ && mem[a]) { cc_putc((int)mem[a]); a++; }
             mem[sp - 1] = 0; break;
         }
         case O_PRINTF: {                         /* operands on the stack: fmt, arg1 .. argN-1 */
@@ -812,12 +814,12 @@ long long cc_run(void) {
             i64 cnt = vm_printf(mem[base], &mem[base + 1], n - 1);
             sp = base; mem[sp++] = cnt; break;
         }
-        case O_GETC: { i64 c = os_getchar(); putc16((CHAR16)c); mem[sp++] = c; break; }
+        case O_GETC: { i64 c = cc_getchar(); cc_putc((int)c); mem[sp++] = c; break; }
         case O_HALT: return mem[sp - 1];
         default: fault = "corrupt bytecode"; goto done;
         }
     }
 done:
-    os_color(0x0C); puts_("runtime error: "); puts_(fault); putc16('\n'); os_reset_color();
+    cc_color(0x0C); cc_puts("runtime error: "); cc_puts(fault); cc_putc('\n'); cc_color(-1);
     return -1;
 }

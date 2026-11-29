@@ -34,7 +34,6 @@ void modules_init(void);
 /* module init functions */
 void kernel_init(void);
 void dos_init(void);
-void cc_cmds_init(void);
 void display_init(void);
 void exec_init(void);
 void gui_init(void);

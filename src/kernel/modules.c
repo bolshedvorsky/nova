@@ -5,7 +5,6 @@
 const Module modules[] = {
     { "core", "kernel built-ins: help, ed, color, calc, system control", kernel_init },
     { "dos",  "DOS-style tools, pipes, redirection, batch files",         dos_init    },
-    { "cc",   "MiniC compiler: cc, run",                                  cc_cmds_init },
     { "exec", "run native ARM64 programs (.efi)",                         exec_init   },
     { "display", "screen resolution: mode",                              display_init },
     { "gui",  "Program Manager desktop (mouse + keyboard)",             gui_init    },

@@ -9,6 +9,7 @@ Hello World!
  Volume in drive A is NOVA
  Directory of /
 
+apps                         <DIR>
 big.txt                     120000
 fib.c                          105
 hello.c                         53
@@ -17,7 +18,7 @@ loop.bat                       106
 notes.txt                       22
 tool.efi                        17
         7 file(s)   5120303 bytes
-        0 dir(s)
+        1 dir(s)
 > dir *.c
  Volume in drive A is NOVA
  Directory of /
@@ -46,11 +47,11 @@ Apple
  Volume in drive A is NOVA
  Directory of /
 
-all.c                     big.txt                   fib.c                     
-hello.c                   huge.efi                  loop.bat                  
-notes.txt                 tool.efi                  
+apps                      all.c                     big.txt                   
+fib.c                     hello.c                   huge.efi                  
+loop.bat                  notes.txt                 tool.efi                  
         8 file(s)   5120461 bytes
-        0 dir(s)
+        1 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
 Comparing files hello.c and joined.c
@@ -79,17 +80,17 @@ N is aa
 finished X
 > hello
 Hello!
-[exit 7]
+[exit 0x7]
 > fib
 55
-[exit 0]
+[exit 0x0]
 > date
 Current date is Sat 2026-11-28
 > chkdsk
  Nova disk status
 
-   5120461 bytes in 8 file(s) and 0 dir(s)
-       504 entries free of 512
+   5120467 bytes in 9 file(s) and 1 dir(s)
+       502 entries free of 512
     262144 bytes max per file
 > type joined.c | more
 int main() {
@@ -119,6 +120,8 @@ main.c                          53
         1 dir(s)
 > tree /
 /
++-- apps/
+|   `-- run.efi
 +-- src/
 |   +-- lib/
 |   |   `-- notes.txt
@@ -157,6 +160,8 @@ pear
 > xcopy src backup
 > tree
 /
++-- apps/
+|   `-- run.efi
 +-- backup/
 |   +-- lib/
 |   +-- app.c
@@ -184,7 +189,7 @@ All files matching src/*.c will be deleted! Are you sure (Y/N)? y
 /
 > fib
 55
-[exit 0]
+[exit 0x0]
 > cd /src
 > cd \
 > xcopy src src/lib/inside
@@ -228,10 +233,10 @@ Cannot create directory (exists, bad path or disk full) - src
 > echo int main() { prints("in subdir\n"); return 0; } > src/hi.c
 > src/hi
 in subdir
-[exit 0]
+[exit 0x0]
 > src\hi
 in subdir
-[exit 0]
+[exit 0x0]
 > dir/w src
  Volume in drive A is NOVA
  Directory of /src
@@ -278,7 +283,6 @@ big2.txt                    120000
 [exit 0x0]
 > exec nothere
 no such program
-> md apps
 > copy tool.efi apps
         1 file(s) copied
 > apps/tool gamma

@@ -723,7 +723,14 @@ static void exec_cmd(char *cmdline) {
     char pn[32]; scpy(pn, cmd, 28);
     File *pf = (n > 2 && cmd[n - 2] == '.' && cmd[n - 1] == 'c') ? ffind(pn) : NULL;
     if (!pf) { int l = slen(pn); pn[l] = '.'; pn[l + 1] = 'c'; pn[l + 2] = 0; pf = ffind(pn); }
-    if (pf) { const Command *r = cmd_find("run"); if (r) { r->fn(pf->name); return; } }
+    /* The MiniC runner is a program like any other (/apps/run.efi): rewrite "name" to "run /name.c args" and let the
+     * program lookup below find it (current directory first, then the PATH). */
+    char runargs[LINE];
+    if (pf) {
+        int k = 0; runargs[k++] = '/'; scpy(runargs + k, pf->name, LINE - 2); k = slen(runargs);
+        if (*args && k < LINE - 2) { runargs[k++] = ' '; scpy(runargs + k, args, LINE - k); }
+        scpy(cmd, "run", 32); n = 3; args = runargs;
+    }
 
     /* native program?  "name" or "name.efi" */
     char en[32]; scpy(en, cmd, 28);

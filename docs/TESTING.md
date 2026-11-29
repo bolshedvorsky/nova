@@ -8,7 +8,7 @@
 
 If the VM is already running, power it off first (`VBoxManage controlvm Nova poweroff`). `FRESH=1 make disk` wipes
 the disk and starts clean. Click inside the VM window to give it the keyboard (right Command releases it).
-Automated checks on the Mac (no VM needed): `make test` (must exit 0; `make test-apps` runs only the editor/nc sessions on real files in temp directories), `make test-realms`.
+Automated checks on the Mac (no VM needed): `make test` (must exit 0; `make test-apps` runs only the editor/nc/cc sessions on real files in temp directories), `make test-realms`.
 
 ## 2. Checklist inside the VM (type at the `nova:/>` prompt)
 | What | Command | Expect |
@@ -16,7 +16,7 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0; `make test
 | Shell / DOS tools | `help`, `dir`, `tree`, `type hello.c \| find main`, `echo hi > a.txt`, `copy a.txt b.txt`, `md x`, `cd x` | commands work, prompt shows the directory |
 | Editors (programs `/apps/nano.efi`, `/apps/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
 | File manager (program `/apps/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
-| MiniC | `run fib.c`, `run structs.c`, `strings.c` | printed output |
+| MiniC (programs `/apps/cc.efi`, `/apps/run.efi`) | `run fib.c`, `run structs.c`, `strings.c` (by name), `hello.c`, `cc fib.c` (`ok: N instructions`), a file with a syntax error (`error: line N: ...`); from nc (Enter on a `.c`, F9) and from the desktop (C Hello, Fibonacci icons); Ctrl-C stops `while(1){}` | printed output, then `[exit 0x..]` (the program's `main` result in hex) |
 | Desktop | `gui` | Program Manager; **try the mouse**: click, double-click an icon, drag a title bar, open menus; open Clock/Calculator |
 | C library | `apps/libctest` | `212 checks, 0 failed: ALL PASS` |
 | POSIX layer | `apps/posixtest` (run it twice) | `282 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |

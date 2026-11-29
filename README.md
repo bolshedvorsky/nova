@@ -20,19 +20,20 @@ compiler and a Norton-Commander-style file manager. Runs in VirtualBox 7.x on Ap
     src/fs/       file/directory store (paths, cwd, copy/move trees), mirrored to the boot disk
     src/shell/    "dos" module: dir type copy ren del more find sort wc hex fc set ..., pipes (|),
                   redirection (> >>), %VAR% expansion, batch files
-    src/lang/     MiniC compiler + VM (cc.c) and its "cc" module commands (cccmd.c)
     src/apps/     "exec" module: run native programs (`exec`, and typing a program's name)
     src/gui/      "gui" module: Program Manager desktop (gui.c) on a small 2D layer (gfx.c)
-    apps/         standalone programs: `edit`, `nano` (apps/edit) and `nc` (apps/nc), built to `/apps/*.efi`
+    apps/         standalone programs: `edit`, `nano` (apps/edit), `nc` (apps/nc), `cc` and `run` (apps/cc: the MiniC
+                  compiler + VM), built to `/apps/*.efi`
     libs/         libc (the C library + POSIX layer) and tui (screen/keyboard layer of the text-mode programs)
     tests/        host-side tests (`make test`) with fake console / keyboard
     scripts/      VirtualBox disk + VM helpers
 
 **Adding a module**: write `foo.c` with `void foo_init(void)` that calls
-`cmd_register_all(table)` (see `cccmd.c` for a 40-line example), declare it in `cmd.h`,
+`cmd_register_all(table)` (see `src/apps/exec.c` for a short example), declare it in `cmd.h`,
 add one line to `modules.c`. (The Makefile picks up any `src/*/*.c` automatically.) `help` and `mods`
-pick it up automatically. Typing the name of a `.bat` or `.c` file also runs it, so MiniC
-programs and batch files are user-level extensions that need no rebuild.
+pick it up automatically. Typing the name of a `.bat` file runs it, and typing the name of a `.c` file runs
+`/apps/run.efi` on it (the shell finds `run` through its PATH lookup), so MiniC programs and batch files are user-level
+extensions that need no rebuild.
 
 ## Using it
 `help` lists everything (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
@@ -238,7 +239,11 @@ spaces, files up to 256 KB. `nc` starts `edit` for F4. The old line-at-a-time ed
 ## Writing C programs inside Nova
     edit hello.c       run hello.c       or just:  hello
 
-MiniC is a C subset compiled to bytecode. Everything is one 64-bit slot (so `char` is just a small `int`).
+MiniC is a C subset compiled to bytecode. `cc` and `run` are separate programs (`/apps/cc.efi`, `/apps/run.efi`, sources
+`apps/cc/`: the compiler core `cc.c` talks to the world only through a few console hooks, `ccmain.c` reads the source with
+`fopen`/`fread` and prints through stdio; `cc file` compiles and reports errors, `run file` also runs it and returns `main`'s
+result as its exit status, shown by the shell as `[exit 0x..]`; arguments after the file name are ignored because `main`
+takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot (so `char` is just a small `int`).
 
 - **Types**: `int`, `char`, pointers (`*p`, `&x`, `p[i]`; arrays decay to pointers; `p+1` is the next *slot*),
   `struct` (by value, nested, arrays of structs, self-referential pointers; `s.x`, `p->x`, `a[i].x`, `sizeof`).
