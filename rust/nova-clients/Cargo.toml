@@ -1,0 +1,12 @@
+[package]
+name = "nova-clients"
+version = "0.1.0"
+edition = "2021"
+description = "The Nova desktop clients in Rust (Clock, Calculator, Terminal, Log Console, Program Manager), generic over the GUI service so host tests can drive them"
+
+[dependencies]
+nova-gui = { path = "../nova-gui" }
+nova-fs = { path = "../nova-fs" }
+
+[dev-dependencies]
+nova-gui = { path = "../nova-gui", features = ["std"] }

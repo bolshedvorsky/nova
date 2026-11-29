@@ -5,6 +5,8 @@
 
 use core::ffi::c_void;
 
+pub mod gui;
+
 pub type Status = usize;
 pub type Handle = *mut c_void;
 pub const SUCCESS: Status = 0;
@@ -181,7 +183,7 @@ pub struct LoadedImage {
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..3, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 3;
+pub const SERVICES_VERSION: u32 = 4;
 
 #[repr(C)]
 pub struct Services {
@@ -199,6 +201,13 @@ pub struct Services {
     pub spawn: unsafe extern "efiapi" fn(path: *const u8, cmdline: *const u8, cwd: *const u8, env: *const u8,
                                          out: *mut u8, outmax: u64, outlen: *mut u64, status: *mut u64) -> i32,
     pub ms: unsafe extern "efiapi" fn() -> u64,
-    pub gui: *mut c_void,
+    pub gui: *mut gui::Gui,
     pub pointer: unsafe extern "efiapi" fn(x: *mut u32, y: *mut u32, buttons: *mut u32) -> i32,
+    // version 4: the kernel log (nova/services.h); check `size` before calling
+    pub log_write: unsafe extern "efiapi" fn(facility: *const u8, level: i32, msg: *const u8) -> i32,
+    pub log_read: unsafe extern "efiapi" fn(cursor: u64, buf: *mut gui::LogEntry, max: u32, next: *mut u64) -> i32,
+    pub log_get_level: unsafe extern "efiapi" fn(facility: *const u8) -> i32,
+    pub log_set_level: unsafe extern "efiapi" fn(facility: *const u8, level: i32) -> i32,
+    pub log_facility: unsafe extern "efiapi" fn(index: u32) -> *const u8,
+    pub log_clear: unsafe extern "efiapi" fn(),
 }
