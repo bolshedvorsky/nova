@@ -47,7 +47,9 @@ void r_minimap(int x, int y, int camx, int camy, int pov);   /* 128x128 */
 /* UI art */
 void r_portrait(int type, int owner, int x, int y, int scale);
 void r_icon(int icon, int owner, int x, int y);              /* 24x24 command icon */
-enum { IC_MOVE, IC_STOP, IC_ATTACK, IC_BUILD, IC_CANCEL, IC_PEASANT, IC_FOOTMAN, IC_ARCHER, IC_HALL, IC_FARM, IC_BARRACKS, IC_TOWER, IC_RALLY, IC_GOLD, IC_WOOD, IC_FOOD };
+enum { IC_MOVE, IC_STOP, IC_ATTACK, IC_BUILD, IC_CANCEL, IC_PEASANT, IC_FOOTMAN, IC_ARCHER, IC_HALL, IC_FARM, IC_BARRACKS, IC_TOWER, IC_RALLY, IC_GOLD, IC_WOOD, IC_FOOD,
+       IC_KNIGHT, IC_CATAPULT, IC_CLERIC, IC_MILL, IC_SMITH, IC_STABLE, IC_CHURCH, IC_REPAIR,
+       IC_WEAPON, IC_ARMOR, IC_ARROW };   /* the last three follow the RS_* order */
 void r_cursor(int x, int y, int kind);
 void r_title_bg(int tick);
 void r_building(int type, int owner, int x, int y, int cons_pct, int flash);   /* x,y = screen top-left */

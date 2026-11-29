@@ -139,6 +139,9 @@ static const char *B_footman[13] = {
 static const char *B_archer[13] = {
     "................", ".....kkkkkk.....", "....kGGGGGGk....", "...kGGGGGGGGk...", "...kGGssssGGk...", "...kGGssssGGk...", "....kGsSSsGk....",
     "....kkGGGGkk....", "...kkaaaaaakk...", "..kssaa11aassk..", "..kssaa11aassk..", "...kkaa11aakk...", "....kaaaaaak...." };
+static const char *B_cleric[13] = {
+    "................", ".....kkkkkk.....", "....kwwwwwwk....", "...kwwwwwwwwk...", "...kwssssssk....", "...kwsSssSsk....", "....kwssssk.....",
+    "....kkwwwwkk....", "...kwww11wwwk...", "..kwwww33wwwwk..", "..kwwww11wwwwk..", "..kwwww11wwwwk..", "..kkwwwwwwwwkk.." };
 static unsigned pal(char ch, int owner, int tint) {
     int m = owner == 1;
     unsigned c;
@@ -151,6 +154,7 @@ static unsigned pal(char ch, int owner, int tint) {
     case 'b': c = m ? 0x6b4a34 : 0x9c6a38; break;
     case 'B': c = m ? 0x45301f : 0x6a4424; break;
     case 'a': c = m ? 0x5a3a3a : 0x5f8a4a; break;
+    case 'w': c = m ? 0x5a4a3a : 0xe8e4d8; break;
     case '1': c = r_team(owner, 0); break;
     case '2': c = r_team(owner, 1); break;
     case '3': c = r_team(owner, 2); break;
@@ -175,9 +179,42 @@ static void sword(int hx, int hy, int tx, int ty, int len_col) {
     r_pixel(tx, ty, 0xffffff);
 }
 
+/* catapult: a wheeled frame and a throwing arm that snaps forward after each shot */
+static void draw_catapult(const Ent *e, int x, int y) {
+    int left = e->face >= 5, d = left ? -1 : 1, m = e->owner == 1, flash = e->flash > 0;
+    unsigned wood = flash ? 0xffffff : m ? 0x4a3020 : 0x8a5a2a, dk = m ? 0x2a1a10 : 0x5a3a1c;
+    r_shade(x + 1, y + 14, 14, 2, 3);
+    r_rect(x + 1, y + 9, 14, 3, wood); r_hline(x + 1, y + 11, 14, dk);
+    for (int k = 0; k < 2; k++) { int wx = x + 3 + k * 9; r_disc(wx, y + 13, 2, 0x2a1a10); r_pixel(wx, y + 13, 0x9a9aa4); }
+    r_vline(x + 7, y + 5, 5, wood); r_vline(x + 8, y + 5, 5, dk);
+    int t = STAT[E_CATAPULT].cd - e->cooldown, fired = e->cooldown > 0 && t < 10;
+    int ax = x + 8 + (fired ? d * 6 : -d * 6), ay = fired ? y + 1 : y + 7;
+    r_line(x + 8, y + 9, ax, ay, wood); r_line(x + 8, y + 10, ax, ay + 1, dk);
+    if (!fired) r_disc(ax, ay - 1, 1, 0x7a7a84);
+    r_rect(x + (left ? 11 : 2), y + 7, 3, 3, r_team(e->owner, 0));   /* team banner */
+}
+/* knight: a horse (Kingdom) or a wolf (Marauders) with the rider on top */
+static void draw_mount(const Ent *e, int x, int y, int phase) {
+    int m = e->owner == 1, left = e->face >= 5, f = e->face, side = !(f == 0 || f == 4);
+    unsigned hide = e->flash ? 0xffffff : m ? 0x6a6a72 : 0x8a5a30, dk = m ? 0x3a3a42 : 0x5a3a1c;
+    r_shade(x + 1, y + 15, 14, 1, 3);
+    if (side) {
+        r_rect(x + 2, y + 9, 12, 4, hide); r_hline(x + 2, y + 12, 12, dk);
+        int hx = left ? x + 1 : x + 12; r_rect(hx, y + 6, 3, 4, hide); r_pixel(left ? hx : hx + 2, y + 9, dk);   /* head */
+        if (m) { r_pixel(left ? hx : hx + 2, y + 5, dk); r_pixel(left ? x + 15 : x, y + 9, hide); }            /* ears, tail */
+        else { r_vline(left ? x + 14 : x + 1, y + 9, 4, dk); }                                                  /* tail */
+        int a = phase ? 1 : 0;
+        r_vline(x + 3 + a, y + 13, 3, dk); r_vline(x + 6 - a, y + 13, 3, dk); r_vline(x + 10 + a, y + 13, 3, dk); r_vline(x + 12 - a, y + 13, 3, dk);
+    } else {
+        r_rect(x + 5, y + 8, 6, 6, hide); r_vline(x + 5, y + 13, 3 - phase, dk); r_vline(x + 10, y + 13, 2 + phase, dk);
+        if (f == 4) { r_rect(x + 6, y + 11, 4, 4, hide); r_pixel(x + 6, y + 12, 0x101010); r_pixel(x + 9, y + 12, 0x101010); }
+    }
+}
+
 static void draw_unit(const Ent *e, int ox, int oy, int tick) {
     int cx, cy; ent_center(e, &cx, &cy);
     int x = cx - 8 - ox, y = cy - 11 - oy;                       /* 16x16 cell */
+    if (e->type == E_CATAPULT) { draw_catapult(e, x, y); return; }
     int owner = e->owner, f = e->face, mv = e->mv;
     int view = (f == 0 || f == 1 || f == 7) ? 1 : (f == 2 || f == 6) ? 2 : 0;   /* 0 down, 1 up, 2 side */
     int left = f >= 5;                                            /* facing left half */
@@ -188,9 +225,10 @@ static void draw_unit(const Ent *e, int ox, int oy, int tick) {
     for (int i = -5; i <= 5; i++) { int w = 5 - (i < 0 ? -i : i) / 2 - 2; if (w >= 0) { r_shade(x + 8 + i, y + 14, 1, 1, 3); } }
     r_shade(x + 4, y + 15, 8, 1, 3);
     /* legs */
-    unsigned leg = e->type == E_PEASANT ? 0x5a3a1c : e->type == E_FOOTMAN ? 0x454c58 : 0x3a4a2a;
+    unsigned leg = e->type == E_PEASANT ? 0x5a3a1c : e->type == E_FOOTMAN ? 0x454c58 : e->type == E_CLERIC ? 0xb8b4a8 : 0x3a4a2a;
     if (owner == 1) leg = dim(leg, 2);
-    if (view == 2) {
+    if (e->type == E_KNIGHT) { draw_mount(e, x, y, phase); y -= 5; }
+    else if (view == 2) {
         int a = mv ? (phase ? 5 : 8) : 6, b = mv ? (phase ? 9 : 7) : 8;
         r_rect(x + a, y + 13, 2, 2, leg); r_rect(x + b, y + 13, 2, 2 - (mv && !phase ? 0 : 0), leg); r_pixel(x + a, y + 15, 0x1c1410); r_pixel(x + b + 1, y + 15, 0x1c1410);
     } else {
@@ -199,12 +237,21 @@ static void draw_unit(const Ent *e, int ox, int oy, int tick) {
         r_hline(x + 5, y + 13 + la + 1, 2, 0x1c1410); r_hline(x + 9, y + 13 + lb + 1, 2, 0x1c1410);
     }
     int by = y + bob;
-    const char **body = e->type == E_PEASANT ? B_peasant : e->type == E_FOOTMAN ? B_footman : B_archer;
+    const char **body = e->type == E_PEASANT ? B_peasant : e->type == E_FOOTMAN || e->type == E_KNIGHT ? B_footman : e->type == E_CLERIC ? B_cleric : B_archer;
     int swing = (e->cooldown > 0 && STAT[e->type].cd - e->cooldown < 8) ? STAT[e->type].cd - e->cooldown : -1;
     /* weapon behind the body for up view */
     int hx = x + (view == 2 ? (left ? 4 : 11) : 12), hy = by + 9;
     int dir = left ? -1 : 1;
-    if (e->type == E_FOOTMAN) {
+    if (e->type == E_KNIGHT) {                                       /* lance */
+        int up = swing >= 0 && swing < 4;
+        r_line(hx, hy, hx + dir * 6, up ? hy - 8 : hy - 3, flash ? 0xffffff : 0xc8a070); r_pixel(hx + dir * 6, up ? hy - 8 : hy - 3, 0xffffff);
+        r_rect(x + 7, by, 2, 2, r_team(owner, 2));                  /* plume */
+    } else if (e->type == E_CLERIC) {                                /* staff with a glowing tip */
+        int sx = view == 2 ? hx + dir : x + 13;
+        r_vline(sx, by + 3, 12, 0x7a5a2a);
+        unsigned glow = owner ? 0x80ff60 : 0xfff0a0; if (e->cooldown > 8) glow = 0xffffff;
+        r_pixel(sx, by + 2, glow); r_pixel(sx - 1, by + 3, glow); r_pixel(sx + 1, by + 3, glow);
+    } else if (e->type == E_FOOTMAN) {
         /* shield on the off hand */
         int sx = view == 2 ? (left ? x + 10 : x + 3) : x + 1;
         if (view != 1 || 1) { r_rect(sx, by + 8, 4, 5, r_team(owner, 1)); r_rect(sx + 1, by + 9, 2, 3, r_team(owner, 2)); r_box(sx, by + 8, 4, 5, 0x1c1410); }
@@ -220,7 +267,7 @@ static void draw_unit(const Ent *e, int ox, int oy, int tick) {
         if (pull) r_line(bx - dir * 2, by + 8, bx + dir * 3, by + 8, 0xc8a060);
         r_rect(x + (view == 1 ? 6 : 3), by + 7, 2, 4, 0x5a3a1c);   /* quiver */
     } else {                                                        /* peasant tool and load */
-        int work = (e->order == O_HARVEST && e->task == H_WORK) || e->order == O_BUILD || (e->cooldown > 0 && STAT[E_PEASANT].cd - e->cooldown < 8);
+        int work = (e->order == O_HARVEST && e->task == H_WORK) || e->order == O_BUILD || (e->order == O_REPAIR && !e->mv) || (e->cooldown > 0 && STAT[E_PEASANT].cd - e->cooldown < 8);
         int ph = work ? (tick / 3 + e->anim) & 3 : 0;
         int tx = hx + dir * (work ? (ph == 2 ? 5 : ph == 1 ? 2 : -2) : 1), ty = hy - (work ? (ph == 2 ? 1 : ph == 3 ? 3 : 6) : 5);
         r_line(hx, hy, tx, ty, 0x6a4424); r_rect(tx - 1, ty - 1, 3, 2, 0xb0b8c4);
@@ -233,7 +280,7 @@ static void draw_unit(const Ent *e, int ox, int oy, int tick) {
     /* eyes (procedural so every facing shares one bitmap) */
     if (view == 0) { r_pixel(x + 6, by + 6, 0x101010); r_pixel(x + 9, by + 6, 0x101010); }
     else if (view == 2) { r_pixel(x + (left ? 5 : 10), by + 6, 0x101010); }
-    if (owner == 1 && e->type != E_ARCHER) { r_pixel(x + 4, by + 3, 0xe8e0c8); r_pixel(x + 3, by + 2, 0xe8e0c8); r_pixel(x + 11, by + 3, 0xe8e0c8); r_pixel(x + 12, by + 2, 0xe8e0c8); }   /* horns */
+    if (owner == 1 && e->type != E_ARCHER && e->type != E_CLERIC) { r_pixel(x + 4, by + 3, 0xe8e0c8); r_pixel(x + 3, by + 2, 0xe8e0c8); r_pixel(x + 11, by + 3, 0xe8e0c8); r_pixel(x + 12, by + 2, 0xe8e0c8); }   /* horns */
     if (owner == 1 && e->type == E_ARCHER) { r_pixel(x + 4, by + 2, 0xe8e0c8); r_pixel(x + 11, by + 2, 0xe8e0c8); }
 }
 
@@ -288,6 +335,36 @@ void r_building(int type, int o, int x, int y, int cons, int flash) {
         r_vline(x + 16, y - 4, 7, 0x2a1a10); r_rect(x + 17, y - 4, 6, 4, t0);
         if (m) { r_pixel(x + 6, y + 2, 0xe8e0c8); r_pixel(x + 25, y + 2, 0xe8e0c8); }
         break;
+    case E_MILL:                                                   /* log store with a big saw blade */
+        r_rect(x + 2, y + 14, W - 4, H - 16, wood); for (int j = y + 16; j < y + H - 2; j += 4) r_hline(x + 2, j, W - 4, 0x4a2e14);
+        r_box(x + 2, y + 14, W - 4, H - 16, 0x1c1410); roof(x, y + 3, W, 12, t0, t1, t2);
+        r_disc(x + 9, y + 23, 5, 0xb0b8c4); r_disc(x + 9, y + 23, 2, 0x5a5a64);
+        for (int k = 0; k < 8; k++) r_pixel(x + 9 + (k < 4 ? k - 2 : 5 - k) * 2, y + 17 + (k & 3) * 4 - (k & 1), 0xe8eef8);
+        for (int k = 0; k < 3; k++) { r_rect(x + 17, y + 18 + k * 4, 12, 3, 0x8a5a2a); r_rect(x + 27, y + 18 + k * 4, 2, 3, 0xd8b078); }
+        break;
+    case E_SMITH:                                                  /* forge: chimney with smoke, anvil, glowing hearth */
+        brick(x + 2, y + 12, W - 4, H - 14, wall2, 0x2a2018); r_box(x + 2, y + 12, W - 4, H - 14, 0x1c1410);
+        r_rect(x + 2, y + 9, W - 4, 4, t1); r_hline(x + 2, y + 9, W - 4, t0);
+        r_rect(x + 22, y + 1, 6, 10, 0x6a6a74); r_box(x + 22, y + 1, 6, 10, 0x1c1410);
+        r_disc(x + 25, y - 1, 2, 0x9a9aa4);
+        r_rect(x + 5, y + 18, 9, 9, 0x2a1a10); r_rect(x + 6, y + 22, 7, 4, 0xff8030); r_hline(x + 6, y + 21, 7, 0xffd060);
+        r_rect(x + 17, y + 22, 9, 3, 0x40454f); r_rect(x + 20, y + 25, 3, 4, 0x40454f);
+        break;
+    case E_STABLE:                                                 /* long barn with a hay loft */
+        r_rect(x + 2, y + 18, W - 4, H - 20, wood); for (int i = x + 4; i < x + W - 4; i += 4) r_vline(i, y + 18, H - 20, mix(wood, 0x000000, 2));
+        r_box(x + 2, y + 18, W - 4, H - 20, 0x1c1410); roof(x, y + 4, W, 15, t0, t1, t2);
+        r_rect(x + 18, y + 9, 12, 8, 0x2a1a10); r_rect(x + 19, y + 12, 10, 5, 0xe0c050);
+        for (int k = 0; k < 3; k++) { r_rect(x + 6 + k * 14, y + 30, 8, 14, 0x2a1a10); r_line(x + 6 + k * 14, y + 30, x + 13 + k * 14, y + 43, wood); r_line(x + 13 + k * 14, y + 30, x + 6 + k * 14, y + 43, wood); }
+        break;
+    case E_CHURCH:                                                 /* nave with a steeple (a bone spire for the Marauders) */
+        brick(x + 4, y + 20, W - 8, H - 20, wall, wall2); r_box(x + 4, y + 20, W - 8, H - 20, 0x1c1410);
+        roof(x + 2, y + 12, W - 4, 10, t0, t1, t2);
+        r_rect(x + 19, y + 2, 10, 20, wall); r_box(x + 19, y + 2, 10, 20, 0x1c1410); roof(x + 17, y - 4, 14, 8, t0, t1, t2);
+        r_rect(x + 21, y + 30, 6, 18, 0x2a1a10); r_disc(x + 24, y + 30, 3, 0x2a1a10);
+        r_rect(x + 22, y + 8, 4, 6, m ? 0x80ff60 : 0x80c0ff);
+        r_rect(x + 9, y + 28, 4, 7, m ? 0x80ff60 : 0x80c0ff); r_rect(x + 35, y + 28, 4, 7, m ? 0x80ff60 : 0x80c0ff);
+        if (m) { r_pixel(x + 18, y - 2, 0xe8e0c8); r_pixel(x + 29, y - 2, 0xe8e0c8); } else { r_vline(x + 24, y - 10, 6, COL_GOLD); r_hline(x + 22, y - 8, 5, COL_GOLD); }
+        break;
     case E_MINE:
         for (int j = 0; j < H - 6; j++) { int ins = (H - 6 - j) * W / (H * 3); r_rect(x + ins, y + 6 + j, W - 2 * ins, 1, j < 10 ? 0x8a8a94 : 0x6a6a74); r_pixel(x + ins, y + 6 + j, 0x38383f); r_pixel(x + W - 1 - ins, y + 6 + j, 0x38383f); }
         r_rect(x + 18, y + 28, 12, 16, 0x1a1410); r_hline(x + 18, y + 28, 12, 0x5a3a1c);
@@ -341,7 +418,7 @@ void r_world(int camx, int camy, int tick, int pov) {
     for (int i = 0; i < MAXFX; i++) {
         const Fx *f = &G.fx[i]; if (!f->alive || f->kind != FX_CORPSE) continue;
         int sx = f->x - camx, sy = f->y - camy; if (vis_at(pov, f->x / TILE, f->y / TILE) != 2) continue;
-        unsigned c = r_team(f->owner / 4, 1); int a = f->ttl > 30 ? 0 : (30 - f->ttl) / 6;
+        unsigned c = r_team(f->owner / 16, 1); int a = f->ttl > 30 ? 0 : (30 - f->ttl) / 6;
         r_rect(sx - 6, sy + 1, 12, 4, dim(0x5a4a3a, a)); r_rect(sx - 3, sy, 6, 3, dim(c, a)); r_rect(sx - 7, sy + 1, 3, 2, dim(0xc8a080, a));
     }
     static short order[MAXENT]; static int ykey[MAXENT]; int n = 0;
@@ -359,13 +436,16 @@ void r_world(int camx, int camy, int tick, int pov) {
         int x = p->x / 8 - camx, y = p->y / 8 - camy;
         int dx = p->tx - p->x / 8, dy = p->ty - p->y / 8, l = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy); if (!l) l = 1;
         int ex = x - dx * 4 / l, ey = y - dy * 4 / l;
-        if (p->kind == 0) { r_line(ex, ey, x, y, 0xb08850); r_pixel(x, y, 0xffffff); } else { r_line(ex, ey, x, y, 0xffd060); r_pixel(x, y, 0xffffff); }
+        if (p->kind == 2) { r_disc(x + 1, y + 2, 2, 0x202028); r_disc(x, y - 3, 2, 0x7a7a84); r_pixel(x - 1, y - 4, 0xc0c0c8); }
+        else if (p->kind == 0) { r_line(ex, ey, x, y, 0xb08850); r_pixel(x, y, 0xffffff); } else { r_line(ex, ey, x, y, 0xffd060); r_pixel(x, y, 0xffffff); }
     }
     /* effects */
     for (int i = 0; i < MAXFX; i++) {
         const Fx *f = &G.fx[i]; if (!f->alive) continue;
         int sx = f->x - camx, sy = f->y - camy;
         if (f->kind == FX_PUFF) { int r = 8 - f->ttl / 3; if (r < 2) r = 2; r_disc(sx, sy - (14 - f->ttl) / 2, r, f->ttl > 8 ? 0x707078 : 0x9a9aa4); r_disc(sx + 2, sy - 3, r / 2, 0xe0803a); }
+        else if (f->kind == FX_HEAL) { int r = (10 - f->ttl) / 2 + 2; for (int k = 0; k < 6; k++) { int a = (k * 21 + f->ttl * 3) % 16 - 8; r_pixel(sx + a * r / 8, sy - (10 - f->ttl) - (k & 1) * 3, k & 1 ? 0xa0ffa0 : 0xffffff); } r_rect(sx - 1, sy - 12 + f->ttl / 2, 3, 1, 0x60ff60); r_rect(sx, sy - 13 + f->ttl / 2, 1, 3, 0x60ff60); }
+        else if (f->kind == FX_BLAST) { int r = 9 - f->ttl * 2 / 3; if (r < 2) r = 2; r_disc(sx, sy, r, f->ttl > 6 ? 0xffc040 : 0x8a7a6a); r_disc(sx, sy, r / 2, f->ttl > 6 ? 0xffffff : 0x6a5a4a); }
         else if (f->kind == FX_SPARK) { r_pixel(sx, sy, 0xffffff); r_pixel(sx - 1, sy, 0xffe080); r_pixel(sx + 1, sy, 0xffe080); r_pixel(sx, sy - 1, 0xffe080); r_pixel(sx, sy + 1, 0xffe080); }
     }
     /* fog of war, drawn per pixel with a dithered edge towards brighter neighbours */
@@ -496,6 +576,18 @@ void r_icon(int ic, int o, int x, int y) {
     case IC_BUILD: r_line(x + 6, y + 19, x + 16, y + 9, 0x8a5a2a); r_line(x + 7, y + 19, x + 17, y + 9, 0x8a5a2a); r_rect(x + 12, y + 4, 9, 6, 0x9aa0ac); r_box(x + 12, y + 4, 9, 6, 0x303540); break;
     case IC_CANCEL: r_line(x + 5, y + 5, x + 19, y + 19, 0xe04040); r_line(x + 6, y + 5, x + 20, y + 19, 0xe04040); r_line(x + 19, y + 5, x + 5, y + 19, 0xe04040); r_line(x + 20, y + 5, x + 6, y + 19, 0xe04040); break;
     case IC_PEASANT: r_portrait(E_PEASANT, o, x + 4, y + 4, 1); break;
+    case IC_KNIGHT: r_portrait(E_KNIGHT, o, x + 4, y + 4, 1); break;
+    case IC_CATAPULT: r_portrait(E_CATAPULT, o, x + 4, y + 4, 1); break;
+    case IC_CLERIC: r_portrait(E_CLERIC, o, x + 4, y + 4, 1); break;
+    case IC_MILL: r_portrait(E_MILL, o, x, y, 1); break;
+    case IC_SMITH: r_portrait(E_SMITH, o, x, y, 1); break;
+    case IC_STABLE: r_portrait(E_STABLE, o, x, y, 1); break;
+    case IC_CHURCH: r_portrait(E_CHURCH, o, x, y, 1); break;
+    case IC_REPAIR: r_line(x + 5, y + 19, x + 15, y + 9, 0x8a5a2a); r_line(x + 6, y + 19, x + 16, y + 9, 0x8a5a2a); r_rect(x + 13, y + 5, 8, 4, 0x9aa0ac); r_rect(x + 16, y + 9, 2, 3, 0x9aa0ac);
+        r_rect(x + 3, y + 3, 5, 5, 0x40d040); r_rect(x + 5, y + 2, 1, 7, 0xffffff); r_rect(x + 2, y + 5, 7, 1, 0xffffff); break;
+    case IC_WEAPON: r_line(x + 6, y + 19, x + 18, y + 5, 0xe0e8f0); r_line(x + 7, y + 19, x + 19, y + 5, 0xa0a8b8); r_rect(x + 4, y + 16, 7, 2, 0xa07030); r_rect(x + 15, y + 15, 6, 6, 0x40c040); r_rect(x + 17, y + 13, 2, 10, 0xffffff); r_rect(x + 13, y + 17, 10, 2, 0xffffff); break;
+    case IC_ARMOR: r_rect(x + 6, y + 4, 12, 10, t0); r_rect(x + 8, y + 14, 8, 3, t0); r_rect(x + 10, y + 17, 4, 2, t0); r_box(x + 6, y + 4, 12, 10, 0x1c1410); r_rect(x + 11, y + 6, 2, 9, 0xe0e0e8); r_rect(x + 8, y + 9, 8, 2, 0xe0e0e8); break;
+    case IC_ARROW: r_line(x + 4, y + 20, x + 18, y + 6, 0xc8a060); r_line(x + 18, y + 6, x + 14, y + 7, 0xe0e8f0); r_line(x + 18, y + 6, x + 17, y + 10, 0xe0e8f0); r_line(x + 4, y + 20, x + 4, y + 16, 0xe04040); r_line(x + 4, y + 20, x + 8, y + 20, 0xe04040); break;
     case IC_FOOTMAN: r_portrait(E_FOOTMAN, o, x + 4, y + 4, 1); break;
     case IC_ARCHER: r_portrait(E_ARCHER, o, x + 4, y + 4, 1); break;
     case IC_HALL: r_portrait(E_HALL, o, x, y, 1); break;
