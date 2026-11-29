@@ -58,3 +58,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 47 | Review the Pintos reference guide (appendix A) for concepts useful to Nova | Assessment added to docs/DIRECTIONS.md ("Ideas from Pintos") |
 | 48 | Maintain a reference doc with ideas and future actions; document key concepts | docs/IDEAS.md (key concepts + idea backlog), linked from README and DIRECTIONS |
 | 49 | Wrap up the GUI layer before adding more features; I want to test it myself | GUI service v1 (windows, event queues, coroutine tasks), progman/clock/calc/terminal as /apps clients; awaiting owner test |
+| 50 | I can't use the mouse, it doesn't move | probe.efi rewritten to enumerate every pointer device and count events; investigating |

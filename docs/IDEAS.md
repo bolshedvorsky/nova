@@ -45,6 +45,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 ### GUI
 | Idea | Status | Notes |
 |---|---|---|
+| Mouse does not move in the desktop (owner report); firmware exposes 1 absolute (0..65536) + 1 simple pointer; `apps/probe` now enumerates all pointer handles and counts events | investigating | needs owner to run `apps/probe` while moving the mouse |
 | Keyboard close/move for client windows (Alt+F4, Alt+Space system menu): Calculator can only be closed with the mouse today | next | found in VM test of GUI v1 |
 | Realms, Minesweeper, Doom as exclusive-surface clients instead of `run_console` | later | |
 | Interruptible Terminal commands; kill stragglers at session end | later | |
