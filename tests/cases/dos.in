@@ -100,3 +100,12 @@ ren huge.efi big.efi
 dir *.efi
 del huge.efi
 dir *.efi
+echo ---- PATH lookup ----
+cd src
+tool via-path
+set PATH=/nowhere
+tool no-path
+set PATH=/apps
+tool again
+apps/tool explicit
+cd ..

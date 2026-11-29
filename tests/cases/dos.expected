@@ -326,3 +326,19 @@ tool.efi                        17
 tool.efi                        17
         1 file(s)        17 bytes
         0 dir(s)
+> echo ---- PATH lookup ----
+---- PATH lookup ----
+> cd src
+> tool via-path
+[native program: 17 bytes, command line "tool.efi via-path"]
+[exit 0x0]
+> set PATH=/nowhere
+> tool no-path
+Bad command or file name
+> set PATH=/apps
+> tool again
+[native program: 17 bytes, command line "tool.efi again"]
+[exit 0x0]
+> apps/tool explicit
+Bad command or file name
+> cd ..

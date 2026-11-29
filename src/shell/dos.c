@@ -729,9 +729,28 @@ static void exec_cmd(char *cmdline) {
     char en[32]; scpy(en, cmd, 28);
     File *ef = (n > 4 && seqi(cmd + n - 4, ".efi")) ? ffind(en) : NULL;
     if (!ef) { int l = slen(en); en[l] = '.'; en[l + 1] = 'e'; en[l + 2] = 'f'; en[l + 3] = 'i'; en[l + 4] = 0; ef = ffind(en); }
+    /* PATH lookup (like a Unix shell): for a bare command name, search each directory of the PATH variable
+     * (';' or ':' separated, default "/apps") for "name" / "name.efi". Names with a path are never searched. */
+    int has_dir = 0;
+    for (int i = 0; i < n; i++) if (cmd[i] == '/' || cmd[i] == '\\') has_dir = 1;
+    if (!ef && !has_dir) {
+        const char *pth = env_get("PATH"); if (!pth) pth = "/apps";
+        while (*pth && !ef) {
+            char full[PATHMAX]; int dn = 0;
+            while (*pth && *pth != ';' && *pth != ':' && dn < PATHMAX - 40) full[dn++] = *pth++;
+            if (*pth) pth++;
+            if (!dn) continue;
+            if (full[dn - 1] != '/') full[dn++] = '/';
+            int base = dn;
+            for (int i = 0; i < n && dn < PATHMAX - 6; i++) full[dn++] = cmd[i];
+            full[dn] = 0; ef = ffind(full);
+            if (!ef) { full[dn] = '.'; full[dn + 1] = 'e'; full[dn + 2] = 'f'; full[dn + 3] = 'i'; full[dn + 4] = 0; ef = ffind(full); }
+            (void)base;
+        }
+    }
     if (ef) {
         const Command *x = cmd_find("exec");
-        if (x) { char l[LINE]; scpy(l, ef->name, LINE); int k = slen(l); if (*args && k < LINE - 2) { l[k++] = ' '; scpy(l + k, args, LINE - k); } x->fn(l); return; }
+        if (x) { char l[LINE]; l[0] = '/'; scpy(l + 1, ef->name, LINE - 1); int k = slen(l); if (*args && k < LINE - 2) { l[k++] = ' '; scpy(l + k, args, LINE - k); } x->fn(l); return; }
     }
     dos_status = 127;
     puts_("Bad command or file name\n");
