@@ -23,7 +23,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
   Terminal are its clients.
 - **C library and POSIX layer** (files, pipes, spawn, signals on raise, ...) over a kernel *services protocol*.
 - **Rust**: a cargo workspace (`rust/`) with our own UEFI bindings and runtime; first programs run on the VM.
-- Logging with levels and a log console (in progress), screen resolution control, version stamp that counts prompts.
+- **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.
 
 ## Documentation
 | Read | For |
@@ -34,6 +34,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | source layout, build and test, versioning, adding a module |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | diagrams: layers, boot, program execution, files, GUI, Rust crates |
 | [docs/DIRECTIONS.md](docs/DIRECTIONS.md) | principles, roadmap, what is verified where |
+| [docs/LOGGING.md](docs/LOGGING.md) | log levels, facilities, the `log` command, log console |
 | [docs/RUST.md](docs/RUST.md) | the Rust migration plan and status |
 | [docs/IDEAS.md](docs/IDEAS.md) | key concepts and the idea backlog |
 | [docs/TESTING.md](docs/TESTING.md) | boot it and check everything (VM checklist) |
