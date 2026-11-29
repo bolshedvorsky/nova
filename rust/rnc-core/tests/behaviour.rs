@@ -23,7 +23,7 @@ fn done(s: &Session) { fs::remove_dir_all(&s.base).ok(); }
 #[test]
 fn the_whole_grid_is_used_at_any_resolution() {
     // (pixels, scale, columns, rows)
-    for ((w, h), scale, cols, rows) in [((1920, 1200), 2, 160, 75), ((1280, 800), 2, 106, 50), ((800, 600), 2, 66, 37), ((3840, 2160), 3, 213, 90)] {
+    for ((w, h), scale, cols, rows) in [((1920, 1200), 2, 160, 66), ((1280, 800), 2, 106, 44), ((800, 600), 2, 66, 33), ((3840, 2160), 3, 213, 80)] {
         let s = session("<dump>", big(w, h, scale));
         let d = &dumps(&s.out)[0];
         assert_eq!(d.len(), rows, "rows at {w}x{h}");
@@ -46,10 +46,10 @@ fn a_long_directory_scrolls_with_the_selection() {
     fn make(root: &std::path::Path) { for i in 0..200 { fs::write(root.join(format!("f{:03}.txt", i)), "x").unwrap(); } }
     let s = session("<end><dump><home><dump><pgdn><pgdn><dump>", Options { cols_px: (1920, 1200), extra: Some(make), ..Default::default() });
     let d = dumps(&s.out);
-    let nvis = 71;
+    let nvis = 62;
     // after End the last file is selected and shown in the last list row; the status line names it
     assert!(d[0][nvis].contains("Zeta.txt"), "last entry in the last visible row: {:?}", d[0][nvis]);
-    assert!(d[0][74 - 1].starts_with("Zeta.txt  3 bytes"));
+    assert!(d[0][66 - 2].starts_with("Zeta.txt  3 bytes"));
     assert!(!d[0][1][..78].contains("<UP-DIR>"), "scrolled: '..' is no longer at the top");
     assert!(d[1][1][..78].contains("<UP-DIR>"), "Home scrolls back: {:?}", d[1][1]);
     assert!(d[2][1][..78].contains("f0"), "two PgDn go down {} rows: {:?}", 2 * nvis, d[2][1]);
@@ -247,7 +247,7 @@ fn quitting_leaves_a_clean_screen() {
 fn only_changed_cells_are_redrawn_while_moving_the_bar() {
     let s = session("<down><down><down><down>", Options { cols_px: (1920, 1200), ..Default::default() });
     // the whole screen once, then per key only the two list rows (both panels show the list) and the status line change
-    let per_screen = 75; // rows
+    let per_screen = 66; // rows
     assert!(s.blits < per_screen * 3 + 4 * 40, "{} blits", s.blits);
     done(&s);
 }
@@ -292,12 +292,12 @@ fn quick_view_shows_text_and_directories() {
 fn viewer_uses_the_whole_screen() {
     let s = session(&format!("{}<f3><dump><end><dump><esc>", dn(7)), Options { cols_px: (1920, 1200), ..Default::default() });
     let d = dumps(&s.out);
-    assert_eq!(d[0].len(), 75);
+    assert_eq!(d[0].len(), 66);
     assert!(d[0][0].starts_with("  View: long.txt   line 1/100"));
-    assert_eq!(d[0][73], "row 73", "the screen shows 73 text rows");
-    assert!(d[1][0].starts_with("  View: long.txt   line 28/100"), "End: the last page ({:?})", d[1][0]);
-    assert_eq!(d[1][73], "row 100");
-    assert!(d[1][74].starts_with(" Up/Down/PgUp/PgDn/Home/End scroll"));
+    assert_eq!(d[0][64], "row 64", "the screen shows 64 text rows");
+    assert!(d[1][0].starts_with("  View: long.txt   line 37/100"), "End: the last page ({:?})", d[1][0]);
+    assert_eq!(d[1][64], "row 100");
+    assert!(d[1][65].starts_with(" Up/Down/PgUp/PgDn/Home/End scroll"));
     done(&s);
 }
 

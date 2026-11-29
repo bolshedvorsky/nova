@@ -1,8 +1,8 @@
 //! nova-tui: the software text console of Nova's Rust programs.
 //!
 //! The firmware's text console only covers about 1280x800 pixels of a bigger framebuffer. This crate draws the character
-//! grid itself: the cell grid is derived from the GOP size and an integer glyph scale (5x7 font, 12x16 cells at
-//! 1920x1200 = 160x75 characters), a shadow grid remembers what is on screen and only the changed cells are sent to the
+//! grid itself: the cell grid is derived from the GOP size and an integer glyph scale (5x7 font, 12x18 cells with one
+//! unit of line leading at 1920x1200 = 160x66 characters, the grid centred and the remainder blank), a shadow grid remembers what is on screen and only the changed cells are sent to the
 //! framebuffer (one Blt per run of changed cells in a row). Without a GOP it falls back to the firmware text console.
 //!
 //! Layers: [`Console`] holds the grid, colours, cursor, key queue and the diffing; it is generic over a [`Platform`]
@@ -44,7 +44,7 @@ pub fn bg_color(attr: Attr) -> u32 { PALETTE[((attr >> 4) & 0x07) as usize] }
 /// reduced when the grid would get smaller than 64x24 (the file manager needs 60x12).
 pub fn choose_scale(width: u32, height: u32) -> u32 {
     let mut s = if height < 480 { 1 } else if height < 1800 { 2 } else if height < 2880 { 3 } else { 4 };
-    while s > 1 && (width / (font::UNITS_W as u32 * s) < 64 || height / (font::UNITS_H as u32 * s) < 24) { s -= 1; }
+    while s > 1 && (width / (font::UNITS_W as u32 * s) < 64 || height / ((font::UNITS_H + font::UNITS_LEAD) as u32 * s) < 24) { s -= 1; }
     s
 }
 
@@ -56,8 +56,9 @@ const UNKNOWN: Cell = Cell { ch: '\u{ffff}', attr: 0xff, inverse: true };
 
 #[derive(Clone, Copy)]
 enum Mode {
-    /// software console on a framebuffer: scale, cell size in pixels, screen size in pixels
-    Pixels { scale: usize, cw: usize, chh: usize, width: u32, height: u32 },
+    /// software console on a framebuffer: scale, cell size in pixels, screen size in pixels, and the pixel offset of the
+    /// grid (centred: the remainder of the screen is blank on all sides, so the last row is never cut by the screen edge)
+    Pixels { scale: usize, cw: usize, chh: usize, width: u32, height: u32, ox: usize, oy: usize },
     /// the firmware text console (no GOP)
     Text,
 }
@@ -89,8 +90,10 @@ impl<P: Platform> Console<P> {
         let (mode, cols, rows) = match p.pixel_size() {
             Some((w, h)) if w >= 6 && h >= 8 => {
                 let s = forced.unwrap_or_else(|| choose_scale(w, h)) as usize;
-                let (cw, chh) = (font::UNITS_W * s, font::UNITS_H * s);
-                (Mode::Pixels { scale: s, cw, chh, width: w, height: h }, (w as usize / cw).max(1), (h as usize / chh).max(1))
+                let (cw, chh) = font::cell_px(s);
+                let (cols, rows) = ((w as usize / cw).max(1), (h as usize / chh).max(1));
+                let (ox, oy) = ((w as usize).saturating_sub(cols * cw) / 2, (h as usize).saturating_sub(rows * chh) / 2);
+                (Mode::Pixels { scale: s, cw, chh, width: w, height: h, ox, oy }, cols, rows)
             }
             _ => { let (c, r) = p.text_size(); (Mode::Text, c.max(1), r.max(1)) }
         };
@@ -200,12 +203,12 @@ impl<P: Platform> Console<P> {
     /// Send what changed since the last flush to the screen. Returns the number of cells redrawn.
     pub fn flush(&mut self) -> usize {
         match self.mode {
-            Mode::Pixels { scale, cw, chh, .. } => self.flush_pixels(scale, cw, chh),
+            Mode::Pixels { scale, cw, chh, ox, oy, .. } => self.flush_pixels((scale, cw, chh), (ox, oy)),
             Mode::Text => self.flush_text(),
         }
     }
 
-    fn flush_pixels(&mut self, scale: usize, cw: usize, chh: usize) -> usize {
+    fn flush_pixels(&mut self, cell: (usize, usize, usize), origin: (usize, usize)) -> usize {
         let mut redrawn = 0;
         for row in 0..self.rows {
             let mut col = 0;
@@ -213,7 +216,7 @@ impl<P: Platform> Console<P> {
                 if self.effective(row * self.cols + col) == self.shown[row * self.cols + col] { col += 1; continue; }
                 let start = col;
                 while col < self.cols && self.effective(row * self.cols + col) != self.shown[row * self.cols + col] { col += 1; }
-                self.draw_run(row, start, col, scale, cw, chh);
+                self.draw_run(row, start, col, cell, origin);
                 redrawn += col - start;
             }
         }
@@ -221,7 +224,7 @@ impl<P: Platform> Console<P> {
     }
 
     /// Render cells start..end of a row into one pixel buffer and send it with a single blit.
-    fn draw_run(&mut self, row: usize, start: usize, end: usize, scale: usize, cw: usize, chh: usize) {
+    fn draw_run(&mut self, row: usize, start: usize, end: usize, (scale, cw, chh): (usize, usize, usize), (ox, oy): (usize, usize)) {
         let n = end - start;
         let stride = n * cw;
         self.scratch.clear();
@@ -233,7 +236,7 @@ impl<P: Platform> Console<P> {
             font::draw_cell(&mut self.scratch[i * cw..], stride, scale, c.ch, fg, bg);
             self.shown[idx] = c;
         }
-        self.p.blit((start * cw) as u32, (row * chh) as u32, stride as u32, chh as u32, &self.scratch);
+        self.p.blit((ox + start * cw) as u32, (oy + row * chh) as u32, stride as u32, chh as u32, &self.scratch);
     }
 
     /// Text mode: runs of equal attribute go to the firmware console.

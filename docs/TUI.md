@@ -5,18 +5,17 @@ left a black border (the file manager bug). `nova-tui` (Rust, `rust/nova-tui`) d
 Graphics Output Protocol framebuffer and therefore uses the whole screen at any resolution.
 
 ## Grid
-A cell is 6x8 font units (a 5x7 glyph plus one unit of spacing right and below); a unit is `scale` x `scale` pixels, so a cell
-is `6*scale` x `8*scale` pixels. The scale comes from the screen height (`choose_scale`):
+A cell is 6x9 font units (a 5x7 glyph plus one unit of spacing on the right and two below: the second is the line leading, so rows of text do not touch); a unit is `scale` x `scale` pixels, so a cell
+is `6*scale` x `9*scale` pixels. The scale comes from the screen height (`choose_scale`):
 
 | height | scale | example | grid |
 |---|---|---|---|
-| < 480 | 1 | 640x400 | 106x50 |
-| < 1800 | 2 | 1920x1200 (12x16 cells) / 1280x800 / 800x600 | 160x75 / 106x50 / 66x37 |
-| < 2880 | 3 | 3840x2160 | 213x90 |
-| larger | 4 | 5120x2880 | 213x90 |
+| < 480 | 1 | 640x400 | 106x44 |
+| < 1800 | 2 | 1920x1200 (12x18 cells) / 1280x800 / 800x600 | 160x66 / 106x44 / 66x33 |
+| < 2880 | 3 | 3840x2160 | 213x80 |
+| larger | 4 | 5120x2880 | 213x80 |
 
-The scale is lowered when the grid would drop below 64x24. Pixels outside the grid (the remainder when the size is not a
-multiple of the cell) stay black.
+The scale is lowered when the grid would drop below 64x24. The grid is **centred**: the remainder of the screen (1920x1200: 6 px above and below) is split evenly and stays black, so the last row (the function-key bar) is always fully inside the framebuffer. Box and block characters fill the whole cell so lines join across the leading rows.
 
 ## API (`Console<P: Platform>`)
 `size()`, `goto`, `clear`, `show_cursor`, `set_color` / `reset_color`, `draw` (at the position, clipped), `put(col,row,attr,text)`,

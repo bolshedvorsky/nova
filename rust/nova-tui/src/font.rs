@@ -1,10 +1,17 @@
-//! Glyph rendering for the software console. A cell is 6x8 "font units" (5x7 glyph plus one unit of spacing right and
-//! below), each unit a `scale` x `scale` block of pixels. ASCII comes from the font table; box-drawing characters, block
+//! Glyph rendering for the software console. A cell is 6x9 "font units": the 5x7 glyph plus one unit of spacing on the
+//! right and two below (one is part of the 8-row glyph box, the other is the line leading, so rows of text do not
+//! touch), each unit a `scale` x `scale` block of pixels. ASCII comes from the font table; box-drawing characters, block
 //! elements and a few arrows are drawn procedurally so that neighbouring cells join without gaps at every scale.
 use crate::font_table::FONT5X7;
 
 pub const UNITS_W: usize = 6;
+/// Rows of the glyph box (7 rows of 5x7 glyphs plus the descender row).
 pub const UNITS_H: usize = 8;
+/// Extra units below the glyph box: the vertical leading between two rows of text.
+pub const UNITS_LEAD: usize = 1;
+
+/// Cell size in pixels at a scale: (6*scale, 9*scale).
+pub fn cell_px(scale: usize) -> (usize, usize) { (UNITS_W * scale, (UNITS_H + UNITS_LEAD) * scale) }
 
 /// Descender versions (8 rows: rows 6 and 7 hang below the x-height) of g j p q y; the base font has none.
 fn descender(c: char) -> Option<[u8; 5]> {
@@ -32,9 +39,10 @@ fn fill_rect(buf: &mut [u32], stride: usize, x0: usize, y0: usize, x1: usize, y1
     for y in y0..y1 { for x in x0..x1 { buf[y * stride + x] = color; } }
 }
 
-/// Draw character `c` into a cell of 6*scale x 8*scale pixels (`buf` rows are `stride` pixels apart).
+/// Draw character `c` into a cell of `cell_px(scale)` pixels (`buf` rows are `stride` pixels apart). The leading rows
+/// are background, except for box and block characters, which fill the whole cell so lines join across rows.
 pub fn draw_cell(buf: &mut [u32], stride: usize, scale: usize, c: char, fg: u32, bg: u32) {
-    let (w, h) = (UNITS_W * scale, UNITS_H * scale);
+    let (w, h) = cell_px(scale);
     fill_rect(buf, stride, 0, 0, w, h, bg);
     if let Some(cols) = bitmap(c) {
         for (cx, col) in cols.iter().enumerate() {
@@ -89,14 +97,15 @@ fn arm_strokes(along: usize, perp: usize, t: usize, style: St, lo: St, hi: St) -
 }
 
 fn draw_box(buf: &mut [u32], stride: usize, scale: usize, arms: [St; 4], fg: u32) {
-    let (w, h) = (UNITS_W * scale, UNITS_H * scale);
+    let (w, h) = cell_px(scale);
     let t = scale;
     let [up, down, left, right] = arms;
     // vertical arms (along y, across x); the arms crossing them are left (lo) and right (hi)
     for (style, from_bottom) in [(up, false), (down, true)] {
         let (s, n) = arm_strokes(h, w, t, style, left, right);
         for &(x0, x1, end) in &s[..n] {
-            let (y0, y1) = if from_bottom { (h - end, h) } else { (0, end) };
+            // the cell is 9 units high: odd at odd scales, so the lower arm reaches one pixel further to meet the upper one
+            let (y0, y1) = if from_bottom { (h - end - h % 2, h) } else { (0, end) };
             fill_rect(buf, stride, x0, y0, x1, y1, fg);
         }
     }
@@ -116,7 +125,7 @@ fn is_block(c: char) -> bool {
 }
 
 fn draw_block(buf: &mut [u32], stride: usize, scale: usize, c: char, fg: u32) {
-    let (w, h) = (UNITS_W * scale, UNITS_H * scale);
+    let (w, h) = cell_px(scale);
     match c as u32 {
         0x2588 => fill_rect(buf, stride, 0, 0, w, h, fg),
         0x2580 => fill_rect(buf, stride, 0, 0, w, h / 2, fg),
@@ -124,7 +133,7 @@ fn draw_block(buf: &mut [u32], stride: usize, scale: usize, c: char, fg: u32) {
         0x258C => fill_rect(buf, stride, 0, 0, w / 2, h, fg),
         0x2590 => fill_rect(buf, stride, w / 2, 0, w, h, fg),
         0x2591 | 0x2592 | 0x2593 => {
-            for uy in 0..UNITS_H { for ux in 0..UNITS_W {
+            for uy in 0..UNITS_H + UNITS_LEAD { for ux in 0..UNITS_W {
                 let on = match c as u32 { 0x2591 => ux % 2 == 0 && uy % 2 == 0, 0x2592 => (ux + uy) % 2 == 0, _ => !(ux % 2 == 1 && uy % 2 == 1) };
                 if on { fill_rect(buf, stride, ux * scale, uy * scale, (ux + 1) * scale, (uy + 1) * scale, fg); }
             } }

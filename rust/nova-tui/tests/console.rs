@@ -7,8 +7,8 @@ fn console(w: u32, h: u32) -> Console<MemPlatform> { Console::new(MemPlatform::n
 #[test]
 fn grid_sizes_for_common_resolutions() {
     // (width, height, glyph scale, columns, rows)
-    for (w, h, s, c, r) in [(1920, 1200, 2, 160, 75), (1280, 800, 2, 106, 50), (800, 600, 2, 66, 37),
-                            (3840, 2160, 3, 213, 90), (640, 400, 1, 106, 50), (1024, 768, 2, 85, 48), (5120, 2880, 4, 213, 90)] {
+    for (w, h, s, c, r) in [(1920, 1200, 2, 160, 66), (1280, 800, 2, 106, 44), (800, 600, 2, 66, 33),
+                            (3840, 2160, 3, 213, 80), (640, 400, 1, 106, 44), (1024, 768, 2, 85, 42), (5120, 2880, 4, 213, 80)] {
         let con = console(w, h);
         assert_eq!(con.scale(), s as usize, "scale at {w}x{h}");
         assert_eq!(con.size(), (c, r), "grid at {w}x{h}");
@@ -36,7 +36,7 @@ fn start_blanks_the_whole_framebuffer() {
 
 #[test]
 fn drawing_clipping_and_text() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 32), 1); // 10 x 4 cells
+    let mut con = Console::with_scale(MemPlatform::new(60, 36), 1); // 10 x 4 cells
     assert_eq!(con.size(), (10, 4));
     con.goto(7, 1);
     con.draw("abcdef");                       // clipped at column 10
@@ -53,7 +53,7 @@ fn drawing_clipping_and_text() {
 
 #[test]
 fn print_wraps_and_scrolls() {
-    let mut con = Console::with_scale(MemPlatform::new(36, 24), 1); // 6 x 3 cells
+    let mut con = Console::with_scale(MemPlatform::new(36, 27), 1); // 6 x 3 cells
     con.print("abcdefgh\nij\nkl\nmn");
     assert_eq!(con.text(), vec!["ij", "kl", "mn"]);
     con.print("\r123456789");
@@ -69,7 +69,7 @@ fn colours_use_the_firmware_palette() {
     assert_eq!(bg_color(0x1F), 0x000098);               // blue background
     assert_eq!(bg_color(0x70), 0x989898);               // light gray background (bits 4..6 only)
     assert_eq!(fg_color(0x0E), 0xFFFF00);
-    let mut con = Console::with_scale(MemPlatform::new(60, 16), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18), 1);
     con.put(0, 0, 0x1F, "A");
     con.flush();
     let p = con.platform();
@@ -79,7 +79,7 @@ fn colours_use_the_firmware_palette() {
 
 #[test]
 fn glyph_pixels_follow_the_font() {
-    let mut con = Console::with_scale(MemPlatform::new(120, 32), 2);   // 12x16 cells
+    let mut con = Console::with_scale(MemPlatform::new(120, 36), 2);   // 12x18 cells
     con.put(0, 0, 0x0F, "I");
     con.put(1, 0, 0x0F, "!");
     con.flush();
@@ -103,7 +103,7 @@ fn every_printable_ascii_char_has_a_glyph_and_box_chars_too() {
 }
 
 fn render(c: char, scale: usize) -> Vec<u32> {
-    let (w, h) = (font::UNITS_W * scale, font::UNITS_H * scale);
+    let (w, h) = font::cell_px(scale);
     let mut buf = vec![0u32; w * h];
     font::draw_cell(&mut buf, w, scale, c, 1, 0);
     buf
@@ -112,7 +112,7 @@ fn render(c: char, scale: usize) -> Vec<u32> {
 #[test]
 fn box_characters_join_across_cells_at_every_scale() {
     for scale in 1..=4 {
-        let (w, h) = (font::UNITS_W * scale, font::UNITS_H * scale);
+        let (w, h) = font::cell_px(scale);
         let horiz = render('\u{2550}', scale);          // double horizontal: both strokes reach both edges
         let vert = render('\u{2551}', scale);
         let single_h = render('\u{2500}', scale);
@@ -144,9 +144,9 @@ fn box_characters_join_across_cells_at_every_scale() {
 #[test]
 fn box_corner_has_ink_only_toward_its_arms() {
     let c = render('\u{2554}', 2);  // top-left corner: arms go down and right
-    let (w, h) = (12usize, 16usize);
+    let (w, h) = (12usize, 18usize);
     assert_eq!(c[0], 0, "nothing at the top-left pixel");
-    assert_eq!(c[4 * w + w - 1], 1, "the outer horizontal stroke reaches the right edge");
+    assert_eq!(c[6 * w + w - 1], 1, "the outer horizontal stroke reaches the right edge");
     assert_eq!(c[h / 2 * w + w - 1], 0, "the gap between the two strokes");
     assert!((0..w).all(|x| c[x] == 0 || x >= 2), "no ink above the corner");
     assert_eq!(c[(h - 1) * w + w / 2 - 4], 1, "left stroke reaches the bottom edge");
@@ -159,14 +159,14 @@ fn blocks_fill_the_expected_area() {
     assert!(full.iter().all(|&p| p == 1));
     let top = render('\u{2580}', 2);
     assert_eq!(top.iter().filter(|&&p| p == 1).count(), full.len() / 2);
-    assert!(top[..12 * 8].iter().all(|&p| p == 1) && top[12 * 8..].iter().all(|&p| p == 0));
+    assert!(top[..12 * 9].iter().all(|&p| p == 1) && top[12 * 9..].iter().all(|&p| p == 0));
     let shade = render('\u{2592}', 1).iter().filter(|&&p| p == 1).count();
-    assert_eq!(shade, 24);
+    assert_eq!(shade, 27);
 }
 
 #[test]
 fn shadow_grid_only_sends_changed_cells() {
-    let mut con = Console::with_scale(MemPlatform::new(120, 64), 1);   // 20 x 8
+    let mut con = Console::with_scale(MemPlatform::new(120, 72), 1);   // 20 x 8
     con.put(0, 0, 0x07, "hello world");
     let first = con.flush();
     assert_eq!(first, 160, "first flush draws every cell once (the screen was unknown)");
@@ -177,14 +177,14 @@ fn shadow_grid_only_sends_changed_cells() {
     assert!(con.platform().blits.is_empty(), "nothing changed, nothing sent");
     con.put(3, 2, 0x07, "X");
     assert_eq!(con.flush(), 1);
-    assert_eq!(con.platform().blits, vec![(18, 16, 6, 8)]);
+    assert_eq!(con.platform().blits, vec![(18, 18, 6, 9)]);
     con.platform_mut().blits.clear();
     con.put(3, 2, 0x07, "X");                                           // same content again: no new blit
     assert_eq!(con.flush(), 0);
     con.put(5, 4, 0x07, "abc");
     con.put(9, 4, 0x07, "z");
     con.flush();
-    assert_eq!(con.platform().blits, vec![(30, 32, 18, 8), (54, 32, 6, 8)], "two runs in one row = two blits");
+    assert_eq!(con.platform().blits, vec![(30, 36, 18, 9), (54, 36, 6, 9)], "two runs in one row = two blits");
     con.platform_mut().blits.clear();
     con.put(5, 4, 0x1F, "a");                                           // only the colour changes
     assert_eq!(con.flush(), 1);
@@ -193,13 +193,13 @@ fn shadow_grid_only_sends_changed_cells() {
 #[test]
 fn text_matches_pixels_after_flush() {
     // after a flush the framebuffer shows exactly what a fresh full render of the grid would show
-    let mut con = Console::with_scale(MemPlatform::new(120, 64), 1);
+    let mut con = Console::with_scale(MemPlatform::new(120, 72), 1);
     con.put(0, 0, 0x1F, "Nova");
     con.put(2, 3, 0x4E, "\u{2554}\u{2550}\u{2557}");
     con.flush();
     con.put(1, 0, 0x2F, "X");
     con.flush();
-    let mut fresh = Console::with_scale(MemPlatform::new(120, 64), 1);
+    let mut fresh = Console::with_scale(MemPlatform::new(120, 72), 1);
     fresh.put(0, 0, 0x1F, "N");
     fresh.put(1, 0, 0x2F, "X");
     fresh.put(2, 0, 0x1F, "va");
@@ -210,14 +210,14 @@ fn text_matches_pixels_after_flush() {
 
 #[test]
 fn cursor_is_drawn_inverse_and_moves() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 32), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 36), 1);
     con.put(2, 1, 0x0F, "Q");
     con.flush();
-    let before: Vec<u32> = (0..48).map(|i| con.platform().pixel(12 + i % 6, 8 + i / 6)).collect();
+    let before: Vec<u32> = (0..54).map(|i| con.platform().pixel(12 + i % 6, 9 + i / 6)).collect();
     con.goto(2, 1);
     con.show_cursor(true);
     con.flush();
-    let after: Vec<u32> = (0..48).map(|i| con.platform().pixel(12 + i % 6, 8 + i / 6)).collect();
+    let after: Vec<u32> = (0..54).map(|i| con.platform().pixel(12 + i % 6, 9 + i / 6)).collect();
     assert_ne!(before, after);
     assert!(before.iter().zip(&after).all(|(a, b)| a != b), "inverse video: every pixel flips");
     con.platform_mut().blits.clear();
@@ -226,13 +226,13 @@ fn cursor_is_drawn_inverse_and_moves() {
     assert_eq!(con.platform().blits.len(), 2, "old and new cursor cells are redrawn");
     con.show_cursor(false);
     con.flush();
-    let again: Vec<u32> = (0..48).map(|i| con.platform().pixel(12 + i % 6, 8 + i / 6)).collect();
+    let again: Vec<u32> = (0..54).map(|i| con.platform().pixel(12 + i % 6, 9 + i / 6)).collect();
     assert_eq!(before, again);
 }
 
 #[test]
 fn clear_blanks_with_the_current_background() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18), 1);
     con.put(0, 0, 0x07, "text");
     con.set_color(0x1F);
     con.clear();
@@ -263,7 +263,7 @@ fn key_mapping() {
 
 #[test]
 fn typed_ahead_keys_survive_interrupted() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16).with_script("ab<esc>c<f3>"), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18).with_script("ab<esc>c<f3>"), 1);
     assert!(con.interrupted(), "Esc is found");
     assert!(!con.interrupted(), "and consumed");
     assert_eq!(con.read_key(), Key::Char('a'));
@@ -275,14 +275,14 @@ fn typed_ahead_keys_survive_interrupted() {
 
 #[test]
 fn ctrl_c_interrupts() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16).with_script("x<^c>"), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18).with_script("x<^c>"), 1);
     assert!(con.interrupted());
     assert_eq!(con.read_key(), Key::Char('x'));
 }
 
 #[test]
 fn read_key_flushes_first() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16).with_script("q"), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18).with_script("q"), 1);
     con.put(0, 0, 0x07, "A");
     assert!(con.platform().blits.is_empty());
     assert_eq!(con.read_key(), Key::Char('q'));
@@ -291,7 +291,7 @@ fn read_key_flushes_first() {
 
 #[test]
 fn close_restores_the_firmware_console_once() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18), 1);
     con.put(0, 0, 0x07, "x");
     con.flush();
     con.close();
@@ -302,7 +302,7 @@ fn close_restores_the_firmware_console_once() {
 
 #[test]
 fn suspend_and_resume_redraw_everything() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18), 1);
     con.put(0, 0, 0x07, "x");
     con.flush();
     con.suspend();
@@ -336,10 +336,55 @@ fn text_mode_fallback_without_gop() {
 
 #[test]
 fn dump_hook_formats_like_the_c_harness() {
-    let mut con = Console::with_scale(MemPlatform::new(60, 16).with_script("<dump>x"), 1);
+    let mut con = Console::with_scale(MemPlatform::new(60, 18).with_script("<dump>x"), 1);
     con.put(0, 0, 0x07, "\u{2554}\u{2550}\u{2557}");
     assert_eq!(con.read_key(), Key::Char('x'));
     assert_eq!(con.platform().out, " 0 +=+\n 1 \n-----\n");
+}
+
+#[test]
+fn rows_of_text_do_not_touch_each_other() {
+    // line leading: the last pixel row of a cell is background for text glyphs, so two rows of 'g' never join
+    let mut con = Console::with_scale(MemPlatform::new(12, 36), 1);   // 2 x 4 cells of 6x9
+    con.put(0, 0, 0x0F, "gg");
+    con.put(0, 1, 0x0F, "gg");
+    con.flush();
+    let p = con.platform();
+    for x in 0..12 { assert_eq!(p.pixel(x, 8), 0, "leading row under the first text row at x={x}"); }
+}
+
+#[test]
+fn box_lines_cross_the_leading_rows() {
+    let mut con = Console::with_scale(MemPlatform::new(6, 18), 1);    // 1 x 2 cells
+    con.put(0, 0, 0x0F, "\u{2551}");
+    con.put(0, 1, 0x0F, "\u{2551}");
+    con.flush();
+    let p = con.platform();
+    for y in 0..18 { assert_eq!(p.pixel(1, y), 0xFFFFFF, "double line is continuous at y={y}"); }
+}
+
+#[test]
+fn grid_is_centred_and_the_last_row_is_inside_the_screen() {
+    // 1920x1200 at scale 2: 160x66 cells of 12x18 = 1920x1188, 6 pixels free above and below
+    let mut con = console(1920, 1200);
+    assert_eq!(con.size(), (160, 66));
+    con.put(0, 0, 0x1F, "T");
+    con.put(0, 65, 0x1F, "B");
+    con.put(159, 65, 0x1F, "\u{2588}");
+    con.flush();
+    let blits = con.platform().blits.clone();
+    assert!(blits.iter().all(|&(x, y, w, h)| x + w <= 1920 && y + h <= 1200), "every blit is inside the framebuffer");
+    assert_eq!(blits.iter().map(|b| b.1).min(), Some(6), "first row starts after the top margin");
+    assert_eq!(blits.iter().map(|b| b.1 + b.3).max(), Some(1194), "last row ends before the bottom edge");
+    let p = con.platform();
+    assert!((0..1920).all(|x| p.pixel(x, 0) == 0 && p.pixel(x, 1199) == 0), "margins stay blank");
+    assert_eq!(p.pixel(1919 - 6, 1193), 0xFFFFFF, "the full block of the last cell is drawn at the bottom right");
+}
+
+#[test]
+fn horizontal_remainder_is_split_too() {
+    let con = console(1000, 600);                                     // 83 columns of 12 = 996: 2 pixels each side
+    assert_eq!(con.size().0, 83);
 }
 
 #[test]
