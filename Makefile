@@ -56,7 +56,7 @@ test:
 # Everything the Nova disk can hold: kernel, examples, Doom, the Quine compiler, Realms (make fetch-doom.sh once).
 # Typical use:   make everything && make run
 .PHONY: everything
-everything: all doom quine realms winmine
+everything: all doom quine realms winmine rust
 
 disk: $(EFI) $(EXAMPLES)
 	./scripts/make-disk.sh
@@ -350,3 +350,12 @@ test-gui: $(BUILD)/guihost/hostgui
 	@echo "gui service + Program Manager, Clock, Calculator (desktop, mouse, menus, calculator, clock): OK"
 	@$(BUILD)/guihost/hostgui tests/cases/gui_wm.in $(BUILD)/gui testa | diff - tests/cases/gui_wm.expected && echo "gui service (two clients: focus, raise, overlap, drag, resize, close, routing, full screen): OK"
 	@$(BUILD)/guihost/hostgui tests/cases/gui_term.in $(BUILD)/gui terminal | diff - tests/cases/gui_term.expected && echo "terminal (commands, history, scrollback, cd, wrapping): OK"
+
+# ---- Rust (docs/RUST.md): `make rust` builds the cargo workspace in rust/ for aarch64-unknown-uefi ----
+# cargo is not on the default PATH: source ~/.cargo/env first. Skipped with a note when Rust is not installed.
+RUST_OUT := rust/target/aarch64-unknown-uefi/release
+.PHONY: rust
+rust:
+	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
+	if command -v cargo >/dev/null 2>&1; then cd rust && cargo build --release --target aarch64-unknown-uefi; \
+	else echo "rust: cargo not found, skipping (see docs/RUST.md)"; fi

@@ -1,0 +1,5 @@
+[package]
+name = "nova-sys"
+version = "0.1.0"
+edition = "2021"
+description = "Raw UEFI and Nova services-protocol definitions (our own bindings, no third-party code)"

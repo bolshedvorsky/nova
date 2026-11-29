@@ -7,3 +7,4 @@ assets/
 # agent worktrees are full repo copies and settings.local.json is per-user.
 .claude/worktrees/
 .claude/settings.local.json
+rust/target/

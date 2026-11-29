@@ -54,6 +54,13 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Interruptible Terminal commands; kill stragglers at session end | later | |
 | Windows larger than 640x400 logical; client system menu | later | |
 
+### Rust
+| Idea | Status |
+|---|---|
+| Step 1: workspace, `nova-sys`, `nova-rt`, `rhello` on the VM | done |
+| Step 2: `nova-tui` software console + `nc` in Rust (full-screen file manager) | next |
+| Steps 3-6: editors, logview, cc/run, GUI clients and games, kernel, drop libc | later (see docs/RUST.md) |
+
 ### POSIX
 | Idea | Status |
 |---|---|

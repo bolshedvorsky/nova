@@ -14,6 +14,12 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.5.62 - first Rust program on Nova (extra capture)
+
+![rust hello](screenshots/v0.5.62-13-rust-hello.png) **`rhello.efi`, written in Rust: argv, heap, services v3, exit 0x2b**
+
+---
+
 ## v0.5.50 - everything is a program; GUI is a service with clients
 
 What changed since the beginning: `nc`, `edit`/`nano`, MiniC `cc`/`run` are separate programs in `/apps`; POSIX Tier 1

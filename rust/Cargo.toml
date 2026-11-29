@@ -1,0 +1,14 @@
+# Nova in Rust (docs/RUST.md). Build: `make rust` (needs `. "$HOME/.cargo/env"`; target aarch64-unknown-uefi).
+# No third-party crates: only `core`/`alloc` from the toolchain plus the crates in this workspace.
+[workspace]
+resolver = "2"
+members = ["nova-sys", "nova-rt", "apps/rhello"]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+lto = true
+codegen-units = 1
+
+[profile.dev]
+panic = "abort"

@@ -1,6 +1,8 @@
 # Rewriting Nova in Rust: plan
 
-Status: **proposed**, waiting for the Rust toolchain on the owner's Mac (`rustup` + target `aarch64-unknown-uefi`).
+Status: **step 1 done** (toolchain installed: rustc 1.100.1, target `aarch64-unknown-uefi`; workspace `rust/` with `nova-sys`,
+`nova-rt` and `rhello`; verified on the VM: PATH lookup, argv with quotes, heap, formatting, services v3, exit status).
+Next: step 2 (`nova-tui` software console + `nc`). Build with `make rust` (also part of `make everything`).
 
 ## Approach: program by program, kernel last (not a big bang)
 Nova is already split into separate `.efi` programs that talk to the kernel through the **services protocol**
@@ -51,7 +53,12 @@ then the C is deleted in the same commit.
 - **Two languages during the migration**: services protocol versions stay append-only; Rust and C share one definition
   source until C is gone (`nova-sys` is checked against `services.h` by a test).
 
-## What I need from the owner
+## Done: what step 1 proved
+`rust/nova-sys` (own UEFI + services bindings), `rust/nova-rt` (entry macro `nova_main!`, pool allocator, `print!`, panic handler
+that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `rust/apps/rhello` (20 KB `.efi`).
+Screenshot: `docs/screenshots/v0.5.62-13-rust-hello.png`.
+
+## What the owner needed to do (done)
 Install the toolchain (a few minutes, no sudo):
 ```
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y

@@ -47,6 +47,7 @@ for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 for e in build/apps/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
+for e in rust/target/aarch64-unknown-uefi/release/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done      # programs written in Rust (docs/RUST.md)
 # Quine: programs compiled by the ported compiler, and the compiler itself (make quine)
 # Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
 for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
