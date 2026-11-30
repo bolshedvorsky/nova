@@ -1,6 +1,6 @@
 //! Headless simulations of the game logic: port of games/realms/test/test_sim.c (same scenarios, same assertions),
 //! plus an oracle check: the C game's map hashes and complete AI-vs-AI results (winner, duration, kills, world hash;
-//! produced by tests/oracle/dump_sim.c) must be reproduced exactly by the Rust port.
+//! produced by the former C generator, removed; see docs/RUST.md) must be reproduced exactly by the Rust port.
 use realms_core::game::*;
 
 fn run(g: &mut Game, ticks: i32) { for _ in 0..ticks { g.tick(); } }
@@ -299,7 +299,7 @@ fn ai_behaviour() {
 
 #[test]
 fn full_games_match_the_c_game() {
-    // (map, difficulty, winner, ticks, kills0, kills1, world hash, gold0, gold1) from the C game (tests/oracle/dump_sim.c)
+    // (map, difficulty, winner, ticks, kills0, kills1, world hash, gold0, gold1) from the former C game (generator removed)
     let want: [(i32, i32, i32, i32, i32, i32, u32, i32, i32); 6] = [
         (0, 0, 1, 16080, 34, 72, 0x41ff49fe, 2060, 2750), (0, 1, 0, 12300, 91, 56, 0x5bf7fa82, 10, 20),
         (1, 0, 0, 10520, 48, 15, 0x2114542d, 2650, 1240), (1, 1, 0, 8940, 79, 22, 0x7a33c9d8, 590, 0),

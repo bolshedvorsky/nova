@@ -1,7 +1,7 @@
 //! Drives the whole app through scripted keyboard/mouse input and asserts on the resulting game state: port of
 //! games/realms/test/test_ui.c. Every "screenshot" of the C test (title, mid-game with fog, build ghost, battle,
 //! minimap, menu, end screen) is compared by hash of the 640x400 frame with what the C renderer produced for the same
-//! script (tests/oracle/dump_ui.c), so the Rust renderer is pixel-identical to the C one. Set REALMS_SHOTS=dir to also
+//! script (former C generator, removed; see docs/RUST.md), so the Rust renderer is pixel-identical to the C one. Set REALMS_SHOTS=dir to also
 //! write the frames as PNG files.
 use realms_core::app::*;
 use realms_core::game::*;
@@ -163,7 +163,7 @@ fn scripted_session_matches_the_c_game() {
     let kn = (0..MAXENT).rev().find(|&i| { let e = &t.app.g.ents[i]; e.alive && e.owner == 0 && e.typ == E_CLERIC });
     if let Some(kn) = kn { let (qx, qy) = t.app.g.ents[kn].center(); let (cx, cy) = (t.app.camx, t.app.camy); t.click(qx - cx, qy - cy); t.shot("17_cleric_selected"); }
 
-    // the C renderer's frame hashes for the same script (tests/oracle/dump_ui.c; build and run it to regenerate)
+    // the C renderer's frame hashes for the same script (from the former C generator, removed with the C game; the hashes are the oracle now)
     let want = [("01_title", 0x93ae38fcu32), ("02_hall_selected", 0x70dbf467), ("03_box_select", 0xfa0baad3), ("04_mining", 0x29643289),
         ("05_build_ghost", 0xbd1bb1f1), ("06_minimap_jump", 0xdeca3529), ("07_menu", 0x3a7bf5fe), ("08_battle", 0x7016c510), ("08b_battle", 0x9ea5b6c6),
         ("09_victory", 0xa7c06164), ("10_title_again", 0xc9e89d21), ("11_midgame_base", 0x6b1df7c8), ("12_midgame_hall_selected", 0xfe774e42),

@@ -3,7 +3,7 @@
 //! REAL Rust desktop clients of nova-clients running as tasks through an adapter over the table, and two fake clients
 //! (Alpha, Beta) for the window-service scenarios. Output is compared byte for byte with tests/cases/gui_*.expected;
 //! every `<png name>` frame is also fingerprinted and compared with the frames of the C service
-//! (tests/reference/c_frames.txt, made by tests/reference/gen_frames.sh from the C harness).
+//! (tests/reference/c_frames.txt, made once by the former C harness, which was removed; the hashes are the oracle now).
 //! Needs AArch64 (the coroutine switch); elsewhere the scenarios are skipped.
 #![cfg(target_arch = "aarch64")]
 use super::service::{self, Env};

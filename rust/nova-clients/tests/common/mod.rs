@@ -49,7 +49,7 @@ impl<A: Client> H<A> {
 
 pub mod script;
 
-/// "name hash" lines produced by the C harness (tests/reference/gen.sh).
+/// "name hash" lines produced by the C harness (committed in tests/reference/c_hashes.txt; the C generator was removed with the C code, see docs/RUST.md).
 pub fn c_hashes() -> BTreeMap<String, u64> {
     let p = format!("{}/tests/reference/c_hashes.txt", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(p).unwrap().lines().filter_map(|l| {

@@ -1,6 +1,6 @@
 //! Drives the whole app through scripted mouse/keyboard input: port of games/minesweeper/test/test_ui.c (same script,
 //! the same 63 checks) with best times in a real temp directory through `StdFs`. Every "screenshot" is compared by hash
-//! of the 640x400 frame with what the C renderer produced for the same script (tests/oracle/dump_ui.c). Set
+//! of the 640x400 frame with what the C renderer produced for the same script (generator removed, see docs/RUST.md). Set
 //! WINMINE_SHOTS=dir to also write the frames as PNG files.
 use nova_fs::std_fs::StdFs;
 use winmine_core::app::*;
@@ -242,7 +242,7 @@ fn scripted_session_matches_the_c_game() {
     check!(t, t.app.dlg == DLG_BEST, "dialog continues");
     assert_eq!(t.checks, 63, "the C test has 63 checks (the Rust port keeps them all)");
 
-    // the C renderer's frame hashes for the same script (tests/oracle/dump_ui.c; build and run it to regenerate)
+    // the C renderer's frame hashes for the same script (from the former C generator, removed with the C game; the hashes are the oracle now)
     let want = [("01_beginner", 0x534f8b46u32), ("02_midgame", 0xd3d72fbc), ("03_chord", 0xcc3ffa2b), ("04_lost", 0xb4ca5c2a), ("05_held", 0x83eb21b8),
         ("06_name_dialog", 0x09b6ec49), ("07_best_times", 0xc38966c0), ("08_won", 0x83abe18a), ("09_help_menu", 0xa0b348e8), ("10_about", 0xd43587c3),
         ("11_game_menu", 0x105fda97), ("12_intermediate", 0xa5266ac8), ("13_expert", 0xd8143320), ("14_keyboard", 0x230f5ad9)];

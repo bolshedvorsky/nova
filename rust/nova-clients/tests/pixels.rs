@@ -1,5 +1,5 @@
 //! Pixel parity: the Rust clients draw exactly what the C clients draw for the same state (FNV hashes of the window surface,
-//! computed by the C harness in tests/reference from apps/*.c and src/gui/gfx.c).
+//! computed by the former C harness from the C clients and gfx.c; committed in tests/reference/c_hashes.txt).
 mod common;
 use common::*;
 use nova_clients::calc::Calc;
@@ -94,7 +94,7 @@ fn terminal_matches_c() {
     same_as_c("terminal_small", h.hash());
 }
 
-/// The same 60 entries as tests/reference/ref_logwin.c.
+/// The 60 entries the C log window was fed when the reference hashes were made.
 pub fn seeded_log() -> FakeLog {
     let msgs = ["Nova starting", "volume loaded: 41 files", "file table nearly full", "start \"hello\" (3182 bytes)", "command: dir",
         "mode 2 set: 1920x1200", "USB tablet found: HID interface 1", "client task 1 started: /apps/progman", "run_command \"dir\"", "winmine: started"];
