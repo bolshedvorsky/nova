@@ -14,6 +14,12 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.5.76 - all Rust
+
+![all-rust desktop](screenshots/v0.5.76-18-all-rust-desktop.png) **The final build: Rust kernel, Rust programs; only Doom and Quine stay C**
+
+---
+
 ## v0.5.71 - the Rust kernel boots
 
 ![rust kernel](screenshots/v0.5.71-17-rust-kernel.png) **`nova-kernel` (Rust) booted on the VM, running C and Rust programs**

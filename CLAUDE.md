@@ -10,7 +10,8 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
    apps (Program Manager first) are its clients.
 2. **Log every user prompt** as the next numbered row in `docs/PROMPTS.md` (`| # | Prompt | Delivered |`), never
    renumber. The row count is stamped into the version (`Nova 0.5.<count>`, shown by `ver`).
-3. **Commit as you go, once tests pass**, with a message ending in `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+3. **No commits, pushes, tags or releases on weekdays (Mon-Fri) 08:30-18:30 local time** (owner rule, prompt 74): accumulate changes uncommitted, back them up with a local stash (`git stash create` + `git stash store -m "..." <sha>`), and commit/push in the evening (after 18:30) or at weekends. Check `date` first. Agents: do not commit or push during that window either (leave changes in the worktree and report); a merge that creates a commit is also a commit (use `git merge --squash` to stage without committing).
+3b. **Commit as you go, once tests pass** (outside that window), with a message ending in `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
    Push `main` to `origin` (github.com/bolshedvorsky/nova) after tested commits.
 4. **Verify on the real VM**, not only on the host. Check exit codes, not greps (`make test; echo $?`).
 5. **Original work**: no third-party code in the tree (no third-party crates either). Doom (doomgeneric + Freedoom) is fetched by

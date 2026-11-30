@@ -269,3 +269,19 @@ Still to verify on the Rust kernel: both games from the desktop (C and Rust vers
   alias; `make test` = Rust host tests (`RUST_TEST_THREADS=1`) + libc host tests + Quine tests. No C-kernel build is left.
 - Tests before/after: `make test` ran the C host harnesses plus 291 Rust tests; after the swap the same 291 Rust tests plus libc
   and Quine (the C-only harnesses are gone: their cases live on as the Rust golden tests).
+
+## Final all-Rust build on the VM (after the phase 6 swap, 2026-11-30)
+Verified on the owner's VM (disk updated with `./scripts/make-disk.sh`, 1920x1200):
+| Area | Result |
+|---|---|
+| Disk update | `/apps` holds only the final names (calc cc clock doom edit gopmodes hello logview logwin nano nc probe progman realms run systest terminal winmine + q); no `r*.efi`, no `posixtest`/`libctest`; user files intact |
+| Boot | Rust kernel, `startup=gui` lands on the desktop; `ver` = Nova 0.5.73 |
+| `systest` | **176 checks, 0 failed, ALL PASSED, `[exit 0x0]` (twice in a row)** |
+| MiniC | `run fib`, `cc fib` (ok: 538 instructions), `hello`; `gopmodes 99` -> exit 0x1 and `%ERRORLEVEL%` 1 |
+| Editor | `edit` created and saved a file, `type`/`del` work |
+| Quine | `apps/q/qcc qdemo.c -o qdemo.efi` compiled on Nova, `qdemo` runs, `[exit 0x7]` |
+| `mode` | `mode 1280x800` + real reboot: comes back at 1280x800 (desktop 2x); `mode 1920x1200` restores; nova.ini keeps `startup=gui` |
+| Doom | starts and runs on the Rust kernel at 1920x1200 |
+| Desktop, games, files, reboot | verified earlier on the same kernel (see the sections above); binaries unchanged by the swap except for their names |
+Not re-run after the swap: `FRESH=1 make disk` (fresh disk), Realms full game, `nc` tree copy.
+

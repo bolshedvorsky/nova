@@ -82,3 +82,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 69 | Is there a way to simulate mouse movement in the VM so I can use my Mac meanwhile? | scripts/vmmouse.py: events injected through VirtualBox's API, Mac cursor untouched |
 | 70 | Make sure the GUI loads when someone runs `make run` | nova.ini `startup=` key run by the kernel after boot; make-disk.sh adds `startup=gui` if absent; verified on the VM (boots into Program Manager) |
 | 71 | Make sure there are tests for all questions and directions I ask, to prevent regressions | requirements traceability + VM regression suite (agent) |
+| 72 | Happy with state; asked to finish; stop the regression suite (future direction), focus on completing the Rust migration | regression-suite work kept on a branch; Rust kernel verified on the VM; phase 6 swap done (all-Rust) |
+| 73 | (merged into 72: finish the tasks) | - |
+| 74 | No commits or pushes during workdays Mon-Fri 08:30-18:30; accumulate changes in local stashes and commit in the evenings | rule in CLAUDE.md and agent memory; nothing committed during the window |
