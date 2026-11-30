@@ -4,7 +4,6 @@
 #  - otherwise: keep the disk (and the user's saved files) and only replace EFI/BOOT/BOOTAA64.EFI
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for a in "$@"; do [ "$a" = --rust-kernel ] && KERNEL=rust; done   # same as KERNEL=rust in the environment
 VM=Nova
 VDI="$PWD/disk/nova.vdi"
 TMP="$PWD/build/disk-work-$$"   # unique per run: a stale VirtualBox registration can never collide
@@ -40,35 +39,28 @@ else
   echo "creating a new disk"
 fi
 mkdir -p "$MNT/EFI/BOOT"
-# KERNEL=rust (or --rust-kernel): boot the Rust kernel (docs/KERNEL.md); the C kernel stays as EFI/BOOT/NOVAC.EFI.
-# Default (KERNEL unset or c): the C kernel is BOOTAA64.EFI (a NOVAC.EFI left by an earlier Rust install is harmless).
-RUST_KERNEL=rust/target/aarch64-unknown-uefi/release/nova-kernel.efi
-if [ "${KERNEL:-c}" = rust ]; then
-  [ -f "$RUST_KERNEL" ] || { echo "error: $RUST_KERNEL missing: run 'make rust' first" >&2; exit 1; }
-  cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/NOVAC.EFI"
-  cp "$RUST_KERNEL" "$MNT/EFI/BOOT/BOOTAA64.EFI"
-  echo "boot kernel: Rust (nova-kernel.efi); the C kernel is EFI/BOOT/NOVAC.EFI"
-else
-  cp build/BOOTAA64.EFI "$MNT/EFI/BOOT/BOOTAA64.EFI"
-fi
-# sample native programs live in /apps (copied fresh on every build)
+# The boot kernel is the Rust kernel (rust/nova-kernel, `make`). The all-C kernel is gone: its last build is the `v1` GitHub
+# release. A NOVAC.EFI left on the disk by the transition builds is removed.
+RUST_OUT=rust/target/aarch64-unknown-uefi/release
+[ -f "$RUST_OUT/nova-kernel.efi" ] || { echo "error: $RUST_OUT/nova-kernel.efi missing: run 'make' first" >&2; exit 1; }
+cp "$RUST_OUT/nova-kernel.efi" "$MNT/EFI/BOOT/BOOTAA64.EFI"
+rm -f "$MNT/EFI/BOOT/NOVAC.EFI"
+# /apps: the Rust programs (nc edit nano cc run probe gopmodes hello systest logview clock calc terminal logwin progman realms winmine),
+# copied fresh on every update. Programs earlier builds shipped under other names are removed (ONLY these known names; nothing else
+# in /apps and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
 mkdir -p "$MNT/apps"
-for e in build/examples/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
-# the text-mode applications (make apps; also logview, and logwin from the GUI group): programs, not kernel modules
-for e in build/apps/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/"; done
-# Doom (optional: scripts/fetch-doom.sh, then make doom): the program goes to /apps, its game data to the disk root
+for n in rnc redit rnano rcc rrun rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman rlogview rlogwin rrealms rwinmine posixtest libctest; do
+  rm -f "$MNT/apps/$n.efi"
+done
+for e in "$RUST_OUT"/*.efi; do [ -f "$e" ] && [ "$(basename "$e")" != nova-kernel.efi ] && cp "$e" "$MNT/apps/"; done
+# Doom (optional: scripts/fetch-doom.sh, then make everything / make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
-for e in rust/target/aarch64-unknown-uefi/release/*.efi; do [ -f "$e" ] && [ "$(basename "$e")" != nova-kernel.efi ] && cp "$e" "$MNT/apps/"; done      # programs written in Rust (docs/RUST.md)
 # Quine: programs compiled by Quine on Nova, and the compiler sources (make quine)
 # Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
 for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
 if [ -d quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R quine/src "$MNT/quine/src"; fi
 mkdir -p "$MNT/apps/q"          # own folder: the samples share names (hello, ...) with the C-library examples
 for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
-# Nova Realms (make realms): the RTS goes to /apps too
-[ -f build/games/realms.efi ] && cp build/games/realms.efi "$MNT/apps/"
-# Minesweeper (make winmine): the WINMINE clone goes to /apps; its best times are written to /winmine.ini
-[ -f build/games/winmine.efi ] && cp build/games/winmine.efi "$MNT/apps/"
 if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
   cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi

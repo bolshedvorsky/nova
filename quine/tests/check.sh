@@ -24,7 +24,7 @@ done
 [ $fail -eq 0 ] || exit 1
 
 step "2. PE validity (and header conventions vs lld-link)"
-REF=${LLD_REF:-../../build/examples/hello.efi}
+REF=${LLD_REF:-}   # optional: any lld-linked image (/base:0) to compare header conventions with
 [ -f "$REF" ] || REF=""
 "$Q" tests/nova/fib.c -o "$W/fib.efi" || exit 1
 "$Q" tests/cases/control.c -o "$W/control.efi" || exit 1     # has a data pointer -> .reloc
