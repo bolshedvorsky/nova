@@ -48,6 +48,7 @@ pub fn run(image: Handle) -> usize {
     banner(&mut io);
     if !have_disk { io.set_color(0x0E); io.write_str("note: no writable disk found - files are RAM only.\n\n"); io.reset_color(); }
     crate::builtins::register();
+    display::register();
     crate::gui::register();
     let modules = cmd::REGISTRY.with(|r| { let mut m: alloc::vec::Vec<&str> = r.all().iter().map(|(_, m)| *m).collect(); m.sort_unstable(); m.dedup(); m.len() });
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", modules, cmd::count());

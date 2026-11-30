@@ -55,7 +55,7 @@ Each phase ends with `make test` green, the VM verified, docs/diagrams/screensho
 | 2 (running) | `nova-tui` software console, `nova-rt::fs`, `rnc` | - |
 | 3 | A: editors `edit`/`nano` + `logview`. B: MiniC `cc`/`run` + test programs (`hello`, `probe`, `libctest`, `posixtest` equivalents). C: `nova-gui` client crate + `clock`, `calc`, `terminal`, `progman`, `logwin`. D: games (Realms, Minesweeper) | step 2 merged |
 | 4 (built, VM check pending) | Kernel skeleton crate `nova-kernel` (boot, console, services publishing, klog, tablet, exec, minimal shell) booting beside the C kernel: [KERNEL.md](KERNEL.md) | nova-rt |
-| 5 (5B store+disk built, host-tested, VM check pending) | Kernel parts in parallel: shell/DOS layer + command registry; RAM file store + disk + rescan; GUI service (window manager, compositor, coroutine tasks); display/input (tablet, modes) | skeleton |
+| 5 (5B store+disk, 5D display+input built, host-tested, VM check pending) | Kernel parts in parallel: shell/DOS layer + command registry; RAM file store + disk + rescan; GUI service (window manager, compositor, coroutine tasks); display/input (tablet, modes) | skeleton |
 | 6 | Swap `BOOTAA64.EFI` to the Rust kernel, delete C kernel, libc, libs/tui/gui; release `v2` | all |
 
 Verification rule per swap: the Rust program is installed under its `r` name next to the C one; after the VM check it takes

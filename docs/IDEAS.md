@@ -20,7 +20,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 | libc (`libs/libc`) | freestanding C library for the target; tested against the host libc (renamed `nova_`) plus an object check forbidding unintended self-calls (compilers turn `sqrt`, `memcpy` loops into recursion) | `tests/check_libc_obj.sh` |
 | libs/tui | screen/keyboard layer for text apps on the UEFI console; paints the GOP framebuffer black on clear | `libs/tui` |
 | LLP64 ABI | target is `aarch64-unknown-windows-msvc`: `long` is 32 bits, PE/COFF output, `__chkstk` stub | `Makefile` |
-| Display | GOP framebuffer; text console is bound to the firmware grid, so `mode` changes GOP resolution and Nova blanks the rest; `nova.ini resolution=WxH` applied at boot | `src/kernel/display.c` |
+| Display | GOP framebuffer; text console is bound to the firmware grid, so `mode` changes GOP resolution and Nova blanks the rest; `nova.ini resolution=WxH` applied at boot | `src/kernel/display.c`; Rust: `rust/nova-kernel/src/display{.rs,/gfx.rs}` (`Gfx` trait lets the GUI run on a fake screen) |
 | MiniC | tiny C subset compiled to a VM, with a library in MiniC; separate from the native toolchain | `src/lang/cc.c` |
 | Quine | our self-hosting C compiler, running natively on Nova and compiling itself to a byte-identical fixed point | `quine/` |
 | Versioning | `Nova 0.5.<prompts>`: the count is the number of rows in `docs/PROMPTS.md`; every user request gets a row | `VERSION`, `docs/PROMPTS.md` |

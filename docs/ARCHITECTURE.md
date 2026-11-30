@@ -251,7 +251,7 @@ flowchart TB
     con["console: puts, colours, keys, capture proxy"]
     store["store (home: RAM store, rescan) + disk (firmware volume)"]
     gui["gui (home: window service)"]
-    disp["display (modes, saved resolution) + tablet (USB IO)"]
+    disp["display (modes, mode cmd, saved resolution) + display::gfx (scale, present, pointer) + tablet (USB IO)"]
   end
   fw["UEFI firmware"]
   progs["programs in /apps (C and Rust)"]
