@@ -1,0 +1,18 @@
+[package]
+name = "edit"
+version = "0.1.0"
+edition = "2021"
+description = "Nova text editors in Rust: edit.efi (blue edit keys) and nano.efi (nano keys), one core"
+
+[[bin]]
+name = "edit"
+path = "src/bin/edit.rs"
+
+[[bin]]
+name = "nano"
+path = "src/bin/nano.rs"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-tui = { path = "../../nova-tui" }
+edit-core = { path = "../../edit-core" }

@@ -1,6 +1,6 @@
 //! winmine-core: Minesweeper in Rust (`#![no_std]` + alloc). Board logic (`mine`), the Windows 3.1 look (`render`) and
 //! the application (`app`: mouse/keyboard state machines, menus, dialogs, best times through `nova_fs::Fs`), driven
-//! through the small `Platform` trait. `rwinmine` supplies the UEFI platform; the host tests a scripted one.
+//! through the small `Platform` trait. `winmine` supplies the UEFI platform; the host tests a scripted one.
 #![no_std]
 extern crate alloc;
 

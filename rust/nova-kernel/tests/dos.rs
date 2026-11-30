@@ -3,7 +3,7 @@
 //! `startup=`, PATH resolution, `help`/`mods`.
 //!
 //! The volume is a `MemFs` laid out like host_dos.c's store. The fake firmware starts `run.efi` (the MiniC runner) with the
-//! real compiler core (`rcc-core`), and any other program by printing the line the C harness printed. The tests share the
+//! real compiler core (`cc-core`), and any other program by printing the line the C harness printed. The tests share the
 //! shell session (a global), so they take `LOCK`.
 use nova_kernel::cmd::Cx;
 use nova_kernel::dos::{self, RunRequest};
@@ -11,7 +11,7 @@ use nova_kernel::io::Io;
 use nova_kernel::keys::Key;
 use nova_kernel::memfs::MemFs;
 use nova_kernel::{builtins, shell};
-use rcc_core::host::Host;
+use cc_core::host::Host;
 use std::cell::RefCell;
 use std::sync::Mutex;
 
@@ -56,8 +56,8 @@ fn fake_runner(io: &mut dyn Io, req: &RunRequest) -> Result<u64, String> {
         let mut text = String::new();
         let on_store = RUN_ON_STORE.with(|s| s.get());          // the sources live in the RAM store in one test
         let st = match on_store {
-            Some(store) => rcc_core::driver::cc_main(&mut CcHost { out: &mut text }, &mut nova_kernel::store::StoreFs::on(store, "/"), &args, true),
-            None => rcc_core::driver::cc_main(&mut CcHost { out: &mut text }, &mut VOL.with(|v| v.borrow().clone().unwrap()), &args, true),
+            Some(store) => cc_core::driver::cc_main(&mut CcHost { out: &mut text }, &mut nova_kernel::store::StoreFs::on(store, "/"), &args, true),
+            None => cc_core::driver::cc_main(&mut CcHost { out: &mut text }, &mut VOL.with(|v| v.borrow().clone().unwrap()), &args, true),
         };
         io.write_str(&text);
         return Ok(st as u64);

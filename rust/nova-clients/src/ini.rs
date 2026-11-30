@@ -1,6 +1,6 @@
 //! `/progman.ini`: "[Group]" lines start groups, "Caption=command" lines add items, ';' starts a comment. The built-in
 //! default desktop is the same format (`DEFAULT_INI`), so the user's file only adds to it. The special group `[Launch]`
-//! maps the names `@name` resolves to: `clock=rclock` makes `@clock` start /apps/rclock.efi instead of /apps/clock.efi.
+//! maps the names `@name` resolves to: `clock=clock` makes `@clock` start /apps/clock.efi instead of /apps/clock.efi.
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -29,10 +29,10 @@ C Hello=run hello.c
 Structs demo=run structs.c
 [Launch]
 ; name=program: @clock starts /apps/<program>. Examples for the Rust clients:
-; clock=rclock
-; calc=rcalc
-; terminal=rterminal
-; logwin=rlogwin
+; clock=clock
+; calc=calc
+; terminal=terminal
+; logwin=logwin
 ";
 
 /// One parsed line.

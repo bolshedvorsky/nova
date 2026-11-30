@@ -212,8 +212,8 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  subgraph prog["rnc.efi (apps/rnc)"]
-    core["rnc-core: panels, viewer, copy/move/delete<br/>generic over Console, Fs, Spawn"]
+  subgraph prog["nc.efi (apps/nc)"]
+    core["nc-core: panels, viewer, copy/move/delete<br/>generic over Console, Fs, Spawn"]
   end
   tui["nova-tui: Console (cell grid, shadow grid, colours, keys)"]
   fsa["nova-fs: Fs and Spawn traits, path helpers"]
@@ -231,11 +231,11 @@ flowchart TB
   rt --> sfs & svc
   host["host tests: MemPlatform (fake screen, scripted keys) + StdFs (real temp dirs)"]
   host -.-> core
-  subgraph eds["redit.efi, rnano.efi (apps/redit)"]
-    ecore["redit-core: buffer, undo log, search, files<br/>one core, two key styles"]
+  subgraph eds["edit.efi, nano.efi (apps/edit)"]
+    ecore["edit-core: buffer, undo log, search, files<br/>one core, two key styles"]
   end
-  subgraph lv["rlogview.efi (apps/rlogview)"]
-    lcore["rlogview-core: model, filters, search<br/>generic over Console and LogSource"]
+  subgraph lv["logview.efi (apps/logview)"]
+    lcore["logview-core: model, filters, search<br/>generic over Console and LogSource"]
   end
   ecore --> tui & fsa
   lcore --> tui
@@ -243,11 +243,11 @@ flowchart TB
   lcore -.->|"LogSource"| rt
 ```
 
-Phase 3B adds `rcc-core` (MiniC compiler + VM behind a `Host` trait: console, colours, keys; files via `Fs`), `rsystest-core`
-(conformance checks over `Sys` = the services protocol and `Fs`), `rdiag-core` (the lines of `rprobe`/`rgopmodes`), and in
-`nova-rt` the `svc` (safe services calls) and `devices` (GOP modes, USB IO, pointer protocols) modules. The `rcc`/`rrun`
+Phase 3B adds `cc-core` (MiniC compiler + VM behind a `Host` trait: console, colours, keys; files via `Fs`), `systest-core`
+(conformance checks over `Sys` = the services protocol and `Fs`), `diag-core` (the lines of `probe`/`gopmodes`), and in
+`nova-rt` the `svc` (safe services calls) and `devices` (GOP modes, USB IO, pointer protocols) modules. The `cc`/`run`
 programs print through the firmware console (not the software console) like the C ones did.
-Phase 3A adds the editors and the log viewer on the same layers: `redit-core` talks to files through `Fs` only, `rlogview-core`
+Phase 3A adds the editors and the log viewer on the same layers: `edit-core` talks to files through `Fs` only, `logview-core`
 reads the kernel log through the `LogSource` trait (the app implements it with `nova_rt::log`, the tests with a fake kernel).
 The console's cells are 6x9 font units (one unit of line leading) and the grid is centred in the framebuffer.
 
@@ -301,7 +301,7 @@ need the VM. Module owners, global state and call rules: [KERNEL.md](KERNEL.md).
 
 ```mermaid
 flowchart TB
-  subgraph progs["rrealms.efi / rwinmine.efi"]
+  subgraph progs["realms.efi / winmine.efi"]
     rc["realms-core: game, AI, renderer, UI<br/>(Platform trait)"]
     wc["winmine-core: board, renderer, menus, dialogs<br/>(Platform trait, Fs for winmine.ini)"]
   end
@@ -322,7 +322,7 @@ flowchart TB
 ```mermaid
 flowchart TB
   subgraph progs["programs (apps/r*, one .efi each)"]
-    rclock["rclock"] ~~~ rcalc["rcalc"] ~~~ rterm["rterminal"] ~~~ rlog["rlogwin"] ~~~ rpm["rprogman"]
+    clock["clock"] ~~~ calc["calc"] ~~~ rterm["terminal"] ~~~ rlog["logwin"] ~~~ rpm["progman"]
   end
   clients["nova-clients: Clock, Calc, Terminal, LogWin + LogModel, ProgMan + ini<br/>generic over Gui, Host, LogSource (trait Client: event, tick, draw, run loop)"]
   gui["nova-gui: Gui / Host / LogSource traits, Event enum,<br/>Surface (clipped primitives, 5x7 text) + Look (Win 3.1 widgets, icons, frames)"]
@@ -341,8 +341,8 @@ flowchart TB
   ch[("tests/reference: C clients' pixel hashes (apps/*.c + gfx.c)")] -.->|"same pixels"| clients
 ```
 
-The service is unchanged: a Rust client is a drop-in for its C twin (`rclock` for `clock`...). Program Manager resolves `@clock`
-to `/apps/clock`; a `[Launch]` group in `/progman.ini` (`clock=rclock`) points the names at the Rust programs.
+The service is unchanged: a Rust client is a drop-in for its C twin (`clock` for `clock`...). Program Manager resolves `@clock`
+to `/apps/clock`; a `[Launch]` group in `/progman.ini` (`clock=clock`) points the names at the Rust programs.
 
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.

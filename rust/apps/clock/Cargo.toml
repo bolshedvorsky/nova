@@ -1,0 +1,10 @@
+[package]
+name = "clock"
+version = "0.1.0"
+edition = "2021"
+description = "Clock in Rust: a client of the GUI service (clock.efi)"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-gui = { path = "../../nova-gui" }
+nova-clients = { path = "../../nova-clients" }

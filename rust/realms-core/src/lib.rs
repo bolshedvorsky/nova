@@ -1,6 +1,6 @@
 //! realms-core: Nova Realms in Rust. Platform independent (`#![no_std]` + alloc): game rules (`game`), the computer
 //! opponent (`ai`), the 640x400 software renderer (`render`) and the UI state machine (`app`), driven through the
-//! small `Platform` trait. The `rrealms` program supplies the UEFI platform; the host tests supply a scripted one.
+//! small `Platform` trait. The `realms` program supplies the UEFI platform; the host tests supply a scripted one.
 #![no_std]
 extern crate alloc;
 

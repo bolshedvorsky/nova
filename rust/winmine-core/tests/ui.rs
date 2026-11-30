@@ -12,7 +12,7 @@ struct H { app: App, fs: StdFs, root: std::path::PathBuf, mx: i32, my: i32, mb: 
 fn fnv(fb: &[u32]) -> u32 { let mut h: u32 = 2166136261; for &p in fb { h = (h ^ p).wrapping_mul(16777619); } h }
 fn temp() -> std::path::PathBuf {
     use std::sync::atomic::{AtomicUsize, Ordering}; static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!("rwinmine-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let d = std::env::temp_dir().join(format!("winmine-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
     std::fs::create_dir_all(&d).unwrap(); d
 }
 

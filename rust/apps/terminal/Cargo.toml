@@ -1,0 +1,10 @@
+[package]
+name = "terminal"
+version = "0.1.0"
+edition = "2021"
+description = "Windowed terminal in Rust: a client of the GUI service (terminal.efi)"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-gui = { path = "../../nova-gui" }
+nova-clients = { path = "../../nova-clients" }

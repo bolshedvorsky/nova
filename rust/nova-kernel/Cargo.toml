@@ -25,7 +25,7 @@ nova-fs = { path = "../nova-fs", features = ["std"] }
 nova-gui = { path = "../nova-gui", features = ["std"] }
 nova-clients = { path = "../nova-clients" }
 # the MiniC runner the fake firmware "starts" for `hello`, `fib` ... in tests/dos.rs (same core as the real /apps/run.efi)
-rcc-core = { path = "../rcc-core" }
+cc-core = { path = "../cc-core" }
 
 [target.'cfg(target_os = "uefi")'.dependencies]
 nova-rt = { path = "../nova-rt" }

@@ -1,5 +1,0 @@
-[package]
-name = "rdiag-core"
-version = "0.1.0"
-edition = "2021"
-description = "Pure text formatting of the diagnostic programs rprobe and rgopmodes (same lines as examples/probe.c and gopmodes.c), host-testable"

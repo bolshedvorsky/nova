@@ -70,13 +70,13 @@ F2 new game, F10 opens the menu (arrows, Enter, Esc, underlined letters); Game >
 pure logic (`mine.c`), drawing into caller-supplied surfaces (`render.c`), the front end (`app.c`) and two small
 platform layers (`platform_uefi.c`, `platform_host.c`); the game window is rendered into its own window-sized surface.
 
-## Rust versions: `rrealms` and `rwinmine` (rust/, phase 3D of [RUST.md](RUST.md); VM check pending)
+## Rust versions: `realms` and `winmine` (rust/, phase 3D of [RUST.md](RUST.md); VM check pending)
 
-Both games exist a second time in Rust, as separate programs next to the C ones (`/apps/rrealms.efi`, `/apps/rwinmine.efi`;
+Both games exist a second time in Rust, as separate programs next to the C ones (`/apps/realms.efi`, `/apps/winmine.efi`;
 the C games stay until the VM check passes, then the C source is deleted and the `r` is dropped). Same maps, rules, AI, art
 (pixel for pixel), menus and key bindings.
 
-    make rust                 # builds rrealms.efi and rwinmine.efi (also part of make everything)
+    make rust                 # builds realms.efi and winmine.efi (also part of make everything)
     make test                 # runs the Rust host tests, including both games against the C games
 
 Crates: `realms-core` (game, AI, 640x400 software renderer, UI state machine; `no_std`) and `winmine-core` (board logic,
@@ -85,7 +85,7 @@ Win 3.1 renderer, menus, dialogs, mouse/keyboard state machines, best times thro
 is integer-scaled and centred on the GOP (2x on 1280x800, 3x on 1920x1200), keys come from ConIn, the **mouse comes from the
 kernel's USB tablet through the services `pointer` function** (services v3, whole-screen 0..32767 mapped through the picture
 offset and scale; the firmware's absolute and simple pointer protocols are the fallback and are polled too), time from the ARM
-generic timer. `rwinmine` keeps its best times in `winmine.ini` through `nova-rt::fs`. Quitting restores a black screen,
+generic timer. `winmine` keeps its best times in `winmine.ini` through `nova-rt::fs`. Quitting restores a black screen,
 a cleared text console and the cursor, so the shell prompt comes back clean.
 
 Quit paths: Realms: Esc on the title, F10/Esc in game then "Quit to Nova", the title's Quit button. Minesweeper: **click on

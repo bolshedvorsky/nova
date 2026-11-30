@@ -1,0 +1,10 @@
+[package]
+name = "logview"
+version = "0.1.0"
+edition = "2021"
+description = "Nova log viewer in Rust (logview.efi): the kernel log full screen on the software console"
+
+[dependencies]
+nova-rt = { path = "../../nova-rt" }
+nova-tui = { path = "../../nova-tui" }
+logview-core = { path = "../../logview-core" }

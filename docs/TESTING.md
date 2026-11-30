@@ -50,25 +50,25 @@ If something fails, note the command and what you saw; that is enough to debug.
 8. `logview` on the console: scroll, `3` (warnings), `f`, `/tablet`, Space (follow), `c`, `q`. Try after `mode 1920x1200`.
 9. `log level app debug`, `log save-config`, reboot: `log level` still shows app = debug and nova.ini keeps `resolution=`.
 10. After a reboot `/nova.log.1` holds the previous boot and `/nova.log` the current one.
-## Rust file manager (`rnc`) on the VM
+## Rust file manager (`nc`) on the VM
 Host tests (`make test`) replay the C file manager's scripted sessions on the Rust port; the GOP drawing, ConIn, the firmware
-file protocol and the services calls can only be checked here. `rnc` is installed to `/apps` by `scripts/make-disk.sh`
+file protocol and the services calls can only be checked here. `nc` is installed to `/apps` by `scripts/make-disk.sh`
 (power the VM off first). The C `nc` stays available for comparison.
-1. `mode 1920x1200`, then `rnc`: the panels fill the **whole** screen (160x66 characters of 12x18 pixels, no black border at the right; the grid is centred, the last row (function-key bar)
+1. `mode 1920x1200`, then `nc`: the panels fill the **whole** screen (160x66 characters of 12x18 pixels, no black border at the right; the grid is centred, the last row (function-key bar)
    is fully visible and rows of text no longer touch). Try `mode 1280x800` (106x44) and, if offered, a 4K mode (3x glyphs).
 2. Keys as in `nc`: Up/Down/PgUp/PgDn/Home/End, Tab, Enter on a directory and on `..`, Backspace goes up; `p` preview in the
    other panel; F1 help; F3 viewer (scroll with arrows/PgDn/End, Esc closes); F10 or Esc quits.
 3. Moving the selection bar and scrolling feel instant (only changed cells are redrawn); no flicker.
-4. F7 make a directory, F2 new file (the editor opens on it: F2 saves, Esc exits and returns to a repainted `rnc`), F4 edit
+4. F7 make a directory, F2 new file (the editor opens on it: F2 saves, Esc exits and returns to a repainted `nc`), F4 edit
    an existing file, save, come back and check the size in the panel.
 5. F5 copy a whole directory tree to the other panel's directory (give it a different name by editing the destination: the
    prompt is prefilled with the other panel's path), check files and sizes; F6 move a tree; copying onto an existing name,
    a directory into itself, and deleting a non-empty directory are refused with the same messages as `nc`.
 6. F9 on a `.c` file and Enter on an `.efi` file show "Running ..." on the plain console, the exit status, "Press any key",
    then the file manager is back, repainted.
-7. Names in other letter case: rename `Notes` to `NOTES` (F6) works; opening `rnc SRC` finds `src`.
+7. Names in other letter case: rename `Notes` to `NOTES` (F6) works; opening `nc SRC` finds `src`.
 8. Quit with F10: the **shell prompt returns cleanly** (blank screen, visible text cursor, normal colours, typing works).
-   Run `rnc` again afterwards, and `rnc /apps`.
+   Run `nc` again afterwards, and `nc /apps`.
 9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
 10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
 
@@ -90,8 +90,8 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
    log moved to /nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
    (version 4, 152 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
 4. `dir`, `dir apps`, `cd apps`, `cd ..`, `type nova.ini` (temporary commands on the RAM store), `cd nothere` complains.
-5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `rhello` (shows `[exit 0x2b]`, argv, and
-   `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `rnc`, `edit`, `logview` (shows the kernel log through
+5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `hello` (shows `[exit 0x2b]`, argv, and
+   `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `nc`, `edit`, `logview` (shows the kernel log through
    the services `log_*` functions), `cc`/`run`. After a program that wrote files, `dir` shows them.
 6. Graphics programs after a mode with `mode` are NOT available (no `mode` command yet): check Minesweeper/Realms only at the
    default resolution; the desktop `gui` command is not in this kernel (`Bad command or file name`).
@@ -102,7 +102,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 RAM store and disk (phase 5B; `KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
 10. `dir` shows the seeded `hello.c fib.c primes.c demo.bat strings.c structs.c` next to the disk's files; `log -n 40` has
     `volume loaded: N files, M directories in T ms` (N, M equal to the C kernel's on the same disk, the `EFI` directory not counted).
-11. Programs that create files show up at once: run `cc`/`edit` (or `rhello` if it writes), save a file, quit, `dir` lists it
+11. Programs that create files show up at once: run `cc`/`edit` (or `hello` if it writes), save a file, quit, `dir` lists it
     (this is the rescan after every program: `log level disk debug` then `log -n 10` shows `rescan: 1 files read or updated`).
     Run a program twice in a row: the second time `rescan: no changes` (debug), nothing is forgotten.
 12. Persistence: `cd apps`, `cd ..`; create files with `edit`; `reboot`; the files and directories are still there. Files saved by
@@ -121,34 +121,34 @@ RAM store and disk (phase 5B; `KERNEL=rust ./scripts/make-disk.sh`, then at the 
     Pointer in the desktop follows the tablet exactly (corners reach 0,0 and 639,399), buttons work.
 16. nova.ini: with `nova.ini` edited behind the kernel's back by `mode` (display agent) the next rescan reloads it; `type nova.ini` shows the new line.
 10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
-## Rust games (`rrealms`, `rwinmine`) on the VM
+## Rust games (`realms`, `winmine`) on the VM
 Install with `./scripts/make-disk.sh` (it copies every `rust/target/.../*.efi` to `/apps`). Run from the shell prompt AND from
 the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 and once after `mode 1920x1200`.
-1. `rrealms`: the title screen appears centred and scaled (2x / 3x), cursor visible. Move the mouse: **the arrow follows the
+1. `realms`: the title screen appears centred and scaled (2x / 3x), cursor visible. Move the mouse: **the arrow follows the
    pointer exactly** (this is the services `pointer` path; if it only works with arrows/keys, say so). Left click on map buttons,
    Difficulty, Start Game. Keys 1-3, arrows, Enter work.
 2. In game: click the town hall, **T** trains a peasant (gold 400 -> 350); drag a box around the 3 peasants, right click a gold mine
    (they mine), **B** then **F** then click to place a farm; minimap click jumps, right click on it orders; **P** pauses, **Space**
    jumps to an attack, **F10** menu: Resume / Restart / Quit to Nova. Esc in game opens the same menu.
-3. `rrealms` exits: title Quit button, Esc on the title, menu > Quit to Nova. Each returns to a **clean shell prompt** (black screen,
+3. `realms` exits: title Quit button, Esc on the title, menu > Quit to Nova. Each returns to a **clean shell prompt** (black screen,
    cursor, typing works). Run it again right after.
 4. Compare with the C `realms` side by side (same map Greenwood, Normal): same start, same look, same speed.
-5. `rwinmine`: the grey desktop with the Win 3.1 window appears centred. Left click opens cells (first click safe), right click
+5. `winmine`: the grey desktop with the Win 3.1 window appears centred. Left click opens cells (first click safe), right click
    cycles flag / ? / none, both buttons (or middle) on a number chords, the smiley starts a new game, the LED timer counts.
 6. Menus: click **Game** / **Help**, hover, F10 + arrows + Enter, underlined letters (e.g. F10 then X). Game > Marks (?), levels
    (window resizes, stays centred), Best Times..., Help > About. Win a Beginner game under 999 s: the name dialog appears, type,
    Enter: Best Times opens and `winmine.ini` is written (`type winmine.ini` in the cwd).
-7. `rwinmine` exits: **click the window's close box (top-left)**, **Esc with nothing open** (Esc with a menu open only closes
+7. `winmine` exits: **click the window's close box (top-left)**, **Esc with nothing open** (Esc with a menu open only closes
    the menu), Game > Exit. Each returns to a clean shell prompt.
 8. Keyboard play: arrows move a dotted cursor, Space/Enter reveal (chord on a number), F flag, M question mark, C chord, F2 new game.
 9. The C `realms` and `winmine` still work unchanged.
-## Rust desktop clients (`rprogman`, `rclock`, `rcalc`, `rterminal`, `rlogwin`) on the VM
+## Rust desktop clients (`progman`, `clock`, `calc`, `terminal`, `logwin`) on the VM
 Host tests (`make test`) draw every client into memory and compare the pixels with the C clients (FNV hashes made from
 `apps/*.c` by `rust/nova-clients/tests/reference/gen.sh`), replay the C scenarios (menus, ini, terminal session) and drive
 each client with keys and mouse on a fake GUI service. What only the VM can show: the real service, the mouse, the RTC, the
 firmware file protocol. `scripts/make-disk.sh` copies the `r*.efi` files to `/apps` (power the VM off first); the C clients stay.
-1. `gui` starts the C desktop. In Program Manager run `Run...` (File menu) and type `@rclock`, then `@rcalc`, `@rterminal`,
-   `@rlogwin`: each opens its window (Clock at 420,60, Calculator at 200,80, Terminal at 60,50, Log Console at 40,30) with
+1. `gui` starts the C desktop. In Program Manager run `Run...` (File menu) and type `@clock`, then `@calc`, `@terminal`,
+   `@logwin`: each opens its window (Clock at 420,60, Calculator at 200,80, Terminal at 60,50, Log Console at 40,30) with
    the same look as the C twin (compare side by side with `@clock`, `@calc`, ...). Starting one twice raises the window.
 2. Clock: hands move once a second, digital time and date (RTC) match `time`/`date`; Esc and the close gadget close it.
 3. Calculator: mouse presses show the pushed look and fire on release over the same button, a press released elsewhere does
@@ -159,51 +159,51 @@ firmware file protocol. `scripts/make-disk.sh` copies the `r*.efi` files to `/ap
 5. Log Console: lines appear while you work in other windows, keys `1`..`6`, `f`/`F`, Space, `c`, Up/Down/PgUp/PgDn/Home/End,
    mouse buttons (left = next, right = previous), the scroll bar pages; Clear empties the kernel log too (`log` shows it).
 6. Program Manager in Rust: the `gui` command always starts `/apps/progman.efi`, so back the C one up and swap (`copy /apps/progman.efi
-   /apps/progman_c.efi`, then `copy /apps/rprogman.efi /apps/progman.efi`; reverse it afterwards), then `gui`: groups tiled as in C, menus (F10, mouse hover and accelerators), Run/About/Exit dialogs, double click
+   /apps/progman_c.efi`, then `copy /apps/progman.efi /apps/progman.efi`; reverse it afterwards), then `gui`: groups tiled as in C, menus (F10, mouse hover and accelerators), Run/About/Exit dialogs, double click
    and Enter start items, minimise/maximise/drag group windows, Window > Tile/Cascade, Tab cycles, `/progman.ini` extra groups
-   and items appear, `[Launch]` aliases (`clock=rclock`) start the Rust programs, games (`apps/doom`, `winmine`) return to the
+   and items appear, `[Launch]` aliases (`clock=clock`) start the Rust programs, games (`apps/doom`, `winmine`) return to the
    desktop without "Press any key".
 7. Mouse works in every window; typing goes to the focused window only; after leaving the desktop (`Exit Nova`) the shell
    prompt is clean.
-## Rust MiniC and system programs on the VM (`rcc`, `rrun`, `rprobe`, `rgopmodes`, `rsystest`)
+## Rust MiniC and system programs on the VM (`cc`, `run`, `probe`, `gopmodes`, `systest`)
 Host tests (`make test`) cover the compiler/VM against the C golden files and the conformance logic against a temp directory;
 only the firmware side is checked here. Power the VM off, `./scripts/make-disk.sh`, boot. The C `cc`/`run`/`probe`/`posixtest` stay.
-1. `rrun hello` (write it with `edit hello.c`: `int main() { prints("Hello!\n"); return 7; }`) prints `Hello!`, the shell shows
-   `[exit 0x7]`; `rcc hello` prints `ok: N instructions` (same N as `cc hello`); `rrun fib` with `fib(10)` prints 55.
+1. `run hello` (write it with `edit hello.c`: `int main() { prints("Hello!\n"); return 7; }`) prints `Hello!`, the shell shows
+   `[exit 0x7]`; `cc hello` prints `ok: N instructions` (same N as `cc hello`); `run fib` with `fib(10)` prints 55.
 2. A syntax error prints `error: line N: ...` in **light red**, the prompt is back in the normal colour; same for a runtime
    error (`return 5 / z;` -> `runtime error: division by zero`, exit 0xff).
 3. Keyboard input: a program with `readline` / `getchar` echoes what you type, Backspace edits, Enter ends the line.
 4. Ctrl-C and Esc stop `int main() { while (1) { } return 0; }` with `runtime error: interrupted`, and typed keys are not lost.
-5. `rrun` on the compiler cases (`tests/cases/a.c` .. `e.c`, copy to the disk) prints what `run` prints; compare both programs.
-6. `rsystest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
-   directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (file `rsystest-core/src/*.rs`); send it with
+5. `run` on the compiler cases (`tests/cases/a.c` .. `e.c`, copy to the disk) prints what `run` prints; compare both programs.
+6. `systest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
+   directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (file `systest-core/src/*.rs`); send it with
    `log -n 40`. Groups that depend on the firmware (files: rename/remove_dir semantics, case-only rename) may need adjusting, not the kernel.
-7. `rgopmodes` lists the modes with the current one marked (same list as `gopmodes`); `rgopmodes 2` switches (then `cls`, and
+7. `gopmodes` lists the modes with the current one marked (same list as `gopmodes`); `gopmodes 2` switches (then `cls`, and
    `mode` back to the usual resolution).
-8. `rprobe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
+8. `probe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
    (move the mouse), then the pointer devices before/after "connect all" like `probe`. Compare with the C `probe`.
-## Rust editors (`redit`, `rnano`) and log viewer (`rlogview`) on the VM
+## Rust editors (`edit`, `nano`) and log viewer (`logview`) on the VM
 Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)
 byte for byte; the GOP drawing, ConIn, the firmware file protocol and the log service calls can only be checked here. Power the
 VM off, `./scripts/make-disk.sh`, boot. The C `edit`/`nano`/`logview` stay for comparison.
-1. `mode 1920x1200`, `redit notes.txt`: blue editor on the **whole** screen (160x66; header, 64 text rows, F-key bar on the last
+1. `mode 1920x1200`, `edit notes.txt`: blue editor on the **whole** screen (160x66; header, 64 text rows, F-key bar on the last
    row, fully visible, rows of text do not touch). Type, Enter keeps indentation, Tab = 4 spaces, arrows/PgUp/PgDn/Home/End.
 2. Ctrl-S saves ("saved" in the header), Ctrl-Z undo, F12 redo, Ctrl-K cut line (twice = two lines), Ctrl-U paste, Ctrl-F
    find (Ctrl-N next, wraps: "Search Wrapped"), Ctrl-G go to line, Ctrl-L / F8 line numbers, F1 help (any key returns),
    Ctrl-Q or Esc on a modified file asks "Save changes?" (y / n / Esc).
-3. `redit newfile.txt` and quit without saving: no file is created; save once: it appears (`dir`).
-4. `rnano notes.txt`: header "Nova nano 1.0", two-line key bar at the bottom. ^O write out (edit the name = save as; an existing
+3. `edit newfile.txt` and quit without saving: no file is created; save once: it appears (`dir`).
+4. `nano notes.txt`: header "Nova nano 1.0", two-line key bar at the bottom. ^O write out (edit the name = save as; an existing
    other file asks "File exists, OVERWRITE ?"), ^R insert a file, ^W search, ^\ replace (Y/N/A), ^_ go to line (Ctrl-Shift-- or
    Ctrl-/ on some keyboards), ^C cursor position, ^K ^K ^U paste, ^Z undo, F12 redo, ^X exit (asks to save), ^G help.
-5. A directory, a file over 256 KB and a missing directory in the path (`redit nodir\x.txt`) are refused with a message on
-   the shell screen; Windows-style paths (`redit src\a.c`) and other letter case (`redit NOTES.TXT`) open the same file.
-6. From `rnc`: F4 on a file starts the editor named `edit` (the C one until the rename); `rnano` and `redit` work from the
+5. A directory, a file over 256 KB and a missing directory in the path (`edit nodir\x.txt`) are refused with a message on
+   the shell screen; Windows-style paths (`edit src\a.c`) and other letter case (`edit NOTES.TXT`) open the same file.
+6. From `nc`: F4 on a file starts the editor named `edit` (the C one until the rename); `nano` and `edit` work from the
    shell prompt. After quitting, the shell prompt is clean (visible cursor, normal colours).
-7. `rlogview` (after `mode 1920x1200`): full-screen log, coloured by level (critical white on red, error red, warning
+7. `logview` (after `mode 1920x1200`): full-screen log, coloured by level (critical white on red, error red, warning
    yellow, info grey, debug cyan, verbose dark grey), header says FOLLOW. Up/PgUp pause, End follows again, `3` shows
    warnings and worse, `6` everything, `f`/`F` step through facilities, `/tablet` Enter then `n`/`N`, Space toggles follow,
    Left/Right scroll sideways, `c` clears the kernel log (check with `log`), `q`, Esc or F10 quit cleanly.
-8. While `rlogview` follows, run another program that logs (for example start `winmine`): new lines
+8. While `logview` follows, run another program that logs (for example start `winmine`): new lines
    appear within a fraction of a second without flicker.
 
 18. GUI service (5C, `KERNEL=rust ./scripts/make-disk.sh`; riskiest: interleaved `StartImage` on the 2 MiB task stacks and the AArch64 coroutine
@@ -244,5 +244,5 @@ On the VM (`KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
 6. Batch: `ed t.bat` with `@echo off` / `echo args %1` / `if exist notes.txt echo yes` / `exit`, run `t X`; `echo %ERRORLEVEL%` after a failing and a succeeding command; `demo` (the seeded demo.bat).
 7. `autoexec.bat`: create one with `echo autoexec ran`, reboot: the line appears before the prompt (`log` shows `running autoexec.bat`).
 8. `startup=`: `make run` sets `startup=gui`: the desktop opens after boot and the prompt follows after File > Exit; `log | find startup` shows `startup command: gui`. With `startup=none` nothing runs.
-9. A program calling `run_command` with input (Rust `rterminal`, `rsystest`) gets the captured output of `echo hi` and `sort` with stdin text.
+9. A program calling `run_command` with input (Rust `terminal`, `systest`) gets the captured output of `echo hi` and `sort` with stdin text.
 

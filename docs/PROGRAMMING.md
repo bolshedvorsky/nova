@@ -124,7 +124,7 @@ MiniC is a C subset compiled to bytecode. `cc` and `run` are separate programs (
 `apps/cc/`: the compiler core `cc.c` talks to the world only through a few console hooks, `ccmain.c` reads the source with
 `fopen`/`fread` and prints through stdio; `cc file` compiles and reports errors, `run file` also runs it and returns `main`'s
 result as its exit status, shown by the shell as `[exit 0x..]`; arguments after the file name are ignored because `main`
-takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot (so `char` is just a small `int`). A Rust port (`rcc.efi` / `rrun.efi`, crate `rust/rcc-core`) accepts the same language, prints the same messages and reproduces the golden outputs byte for byte; the only language-visible difference is that expressions nested deeper than 150 levels are rejected (`nested too deeply`). See [RUST.md](RUST.md).
+takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot (so `char` is just a small `int`). A Rust port (`cc.efi` / `run.efi`, crate `rust/cc-core`) accepts the same language, prints the same messages and reproduces the golden outputs byte for byte; the only language-visible difference is that expressions nested deeper than 150 levels are rejected (`nested too deeply`). See [RUST.md](RUST.md).
 
 - **Types**: `int`, `char`, pointers (`*p`, `&x`, `p[i]`; arrays decay to pointers; `p+1` is the next *slot*),
   `struct` (by value, nested, arrays of structs, self-referential pointers; `s.x`, `p->x`, `a[i].x`, `sizeof`).

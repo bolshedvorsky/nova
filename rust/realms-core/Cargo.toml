@@ -2,4 +2,4 @@
 name = "realms-core"
 version = "0.1.0"
 edition = "2021"
-description = "Nova Realms in Rust: game rules, AI, software renderer and UI state machine behind a small Platform trait (rrealms and the host tests use it)"
+description = "Nova Realms in Rust: game rules, AI, software renderer and UI state machine behind a small Platform trait (realms and the host tests use it)"

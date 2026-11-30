@@ -139,13 +139,13 @@ fn run_dialog_accepts_names_with_and_without_at_and_the_calculator_alias() {
 
 #[test]
 fn launch_aliases_from_the_ini_select_the_rust_programs() {
-    let mut h = pm_with(Some("[Launch]\nclock=rclock\nCalc=rcalc\nterminal = rterminal\n"));
-    assert_eq!(h.app.aliases.get("clock").map(|s| s.as_str()), Some("rclock"));
+    let mut h = pm_with(Some("[Launch]\nclock=clock\nCalc=calc\nterminal = terminal\n"));
+    assert_eq!(h.app.aliases.get("clock").map(|s| s.as_str()), Some("clock"));
     for cmd in ["@clock", "@calc", "calculator", "@terminal", "@logwin"] {
         h.scan(20); h.scan(2); h.key('\r'); h.text(cmd); h.key('\r');
     }
     let paths: Vec<&str> = h.gui.launched.iter().map(|l| l.0.as_str()).collect();
-    assert_eq!(paths, ["/apps/rclock", "/apps/rcalc", "/apps/rcalc", "/apps/rterminal", "/apps/logwin"]);
+    assert_eq!(paths, ["/apps/clock", "/apps/calc", "/apps/calc", "/apps/terminal", "/apps/logwin"]);
     assert_eq!(h.app.groups().count(), 4, "[Launch] is not a visible group");
 }
 
@@ -479,7 +479,7 @@ fn clients_report_a_missing_desktop_session() {
     assert!(Terminal::open(&mut gui, FakeHost::new()).is_err());
     assert!(ProgMan::open(&mut gui, FakeHost::new()).is_err());
     assert!(LogWin::open(&mut gui, FakeLog::new()).is_err());
-    assert_eq!(nova_clients::no_desktop("rclock"), "rclock: no desktop session (start it with `gui`)");
+    assert_eq!(nova_clients::no_desktop("clock"), "clock: no desktop session (start it with `gui`)");
 }
 
 // ---------------------------------------------------------------- Log Console

@@ -1,0 +1,11 @@
+[package]
+name = "logview-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nova log viewer (full-screen, scrollable kernel log with follow, filters and search), generic over the log source and the screen"
+
+[dependencies]
+nova-tui = { path = "../nova-tui" }
+
+[dev-dependencies]
+nova-tui = { path = "../nova-tui", features = ["std"] }

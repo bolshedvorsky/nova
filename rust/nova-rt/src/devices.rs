@@ -1,4 +1,4 @@
-//! Firmware devices for diagnostic programs (`rprobe`, `rgopmodes`): graphics modes, USB interfaces and raw HID reports,
+//! Firmware devices for diagnostic programs (`probe`, `gopmodes`): graphics modes, USB interfaces and raw HID reports,
 //! absolute / simple pointer protocols, "connect all". Plain data comes out; the firmware calls stay in this file.
 use crate::boot_services;
 use alloc::vec::Vec;

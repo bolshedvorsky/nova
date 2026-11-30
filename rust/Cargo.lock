@@ -3,6 +3,119 @@
 version = 4
 
 [[package]]
+name = "calc"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
+name = "cc"
+version = "0.1.0"
+dependencies = [
+ "cc-core",
+ "nova-rt",
+ "nova-tui",
+]
+
+[[package]]
+name = "cc-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
+name = "clock"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
+name = "diag-core"
+version = "0.1.0"
+
+[[package]]
+name = "edit"
+version = "0.1.0"
+dependencies = [
+ "edit-core",
+ "nova-rt",
+ "nova-tui",
+]
+
+[[package]]
+name = "edit-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
+name = "gopmodes"
+version = "0.1.0"
+dependencies = [
+ "diag-core",
+ "nova-rt",
+]
+
+[[package]]
+name = "hello"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+]
+
+[[package]]
+name = "logview"
+version = "0.1.0"
+dependencies = [
+ "logview-core",
+ "nova-rt",
+ "nova-tui",
+]
+
+[[package]]
+name = "logview-core"
+version = "0.1.0"
+dependencies = [
+ "nova-tui",
+]
+
+[[package]]
+name = "logwin"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
+name = "nc"
+version = "0.1.0"
+dependencies = [
+ "nc-core",
+ "nova-rt",
+ "nova-tui",
+]
+
+[[package]]
+name = "nc-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
 name = "nova-clients"
 version = "0.1.0"
 dependencies = [
@@ -40,12 +153,12 @@ dependencies = [
 name = "nova-kernel"
 version = "0.1.0"
 dependencies = [
+ "cc-core",
  "nova-clients",
  "nova-fs",
  "nova-gui",
  "nova-rt",
  "nova-sys",
- "rcc-core",
 ]
 
 [[package]]
@@ -70,133 +183,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "rcalc"
+name = "probe"
 version = "0.1.0"
 dependencies = [
- "nova-clients",
- "nova-gui",
- "nova-rt",
-]
-
-[[package]]
-name = "rcc"
-version = "0.1.0"
-dependencies = [
- "nova-rt",
- "nova-tui",
- "rcc-core",
-]
-
-[[package]]
-name = "rcc-core"
-version = "0.1.0"
-dependencies = [
- "nova-fs",
- "nova-tui",
-]
-
-[[package]]
-name = "rclock"
-version = "0.1.0"
-dependencies = [
- "nova-clients",
- "nova-gui",
- "nova-rt",
-]
-
-[[package]]
-name = "rdiag-core"
-version = "0.1.0"
-
-[[package]]
-name = "realms-core"
-version = "0.1.0"
-
-[[package]]
-name = "redit"
-version = "0.1.0"
-dependencies = [
- "nova-rt",
- "nova-tui",
- "redit-core",
-]
-
-[[package]]
-name = "redit-core"
-version = "0.1.0"
-dependencies = [
- "nova-fs",
- "nova-tui",
-]
-
-[[package]]
-name = "rgopmodes"
-version = "0.1.0"
-dependencies = [
- "nova-rt",
- "rdiag-core",
-]
-
-[[package]]
-name = "rhello"
-version = "0.1.0"
-dependencies = [
- "nova-rt",
-]
-
-[[package]]
-name = "rlogview"
-version = "0.1.0"
-dependencies = [
- "nova-rt",
- "nova-tui",
- "rlogview-core",
-]
-
-[[package]]
-name = "rlogview-core"
-version = "0.1.0"
-dependencies = [
- "nova-tui",
-]
-
-[[package]]
-name = "rlogwin"
-version = "0.1.0"
-dependencies = [
- "nova-clients",
- "nova-gui",
- "nova-rt",
-]
-
-[[package]]
-name = "rnc"
-version = "0.1.0"
-dependencies = [
- "nova-rt",
- "nova-tui",
- "rnc-core",
-]
-
-[[package]]
-name = "rnc-core"
-version = "0.1.0"
-dependencies = [
- "nova-fs",
- "nova-tui",
-]
-
-[[package]]
-name = "rprobe"
-version = "0.1.0"
-dependencies = [
+ "diag-core",
  "nova-rt",
  "nova-sys",
- "rdiag-core",
 ]
 
 [[package]]
-name = "rprogman"
+name = "progman"
 version = "0.1.0"
 dependencies = [
  "nova-clients",
@@ -205,7 +201,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rrealms"
+name = "realms"
 version = "0.1.0"
 dependencies = [
  "nova-game",
@@ -214,22 +210,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "rsystest"
+name = "realms-core"
+version = "0.1.0"
+
+[[package]]
+name = "systest"
 version = "0.1.0"
 dependencies = [
  "nova-rt",
- "rsystest-core",
+ "systest-core",
 ]
 
 [[package]]
-name = "rsystest-core"
+name = "systest-core"
 version = "0.1.0"
 dependencies = [
  "nova-fs",
 ]
 
 [[package]]
-name = "rterminal"
+name = "terminal"
 version = "0.1.0"
 dependencies = [
  "nova-clients",
@@ -238,7 +238,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rwinmine"
+name = "winmine"
 version = "0.1.0"
 dependencies = [
  "nova-game",
