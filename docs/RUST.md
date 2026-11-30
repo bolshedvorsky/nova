@@ -231,3 +231,15 @@ Then say so and I start with step 1 and 2.
 and Rust programs with correct argv and `[exit 0x..]` (hello 0x2a, rhello 0x2b), services v4 (152 bytes), `rsystest` 172/175 (the 3
 failures are `run_command` with capture needing shell built-ins such as `echo`: phase 5, DOS layer).
 
+## Whole Rust kernel on the VM (phases 4-5 together; `KERNEL=rust ./scripts/make-disk.sh`)
+Verified on the owner's VM at 1920x1200, 2026-11-30:
+| Area | Result |
+|---|---|
+| Boot with `startup=gui` | straight onto the desktop; log shows `startup command: gui`, session, progman start |
+| Desktop on the Rust GUI service | Program Manager renders like the C one; mouse; Clock, Terminal (runs `ver`, `log`) as separate tasks; several clients started in a row without a hang; File > Exit Nova returns a clean prompt |
+| Shell / DOS layer | `md cd echo > >> type copy ren dir xcopy tree`, pipes (`dir *.c | find /c .c` = 7), `set`/`%VAR%`, MiniC programs through PATH (`hello`, `fib`), `%ERRORLEVEL%`, `[exit 0x..]` |
+| `mode list` | identical to the C kernel (31 modes, current/saved markers, exact-scale hints) |
+| Store + disk | files made in a session survive a real `reboot`; rescan after programs |
+| `reboot` | **was broken** (the VirtualBox ARM firmware's ResetSystem does nothing/faults); now PSCI SYSTEM_RESET/SYSTEM_OFF through HVC first, firmware call as fallback: reboots for real |
+Still to verify on the Rust kernel: both games from the desktop (C and Rust versions), `nc`/`rnc`, editors, Realms/Minesweeper exit paths, `mode 1280x800` + reboot.
+

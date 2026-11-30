@@ -57,11 +57,27 @@ pub fn system_volume() -> &'static dyn Volume { &crate::logfile::NoVolume }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reset { Cold, Shutdown }
 
+/// PSCI 0.2 function ids (SMCCC fast calls): SYSTEM_OFF and SYSTEM_RESET.
+#[cfg(target_os = "uefi")]
+const PSCI_SYSTEM_OFF: u64 = 0x8400_0008;
+#[cfg(target_os = "uefi")]
+const PSCI_SYSTEM_RESET: u64 = 0x8400_0009;
+
+/// Issue a PSCI call through the HVC conduit; the call does not return when it succeeds.
+#[cfg(target_os = "uefi")]
+fn psci(function: u64) {
+    // SAFETY: a PSCI system call takes only x0 = function id; on failure it returns an error code in x0 and execution continues.
+    unsafe { core::arch::asm!("hvc #0", inout("x0") function => _, out("x1") _, out("x2") _, out("x3") _, options(nostack)) }
+}
+
 /// Restart or power off (flushes the log first). Never returns on the machine.
 pub fn reset(kind: Reset) {
     crate::klog::global().flush();
     #[cfg(target_os = "uefi")]
     {
+        // The VirtualBox ARM firmware's ResetSystem is broken (shutdown ends in a synchronous exception, reboot does nothing:
+        // found on the VM), so ask the hypervisor directly with PSCI first (HVC conduit), then fall back to the firmware call.
+        psci(match kind { Reset::Cold => PSCI_SYSTEM_RESET, Reset::Shutdown => PSCI_SYSTEM_OFF });
         // SAFETY: RuntimeServices layout per the UEFI spec (see console::runtime); ResetSystem does not return.
         unsafe { crate::console::reset_system(kind) }
     }
