@@ -3,12 +3,12 @@
 ## 1. Build and boot
     cd ~/Repositories/os
     scripts/fetch-doom.sh        # once: Doom engine source + Freedoom data (not stored in git)
-    make everything              # kernel, examples, C library, Doom, Quine compiler, Realms (+ host tests of the compiler)
+    make everything              # the Rust kernel and programs, the C library, Doom, the Quine compiler
     make run                     # builds the disk image (keeps your saved files) and starts the "Nova" VM
 
 If the VM is already running, power it off first (`VBoxManage controlvm Nova poweroff`). `FRESH=1 make disk` wipes
 the disk and starts clean. Click inside the VM window to give it the keyboard (right Command releases it).
-Automated checks on the Mac (no VM needed): `make test` (must exit 0; `make test-apps` runs only the editor/nc/cc sessions on real files in temp directories), `make test-realms`.
+Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host tests, libc host tests, Quine tests; `make test-rust`, `make test-libc` and `make test-quine` run one group). The disk update installs the Rust kernel as the boot kernel (`EFI/BOOT/BOOTAA64.EFI`) and removes programs earlier builds shipped under other names.
 
 ## 2. Checklist inside the VM (type at the `nova:/>` prompt)
 | What | Command | Expect |
@@ -23,9 +23,8 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0; `make test
 | DOS Box | Accessories > DOS Box | nested shell full screen; `exit` returns to the desktop |
 | Games from the desktop | Games > Minesweeper, Doom; Realms via Run... `apps/realms` | full-screen program, quitting returns to the desktop (key press) |
 | Resolution | `mode 1920x1200`, then `gui` | the desktop is 3x scaled, mouse position matches |
-| C library | `apps/libctest` | `212 checks, 0 failed: ALL PASS` |
-| POSIX layer | `apps/posixtest` (run it twice) | `282 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |
-| Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` |
+| Runtime conformance | `systest` (run it twice) | every group `PASS`, `175 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |
+| Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` (Rust `hello`) |
 | Doom | `apps/doom` (arrows, `z` fire, Space use, Esc menu) | game runs, quitting returns to Nova |
 | Strategy game | `apps/realms` (mouse: select, drag box, right-click orders) | title screen, playable skirmish |
 | Quine samples | `apps/q/hello`, `apps/q/fib`, `apps/q/args a b c` | printed output |
@@ -53,7 +52,7 @@ If something fails, note the command and what you saw; that is enough to debug.
 ## Rust file manager (`nc`) on the VM
 Host tests (`make test`) replay the C file manager's scripted sessions on the Rust port; the GOP drawing, ConIn, the firmware
 file protocol and the services calls can only be checked here. `nc` is installed to `/apps` by `scripts/make-disk.sh`
-(power the VM off first). The C `nc` stays available for comparison.
+(power the VM off first).
 1. `mode 1920x1200`, then `nc`: the panels fill the **whole** screen (160x66 characters of 12x18 pixels, no black border at the right; the grid is centred, the last row (function-key bar)
    is fully visible and rows of text no longer touch). Try `mode 1280x800` (106x44) and, if offered, a 4K mode (3x glyphs).
 2. Keys as in `nc`: Up/Down/PgUp/PgDn/Home/End, Tab, Enter on a directory and on `..`, Backspace goes up; `p` preview in the
@@ -69,19 +68,19 @@ file protocol and the services calls can only be checked here. `nc` is installed
 7. Names in other letter case: rename `Notes` to `NOTES` (F6) works; opening `nc SRC` finds `src`.
 8. Quit with F10: the **shell prompt returns cleanly** (blank screen, visible text cursor, normal colours, typing works).
    Run `nc` again afterwards, and `nc /apps`.
-9. The desktop (`gui`) File Manager / Program Manager and the C `nc` are unaffected.
+9. The desktop (`gui`) File Manager / Program Manager are unaffected.
 10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
 
 ## Rust kernel (`nova-kernel`) on the VM
 Host side: `make rust && make test` must exit 0 (the Rust kernel's `log` output is compared with `tests/cases/log.expected`).
-Boot it (the VM must be powered off; the C kernel stays on the disk as `EFI/BOOT/NOVAC.EFI`):
+Since the swap (phase 6) it is the only kernel. Boot it (the VM must be powered off):
 
-    make && make rust
-    KERNEL=rust ./scripts/make-disk.sh        # or: ./scripts/make-disk.sh --rust-kernel
-    ./scripts/run-vbox.sh
+    make
+    ./scripts/make-disk.sh
+    ./scripts/run-vbox.sh                     # or simply: make run
 
-**Back to the C kernel:** power off the VM and run `./scripts/make-disk.sh` without `KERNEL` (it reinstalls the C kernel as
-`BOOTAA64.EFI`); `NOVAC.EFI` is harmless.
+**Going back to the all-C system:** the `v1` GitHub release has the last all-C binaries (kernel + programs); there is no C
+fallback kernel on the disk any more (`make-disk.sh` removes a stale `EFI/BOOT/NOVAC.EFI`).
 
 Checklist (type at the `nova:/>` prompt of the Rust kernel):
 1. The banner shows `Nova 0.5.<N> (arm64) - Rust kernel; ...` and the prompt `nova:/> ` appears within a few seconds.
@@ -99,21 +98,21 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 8. Up/Down recall history, Backspace edits; Ctrl-C in `log tail` is not needed (any key).
 9. `reboot` restarts, `shutdown` powers off, `exit` returns to the firmware menu. After a reboot `type nova.log` has the entries.
 
-RAM store and disk (phase 5B; `KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
+RAM store and disk (phase 5B; then at the prompt):
 10. `dir` shows the seeded `hello.c fib.c primes.c demo.bat strings.c structs.c` next to the disk's files; `log -n 40` has
-    `volume loaded: N files, M directories in T ms` (N, M equal to the C kernel's on the same disk, the `EFI` directory not counted).
+    `volume loaded: N files, M directories in T ms` (the `EFI` directory is not counted).
 11. Programs that create files show up at once: run `cc`/`edit` (or `hello` if it writes), save a file, quit, `dir` lists it
     (this is the rescan after every program: `log level disk debug` then `log -n 10` shows `rescan: 1 files read or updated`).
     Run a program twice in a row: the second time `rescan: no changes` (debug), nothing is forgotten.
 12. Persistence: `cd apps`, `cd ..`; create files with `edit`; `reboot`; the files and directories are still there. Files saved by
-    kernel commands (redirect, `copy`, `ren`, `md`, `del`, `rd`) are on the disk too: power off, boot the C kernel
-    (`./scripts/make-disk.sh` without KERNEL) and `dir` shows the same. Deleting or renaming in the Rust kernel removes the old name on the disk.
+    kernel commands (redirect, `copy`, `ren`, `md`, `del`, `rd`) are on the disk too: power off and boot again;
+    `dir` shows the same. Deleting or renaming in the Rust kernel removes the old name on the disk.
 13. Tree copy/move (once the DOS layer's `copy`/`move` use `store::copy_tree/move_tree`, or `ren dir newdir`): copy a directory
     with a subdirectory, the copy has all files; a directory into itself is refused; an existing file is not overwritten without asking.
-14. A program that creates a directory and a file in it (e.g. `posixtest`, or `md x` then a program writing `x\a`): after the
+14. A program that creates a directory and a file in it (e.g. `systest`, or `md x` then a program writing `x\a`): after the
     program, `dir x` shows the file; `echo hi > x\sys.txt` works. Delete a file with a program; `dir` no longer lists it.
 15. A big file (over 256 KB, e.g. `/apps/doom.efi` if installed): `dir` lists it with its real size, `type` shows nothing, `del` removes it on the disk, `doom` still starts.
-17. Display (5D, `KERNEL=rust ./scripts/make-disk.sh`): `mode list` shows all firmware modes, `<-- current`, `[saved default]`, "(exact Nx ...)"
+17. Display (5D): `mode list` shows all firmware modes, `<-- current`, `[saved default]`, "(exact Nx ...)"
     like the C kernel; `mode 1280x800` switches, prints "saved as the default", screen has no leftovers; `type nova.ini` shows
     `resolution=1280x800` and still `startup=`/`loglevel=`/`log.*=`; `reboot` keeps the resolution and `log` shows "applying saved
     resolution"; `mode 99` / `mode banana` print the errors; `mode default` removes the line. After `mode 1920x1200` start a graphics
@@ -132,7 +131,7 @@ the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 
    jumps to an attack, **F10** menu: Resume / Restart / Quit to Nova. Esc in game opens the same menu.
 3. `realms` exits: title Quit button, Esc on the title, menu > Quit to Nova. Each returns to a **clean shell prompt** (black screen,
    cursor, typing works). Run it again right after.
-4. Compare with the C `realms` side by side (same map Greenwood, Normal): same start, same look, same speed.
+4. Map Greenwood, Normal: the same start, look and speed as in the C version (release `v1`).
 5. `winmine`: the grey desktop with the Win 3.1 window appears centred. Left click opens cells (first click safe), right click
    cycles flag / ? / none, both buttons (or middle) on a number chords, the smiley starts a new game, the LED timer counts.
 6. Menus: click **Game** / **Help**, hover, F10 + arrows + Enter, underlined letters (e.g. F10 then X). Game > Marks (?), levels
@@ -141,15 +140,14 @@ the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 
 7. `winmine` exits: **click the window's close box (top-left)**, **Esc with nothing open** (Esc with a menu open only closes
    the menu), Game > Exit. Each returns to a clean shell prompt.
 8. Keyboard play: arrows move a dotted cursor, Space/Enter reveal (chord on a number), F flag, M question mark, C chord, F2 new game.
-9. The C `realms` and `winmine` still work unchanged.
 ## Rust desktop clients (`progman`, `clock`, `calc`, `terminal`, `logwin`) on the VM
-Host tests (`make test`) draw every client into memory and compare the pixels with the C clients (FNV hashes made from
-`apps/*.c` by `rust/nova-clients/tests/reference/gen.sh`), replay the C scenarios (menus, ini, terminal session) and drive
+Host tests (`make test`) draw every client into memory and compare the pixels with the hashes of the former C clients
+(`rust/nova-clients/tests/reference/c_hashes.txt`), replay the C scenarios (menus, ini, terminal session) and drive
 each client with keys and mouse on a fake GUI service. What only the VM can show: the real service, the mouse, the RTC, the
-firmware file protocol. `scripts/make-disk.sh` copies the `r*.efi` files to `/apps` (power the VM off first); the C clients stay.
-1. `gui` starts the C desktop. In Program Manager run `Run...` (File menu) and type `@clock`, then `@calc`, `@terminal`,
+firmware file protocol. `scripts/make-disk.sh` copies the programs to `/apps` (power the VM off first).
+1. `gui` starts the desktop. In Program Manager run `Run...` (File menu) and type `@clock`, then `@calc`, `@terminal`,
    `@logwin`: each opens its window (Clock at 420,60, Calculator at 200,80, Terminal at 60,50, Log Console at 40,30) with
-   the same look as the C twin (compare side by side with `@clock`, `@calc`, ...). Starting one twice raises the window.
+   the Windows 3.1 look. Starting one twice raises the window.
 2. Clock: hands move once a second, digital time and date (RTC) match `time`/`date`; Esc and the close gadget close it.
 3. Calculator: mouse presses show the pushed look and fire on release over the same button, a press released elsewhere does
    nothing; keys 0-9 + - * / = % . , Enter, Backspace, Esc (C), Del (CE), `q` sqrt, `r` 1/x, `n` +/-; MS/MR/M+/MC show an `M`.
@@ -158,34 +156,33 @@ firmware file protocol. `scripts/make-disk.sh` copies the `r*.efi` files to `/ap
    `exit` closes. Long output wraps at the window width.
 5. Log Console: lines appear while you work in other windows, keys `1`..`6`, `f`/`F`, Space, `c`, Up/Down/PgUp/PgDn/Home/End,
    mouse buttons (left = next, right = previous), the scroll bar pages; Clear empties the kernel log too (`log` shows it).
-6. Program Manager in Rust: the `gui` command always starts `/apps/progman.efi`, so back the C one up and swap (`copy /apps/progman.efi
-   /apps/progman_c.efi`, then `copy /apps/progman.efi /apps/progman.efi`; reverse it afterwards), then `gui`: groups tiled as in C, menus (F10, mouse hover and accelerators), Run/About/Exit dialogs, double click
+6. Program Manager: the `gui` command starts `/apps/progman.efi`: groups tiled, menus (F10, mouse hover and accelerators), Run/About/Exit dialogs, double click
    and Enter start items, minimise/maximise/drag group windows, Window > Tile/Cascade, Tab cycles, `/progman.ini` extra groups
-   and items appear, `[Launch]` aliases (`clock=clock`) start the Rust programs, games (`apps/doom`, `winmine`) return to the
+   and items appear, `[Launch]` aliases (`clock=clock`) start the programs, games (`apps/doom`, `winmine`) return to the
    desktop without "Press any key".
 7. Mouse works in every window; typing goes to the focused window only; after leaving the desktop (`Exit Nova`) the shell
    prompt is clean.
 ## Rust MiniC and system programs on the VM (`cc`, `run`, `probe`, `gopmodes`, `systest`)
 Host tests (`make test`) cover the compiler/VM against the C golden files and the conformance logic against a temp directory;
-only the firmware side is checked here. Power the VM off, `./scripts/make-disk.sh`, boot. The C `cc`/`run`/`probe`/`posixtest` stay.
+only the firmware side is checked here. Power the VM off, `./scripts/make-disk.sh`, boot.
 1. `run hello` (write it with `edit hello.c`: `int main() { prints("Hello!\n"); return 7; }`) prints `Hello!`, the shell shows
-   `[exit 0x7]`; `cc hello` prints `ok: N instructions` (same N as `cc hello`); `run fib` with `fib(10)` prints 55.
+   `[exit 0x7]`; `cc hello` prints `ok: N instructions` ; `run fib` with `fib(10)` prints 55.
 2. A syntax error prints `error: line N: ...` in **light red**, the prompt is back in the normal colour; same for a runtime
    error (`return 5 / z;` -> `runtime error: division by zero`, exit 0xff).
 3. Keyboard input: a program with `readline` / `getchar` echoes what you type, Backspace edits, Enter ends the line.
 4. Ctrl-C and Esc stop `int main() { while (1) { } return 0; }` with `runtime error: interrupted`, and typed keys are not lost.
-5. `run` on the compiler cases (`tests/cases/a.c` .. `e.c`, copy to the disk) prints what `run` prints; compare both programs.
+5. `run` on the compiler cases (`tests/cases/a.c` .. `e.c`, copy to the disk) prints what the golden files `tests/cases/*.expected` say.
 6. `systest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
    directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (file `systest-core/src/*.rs`); send it with
    `log -n 40`. Groups that depend on the firmware (files: rename/remove_dir semantics, case-only rename) may need adjusting, not the kernel.
-7. `gopmodes` lists the modes with the current one marked (same list as `gopmodes`); `gopmodes 2` switches (then `cls`, and
+7. `gopmodes` lists the modes with the current one marked ; `gopmodes 2` switches (then `cls`, and
    `mode` back to the usual resolution).
 8. `probe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
-   (move the mouse), then the pointer devices before/after "connect all" like `probe`. Compare with the C `probe`.
+   (move the mouse), then the pointer devices before/after "connect all" like `probe`. 
 ## Rust editors (`edit`, `nano`) and log viewer (`logview`) on the VM
 Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)
 byte for byte; the GOP drawing, ConIn, the firmware file protocol and the log service calls can only be checked here. Power the
-VM off, `./scripts/make-disk.sh`, boot. The C `edit`/`nano`/`logview` stay for comparison.
+VM off, `./scripts/make-disk.sh`, boot.
 1. `mode 1920x1200`, `edit notes.txt`: blue editor on the **whole** screen (160x66; header, 64 text rows, F-key bar on the last
    row, fully visible, rows of text do not touch). Type, Enter keeps indentation, Tab = 4 spaces, arrows/PgUp/PgDn/Home/End.
 2. Ctrl-S saves ("saved" in the header), Ctrl-Z undo, F12 redo, Ctrl-K cut line (twice = two lines), Ctrl-U paste, Ctrl-F
@@ -197,7 +194,7 @@ VM off, `./scripts/make-disk.sh`, boot. The C `edit`/`nano`/`logview` stay for c
    Ctrl-/ on some keyboards), ^C cursor position, ^K ^K ^U paste, ^Z undo, F12 redo, ^X exit (asks to save), ^G help.
 5. A directory, a file over 256 KB and a missing directory in the path (`edit nodir\x.txt`) are refused with a message on
    the shell screen; Windows-style paths (`edit src\a.c`) and other letter case (`edit NOTES.TXT`) open the same file.
-6. From `nc`: F4 on a file starts the editor named `edit` (the C one until the rename); `nano` and `edit` work from the
+6. From `nc`: F4 on a file starts the editor named `edit`; `nano` and `edit` work from the
    shell prompt. After quitting, the shell prompt is clean (visible cursor, normal colours).
 7. `logview` (after `mode 1920x1200`): full-screen log, coloured by level (critical white on red, error red, warning
    yellow, info grey, debug cyan, verbose dark grey), header says FOLLOW. Up/PgUp pause, End follows again, `3` shows
@@ -206,8 +203,8 @@ VM off, `./scripts/make-disk.sh`, boot. The C `edit`/`nano`/`logview` stay for c
 8. While `logview` follows, run another program that logs (for example start `winmine`): new lines
    appear within a fraction of a second without flicker.
 
-18. GUI service (5C, `KERNEL=rust ./scripts/make-disk.sh`; riskiest: interleaved `StartImage` on the 2 MiB task stacks and the AArch64 coroutine
-    switch on real hardware): `gui` shows the desktop with Program Manager (same picture as the C kernel), the mouse arrow follows the tablet.
+18. GUI service (5C; riskiest: interleaved `StartImage` on the 2 MiB task stacks and the AArch64 coroutine
+    switch on real hardware): `gui` shows the desktop with Program Manager , the mouse arrow follows the tablet.
     Double-click Clock, Calculator, Terminal (type `dir`, `ver`), Log Console: each opens in its own window and all stay responsive while
     others are open (tick of the clock, calculator buttons, typing in the Terminal). Move, raise, minimise (icons bottom right, double click
     restores), maximise/restore, resize at the borders, system menu double click closes. Minesweeper and Realms (full screen, `!` games return
@@ -235,7 +232,7 @@ See the status table in [DIRECTIONS.md](DIRECTIONS.md).
 Host: `cargo test -p nova-kernel` runs `rust/nova-kernel/tests/dos.rs`: the C shell's golden script
 (`tests/cases/dos.in` -> `dos.expected`) byte for byte on `MemFs` and on the RAM store, `host_dos.c`'s services checks,
 pipes into native programs, `%ERRORLEVEL%`, PATH order, batch flow, `startup=`, `help`/`mods`.
-On the VM (`KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
+On the VM (then at the prompt):
 1. `help` lists System / Tools / Files / Filters / Batch / Programs groups like the C kernel; `help dir`; `mods` shows core, dos, exec, display, gui, log with counts.
 2. `ver`, `date`, `time`, `mem`, `about`, `color 1f` (then `color` resets), `calc 6 * 7`, `cls`.
 3. `dir`, `dir /w`, `dir *.c`, `md t`, `cd t`, `echo hi > a.txt`, `echo more >> a.txt`, `type a.txt`, `copy a.txt b.txt`, `ren b.txt c.txt`, `xcopy t t2`, `tree /`, `del c.txt`, `rd`, `chkdsk`.
@@ -246,3 +243,13 @@ On the VM (`KERNEL=rust ./scripts/make-disk.sh`, then at the prompt):
 8. `startup=`: `make run` sets `startup=gui`: the desktop opens after boot and the prompt follows after File > Exit; `log | find startup` shows `startup command: gui`. With `startup=none` nothing runs.
 9. A program calling `run_command` with input (Rust `terminal`, `systest`) gets the captured output of `echo hi` and `sort` with stdin text.
 
+
+## Checklist after the swap (phase 6): the Rust kernel is the only kernel
+Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts/make-disk.sh` (VM powered off) on the old disk and boot:
+1. The disk keeps your files; `dir apps` lists `nc edit nano cc run probe gopmodes hello systest logview clock calc terminal logwin
+   progman realms winmine doom` and `q`, and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
+2. Boot straight onto the desktop (`startup=gui`); Program Manager groups; Clock, Calculator, Terminal, Log Console; the
+   `[Launch]` aliases `@clock`, `@calc`, `@terminal`, `@logwin`; games from the desktop (Minesweeper, Realms, Doom).
+3. At the prompt: `nc`, `edit`, `nano`, `cc`/`run` (`run fib`), `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
+4. `mode 1280x800`, `reboot`: resolution kept; files made before the reboot are still there; `shutdown` powers off.
+5. Doom (`apps/doom`) starts, plays, quits. Quine: `apps/q/qcc qdemo.c -o qdemo.efi`, reboot, `qdemo` (`[exit 7]`); self-hosting `fc` check as in section 2.

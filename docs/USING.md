@@ -22,7 +22,7 @@ any shell command works there, e.g. `startup=nc`.
 
 ## Files and persistence
 Files and directories live on the boot disk (`disk/nova.vdi`, a FAT volume) and survive reboots.
-`make run` only swaps the OS binary on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
+`make run` only swaps the OS binary and `/apps` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
 relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 256 KB per file,
 paths up to 95 characters, 12 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
 
@@ -36,10 +36,10 @@ This also lets you script the VM:
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 
 ## nc - Nova Commander
-A separate program too (`/apps/nc.efi`, sources `apps/nc/`; type `nc` or `nc <directory>`). It lists directories with
-`opendir`/`readdir`/`stat`, copies, moves, renames, makes and deletes with the POSIX calls (whole directory trees; never a
-directory into itself, never overwriting; a move is a `rename` or, if the volume refuses, copy + delete), and starts the editor and programs
-with `posix_spawn`/`system`. Names are case-insensitive like the FAT volume. Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c`, `.efi` or `.bat` file / views any other file),
+A separate Rust program (`/apps/nc.efi`, sources `rust/apps/nc` and `rust/nc-core`; type `nc` or `nc <directory>`). It draws on the
+software console (the whole screen at any resolution), copies, moves, renames, makes and deletes through the firmware file
+protocol (whole directory trees; never a directory into itself, never overwriting; a move is a rename or, if the volume refuses, copy + delete), and starts the editor and programs
+through the services protocol. Names are case-insensitive like the FAT volume. Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c`, `.efi` or `.bat` file / views any other file),
 `Backspace` goes up. `F2` new file · `F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` move/rename ·
 `F7` mkdir · `F8` delete · `F9` run · `F10`/Esc quit. `F5`/`F6` default to the *other* panel's directory and work
 on whole directory trees. `p` previews the selected file in the other panel.
@@ -47,10 +47,10 @@ Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
 
 ## Text editors
 Two full-screen editors are **separate programs in `/apps`** (`edit.efi`, `nano.efi`, found by the shell's PATH lookup, so
-`nano file.txt` just works; the sources are `apps/edit/`). They are the same code (buffer, undo history, search, clipboard) with
-a different default key style, and read and write files through the C library's POSIX calls (`open`/`read`/`write`/`stat`):
+`nano file.txt` just works; the sources are `rust/apps/edit` and `rust/edit-core`). They are the same code (buffer, undo history, search, clipboard) with
+a different default key style, and read and write files through the firmware file protocol (`nova-rt`):
 a new file is created by its first save (one that is never saved leaves nothing behind), `^O` saves under another name, `^R`
-inserts a file. The screen and keyboard come from `libs/tui`.
+inserts a file. The screen and keyboard come from `nova-tui` (the software console).
 
 - **`nano <file>`** - the familiar nano layout and keys, with the two-line key bar: `^G` help, `^O` write out (also
   save-as), `^X` exit (asks to save), `^W` where is, `^\` replace (y/n/all), `^K` cut line (repeat to collect several),
@@ -68,7 +68,7 @@ to a client program. `gui` starts a desktop session (needs a graphics output; mo
 **Program Manager** (`/apps/progman.efi`), the first client; the command returns to the prompt when Program Manager exits
 (File > Exit Nova). Program Manager's group windows (Main, Accessories, Games, Applications) hold program icons; **Clock**
 (`/apps/clock.efi`), **Calculator** (`/apps/calc.efi`) and **Terminal** (`/apps/terminal.efi`) are separate programs that open as
-ordinary windows next to each other. Client programs only work inside a session (`apps/clock` from the prompt says so).
+ordinary windows next to each other. Client programs only work inside a session (`apps/clock` from the prompt says so). All of them are Rust programs (`rust/apps/*`, `rust/nova-clients`).
 
     Mouse     click selects, double click launches an icon / restores a minimised group, drag title bars,
               [v] [^] buttons minimise / maximise, double click a title bar to maximise, click the box at the left of a
@@ -94,11 +94,10 @@ Extra groups and items come from an optional `/progman.ini` on the disk (`;` com
     Memory=mem
 
 The icon is chosen from the command (`nc`, `edit`, `apps/...`, `run x.c`, ...); `@name` launches `/apps/name.efi` as a GUI
-client (`@clock`, `@calc`, `@terminal`); `@run` opens the Run dialog. The desktop is a 640x400 logical picture (`src/gui/gfx.c`:
-5x7 font, bevels, icons) that the kernel scales by an integer factor and blits with the Graphics Output Protocol (`os_gfx_*`);
+client (`@clock`, `@calc`, `@terminal`); `@run` opens the Run dialog. The desktop is a 640x400 logical picture (`nova_gui::Look`:
+5x7 font, bevels, icons) that the kernel scales by an integer factor and blits with the Graphics Output Protocol;
 the pointer is the Absolute (tablet) or Simple (mouse) protocol, whichever reports. The client API (windows with shared pixel
 surfaces, per-window event queues, `wait_event`, full-screen mode, `launch`, `run_console`) is `libs/libc/include/nova/gui.h`,
-reached through `NovaServices.gui` (services protocol version 2); the scheme is described in docs/DIRECTIONS.md.
-`tests/host_gui.c` runs the real service and client programs on the host with a scripted mouse/keyboard and writes PNG
-snapshots to `build/gui/` (`tests/cases/gui_*.in`).
+reached through `NovaServices.gui` (services protocol, version 4 today); the scheme is described in docs/DIRECTIONS.md.
+The Rust tests (`cargo test -p nova-kernel -p nova-clients`) run the real service and the client programs on the host with a scripted mouse/keyboard (`tests/cases/gui_*.in`).
 

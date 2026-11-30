@@ -1,16 +1,30 @@
 # Programming for Nova
 
-Writing programs for Nova: native programs, the C library and POSIX layer, MiniC inside the OS, and the Quine compiler. The kernel interface is in `libs/libc/include/nova/services.h`; the Rust plan is in [RUST.md](RUST.md).
+Writing programs for Nova: Rust programs on `nova-rt` (the normal way), C programs on the C library and POSIX layer (Doom is one),
+MiniC inside the OS, and the Quine compiler. The kernel interface is `libs/libc/include/nova/services.h` (the C definition of the
+protocol, kept in sync with `rust/nova-sys` by tests); the migration story is in [RUST.md](RUST.md).
 
 ## Native programs
 `exec prog.efi [args]` (or just type `prog`) loads a native ARM64 UEFI application from the disk with the firmware's
 image loader, passes the arguments as its command line, shows its exit status and returns to the shell.
-`make` builds the samples in `examples/*.c` (linked with the C library below) and puts them in `/apps` on the disk:
+`make` builds every Rust program (`rust/apps/*`) and `scripts/make-disk.sh` puts them in `/apps` on the disk:
 `apps/hello first second`. Programs run in the same address space with full access: only run ones you trust.
 
+## Rust programs (rust/)
+The system is a cargo workspace (`rust/`, target `aarch64-unknown-uefi`, `no_std`, no third-party crates). A program is a
+crate under `rust/apps/<name>` (one `.efi` per `[[bin]]`) on top of:
+- `nova-sys`: UEFI types, the services protocol and GUI tables (exact C layout),
+- `nova-rt`: the entry macro `nova_main!`, allocator, `print!`, panic handler, `fs` (firmware files), `svc` (safe services calls), `log`,
+- `nova-fs` / `nova-tui` / `nova-gui` / `nova-game`: file traits, software text console, GUI client library, game platform.
+
+Logic goes in a `<name>-core` library crate generic over those traits, so `cargo test` can run it on the Mac against fakes;
+the program crate is a few lines. Look at `rust/apps/hello`, then `rust/apps/nc` + `rust/nc-core`. Add the crate to
+`members` in `rust/Cargo.toml`; `make` builds it and the disk update copies every `*.efi` to `/apps`.
+`systest` is the conformance test of the Rust runtime on Nova (175 checks; run it twice).
+
 ## C library (libs/libc)
-`libs/libc` is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,
-so `long` is 32 bits and `long long`/`size_t` are 64). No third-party code. `make libc` builds `build/libc/libc.a`; the linker
+`libs/libc` is a small freestanding C library for C programs on Nova. Today its user is Doom (`ports/doom`, built by `make doom`); the Rust programs do not use it. It is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,
+so `long` is 32 bits and `long long`/`size_t` are 64). No third-party code. `make libc` builds `build/libc/libc.a` (`make everything` does it); the linker
 only pulls in the objects a program uses.
 
 **Writing a program.** Just write `main`; the library's crt0 provides the UEFI entry point, stores the system table,
@@ -26,10 +40,9 @@ disables the watchdog and splits the command line (UCS-2 load options; split on 
     }
 
 Raw UEFI is available through `<nova/uefi.h>` (system table `nova_st`, image handle `nova_image`, boot-services slot
-numbers, text in/out, file protocol, graphics output, loaded image); see `examples/probe.c`.
+numbers, text in/out, file protocol, graphics output, loaded image); see `ports/doom/doomgeneric_uefi.c` and `rust/nova-sys`.
 
-**Building one.** Drop `prog.c` into `examples/` and run `make`: the generic rule `build/examples/%.efi` compiles it with
-`-Ilibs/libc/include` and links `build/libc/libc.a`; `scripts/make-disk.sh` copies it to `/apps`. By hand:
+**Building one.** There is no generic rule any more (the C example programs were replaced by Rust ones). Compile by hand, as the Makefile's `doom` target does:
 
     clang $(LIBC_CFLAGS) -c prog.c -o prog.o          # see the Makefile: -ffreestanding -nostdinc -Ilibs/libc/include ...
     lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:prog.efi prog.o build/libc/libc.a
@@ -50,17 +63,15 @@ accuracy beyond |x| ~ 1e5. Processes, descriptors, directories, signals, environ
 
 **Tests.** `make test` also builds the library's pure parts natively with every name prefixed `nova_`
 (`tests/libc_rename.h`) and compares them with the host C library on millions of edge and random cases
-(`tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math, plus the POSIX layer below). `examples/libctest.c` is a self-test to run
-inside Nova (`apps/libctest`): PASS/FAIL per group, exit status 0 only if everything passed; it also exercises writing,
-reading back, renaming and deleting temporary files in the disk root.
+(`tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math, plus the POSIX layer below). The on-Nova C self-tests (`libctest`, `posixtest`) were removed with the C example programs; Doom running is the on-VM check of the library, and `systest` checks the Rust runtime.
 
 ## POSIX layer (libs/libc, Tier 1)
 Nova runs **one native program at a time in one address space** (no MMU processes, no preemption, no sockets, no users).
 The POSIX layer is therefore a *single-process POSIX-style API* on top of `libs/libc`, so that ordinary POSIX programs build
 and run; what a single process cannot do is emulated, stubbed or refused, and the table below says which. Programs need no
-special setup: `#include <unistd.h>` etc. and link with the library as before (see `examples/posixtest.c`).
+special setup: `#include <unistd.h>` etc. and link with the library as before (Doom is the example).
 
-**Services protocol** (`libs/libc/include/nova/services.h`, kernel side `src/kernel/services.c`). Programs are separate EFI
+**Services protocol** (`libs/libc/include/nova/services.h`, kernel side `rust/nova-kernel/src/services.rs`). Programs are separate EFI
 images and cannot call the kernel, so at boot the kernel installs a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`)
 whose interface is `struct NovaServices {version, size, function pointers}`; a program finds it with `LocateProtocol` (boot
 services slot 37) - crt0 does it for every libc program. New functions are only ever appended (check `size`).
@@ -68,8 +79,8 @@ services slot 37) - crt0 does it for every libc program. New functions are only 
 | function | what it does |
 |---|---|
 | `get_context(cwd, env)` | the current directory and environment this program was started with (crt0 initialises `getcwd` and `environ` from it) |
-| `run_command(line, cwd, env, input, out)` | run a shell command line synchronously through `dos_exec` (built-ins, pipes, `>`, batch files, programs) in the given context, with optional stdin text and optional output capture; returns the exit status |
-| `spawn(path, cmdline, cwd, env, out)` | run a native program synchronously (wraps `os_exec`/`os_exec_file`), optional console capture, returns its exit status |
+| `run_command(line, cwd, env, input, out)` | run a shell command line synchronously through the shell's executor (built-ins, pipes, `>`, batch files, programs) in the given context, with optional stdin text and optional output capture; returns the exit status |
+| `spawn(path, cmdline, cwd, env, out)` | run a native program synchronously (the kernel's `exec`), optional console capture, returns its exit status |
 | `shell_getcwd/chdir/getenv/setenv/environ` | the *live* shell state (a program's own `chdir`/`setenv` never touch it) |
 | `disk_rescan()` | files were changed behind the kernel's back: load what is new on the disk, reload what changed (size or modification time), drop what vanished. The kernel also does it after every `exec` and around `run_command`/`spawn` |
 | `ms()` | monotonic milliseconds |
@@ -112,19 +123,16 @@ plus 200,000 random patterns), `setenv`/`putenv`/`unsetenv`, the errno message t
 1 MB, EOF/EPIPE/EAGAIN), stat/mkdir/rmdir/rename/truncate and their errno values, path normalisation, `chdir`/`getcwd`/`realpath`,
 `basename`/`dirname`, `opendir`/`readdir`/`seekdir`/`scandir`/`glob`, the vfork descriptor snapshot, readiness, and
 `setjmp`/`longjmp` (the AArch64 assembly runs natively on Apple Silicon and is checked to preserve x19-x28 and d8-d15 across a
-jump out of a clobbering callee). `tests/host_dos.c --services` checks the shell side of the protocol (environment blocks,
-captured and piped commands, exit statuses, nested captures); `tests/check_symbols.sh` fails the build if a host-test object
-defines a symbol without the `nova_` prefix. **In Nova**, run `apps/posixtest` (needs `apps/hello`; uses a scratch directory
-`ptest_d` in the current directory): PASS/FAIL per group, exit status 0 only if everything passed.
+jump out of a clobbering callee). The shell side of the protocol (environment blocks, captured and piped commands, exit statuses, nested captures) is checked by `rust/nova-kernel/tests/dos.rs`; `tests/check_symbols.sh` fails the build if a host-test object
+defines a symbol without the `nova_` prefix. The old on-Nova `posixtest` (282 checks, passed on the VM) was deleted with the C examples; its role is taken by `systest` for the Rust runtime.
 
 ## Writing C programs inside Nova
     edit hello.c       run hello.c       or just:  hello
 
-MiniC is a C subset compiled to bytecode. `cc` and `run` are separate programs (`/apps/cc.efi`, `/apps/run.efi`, sources
-`apps/cc/`: the compiler core `cc.c` talks to the world only through a few console hooks, `ccmain.c` reads the source with
-`fopen`/`fread` and prints through stdio; `cc file` compiles and reports errors, `run file` also runs it and returns `main`'s
+MiniC is a C subset compiled to bytecode. `cc` and `run` are separate Rust programs (`/apps/cc.efi`, `/apps/run.efi`, sources
+`rust/apps/cc` and `rust/cc-core`: the compiler core talks to the world only through a `Host` trait (console, keys) and `nova_fs::Fs`; `cc file` compiles and reports errors, `run file` also runs it and returns `main`'s
 result as its exit status, shown by the shell as `[exit 0x..]`; arguments after the file name are ignored because `main`
-takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot (so `char` is just a small `int`). A Rust port (`cc.efi` / `run.efi`, crate `rust/cc-core`) accepts the same language, prints the same messages and reproduces the golden outputs byte for byte; the only language-visible difference is that expressions nested deeper than 150 levels are rejected (`nested too deeply`). See [RUST.md](RUST.md).
+takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot (so `char` is just a small `int`). It reproduces the golden outputs of the former C implementation byte for byte; the only language-visible difference is that expressions nested deeper than 150 levels are rejected (`nested too deeply`). See [RUST.md](RUST.md).
 
 - **Types**: `int`, `char`, pointers (`*p`, `&x`, `p[i]`; arrays decay to pointers; `p+1` is the next *slot*),
   `struct` (by value, nested, arrays of structs, self-referential pointers; `s.x`, `p->x`, `a[i].x`, `sizeof`).

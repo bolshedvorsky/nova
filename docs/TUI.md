@@ -23,7 +23,7 @@ The scale is lowered when the grid would drop below 64x24. The grid is **centred
 (Esc / Ctrl-C; other keys stay queued), `suspend` / `resume` (hand the screen to the firmware console or to a child program
 and take it back), `close` (restore for the shell; also done on drop).
 Keys are the `Key` enum (`Char`, `Enter`, `Tab`, `Backspace`, `Esc`, arrows, `Home`/`End`, `PgUp`/`PgDn`, `Insert`, `Delete`,
-`F(1..12)`, `Ctrl(letter)`), mapped from ConIn's scan code + unicode exactly like libs/tui's `os_readkey` pair.
+`F(1..12)`, `Ctrl(letter)`), mapped from ConIn's scan code + unicode as the former C `libs/tui` did.
 
 Attributes are UEFI's: foreground 0..15 (low nibble), background 0..7 (bits 4..6). The palette is the firmware console's
 (EDK2: `0x000098` blue, `0x989898` light grey, ...), so colours look as before.

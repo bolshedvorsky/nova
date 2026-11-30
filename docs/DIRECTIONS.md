@@ -9,7 +9,7 @@ about *direction*. Keep it short and update it when a decision changes.
 A small hand-built operating system for **ARM64 UEFI**, developed and run as a VirtualBox VM on Apple Silicon. It
 boots straight from the firmware into a DOS-flavoured command-line shell, has its own file system layer on top of a
 FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 3.1-style
-desktop, a C compiler, Doom, an original strategy game). It is a learning/hobby system: clarity and
+desktop, a MiniC compiler, a self-hosting C compiler, Doom, an original strategy game). The kernel and the programs are written in Rust; Doom and the Quine compiler stay C (see [RUST.md](RUST.md)). It is a learning/hobby system: clarity and
 verifiability matter more than completeness.
 
 ## Principles
@@ -20,13 +20,13 @@ verifiability matter more than completeness.
    client API through the services protocol (create a window/surface, draw into it, receive input events). The
    desktop shell (Program Manager) is a client of that service, and so are the windowed apps.
 2. **POSIX-style where it makes sense.** Nova runs one program at a time in one address space (no MMU processes, no
-   preemption), so we provide a *POSIX-style single-process* API on a reusable C library rather than pretending to be
+   preemption), so we provide a *POSIX-style single-process* API (the C library `libs/libc` for C programs, `nova-rt` for Rust ones) rather than pretending to be
    a Unix. What is emulated, stubbed or unsupported is documented, never hidden.
-3. **Reusable libraries, thin programs.** Shared code lives in `libs/` (the C library, then the POSIX layer);
+3. **Reusable libraries, thin programs.** Shared code lives in library crates (`nova-sys`, `nova-rt`, `nova-fs`, `nova-tui`, `nova-gui`) and `libs/libc` for the C programs;
    programs link it. Platform glue (graphics, pointer, timer, files) is isolated behind small interfaces so logic can be
    tested on the host.
 4. **Verify on the real thing.** Host tests (fake console/screen/keyboard, golden outputs, sanitizers) catch logic
-   bugs; only the VM catches firmware and target bugs (32-bit `long`, compiler self-calls, GOP/pointer behaviour).
+   bugs; only the VM catches firmware and target bugs (ABI and layout, compiler self-calls in C, GOP/pointer behaviour).
    A feature is not "done" until it has run in the VM. Always check exit codes, never just grep for "OK".
 5. **Originality and licensing.** No proprietary assets or code. Third-party engines (doomgeneric, Freedoom) are
    fetched by script and never committed; games use original art and names.
@@ -34,30 +34,28 @@ verifiability matter more than completeness.
    worktrees and is merged only after build + tests pass.
 
 ## Architecture: today and target
-Today the kernel still contains some applications as built-in modules; the target removes them.
+Since phase 6 of the Rust migration the whole system is Rust except Doom and Quine; there is no C kernel.
 
 | Layer | Today | Target |
 |---|---|---|
 | Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
-| Kernel (`src/kernel`) | boot, console, disk driver, command registry, shell dispatch, **log** (`klog.c` ring, `logfile.c` sink, `logcmd.c`) | boot, console, shell, **services protocol** (run command, cwd/env, file resync, spawn) |
-| File store (`src/fs`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the POSIX file API; kernel resyncs after programs run |
-| Shell (`src/shell`) | DOS-style commands, pipes, redirects, batch files, env | shell + `PATH` lookup of `/apps`; tools become programs |
-| Libraries (`libs/`) | `libc` (freestanding, tested against the host libc, with the POSIX layer: fds, dirs, stat, process emulation), `tui` (text screen + keyboard on the UEFI console, used by `edit`/`nano`/`nc`) | + the GUI client API |
-| GUI service | **done (v1, VM verification pending):** `src/gui` in the kernel: window manager + compositor + pointer/keyboard router + cooperative client tasks; client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal are clients | native-resolution surfaces, games as exclusive-surface clients, a software console |
-| Applications | **separate programs in `/apps`:** GUI clients `progman`, `clock`, `calc`, `terminal`; `edit`, `nano`, `nc` (on `libs/tui` + POSIX), MiniC `cc` and `run` (`apps/cc`, files through libc; `name.c` goes through the shell's PATH lookup of `run`), Doom, Quine `qcc`, Realms, Minesweeper, samples | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones (Doom, Realms) request an exclusive surface |
+| Kernel (`rust/nova-kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol v4, display/mode, USB tablet | + threads, more services |
+| File store (`nova-kernel::store`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
+| Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
+| Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
+| GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal, Log Console are clients | native-resolution surfaces, games as exclusive-surface clients |
+| Applications | **separate programs in `/apps`:** Rust `progman`, `clock`, `calc`, `terminal`, `logwin`, `edit`, `nano`, `nc`, `cc`, `run`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 **Now**
 - POSIX Tier 1 (done, verified on the VM): kernel services protocol, file descriptors, pipes, stat/dirent, cwd/env, time, `errno`,
   `popen`/`system`, `posix_spawn`, `vfork`+`exec` emulation via `setjmp`/`longjmp`, minimal signals, a conformance
   self-test program.
-- Verify in the VM the pieces merged but not yet run there: Doom on the shared C library, Nova Realms (display, mouse,
-  speed, keys), and the Quine compiler running *on* Nova.
+- Rust migration (phase 6, the swap): **done**; verify on the VM after the swap: Doom on the shared C library and the Quine
+  compiler running *on* Nova (checklist in [TESTING.md](TESTING.md)).
 
 **Next**
-- **Migrate the in-kernel apps to separate programs** (needs the services protocol and file API): `edit`/`nano`, `nc` and the MiniC `cc`/`run` are
-  done (host-tested, **VM verification pending** for cc/run); next move Clock/Calculator out of the desktop. Add
-  `PATH`-style lookup so typing `nc` runs `/apps/nc.efi`.
+- **Applications as separate programs:** done (all of them, `PATH` lookup so typing `nc` runs `/apps/nc.efi`).
 - **Terminal app:** done (v1): `/apps/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
   commands through the services protocol's captured `run_command`; programs that need the whole screen go through the
   service's `run_console`. Open: interrupting a running command, programs that read the keyboard while captured.
@@ -87,18 +85,19 @@ Today the kernel still contains some applications as built-in modules; the targe
 | Area | Host tests | Real VM |
 |---|---|---|
 | Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
-| Editors (`edit`, `nano`) and file manager (`nc`) as `/apps` programs on `libs/tui` + POSIX | yes (golden sessions on real files, tree copy/move, case-insensitive names) | **partly:** nano edit+save, nc listing/quit verified; nc trees, F4/F9, desktop launch to try |
+| Editors (`edit`, `nano`) and file manager (`nc`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
 | MiniC compiler (struct, printf, pointers) | yes | yes |
-| C library (`libs/libc`) | yes (4.5M checks) | yes (self-test: 212 checks pass) |
-| Native programs (`exec`), Doom | yes | yes (Doom verified before the library migration; re-check pending) |
-| GUI service + Program Manager, Clock, Calculator, Terminal | yes (scripted pointer/keys, two fake clients, PNG snapshots) | **not yet run on the VM since the split into a service + clients** (before it: keyboard/launch yes, mouse not yet) |
+| C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
+| Native programs (`exec`), Doom | yes | Doom: re-check on the Rust kernel after the swap; Rust programs: yes |
+| GUI service (Rust) + Program Manager, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
 | Quine compiler | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
-| Nova Realms | yes (sims + UI) | **partly: menu and map render at 1920x1200, Start Game, F10 menu, Quit to Nova return cleanly (keyboard); mouse and gameplay still to be tried by the owner** |
+| Nova Realms, Minesweeper (Rust) | yes (sims, UI, frame hashes) | yes (Realms: Start Game, mouse; Minesweeper: play, exit) |
+| Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
 | Logging (`klog` ring buffer, levels, facilities, `/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/nova.log` and `/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from C apps, `log save-config` still to try** |
-| POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes: `apps/posixtest` 282/282 pass on the VM, twice in a row (a `disk_rescan` bug that emptied the RAM store was found there and fixed)** |
+| POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
-## GUI service design (v1)
-The service (`src/gui/wm.c`) is part of the kernel; clients are separate EFI programs that find it as `NovaServices.gui`
+## GUI service design
+The service (`rust/nova-kernel/src/gui`: `wm.rs`, `task.rs`, `service.rs`) is part of the kernel; clients are separate EFI programs that find it as `NovaServices.gui`
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the
@@ -108,9 +107,9 @@ The service (`src/gui/wm.c`) is part of the kernel; clients are separate EFI pro
 - **Events:** one queue per window (key with scan code + character, pointer move and button with client-relative coordinates,
   focus gained/lost, close request, resize); the client blocks in `wait_event(timeout)`. Pointer and keyboard polling stay in the
   service; keys go to the focused window, the pointer to the window under it (captured by the window where a button went down).
-- **Presentation:** everything is composed into the 640x400 logical frame and scaled by the kernel (`os_gfx_present`) as before.
+- **Presentation:** everything is composed into the 640x400 logical frame and scaled by the kernel (`display::gfx`) as before.
 - **Multi-client scheme (cooperative tasks):** programs run synchronously under UEFI `StartImage`, so the service gives each client
-  its own 2 MiB stack (`task.c`: an AArch64 register-switch coroutine, no preemption). The session loop polls input, composes when
+  its own 2 MiB stack (`task.rs`: an AArch64 register-switch coroutine, no preemption). The session loop polls input, composes when
   something changed, then resumes every client task, which runs until it calls `wait_event` (or `present` after a while) and yields back.
   `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Program Manager, Clock, Calculator and
   Terminal really run side by side. When Program Manager exits the session ends: all other clients get a close request and are given 2 s.

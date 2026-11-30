@@ -1,9 +1,10 @@
 # The Rust kernel (`nova-kernel`)
 
-Phase 4 skeleton of [RUST.md](RUST.md): `rust/nova-kernel` builds `nova-kernel.efi`, a complete small kernel that boots on the
-VM beside the C kernel, publishes the same services protocol, runs programs and has a minimal shell. Phase 5 agents fill
-in the module homes below **in parallel**; this page is their contract. Boot it with `KERNEL=rust ./scripts/make-disk.sh`
-(see [TESTING.md](TESTING.md)); the C kernel stays the default.
+The kernel of Nova since phase 6 of [RUST.md](RUST.md): `rust/nova-kernel` builds `nova-kernel.efi`, which
+`scripts/make-disk.sh` installs as `EFI/BOOT/BOOTAA64.EFI`. It boots, publishes the services protocol, runs programs, has the
+DOS-flavoured shell, the RAM store mirrored to the disk, the display/mode code, the GUI service and the USB tablet. The module
+map below was the contract the phase 5 agents filled in; "C kernel" in this page means the former all-C kernel (release `v1`),
+which these modules replaced and which is deleted. Boot it with `make run` (see [TESTING.md](TESTING.md)).
 
 ## Crate layout
 `rust/nova-kernel` is a **library** (`nova_kernel`, `src/lib.rs`: every module, testable with `cargo test -p nova-kernel`
@@ -39,12 +40,12 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
 | `boot` | the boot sequence and `run_command_line` | skeleton; each agent adds its step | firmware |
 
-## Boot order (as `efi_main` in the C kernel, same log messages)
+## Boot order (the log messages are the ones of the former C kernel)
 `klog init` -> "Nova X (git Y) starting" -> watchdog off, cursor, clear -> `disk::init` ("boot volume opened") ->
 `store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (nova.ini log keys, rotate the previous
 log, install the sink, first flush) -> `tablet::start` -> `display::apply_saved` -> banner -> register commands ("N modules,
 M commands registered") -> `services::install` ("services protocol published (version 4, 152 bytes)") -> `autoexec.bat`
-hook -> nova.ini `startup=<command>` (the C kernel runs it after autoexec; `make run` sets `startup=gui`; the Rust kernel must do the same) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
+hook -> nova.ini `startup=<command>` (run after autoexec; `make run` sets `startup=gui`) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
 
 ## Ownership of global state
 One pattern: `static X: Global<T>` and `X.with(|t| ...)` (a `RefCell` behind an `unsafe impl Sync`; the kernel is single

@@ -23,10 +23,10 @@ pointer), `gui` (desktop session, clients, windows), `posix` (services protocol)
 An entry is kept when its level is at or below its facility's threshold (own setting, else the default; default `info`).
 
 ## The ring buffer
-`src/kernel/klog.c`: 1024 slots of 128 bytes (128 KiB), oldest overwritten. Counters: entries written, entries lost
+`rust/nova-kernel/src/klog.rs`: 1024 slots of 128 bytes (128 KiB), oldest overwritten. Counters: entries written, entries lost
 (overwritten, or refused because a firmware callback interrupted a writer). Logging never allocates and never calls the
 firmware, so it works from early boot and from the USB tablet transfer callback (raised TPL). The first
-`klog_init` call is the first line of `efi_main`; time zero is that moment.
+`klog::init` call is the first line of the kernel's entry; time zero is that moment.
 
 ## The `log` command (alias `dmesg`)
 ```
@@ -61,13 +61,13 @@ Read at boot (after the disk is loaded: entries logged before that use the defau
 when `log save-config` rewrites the file.
 
 ## Viewers
-- `/apps/logview.efi` (text mode, `libs/tui`): Up/Down/PgUp/PgDn/Home/End scroll, End or Space = follow, `1`..`6` show
+- `/apps/logview.efi` (text mode, `nova-tui`): Up/Down/PgUp/PgDn/Home/End scroll, End or Space = follow, `1`..`6` show
   critical..everything, `f`/`F` facility, `/` search, `n`/`N` next/previous match, `c` clear the kernel log, Left/Right
   scroll sideways, `q`/Esc/F10 quit. Works at any resolution the console supports.
-- `/apps/logwin.efi` (desktop, `libs/gui`): window "Log Console" in Program Manager's Accessories: Level and Facility
+- `/apps/logwin.efi` (desktop, `nova-clients`): window "Log Console" in Program Manager's Accessories: Level and Facility
   buttons (left click next, right click previous), Follow check box, Clear, scroll bar; keys `1`..`6`, `f`/`F`, Space,
   `c`, arrows, Esc. Program Manager also has "Log (text)" which runs logview on the console.
-- Both use `libs/logmodel` (local copy of the log, filters, search, line text).
+- Each has its own model (`logview-core::model`, `nova-clients::logmodel`: local copy of the log, filters, search, line text).
 
 ## Services protocol (version 4)
 Appended at the end of `NovaServices` (`nova/services.h`): `log_write(facility, level, msg)`, `log_read(cursor, buf, max,
@@ -75,7 +75,7 @@ Appended at the end of `NovaServices` (`nova/services.h`): `log_write(facility, 
 `log_set_level` (NULL/"default" = default, "all" = default + clear overrides), `log_facility(i)`, `log_clear()`.
 Check `offsetof(NovaServices, fn) + sizeof fn <= svc->size` before using one.
 
-## From programs
+## From programs (C: Doom and other C programs; Rust programs use `nova_rt::log`)
 ```c
 #include <nova/log.h>
 NLOG_INFO("opened %s (%d bytes)", path, n);               // facility app; NLOG_CRITICAL/ERROR/WARNING/INFO/DEBUG/VERBOSE
@@ -87,16 +87,14 @@ syslog mapping: EMERG/ALERT/CRIT -> critical, ERR -> error, WARNING -> warning, 
 `setlogmask`, `LOG_PERROR`, `%m` work. Without the protocol (older kernel) everything is a no-op.
 
 ## From the kernel
-```c
-#include "klog.h"
-klog_info(KF_DISK, "loaded %d files in %llu ms", n, ms);   // klog_crit/err/warn/info/debug/verb, or klog(fac, level, ...)
+```rust
+klog_info!(Fac::Disk, "loaded {} files in {} ms", n, ms);   // klog_crit!/err!/warn!/info!/debug!/verb!
 ```
-When the level is filtered out nothing is formatted and the arguments are not evaluated. Formatter: `%s %d %u %x %X %c %p %%`,
-`l`/`ll`/`z`, width, `0`, `-`, `.N`. Inside a firmware callback wrap the code in `klog_atomic++ ... klog_atomic--` so an
-error entry does not try to flush to disk.
+When the level is filtered out nothing is formatted and the arguments are not evaluated. Code that runs in a firmware callback
+(the USB tablet transfer) must not flush to disk: `klog` has an atomic busy flag for that (see `rust/nova-kernel/src/klog.rs`).
 
-**Add a facility:** one line in `KLOG_FACILITIES` in `src/kernel/klog.h`: `X(NAME, "name")  /* comment */`; it gets
-`KF_NAME`, a threshold, a `nova.ini` key `log.name`, and shows up in the viewers.
+**Add a facility:** one line in the `facilities!` table in `rust/nova-kernel/src/klog.rs`; it gets
+a constant, a threshold, a `nova.ini` key `log.name`, and shows up in the viewers.
 
 ## Reading logs from the VM (screenshot method)
 `VBoxManage controlvm Nova keyboardputstring "log -n 40"` + `keyboardputscancode 1c 9c` (Enter) + `screenshotpng`.
