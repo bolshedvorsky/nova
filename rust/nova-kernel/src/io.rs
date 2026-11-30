@@ -18,6 +18,14 @@ pub trait Io {
     fn sleep_ms(&mut self, ms: u32);
     /// Is the output being captured (pipe, `>`, `run_command` with a buffer)? Commands print everything then.
     fn capturing(&self) -> bool;
+    /// (columns, rows) of the text screen (`more` pages by it).
+    fn size(&self) -> (usize, usize) { (80, 25) }
+    /// Non-blocking: is Ctrl-C or Esc waiting? (batch files stop with `^C`).
+    fn interrupted(&mut self) -> bool { false }
+    /// Clear the screen (`cls`).
+    fn clear(&mut self) { self.write_str("\u{c}"); }
+    /// Change the base colour (`color`): what `reset_color` returns to. The screen is cleared like the C kernel does.
+    fn set_base_color(&mut self, _attr: u8) {}
 
     /// `io.print(format_args!(..))`; the `out!` macro is the usual spelling.
     fn print(&mut self, args: fmt::Arguments) {
@@ -62,5 +70,6 @@ pub mod testing {
         fn read_key(&mut self) -> Key { self.keys.pop_front().expect("test ran out of keys") }
         fn sleep_ms(&mut self, _ms: u32) { self.sleeps += 1; }
         fn capturing(&self) -> bool { self.capture }
+        fn set_base_color(&mut self, a: u8) { self.out.push_str(&format!("<base {:02X}>", a)); }
     }
 }

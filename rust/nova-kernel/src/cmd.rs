@@ -18,6 +18,17 @@ pub struct Cx<'a> {
     pub status: i32,
 }
 
+/// The modules of the C kernel with the descriptions `mods` prints (same order as src/kernel/modules.c). A module that is
+/// not listed here (a later agent's) is still shown by `mods`, with an empty description.
+pub const KNOWN_MODULES: &[(&str, &str)] = &[
+    ("core", "kernel built-ins: help, ed, color, calc, system control"),
+    ("dos", "DOS-style tools, pipes, redirection, batch files"),
+    ("exec", "run native ARM64 programs (.efi)"),
+    ("display", "screen resolution: mode"),
+    ("gui", "Program Manager desktop (mouse + keyboard)"),
+    ("log", "kernel log: log command, /nova.log"),
+];
+
 pub type CmdFn = fn(&mut Cx, &str);
 
 #[derive(Clone, Copy)]
@@ -45,6 +56,13 @@ impl Registry {
     pub fn module_of(&self, name: &str) -> Option<&'static str> {
         self.cmds.iter().find(|(c, _)| c.name.eq_ignore_ascii_case(name)).map(|(_, m)| *m)
     }
+    /// Registered commands per module in `mods` order: the known modules first (also when empty), then the others.
+    pub fn module_counts(&self) -> Vec<(&'static str, &'static str, usize)> {
+        let count = |m: &str| self.cmds.iter().filter(|(_, cm)| *cm == m).count();
+        let mut v: Vec<(&'static str, &'static str, usize)> = KNOWN_MODULES.iter().map(|(n, d)| (*n, *d, count(n))).collect();
+        for (_, m) in &self.cmds { if !v.iter().any(|(n, _, _)| n == m) { v.push((*m, "", count(m))); } }
+        v
+    }
     pub fn len(&self) -> usize { self.cmds.len() }
     pub fn is_empty(&self) -> bool { self.cmds.is_empty() }
     pub fn all(&self) -> Vec<(Command, &'static str)> { self.cmds.clone() }
@@ -55,6 +73,8 @@ pub static REGISTRY: Global<Registry> = Global::new(Registry::new());
 
 pub fn register_all(module: &'static str, table: &[Command]) { REGISTRY.with(|r| r.register_all(module, table)); }
 pub fn find(name: &str) -> Option<Command> { REGISTRY.with(|r| r.find(name)) }
+/// Number of modules that registered at least one command (the boot log line "N modules, M commands registered").
+pub fn module_count() -> usize { REGISTRY.with(|r| r.module_counts().iter().filter(|(_, _, c)| *c > 0).count()) }
 pub fn count() -> usize { REGISTRY.with(|r| r.len()) }
 
 #[cfg(test)]
@@ -73,5 +93,9 @@ mod tests {
         assert_eq!((r.len(), r.module_of("dir")), (2, Some("two")));
         assert!(r.find("dir").unwrap().group.is_none());
         assert_eq!(r.module_of("type"), Some("one"));
+        let m = r.module_counts();
+        assert_eq!(m[0], ("core", KNOWN_MODULES[0].1, 0));
+        assert_eq!(m.iter().find(|x| x.0 == "one").map(|x| x.2), Some(1));
+        assert_eq!(m.iter().find(|x| x.0 == "two").map(|x| x.2), Some(1));
     }
 }

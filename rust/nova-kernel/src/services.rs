@@ -102,14 +102,7 @@ mod imp {
 
     /// Run `f` with the shell's cwd/env temporarily replaced (a program's own context), restoring them afterwards.
     fn in_context<R>(cwd: Option<&str>, env: Option<&str>, f: impl FnOnce() -> R) -> Result<R, i32> {
-        let snap = dos::snapshot();
-        if let Some(c) = cwd {
-            match nova_fs::path::normalize(&snap.0, c, 260) { Some(p) if disk::is_dir(&p) => dos::set_cwd(&p), _ => return Err(-E_NOENT) }
-        }
-        if let Some(e) = env { dos::import_environ(e.as_bytes()); }
-        let r = f();
-        dos::restore(&snap);
-        Ok(r)
+        crate::boot::with_fs(|fs| dos::with_context(fs, cwd, env.map(|e| e.as_bytes()), |_| f())).map_err(|_| -E_NOENT)
     }
 
     /// Copy captured output into the caller's buffer.
@@ -119,19 +112,16 @@ mod imp {
         if !outlen.is_null() { *outlen = n as u64; }
     }
 
-    unsafe extern "efiapi" fn run_command(line: *const u8, cwd: *const u8, env: *const u8, _input: *const u8, _inlen: u64,
+    unsafe extern "efiapi" fn run_command(line: *const u8, cwd: *const u8, env: *const u8, input: *const u8, inlen: u64,
                                           out: *mut u8, outmax: u64, outlen: *mut u64) -> i32 {
         let line = cstr(line);
         if !outlen.is_null() { *outlen = 0; }
         klog_debug!(Fac::Posix, "run_command \"{}\"{}", line, if out.is_null() { "" } else { " (captured)" });
         crate::store::rescan();
         let capture = !out.is_null();
-        // TODO(phase5): `input` (stdin of the command) once the DOS layer has pipes; ignored today.
-        let r = in_context(opt(cwd), opt(env).map(|_| cstr(env)), || {
-            if capture { console::capture_begin(); }
-            let status = crate::boot::run_command_line(line);
-            (status, if capture { console::capture_end() } else { Vec::new() })
-        });
+        // stdin text (like the right side of a pipe); the DOS layer captures the output itself
+        let stdin: Option<&[u8]> = if input.is_null() { None } else { Some(core::slice::from_raw_parts(input, inlen as usize)) };
+        let r = in_context(opt(cwd), opt(env).map(|_| cstr(env)), || crate::boot::run_command_ex(line, stdin, capture));
         match r {
             Err(_) => { klog_warn!(Fac::Posix, "run_command: cannot enter directory \"{}\"", cstr(cwd)); 127 }
             Ok((status, text)) => { if capture { deliver(&text, out, outmax, outlen); } crate::store::rescan();
@@ -141,7 +131,8 @@ mod imp {
 
     unsafe extern "efiapi" fn shell_getcwd(b: *mut u8, max: u64) -> i32 { put_cstr(buf(b, max), &dos::cwd()) }
     unsafe extern "efiapi" fn shell_chdir(path: *const u8) -> i32 {
-        let ok = nova_fs::path::normalize(&dos::cwd(), cstr(path), 260).filter(|p| disk::is_dir(p)).map(|p| dos::set_cwd(&p)).is_some();
+        let found = crate::boot::with_fs(|fs| crate::dos::vol::lookup(fs, cstr(path))).filter(|d| d.is_dir);
+        let ok = found.map(|d| dos::set_cwd(&d.abs)).is_some();
         klog_debug!(Fac::Posix, "chdir \"{}\" {}", cstr(path), if ok { "ok" } else { "failed" });
         if ok { 0 } else { -E_NOENT }
     }

@@ -23,17 +23,18 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `io` | `Io` trait (what commands print/read through) + `testing::TestIo` | skeleton | pure |
 | `keys`, `lineedit` | key type + type-ahead queue; line editor + history | skeleton | pure |
 | `console` | ConOut/ConIn layer: puts, colours, clear, cursor, keys, **capture**, ConOut proxy, `Console: Io` | skeleton (done) | firmware |
-| `cmd` | command registry, `Cx`, `Command` | **shell/DOS agent** | pure |
-| `shell` | prompt, loop, dispatch (command, then program) | **shell/DOS agent** | pure |
-| `builtins` | `ver help cls exit reboot shutdown` + TEMPORARY `cd dir type` | shell/DOS agent (replaces the temporary ones) | pure |
-| `dos` | **home**: DOS commands, pipes, redirection, batch; today the shell *session* (cwd, env, status) | **shell/DOS agent** | pure |
+| `cmd` | command registry, `Cx`, `Command`, module table for `mods` | shell/DOS (done) | pure |
+| `shell` | prompt, loop, nested `command` prompt; `run_line` = `dos::execute` | shell/DOS (done) | pure |
+| `builtins` | module `core`: `help mods about time mem color clear command reboot shutdown calc ed cat` | shell/DOS (done) | pure |
+| `dos` | the DOS layer: session (cwd, env, status), `engine` (expansion, pipes, `>`, batch, lookup, `run_ex`, `autoexec`, `startup=`), `files`, `filters`, `misc`, `vol` | shell/DOS (done) | pure |
+| `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | shell/DOS | pure |
 | `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
 | `services` | the services protocol v4 table, all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
-| `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state | skeleton (done); display agent extends | pure + firmware |
+| `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels (done, 5D) | skeleton (done) | pure + firmware |
 | `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
 | `gui` | **home**: window manager, compositor, `NovaGui` table, `gui` command | **GUI agent** | pure + firmware |
-| `display` | saved resolution, GOP modes, `black*`; **home** of the `mode` command and graphics open/present | **display/input agent** | pure + firmware |
+| `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `UefiGfx`/`testing::FakeGfx`, free fns `open/close/present/pointer/key_poll/black`. **Done (5D)** | **display/input agent** | pure + firmware |
 | `ini` | `key=value` helpers for nova.ini | skeleton | pure |
 | `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
 | `boot` | the boot sequence and `run_command_line` | skeleton; each agent adds its step | firmware |
@@ -103,7 +104,7 @@ follows from `expected_offset`; (3) write the `unsafe extern "efiapi" fn` in `im
 fails until the header and the struct agree (`layout_matches_header` parses the header). The protocol is published
 on a new handle with the same GUID as the C kernel, so C and Rust programs work unchanged.
 
-Status of the functions: `get_context`, `run_command` (built-ins and programs, capture; no stdin/pipes), `shell_*`, `spawn`,
+Status of the functions: `get_context`, `run_command` (commands, programs, capture, `input` as stdin through `dos::run_ex`), `shell_*`, `spawn`,
 `ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (the real resync; `exec` calls it after every program too). `gui` is **null** (TODO(phase5) GUI
 agent: programs must check it before use; the C kernel's pointer is never null).
 
@@ -140,6 +141,45 @@ itself, never overwrites a file unless `overwrite`; paths are user paths relativ
 is a move (copy + delete, case-only change in place, never overwrites). `store::set_clock` can stamp times on new files.
 Boot order: `disk::init` -> `store::load` -> `store::read_ini` -> logfile -> `store::seed` -> tablet ...
 
+## The DOS layer (phase 5A)
+Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `MemFs`/`StdFs` in host tests).
+* **Line**: `dos::execute(cx, line)`: `%VAR%`, `%1..%9` (batch), `%%`, `%ERRORLEVEL%` expansion; split on an unquoted `|`
+  (left side captured with `CaptureIo`, becomes stdin of the right: `dos::stdin()` for filters, `RunRequest::input` for
+  native programs); `>` / `>>` (captured text written to the file, big files refused); then the command word: registered
+  command, `name[.bat]` in the cwd, `name[.c]` (rewritten to `run /name.c args`), native program (cwd, then PATH, default
+  `/apps`, `.efi` optional; a name with a path only directly), else `Bad command or file name` (127).
+* **Status** = `%ERRORLEVEL%`: every command resets it to 0 and sets it on failure (1 for errors of the file commands, 126
+  program could not start, 127 not found, a program's exit code & 0xFF). `%ERRORLEVEL%` is a real variable when one is set.
+  The C shell had no such variable: this is an addition (golden-tested in `tests/dos.rs`).
+* **Programs** start through `dos::set_runner(fn(&mut dyn Io, &RunRequest) -> Result<u64, String>)`; boot installs
+  `exec::device_runner` (redirects the program's console output into `io` when capturing, reads big files from the disk;
+  stdin cannot be delivered to a UEFI program: it is logged and dropped). The shell prints the `[exit 0x..]` marker.
+* **Services**: `boot::run_command_ex(line, input, capture)` -> `dos::run_ex` (batch/pipe state of the caller saved and
+  restored); `dos::with_context` for `cwd`/`env` overrides; `shell_chdir` uses the store.
+* **Boot**: registration order = the C module order (core, dos, exec, gui, log) so `help`/`mods` list alike; then
+  `dos::autoexec` (when `autoexec.bat` exists), `dos::run_startup` (nova.ini `startup=<cmd>`, empty or `none` = nothing,
+  logs `startup command: <cmd>`), then the shell.
+* **Hooks for others**: `mode` (display) and `gui` register their own commands in modules `display` / `gui`; `mods` lists
+  those modules even when empty.
+* **Differences from the C shell**: `exit` at the prompt leaves the kernel (inside a batch file it stops the batch file,
+  in the nested `command` prompt it returns); a directory named like a program gives `Bad command or file name` instead of
+  `no such program`; environment names are upper case but longer than 15 characters work; lines are not cut at 255 bytes and
+  pipe/redirect buffers are not limited to 256 KB (the written file still is); `cd` failure, `type` of a missing file ... set a non-zero
+  status; `date`/`time`/`mem` use `platform::{now, memory}` (fixed values on the host). `chkdsk` counts the volume through
+  `Fs` (512 entries and 256 KB per file are the store's limits, `dos::vol::{MAX_ENTRIES, FILE_MAX}`).
+  Big files (above 256 KB) are listed, run and deleted by the shell but refused by type/copy/xcopy/ren/redirect, as in C.
+
 ## What is not in the skeleton
-Pipes/redirection/batch/DOS commands, `mode`, the GUI service, `color`, `time`, `mem`, `mods`, `calc`, `ed`,
+`mode`, the GUI service (their agents). `exec` of a native program with stdin (UEFI has no stdin pipe).
+## Display and graphics (phase 5D)
+`mode [list|N|WxH|default]` is the C output byte for byte (`display::tests` compares with `tests/cases/display.expected`); it saves
+`resolution=WxH` in nova.ini through `store::write_ini`, keeping every other key. `display::apply_saved` runs before the banner.
+`display::gfx` is what the GUI codes against: `open()` (GOP + pointers, scale = min(w/640, h/400) >= 1, centred, cursor off, screen black),
+`present(&[u32])` (640x400 BGRX scaled into a buffer allocated once; the GOP Blt buffer is always BGRX, so no R/B swap), `pointer()` (logical
+pixels; tablet first, then firmware absolute/simple pointer; `None` until a device reported), `key_poll()`, `close()` (whole framebuffer black,
+console cleared, cursor on). The `Gfx` trait (`open/close/present/pointer`, default `key_poll`) is implemented by `UefiGfx` and `testing::FakeGfx`.
+Host builds of the free functions return `None`/do nothing.
+
+## What is not in the skeleton
+Pipes/redirection/batch/DOS commands, the GUI service, `color`, `time`, `mem`, `mods`, `calc`, `ed`,
 `cat`. The shell runs the temporary `cd`, `dir`, `type` on the RAM store.

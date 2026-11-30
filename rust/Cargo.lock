@@ -43,6 +43,7 @@ dependencies = [
  "nova-fs",
  "nova-rt",
  "nova-sys",
+ "rcc-core",
 ]
 
 [[package]]

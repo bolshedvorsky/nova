@@ -1,57 +1,55 @@
-//! The built-in commands of the skeleton: just enough to use the machine. `ver`, `about`, `help`, `cls`, `log`,
-//! `exit`/`reboot`/`shutdown`, and the TEMPORARY `cd`/`dir`/`type` written against the `nova_fs::Fs` trait (the firmware
-//! file protocol today; phase 5 replaces them by the DOS layer on the RAM store: `dos.rs`, `store.rs`).
+//! The "core" module: the kernel built-ins of the C kernel (src/kernel/kernel.c): help mods about time mem color clear
+//! command reboot shutdown calc ed cat; `log` registers itself (`logcmd`). The DOS commands live in `dos`.
 //! Add a command: see docs/KERNEL.md.
 use crate::cmd::{self, Command, Cx};
-use crate::{dos, out, platform, version};
+use crate::dos::vol::{self, lookup, token};
+use crate::{out, platform, version};
 use alloc::string::String;
 use alloc::vec::Vec;
 use nova_fs::path;
 
 const MODULE: &str = "core";
+const CYAN: u8 = 0x0B;
+const YELLOW: u8 = 0x0E;
 
 pub const COMMANDS: &[Command] = &[
     Command { name: "help", group: Some("System"), usage: "help [command]", help: "list commands, or explain one", run: c_help },
-    Command { name: "ver", group: Some("System"), usage: "ver", help: "show the Nova version", run: c_ver },
+    Command { name: "mods", group: Some("System"), usage: "mods", help: "list loaded modules", run: c_mods },
     Command { name: "about", group: Some("System"), usage: "about", help: "about Nova", run: c_about },
-    Command { name: "cls", group: Some("System"), usage: "cls", help: "clear the screen", run: c_cls },
-    Command { name: "clear", group: None, usage: "", help: "", run: c_cls },
+    Command { name: "time", group: Some("System"), usage: "time", help: "show the current date and time", run: c_time },
+    Command { name: "mem", group: Some("System"), usage: "mem", help: "free / total memory", run: c_mem },
+    Command { name: "color", group: Some("System"), usage: "color <bg><fg>", help: "set text colours, e.g. color 1f; none resets", run: c_color },
+    Command { name: "clear", group: None, usage: "", help: "", run: c_clear },
+    Command { name: "command", group: Some("System"), usage: "command", help: "start a nested command prompt (EXIT returns)", run: c_command },
     Command { name: "reboot", group: Some("System"), usage: "reboot", help: "restart the machine", run: c_reboot },
     Command { name: "shutdown", group: Some("System"), usage: "shutdown", help: "power off", run: c_shutdown },
-    Command { name: "exit", group: Some("System"), usage: "exit", help: "leave the kernel (back to the firmware)", run: c_exit },
-    // TEMPORARY (phase 5 replaces them): directory commands straight on the firmware file protocol
-    Command { name: "cd", group: Some("Files"), usage: "cd [directory]", help: "show or change the current directory", run: c_cd },
-    Command { name: "dir", group: Some("Files"), usage: "dir [directory]", help: "list a directory", run: c_dir },
-    Command { name: "type", group: Some("Files"), usage: "type <file>", help: "show a text file", run: c_type },
+    Command { name: "calc", group: Some("Tools"), usage: "calc a op b", help: "integer math: + - * / %", run: c_calc },
+    Command { name: "ed", group: Some("Files"), usage: "ed [-a] <file>", help: "simple line editor; a single '.' line saves", run: c_ed },
+    Command { name: "cat", group: Some("Files"), usage: "cat <file>", help: "show a file with line numbers", run: c_cat },
 ];
 
-/// Register the core commands and `log`.
-pub fn register() {
-    cmd::register_all(MODULE, COMMANDS);
-    crate::logcmd::register();
-}
+/// Register the core commands (`log` registers through `logcmd::register`, called by boot last, as in the C kernel).
+pub fn register() { cmd::register_all(MODULE, COMMANDS); }
 
-fn c_ver(cx: &mut Cx, _: &str) { out!(cx.io, "Nova {} (git {})\n", version::string(), version::GIT); }
 fn c_about(cx: &mut Cx, _: &str) {
-    out!(cx.io, "Nova {}: a tiny hobby OS. Kernel in Rust (skeleton), boots via UEFI on ARM64.\nBuilt from git {} after {} prompts (see docs/PROMPTS.md).\n",
+    out!(cx.io, "Nova {}: a tiny hobby OS. Kernel in Rust, boots via UEFI on ARM64.\nBuilt from git {} after {} prompts (see docs/PROMPTS.md).\n",
          version::string(), version::GIT, version::PROMPTS);
 }
-fn c_cls(_cx: &mut Cx, _: &str) {
-    #[cfg(target_os = "uefi")]
-    crate::console::clear();
-    #[cfg(not(target_os = "uefi"))]
-    _cx.io.write_str("\u{c}");
-}
+fn c_clear(cx: &mut Cx, _: &str) { cx.io.clear(); }
 fn c_reboot(cx: &mut Cx, _: &str) { let _ = cx; crate::klog_info!(crate::klog::Fac::Kernel, "reboot"); platform::reset(platform::Reset::Cold); }
 fn c_shutdown(cx: &mut Cx, _: &str) { let _ = cx; crate::klog_info!(crate::klog::Fac::Kernel, "shutdown"); platform::reset(platform::Reset::Shutdown); }
-fn c_exit(_: &mut Cx, _: &str) { crate::klog_info!(crate::klog::Fac::Kernel, "exit requested"); crate::shell::request_exit(); }
+fn c_command(cx: &mut Cx, _: &str) {
+    cx.io.set_color(CYAN); cx.io.write_str("Nova command prompt - type EXIT to return.\n"); cx.io.reset_color();
+    crate::shell::run_nested(cx);
+}
 
+// ---------------------------------------------------------------- help / mods
 fn c_help(cx: &mut Cx, args: &str) {
     let all = cmd::REGISTRY.with(|r| r.all());
-    let w = args.split_whitespace().next().unwrap_or("");
+    let w: String = args.split_whitespace().next().unwrap_or("").chars().take(23).collect::<String>().to_ascii_lowercase();
     if !w.is_empty() {
-        match all.iter().find(|(c, _)| c.name.eq_ignore_ascii_case(w)) {
-            None => out!(cx.io, "No such command: {}\n", w),
+        match all.iter().find(|(c, _)| c.name == w) {
+            None => { out!(cx.io, "No such command: {}\n", w); cx.status = 1; }
             Some((c, module)) => out!(cx.io, "usage:  {}\n        {}\nmodule: {}\n", if c.usage.is_empty() { c.name } else { c.usage }, if c.help.is_empty() { "(alias)" } else { c.help }, module),
         }
         return;
@@ -60,109 +58,115 @@ fn c_help(cx: &mut Cx, args: &str) {
     let mut groups: Vec<&str> = Vec::new();
     for (c, _) in &all { if let Some(g) = c.group { if !groups.contains(&g) { groups.push(g); } } }
     for g in groups {
-        cx.io.set_color(0x0B); out!(cx.io, "\n{}\n", g); cx.io.reset_color();
-        for (c, _) in all.iter().filter(|(c, _)| c.group == Some(g)) { out!(cx.io, "  {:<38} {}\n", c.usage, c.help); }
+        cx.io.set_color(CYAN); out!(cx.io, "\n{}\n", g); cx.io.reset_color();
+        for (c, _) in all.iter().filter(|(c, _)| c.group == Some(g)) { out!(cx.io, "  {:<38}{}\n", c.usage, c.help); }
     }
-    out!(cx.io, "\nPrograms in /apps run by name (the .efi extension is optional), e.g. nc, edit, hello.\n");
+    cx.io.write_str("\nPipes and redirection: type big.txt | find /i main | sort     dir > list.txt\n\
+                     Typing the name of a .bat or .c file runs it. autoexec.bat runs at boot.\n\
+                     Programs in /apps run by name: edit, nano (editors), nc (file manager), hello, ...\n");
 }
 
-fn resolve(arg: &str) -> Option<String> { path::normalize(&dos::cwd(), arg.trim_matches('"'), 260) }
+fn c_mods(cx: &mut Cx, _: &str) {
+    for (name, desc, n) in cmd::REGISTRY.with(|r| r.module_counts()) { out!(cx.io, "  {:<8}{} cmds   {}\n", name, n, desc); }
+}
 
-fn c_cd(cx: &mut Cx, args: &str) {
-    let a = args.trim();
-    if a.is_empty() { out!(cx.io, "{}\n", dos::cwd()); return; }
-    match resolve(a) {
-        Some(p) if cx.fs.stat(&p).is_ok_and(|s| s.is_dir) => dos::set_cwd(&p),
-        _ => { out!(cx.io, "Directory not found - {}\n", a); cx.status = 1; }
+// ---------------------------------------------------------------- time / mem / color
+fn c_time(cx: &mut Cx, _: &str) {
+    match platform::now() {
+        Some((y, mo, d, h, mi, s)) => out!(cx.io, "{}-{:02}-{:02} {:02}:{:02}:{:02}\n", y, mo, d, h, mi, s),
+        None => { cx.io.write_str("time unavailable\n"); cx.status = 1; }
     }
 }
 
-fn c_dir(cx: &mut Cx, args: &str) {
-    let a = args.trim();
-    let Some(p) = resolve(if a.is_empty() { "." } else { a }) else { out!(cx.io, "Path too long\n"); cx.status = 1; return };
-    let st = match cx.fs.stat(&p) { Ok(s) => s, Err(_) => { out!(cx.io, "File not found - {}\n", if a.is_empty() { "." } else { a }); cx.status = 1; return } };
-    if !st.is_dir { out!(cx.io, "{:<24}{:>10}\n", path::base_of(&p), st.size); return; }
-    let Ok(mut list) = cx.fs.list(&p, 512) else { out!(cx.io, "cannot read {}\n", p); cx.status = 1; return };
-    list.sort_by(|x, y| y.is_dir.cmp(&x.is_dir).then(path::cmp_ci(&x.name, &y.name)));
-    out!(cx.io, " Directory of {}\n\n", p);
-    let (mut files, mut dirs) = (0, 0);
-    for e in &list {
-        if e.is_dir { dirs += 1; out!(cx.io, "{:<24}{:>10}\n", e.name, "<DIR>"); } else { files += 1; out!(cx.io, "{:<24}{:>10}\n", e.name, e.size); }
+fn c_mem(cx: &mut Cx, _: &str) {
+    match platform::memory() {
+        Some((free, total)) => out!(cx.io, "free:  {} MiB\ntotal: {} MiB\n", free >> 20, total >> 20),
+        None => { crate::klog_warn!(crate::klog::Fac::Kernel, "memory map unavailable"); cx.io.write_str("memory map unavailable\n"); cx.status = 1; }
     }
-    out!(cx.io, "\n  {} file(s), {} dir(s)\n", files, dirs);
 }
 
-fn c_type(cx: &mut Cx, args: &str) {
-    let a = args.trim();
-    if a.is_empty() { out!(cx.io, "usage: type <file>\n"); cx.status = 1; return; }
-    let Some(p) = resolve(a) else { out!(cx.io, "Path too long\n"); cx.status = 1; return };
-    match nova_fs::read_file(&mut *cx.fs, &p, 1 << 20) {
-        Ok(bytes) => { cx.io.write_str(&String::from_utf8_lossy(&bytes)); }
-        Err(_) => { out!(cx.io, "File not found - {}\n", a); cx.status = 1; }
+/// `color <bg><fg>`: two hex digits, background 0-7, different from the foreground; no argument resets to white on black.
+fn c_color(cx: &mut Cx, args: &str) {
+    let a = args.trim_start();
+    let mut attr = 0x0F;
+    if !a.is_empty() {
+        let d: Vec<u32> = a.chars().take(2).map_while(|c| c.to_digit(16)).collect();
+        if d.len() != 2 || d[0] > 7 || d[0] == d[1] {
+            cx.io.write_str("usage: color <bg><fg>  e.g. color 1f (white on blue), color 0a (green on black)\n");
+            cx.status = 1; return;
+        }
+        attr = (d[0] * 16 + d[1]) as u8;
+    }
+    cx.io.set_base_color(attr);
+}
+
+// ---------------------------------------------------------------- calc
+fn parse_int(s: &str) -> Option<(i64, &str)> {
+    let s = s.trim_start();
+    let (neg, body) = match s.strip_prefix('-') { Some(r) => (true, r), None => (false, s) };
+    let n = body.bytes().take_while(u8::is_ascii_digit).count();
+    if n == 0 { return None; }
+    let v = body[..n].bytes().fold(0i64, |v, c| v.wrapping_mul(10).wrapping_add((c - b'0') as i64));
+    Some((if neg { v.wrapping_neg() } else { v }, &body[n..]))
+}
+
+fn c_calc(cx: &mut Cx, args: &str) {
+    let usage = |cx: &mut Cx| { cx.io.write_str("usage: calc <int> <+|-|*|/|%> <int>\n"); cx.status = 1; };
+    let Some((a, rest)) = parse_int(args) else { return usage(cx) };
+    let rest = rest.trim_start();
+    let Some(op) = rest.chars().next() else { return usage(cx) };
+    let Some((b, _)) = parse_int(&rest[op.len_utf8()..]) else { return usage(cx) };
+    let r = match op {
+        '+' => a.wrapping_add(b), '-' => a.wrapping_sub(b), '*' => a.wrapping_mul(b),
+        '/' | '%' if b == 0 => { cx.io.write_str("divide by zero\n"); cx.status = 1; return; }
+        '/' => a.wrapping_div(b), '%' => a.wrapping_rem(b),
+        _ => return usage(cx),
+    };
+    out!(cx.io, "{}\n", r);
+}
+
+// ---------------------------------------------------------------- ed / cat
+fn c_ed(cx: &mut Cx, args: &str) {
+    let (first, rest) = token(args);
+    let append = first == "-a";
+    let name = if append { token(rest).0 } else { first };
+    if name.is_empty() { cx.io.write_str("usage: ed [-a] <file>\n"); cx.status = 1; return; }
+    let Some(abs) = vol::abs(name) else { cx.io.write_str("cannot create file (bad name, missing directory, or disk full)\n"); cx.status = 1; return };
+    let mut text = if append { vol::read_small(cx.fs, &abs).unwrap_or_default() } else { Vec::new() };
+    if nova_fs::write_file(cx.fs, &abs, &text).is_err() { cx.io.write_str("cannot create file (bad name, missing directory, or disk full)\n"); cx.status = 1; return; }
+    cx.io.set_color(YELLOW);
+    out!(cx.io, "{} {}. Type lines; a single '.' on its own line saves and exits.\n", if append { "Appending" } else { "Writing" }, name);
+    cx.io.reset_color();
+    loop {
+        let line = crate::lineedit::read_line(&mut *cx.io, None, 256);
+        if line == "." { break; }
+        text.extend_from_slice(line.as_bytes()); text.push(b'\n');
+    }
+    if nova_fs::write_file(cx.fs, &abs, &text).is_ok() { cx.io.write_str("saved to disk.\n"); }
+    else { cx.io.set_color(YELLOW); cx.io.write_str("warning: could not save to disk (kept in RAM only)\n"); cx.io.reset_color(); cx.status = 1; }
+}
+
+fn c_cat(cx: &mut Cx, args: &str) {
+    let (name, _) = token(args);
+    let Some(f) = lookup(cx.fs, name) else { cx.io.write_str("no such file\n"); cx.status = 1; return };
+    if f.is_dir { cx.io.write_str("is a directory\n"); cx.status = 1; return; }
+    if f.big() { out!(cx.io, "File too large to display - {}\n", path::base_of(&f.abs)); cx.status = 1; return; }
+    let data = vol::read_small(cx.fs, &f.abs).unwrap_or_default();
+    let mut ln = 1;
+    for chunk in data.split_inclusive(|&c| c == b'\n') {
+        cx.io.set_color(CYAN); out!(cx.io, "{:>2}  ", ln); cx.io.reset_color();
+        cx.io.write_str(&vol::text(chunk));
+        ln += 1;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::testing::TestIo;
-    use crate::shell::run_line;
-    use std::fs;
-
-    fn tmp(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(alloc::format!("nova-kernel-test-{}-{}", name, std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(d.join("apps/sub")).unwrap();
-        fs::write(d.join("hello.txt"), "line one\nline two\n").unwrap();
-        fs::write(d.join("apps/run.efi"), [0u8; 10]).unwrap();
-        d
-    }
-
     #[test]
-    fn cd_dir_type_on_a_host_directory() {
-        let _g = crate::dos::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        register();
-        let root = tmp("shell");
-        let mut fsx = nova_fs::std_fs::StdFs::new(&root, "/");
-        let mut io = TestIo::new();
-        dos::set_cwd("/");
-        let mut run = |line: &str| { let mut cx = Cx { io: &mut io, fs: &mut fsx, status: 0 }; run_line(&mut cx, line) };
-        assert_eq!(run("dir"), 0);
-        assert_eq!(run("CD apps"), 0);
-        assert_eq!(dos::cwd(), "/apps");
-        assert_eq!(run("dir"), 0);
-        assert_eq!(run("cd .."), 0);
-        assert_eq!(run("cd nothere"), 1);
-        assert_eq!(dos::cwd(), "/");
-        assert_eq!(run("type hello.txt"), 0);
-        assert_eq!(run("type missing.txt"), 1);
-        assert_eq!(run("cd hello.txt"), 1);                      // a file is not a directory
-        let out = io.out.clone();
-        assert!(out.contains(" Directory of /\n"), "{out}");
-        assert!(out.contains(&alloc::format!("{:<24}{:>10}\n", "apps", "<DIR>")), "{out}");
-        assert!(out.contains(&alloc::format!("{:<24}{:>10}\n", "hello.txt", 18)), "{out}");
-        assert!(out.contains("  1 file(s), 1 dir(s)"), "{out}");
-        assert!(out.contains(&alloc::format!("{:<24}{:>10}\n", "run.efi", 10)) && out.contains(&alloc::format!("{:<24}{:>10}\n", "sub", "<DIR>")), "{out}");
-        assert!(out.contains("line one\nline two\n") && out.contains("File not found - missing.txt\n"), "{out}");
-        assert!(out.contains("Directory not found - nothere\n"));
-        dos::set_cwd("/");
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn help_ver_about() {
-        let _g = crate::dos::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        register();
-        let root = tmp("help");
-        let mut fsx = nova_fs::std_fs::StdFs::new(&root, "/");
-        let mut io = TestIo::new();
-        let mut run = |line: &str| { let mut cx = Cx { io: &mut io, fs: &mut fsx, status: 0 }; run_line(&mut cx, line) };
-        run("ver"); run("help"); run("help DIR"); run("help zzz");
-        let out = io.out.clone();
-        assert!(out.contains(&alloc::format!("Nova {} (git ", version::string())));
-        assert!(out.contains("  cd [directory]") && out.contains("log [-n N]"), "{out}");
-        assert!(out.contains("usage:  dir [directory]\n        list a directory\nmodule: core\n"), "{out}");
-        assert!(out.contains("No such command: zzz"));
-        let _ = fs::remove_dir_all(&root);
+    fn integer_parsing() {
+        assert_eq!(parse_int("  -12 + 3"), Some((-12, " + 3")));
+        assert_eq!(parse_int("x"), None);
+        assert_eq!(parse_int("-"), None);
     }
 }
