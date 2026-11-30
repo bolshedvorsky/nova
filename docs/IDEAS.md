@@ -121,3 +121,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 - When something ships, mark it `done`, keep the row, and make sure `DIRECTIONS.md` status says where it was verified.
 - A concept that explains a past bug or a design decision goes into section 1 (like the directory-handle rule).
 - External references reviewed so far: Pintos reference guide appendix A (assessment in `DIRECTIONS.md`, "Ideas from Pintos").
+
+## Rust GUI service notes (phase 5C)
+* The compositor reuses `nova_gui::Look`/`Buffer` (the clients' own Win 3.1 code, pixel-checked against gfx.c), so the kernel has no third copy of the 2D layer; the cost is that `nova-gui` is a kernel dependency.
+* Coroutines on UEFI: each client is `StartImage`'d on its own stack and the scheduler switches between them while images are "running". Idea: damage rectangles (`present(x,y,w,h)` is ignored today, the frame is recomposed whole), stack guard pages, killing stragglers instead of leaking them.
+* The C host harness shares statics between clients (a relaunched Terminal exits at once); the Rust port mirrors that only inside its test.

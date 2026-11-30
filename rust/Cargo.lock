@@ -40,7 +40,9 @@ dependencies = [
 name = "nova-kernel"
 version = "0.1.0"
 dependencies = [
+ "nova-clients",
  "nova-fs",
+ "nova-gui",
  "nova-rt",
  "nova-sys",
  "rcc-core",

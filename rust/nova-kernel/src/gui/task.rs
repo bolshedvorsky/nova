@@ -67,7 +67,7 @@ impl Co {
         if stack.is_null() { return None; }
         let top = (stack as u64 + STACK_SIZE as u64) & !15;
         let mut c = Box::new(Co { ctx: Ctx::default(), entry: Some(f), stack, done: false, tag });
-        c.ctx.r[11] = co_entry as usize as u64;      // x30 (link register): where the first switch "returns" to
+        c.ctx.r[11] = co_entry as *const () as usize as u64;      // x30 (link register): where the first switch "returns" to
         c.ctx.sp = top;
         Some(c)
     }

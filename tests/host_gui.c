@@ -254,6 +254,13 @@ static void snapshot(const char *name) {
     char path[256]; snprintf(path, sizeof path, "%s/%s.png", outdir, name);
     if (!have_frame) { fprintf(stderr, "no frame yet for %s\n", name); exit(2); }
     write_png(path, last_frame, GW, GH);
+    const char *hf = getenv("NOVA_GUI_HASH_FILE"), *hc = getenv("NOVA_GUI_CASE");   /* reference frames for the Rust service tests */
+    if (hf && hc) {
+        unsigned long long h = 0xcbf29ce484222325ull;
+        for (int i = 0; i < GW * GH; i++) h = (h ^ last_frame[i]) * 0x100000001b3ull;
+        FILE *f = fopen(hf, "a");
+        if (f) { fprintf(f, "%s/%s %016llx\n", hc, name, h); fclose(f); }
+    }
     printf("[png %s]\n", name);
 }
 

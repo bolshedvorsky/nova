@@ -118,6 +118,25 @@ flowchart TB
   TM -- run_command / run_console --> SHELL[Shell]
 ```
 
+**The Rust kernel's GUI service (phase 5C, `rust/nova-kernel/src/gui`)** has the same shape; the platform sits behind a trait so it is host-tested:
+
+```mermaid
+flowchart TB
+  subgraph K["nova-kernel gui"]
+    SVC["service.rs: NovaGui table, session loop, launch, run_console, gui command"]
+    WM["wm.rs: windows, z-order, focus, events, compose (nova_gui::Look)"]
+    TASK["task.rs: AArch64 coroutines, 2 MiB stacks"]
+    ENV["Env trait"]
+  end
+  SVC --> WM
+  SVC --> TASK
+  SVC --> ENV
+  ENV -- "kenv.rs (UEFI)" --> GFX["display::gfx open/present/pointer/key_poll"]
+  ENV -- "kenv.rs" --> RUN["services::run_client -> exec::run_file (StartImage on the task stack)"]
+  ENV -. "tests: scripted fake" .-> FAKE["pointer, keys, virtual time, FakeGfx"]
+  TASK -- resume until wait_event --> CLIENTS["C and Rust clients"]
+```
+
 **Limits today:** a client that never waits freezes the desktop; games (Realms, Doom, Minesweeper) run through
 `run_console` and pause every other window; no keyboard close for client windows.
 **Planned:** exclusive full-screen surface clients for games, interruptible Terminal commands.

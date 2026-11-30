@@ -33,7 +33,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels (done, 5D) | skeleton (done) | pure + firmware |
 | `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
-| `gui` | **home**: window manager, compositor, `NovaGui` table, `gui` command | **GUI agent** | pure + firmware |
+| `gui` | window manager + compositor (`gui/wm.rs`, pure), AArch64 coroutine tasks (`gui/task.rs`), the `NovaGui` table, session loop, `Env` platform seam and the `gui` command (`gui/service.rs`), the UEFI platform (`gui/kenv.rs`). **Done (5C), VM check pending** | **GUI agent** | pure + firmware |
 | `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `UefiGfx`/`testing::FakeGfx`, free fns `open/close/present/pointer/key_poll/black`. **Done (5D)** | **display/input agent** | pure + firmware |
 | `ini` | `key=value` helpers for nova.ini | skeleton | pure |
 | `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
@@ -105,15 +105,30 @@ fails until the header and the struct agree (`layout_matches_header` parses the 
 on a new handle with the same GUID as the C kernel, so C and Rust programs work unchanged.
 
 Status of the functions: `get_context`, `run_command` (commands, programs, capture, `input` as stdin through `dos::run_ex`), `shell_*`, `spawn`,
-`ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (the real resync; `exec` calls it after every program too). `gui` is **null** (TODO(phase5) GUI
-agent: programs must check it before use; the C kernel's pointer is never null).
+`ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (the real resync; `exec` calls it after every program too). `gui` is the real `NovaGui` table of `gui::table()` (phase 5C, below).
+
+## The GUI service (phase 5C)
+Port of src/gui/{wm,task,gfx,gui}.c; clients (C and Rust) run unchanged. Layers:
+* `gui::wm::Wm` (pure): 24 window slots with client-owned 640-stride BGRX surfaces, z-order and focus, frames/titlebars/icons drawn with
+  `nova_gui::Look` into a 640x400 `Buffer` (the same Win 3.1 code the Rust clients use: no third copy of gfx.c; the 5x7 font is nova-tui's),
+  per-window 64-entry event queues with coalesced pointer moves, move/raise/minimise (icons bottom right)/maximise/border resize, system menu
+  (double click on the gadget closes), exclusive full-screen window, pointer and key routing.
+* `gui::task`: `Co` = one coroutine per client on a 2 MiB stack (`naked_asm!` switch saving x19-x30, sp, d8-d15, like task.c).
+* `gui::service`: the `NovaGui` table (`extern "efiapi"` functions), `session()` (compose + `Env::present` when dirty, poll pointer and
+  keys, route, resume every task until it waits, reap finished ones; end: close requests + 2 s grace, stragglers abandoned = leaked),
+  `launch` (single-instance flag), `run_console` (close graphics, run the command through the shell, "Press any key" unless nested prompt
+  or `!` + status 0, reopen), the `gui` command. Clients are started with `services::run_client` (= spawn through `exec::run_file`) on the task stack.
+* `Env` (trait) is the seam: `gui::kenv::KernelEnv` uses `display::gfx::{open,close,present,pointer,key_poll}` and the console; tests install a
+  scripted fake. While the desktop owns the screen `gui::screen_owned()` is true and `exec` does not blank/recolour the console after a client.
+* Limits (as C): 24 windows, 8 tasks, 64 events/window, 2 MiB stacks, clients must wait for events (cooperative), no preemption.
+Differences from C: windows are `Vec`s (allocation failure gives -ENOMEM, not a crash); a destroyed window also clears drag/capture/menu state that C left dangling.
 
 ## Extension points for phase 5 (the contract)
 | agent | replaces / adds | must keep |
 |---|---|---|
 | shell/DOS | `dos::execute(cx, line)` (pipes, `>`, batch, `.c` run), DOS commands, `autoexec`; stdin for `run_command` | `shell::run_line` signature, `dos::{cwd,set_cwd,getenv,setenv,environ_block,status}` used by `services`/`exec` |
 | store (done) | `StoreFs: nova_fs::Fs` as `Cx::fs`, `store::{load, rescan, read_ini, write_ini, seed, copy_tree, move_tree, chkdsk}` | `logfile::Volume`, the "volume loaded" log line |
-| GUI | `gui::{table, register}`, desktop session, `gui_run_program` via `exec::run_file` | services `gui` field semantics (`nova/gui.h`) |
+| GUI (done) | `gui::{table, register, install_env, screen_owned}`, `services::run_client` (clients via `exec::run_file`) | services `gui` field semantics (`nova/gui.h`) |
 | display/input | `mode` command, graphics open/present/close, pointer mapping | `display::{apply_saved, black, black_outside_text}`, `tablet::latest()` |
 
 ## Version stamp

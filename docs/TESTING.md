@@ -206,6 +206,16 @@ VM off, `./scripts/make-disk.sh`, boot. The C `edit`/`nano`/`logview` stay for c
 8. While `rlogview` follows, run another program that logs (for example start `winmine`): new lines
    appear within a fraction of a second without flicker.
 
+18. GUI service (5C, `KERNEL=rust ./scripts/make-disk.sh`; riskiest: interleaved `StartImage` on the 2 MiB task stacks and the AArch64 coroutine
+    switch on real hardware): `gui` shows the desktop with Program Manager (same picture as the C kernel), the mouse arrow follows the tablet.
+    Double-click Clock, Calculator, Terminal (type `dir`, `ver`), Log Console: each opens in its own window and all stay responsive while
+    others are open (tick of the clock, calculator buttons, typing in the Terminal). Move, raise, minimise (icons bottom right, double click
+    restores), maximise/restore, resize at the borders, system menu double click closes. Minesweeper and Realms (full screen, `!` games return
+    straight to the desktop), File Manager (`nc`) and the editor leave the graphics, run on the text console, "Press any key", and come back with
+    all windows intact. File > Exit Nova returns to the prompt; `gui` again works a second time (no leaked windows/tasks); `log -n 20` shows
+    "desktop session started/ended" and the client task lines. With `startup=gui` in nova.ini the desktop starts after boot. No black flashes
+    between clients; after exit the text console is intact.
+
 ## Screen size and full screen
 Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
 change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:

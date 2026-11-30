@@ -172,6 +172,20 @@ mod imp {
         }
     }
 
+    /// Start a desktop client program (the GUI service calls this on the client's own task stack, like the C
+    /// `gui_run_program`): look it up, run it with the shell context snapshot, no capture. The exit status, or -errno.
+    pub fn run_client(path: &str, cmdline: &str) -> i32 {
+        crate::store::rescan();
+        let Some(abs) = exec::find_program(path, &dos::cwd(), "", &mut |p| disk::is_file(p)) else {
+            klog_warn!(Fac::Exec, "desktop client \"{}\": no such program", path); return -E_NOENT;
+        };
+        klog_info!(Fac::Exec, "desktop client {} ({})", abs, cmdline);
+        match exec::run_file(&abs, cmdline) {
+            Ok(st) => { klog_info!(Fac::Exec, "desktop client {} finished, status {}", abs, st); st as i32 }
+            Err(why) => { klog_err!(Fac::Exec, "desktop client {}: {}", abs, why); -E_NOEXEC }
+        }
+    }
+
     unsafe extern "efiapi" fn pointer(x: *mut u32, y: *mut u32, b: *mut u32) -> i32 {
         crate::tablet::start();
         match tablet::latest() { Some((px, py, pb)) => { *x = px; *y = py; *b = pb; 1 } None => 0 }

@@ -16,7 +16,7 @@ impl Env for KernelEnv {
     fn pointer(&self) -> Option<(i32, i32, u32)> { gfx::pointer() }
     fn key_poll(&self) -> Option<(u16, u16)> { gfx::key_poll() }
     fn run_program(&self, path: &str, cmdline: &str) -> i32 { crate::services::run_client(path, cmdline) }
-    fn console_run(&self, cmd: &str) -> i32 { crate::boot::run_command_line(cmd) }
+    fn console_run(&self, cmd: &str) -> i32 { crate::boot::run_command_ex(cmd, None, false).0 }
     fn console_print(&self, s: &str) { console::puts(s); }
     fn console_wait_key(&self) { console::read_key(); }
 }
