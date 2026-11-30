@@ -54,6 +54,7 @@ pub fn run(image: Handle) -> usize {
     // registration in the C kernel's module order (core, dos, exec, display, gui, log): `help` and `mods` list them so
     crate::builtins::register();
     dos::register();
+    display::register();
     crate::gui::register();
     crate::logcmd::register();
     dos::set_runner(crate::exec::device_runner);

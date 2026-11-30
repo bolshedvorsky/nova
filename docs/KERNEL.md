@@ -30,11 +30,11 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | shell/DOS | pure |
 | `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
 | `services` | the services protocol v4 table, all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
-| `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state | skeleton (done); display agent extends | pure + firmware |
+| `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels (done, 5D) | skeleton (done) | pure + firmware |
 | `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
 | `gui` | **home**: window manager, compositor, `NovaGui` table, `gui` command | **GUI agent** | pure + firmware |
-| `display` | saved resolution, GOP modes, `black*`; **home** of the `mode` command and graphics open/present | **display/input agent** | pure + firmware |
+| `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `UefiGfx`/`testing::FakeGfx`, free fns `open/close/present/pointer/key_poll/black`. **Done (5D)** | **display/input agent** | pure + firmware |
 | `ini` | `key=value` helpers for nova.ini | skeleton | pure |
 | `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
 | `boot` | the boot sequence and `run_command_line` | skeleton; each agent adds its step | firmware |
@@ -171,3 +171,15 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
 
 ## What is not in the skeleton
 `mode`, the GUI service (their agents). `exec` of a native program with stdin (UEFI has no stdin pipe).
+## Display and graphics (phase 5D)
+`mode [list|N|WxH|default]` is the C output byte for byte (`display::tests` compares with `tests/cases/display.expected`); it saves
+`resolution=WxH` in nova.ini through `store::write_ini`, keeping every other key. `display::apply_saved` runs before the banner.
+`display::gfx` is what the GUI codes against: `open()` (GOP + pointers, scale = min(w/640, h/400) >= 1, centred, cursor off, screen black),
+`present(&[u32])` (640x400 BGRX scaled into a buffer allocated once; the GOP Blt buffer is always BGRX, so no R/B swap), `pointer()` (logical
+pixels; tablet first, then firmware absolute/simple pointer; `None` until a device reported), `key_poll()`, `close()` (whole framebuffer black,
+console cleared, cursor on). The `Gfx` trait (`open/close/present/pointer`, default `key_poll`) is implemented by `UefiGfx` and `testing::FakeGfx`.
+Host builds of the free functions return `None`/do nothing.
+
+## What is not in the skeleton
+Pipes/redirection/batch/DOS commands, the GUI service, `color`, `time`, `mem`, `mods`, `calc`, `ed`,
+`cat`. The shell runs the temporary `cd`, `dir`, `type` on the RAM store.

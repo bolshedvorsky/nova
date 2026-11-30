@@ -113,6 +113,12 @@ RAM store and disk (phase 5B; `KERNEL=rust ./scripts/make-disk.sh`, then at the 
 14. A program that creates a directory and a file in it (e.g. `posixtest`, or `md x` then a program writing `x\a`): after the
     program, `dir x` shows the file; `echo hi > x\sys.txt` works. Delete a file with a program; `dir` no longer lists it.
 15. A big file (over 256 KB, e.g. `/apps/doom.efi` if installed): `dir` lists it with its real size, `type` shows nothing, `del` removes it on the disk, `doom` still starts.
+17. Display (5D, `KERNEL=rust ./scripts/make-disk.sh`): `mode list` shows all firmware modes, `<-- current`, `[saved default]`, "(exact Nx ...)"
+    like the C kernel; `mode 1280x800` switches, prints "saved as the default", screen has no leftovers; `type nova.ini` shows
+    `resolution=1280x800` and still `startup=`/`loglevel=`/`log.*=`; `reboot` keeps the resolution and `log` shows "applying saved
+    resolution"; `mode 99` / `mode banana` print the errors; `mode default` removes the line. After `mode 1920x1200` start a graphics
+    program (`doom`, `gui`): picture integer scaled (3x), black borders, and after it exits nothing is left outside the text area.
+    Pointer in the desktop follows the tablet exactly (corners reach 0,0 and 639,399), buttons work.
 16. nova.ini: with `nova.ini` edited behind the kernel's back by `mode` (display agent) the next rescan reloads it; `type nova.ini` shows the new line.
 10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
 ## Rust games (`rrealms`, `rwinmine`) on the VM
