@@ -1,0 +1,22 @@
+//! The real platform of the GUI service (UEFI only): time from the kernel clock, graphics and input from `display::gfx`,
+//! client programs through `services::run_client`, console commands through the shell.
+use super::service::Env;
+use crate::display::gfx;
+use crate::{console, platform};
+
+pub struct KernelEnv;
+pub static KERNEL_ENV: KernelEnv = KernelEnv;
+
+impl Env for KernelEnv {
+    fn ms(&self) -> u32 { platform::ms64() as u32 }
+    fn sleep(&self, ms: u32) { console::sleep_ms(ms); }
+    fn gfx_open(&self) -> bool { gfx::open().is_some() }
+    fn gfx_close(&self) { gfx::close(); }
+    fn present(&self, frame: &[u32]) { gfx::present(frame); }
+    fn pointer(&self) -> Option<(i32, i32, u32)> { gfx::pointer() }
+    fn key_poll(&self) -> Option<(u16, u16)> { gfx::key_poll() }
+    fn run_program(&self, path: &str, cmdline: &str) -> i32 { crate::services::run_client(path, cmdline) }
+    fn console_run(&self, cmd: &str) -> i32 { crate::boot::run_command_line(cmd) }
+    fn console_print(&self, s: &str) { console::puts(s); }
+    fn console_wait_key(&self) { console::read_key(); }
+}

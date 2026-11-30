@@ -1,18 +1,28 @@
-//! HOME OF THE PHASE-5 "GUI SERVICE" AGENT.
+//! The GUI service of the Rust kernel (phase 5C; port of src/gui/{wm,task,gui}.c). A system service, not an app: the
+//! desktop clients (Program Manager, Clock, Calculator, Terminal, Log Console; C and Rust) are separate programs that talk
+//! to it through the `NovaGui` table of `Services.gui` (`libs/libc/include/nova/gui.h`).
 //!
-//! Intended content (port of src/gui/*): the window manager, compositor, pointer/key router and coroutine tasks, the
-//! `gui` command (a desktop session) and the `NovaGui` function table that the services protocol's `gui` field points to
-//! (`libs/libc/include/nova/gui.h`, `nova_sys` GUI structs).
+//! * `wm`      window manager + compositor + pointer/keyboard router (pure; frames drawn with `nova_gui::Look`, the same
+//!             Win 3.1 code the Rust clients use, so there is no third copy of the 2D layer; the 5x7 font is nova-tui's)
+//! * `task`    AArch64 coroutines (2 MiB stacks) so clients can block in `wait_event`
+//! * `service` the table, the client tasks, the session loop, the `gui` command, the `Env` platform seam
+//! * `kenv`    (UEFI) the real platform: `display::gfx`, console, `services::run_client`
 //!
-//! Interfaces the rest of the kernel relies on:
-//! * `pub fn table() -> *mut core::ffi::c_void`: the `NovaGui` table (null until implemented; `services.rs` publishes it).
-//! * `pub fn register()`: registers the `gui` command (`cmd::register_all("gui", ..)`), called from `boot`.
-//! * input comes from `console::key_poll` and `tablet::latest()`; the screen is the GOP framebuffer (`display`).
-//! * `gui_run_program(path, cmdline)`: clients are started with `exec::spawn_program`.
-use core::ffi::c_void;
+//! Interfaces for the rest of the kernel: `table()` (services `gui` field), `register()` (boot), `screen_owned()` (exec
+//! must not touch the screen while the desktop owns it).
+pub mod task;
+pub mod wm;
+pub mod service;
+#[cfg(target_os = "uefi")]
+pub mod kenv;
+#[cfg(test)]
+mod tests;
 
-/// The GUI function table for the services protocol. TODO(phase5): null means "no GUI service in this kernel".
-pub fn table() -> *mut c_void { core::ptr::null_mut() }
+pub use service::{install_env, screen_owned, table, Env};
 
-/// Register the GUI commands. TODO(phase5): none yet.
-pub fn register() {}
+/// Register the `gui` command and install the real platform (boot step).
+pub fn register() {
+    #[cfg(target_os = "uefi")]
+    install_env(&kenv::KERNEL_ENV);
+    service::register_command();
+}

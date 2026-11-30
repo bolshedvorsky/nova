@@ -96,8 +96,10 @@ mod imp {
         if status != 0 { klog_warn!(Fac::Exec, "{} exited with status 0x{:x} after {} ms", name, status, platform::ms64() - t0); }
         else { klog_info!(Fac::Exec, "{} exited with status 0 after {} ms", name, platform::ms64() - t0); }
         unsafe { if !xd.is_null() { (bs.free_pool)(xd as *mut c_void); } unload(h); }
-        crate::display::black_outside_text();                 // a graphics program may have drawn beyond the console area
-        console::reset_color();
+        if !crate::gui::screen_owned() {                      // a desktop client must not blank the desktop's screen
+            crate::display::black_outside_text();             // a graphics program may have drawn beyond the console area
+            console::reset_color();
+        }
         crate::store::rescan();                               // the program wrote files through UEFI
         crate::klog::global().flush();                        // safe point: the program is gone
         Ran::Exited(status)

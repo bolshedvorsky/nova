@@ -1,0 +1,603 @@
+//! The window manager and compositor of the GUI service (port of the window half of src/gui/wm.c): windows with
+//! client-owned surfaces, z-order and focus, geometry (move, raise, minimise, maximise, border resize), the per-window
+//! event queues, the Win 3.1 frames drawn with `nova_gui::Look`, the system menu and the pointer/keyboard router.
+//!
+//! This file is pure: no firmware, no tasks, no time source of its own (`Wm::now` is set by the service before every
+//! call). The service loop, the client tasks and the `NovaGui` table are in `service.rs`. Everything is drawn into a
+//! 640x400 logical frame which the kernel scales onto the display.
+use crate::klog::Fac;
+use crate::klog_debug;
+use alloc::string::String;
+use alloc::vec::Vec;
+use nova_gui::{ic, Buffer, Look, Surface, C_BLACK, C_DGRAY, C_GRAY, C_NAVY, C_WHITE};
+use nova_gui::look::{FR_ACTIVE, FR_DOWN_MAX, FR_DOWN_MIN, FR_MAX, FR_MIN, FR_RESTORE, TITLE_H};
+use nova_sys::gui::{ev, wf, GuiEvent, GuiInfo, MAXIMIZED, MINIMIZED, NORMAL};
+
+pub const GW: i32 = 640;
+pub const GH: i32 = 400;
+/// Window slots (handles are slot + 1).
+pub const MAXW: usize = 24;
+/// Events queued per window; a full queue drops the oldest.
+pub const EVQ: usize = 64;
+const ICW: i32 = 76;
+const ICH: i32 = 58;
+/// Smallest client area of a user-resized window.
+const MINCW: i32 = 96;
+const MINCH: i32 = 48;
+
+pub const E_NOENT: i32 = 2;
+pub const E_NOMEM: i32 = 12;
+pub const E_NODEV: i32 = 19;
+pub const E_INVAL: i32 = 22;
+
+/// One window: frame position (outer), client size, surface, state and event queue.
+pub struct Win {
+    pub used: bool,
+    /// Task index of the creator, -1 = none.
+    pub owner: i32,
+    pub flags: u32,
+    pub title: String,
+    pub x: i32,
+    pub y: i32,
+    pub cw: i32,
+    pub ch: i32,
+    /// Surface: stride GW, GH rows; only cw*ch of it is shown.
+    pub pix: Vec<u32>,
+    pub state: i32,
+    rx: i32, ry: i32, rcw: i32, rch: i32,
+    pub icon: i32,
+    /// Last focus state told to the client.
+    has_focus: bool,
+    q: [GuiEvent; EVQ],
+    seq: [u32; EVQ],
+    qh: usize,
+    qn: usize,
+}
+
+impl Win {
+    fn empty() -> Win {
+        Win { used: false, owner: -1, flags: 0, title: String::new(), x: 0, y: 0, cw: 0, ch: 0, pix: Vec::new(), state: NORMAL,
+              rx: 0, ry: 0, rcw: 0, rch: 0, icon: ic::PROGRAM, has_focus: false, q: [GuiEvent::default(); EVQ], seq: [0; EVQ], qh: 0, qn: 0 }
+    }
+    fn framed(&self) -> bool { self.flags & (wf::NOFRAME | wf::FULLSCREEN) == 0 }
+    /// Outer width / height of the frame.
+    fn fw(&self) -> i32 { if self.framed() { self.cw + 8 } else { self.cw } }
+    fn fh(&self) -> i32 { if self.framed() { self.ch + 26 } else { self.ch } }
+    /// Top-left of the client area on the desktop.
+    fn origin(&self) -> (i32, i32) { if self.framed() { (self.x + 4, self.y + 22) } else { (self.x, self.y) } }
+    fn has_min(&self) -> bool { self.flags & wf::NOMIN == 0 }
+    fn has_max(&self) -> bool { self.flags & wf::RESIZABLE != 0 }
+    fn zone(&self, x: i32, y: i32) -> Zone {
+        if !inside(x, y, self.x, self.y, self.fw(), self.fh()) { return Zone::None; }
+        if !self.framed() { return Zone::Client; }
+        let (tx, ty, tw) = (self.x + 4, self.y + 4, self.cw);
+        if inside(x, y, tx, ty, 18, TITLE_H + 1) { return Zone::Sys; }
+        let mut right = tx + tw;
+        if self.has_max() { if inside(x, y, right - 18, ty, 18, TITLE_H + 1) { return Zone::Max; } right -= 18; }
+        if self.has_min() && inside(x, y, right - 18, ty, 18, TITLE_H + 1) { return Zone::Min; }
+        if inside(x, y, tx, ty, tw, TITLE_H + 1) { return Zone::Title; }
+        if inside(x, y, self.x + 4, self.y + 22, self.cw, self.ch) { Zone::Client } else { Zone::Frame }
+    }
+    /// Which borders of a resizable frame is the point on? bit0 left, bit1 right, bit2 top, bit3 bottom.
+    fn edge_bits(&self, x: i32, y: i32) -> u32 {
+        let mut e = 0;
+        if x < self.x + 6 { e |= 1; }
+        if x >= self.x + self.fw() - 6 { e |= 2; }
+        if y < self.y + 6 { e |= 4; }
+        if y >= self.y + self.fh() - 6 { e |= 8; }
+        e
+    }
+    fn sys_enabled(&self, k: usize) -> bool {
+        match k {
+            0 => self.state != NORMAL,
+            1 => self.has_min() && self.state != MINIMIZED,
+            2 => self.has_max() && self.state != MAXIMIZED,
+            _ => true,
+        }
+    }
+}
+
+/// Where a point is on a window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Zone { None, Title, Sys, Min, Max, Client, Frame }
+
+fn inside(x: i32, y: i32, rx: i32, ry: i32, rw: i32, rh: i32) -> bool { x >= rx && y >= ry && x < rx + rw && y < ry + rh }
+
+/// A window button held down (minimise / maximise), until release.
+#[derive(Clone, Copy)]
+struct Press { win: usize, zone: Zone }
+
+/// A move or border resize in progress.
+#[derive(Clone, Copy, Default)]
+struct Drag { dx: i32, dy: i32, edges: u32, ox: i32, oy: i32, ow: i32, oh: i32 }
+
+const SYS_ITEMS: [(&str, u8); 4] = [("Restore", b'r'), ("Minimize", b'n'), ("Maximize", b'x'), ("Close", b'c')];
+
+/// What the tests (and `wm_debug_window` of the C service) can see of a window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WinDebug { pub title: String, pub x: i32, pub y: i32, pub w: i32, pub h: i32, pub state: i32, pub focused: bool, pub owner: i32, pub flags: u32 }
+
+/// The whole desktop state.
+pub struct Wm {
+    wins: Vec<Win>,
+    /// Z-order, back to front (slot numbers).
+    zord: Vec<usize>,
+    focus: Option<usize>,
+    pub dirty: bool,
+    /// A desktop session is running: windows can be created.
+    pub session: bool,
+    /// Set when the session must end (no graphics any more).
+    pub shutting: bool,
+    evseq: u32,
+    /// Service milliseconds, set by the service before every call (event stamps, double clicks).
+    pub now: u32,
+    /// The composed desktop (640x400).
+    pub frame: Buffer,
+    mx: i32, my: i32, mbtn: i32,
+    press: Option<Press>,
+    sys_win: Option<usize>,
+    sys_sel: usize,
+    min_sel: Option<usize>,
+    dc_t: u32, dc_x: i32, dc_y: i32, dc_id: i32,
+    drag: Option<(usize, Drag)>,
+    /// Window that gets the pointer until the button is released.
+    capture: Option<usize>,
+}
+
+impl Default for Wm { fn default() -> Self { Wm::new() } }
+
+impl Wm {
+    pub fn new() -> Wm {
+        Wm {
+            wins: (0..MAXW).map(|_| Win::empty()).collect(), zord: Vec::new(), focus: None, dirty: true, session: false, shutting: false,
+            evseq: 0, now: 0, frame: Buffer::new(GW, GH), mx: GW / 2, my: GH / 2, mbtn: 0, press: None, sys_win: None, sys_sel: 0,
+            min_sel: None, dc_t: 0, dc_x: 0, dc_y: 0, dc_id: -1, drag: None, capture: None,
+        }
+    }
+
+    /// Forget every window and all interaction state (start of a session).
+    pub fn reset(&mut self) {
+        for w in self.wins.iter_mut() { w.used = false; w.pix = Vec::new(); }
+        self.zord.clear();
+        self.focus = None; self.dirty = true; self.shutting = false; self.press = None; self.sys_win = None; self.min_sel = None;
+        self.capture = None; self.drag = None; self.dc_id = -1; self.mbtn = 0; self.mx = GW / 2; self.my = GH / 2;
+    }
+
+    fn win_of(&self, h: i32) -> Option<usize> {
+        if h >= 1 && (h as usize) <= MAXW && self.wins[h as usize - 1].used { Some(h as usize - 1) } else { None }
+    }
+    pub fn win(&self, h: i32) -> Option<&Win> { self.win_of(h).map(|i| &self.wins[i]) }
+    pub fn used(&self, slot: usize) -> bool { self.wins[slot].used }
+    pub fn owner_of(&self, slot: usize) -> i32 { self.wins[slot].owner }
+
+    // ---- events
+    /// Queue an event for a window. Pointer moves are coalesced (only the latest matters); a full queue drops the oldest.
+    fn post(&mut self, wi: usize, kind: i32, a: i32, b: i32, c: i32, d: i32) {
+        let (now, win) = (self.now, wi as i32 + 1);
+        self.evseq = self.evseq.wrapping_add(1);
+        let seq = self.evseq;
+        let w = &mut self.wins[wi];
+        let last = (w.qh + w.qn + EVQ - 1) % EVQ;
+        let i = if kind == ev::MOUSE && w.qn > 0 && w.q[last].kind == ev::MOUSE { last } else {
+            if w.qn == EVQ { w.qh = (w.qh + 1) % EVQ; w.qn -= 1; }
+            let i = (w.qh + w.qn) % EVQ;
+            w.seq[i] = seq; w.qn += 1; i
+        };
+        w.q[i] = GuiEvent { kind, win, a, b, c, d, ms: now };
+    }
+    /// Oldest queued event over all windows of one task.
+    pub fn pop_for(&mut self, owner: i32) -> Option<GuiEvent> {
+        let mut best: Option<usize> = None;
+        for i in 0..MAXW {
+            let w = &self.wins[i];
+            if !w.used || w.owner != owner || w.qn == 0 { continue; }
+            if best.map_or(true, |b| (w.seq[w.qh].wrapping_sub(self.wins[b].seq[self.wins[b].qh]) as i32) < 0) { best = Some(i); }
+        }
+        let w = &mut self.wins[best?];
+        let e = w.q[w.qh];
+        w.qh = (w.qh + 1) % EVQ; w.qn -= 1;
+        Some(e)
+    }
+    /// How many windows does a task own?
+    pub fn count_owned(&self, owner: i32) -> usize { self.wins.iter().filter(|w| w.used && w.owner == owner).count() }
+
+    // ---- z-order and focus
+    fn unlink_z(&mut self, i: usize) { self.zord.retain(|&z| z != i); }
+    fn raise_win(&mut self, i: usize) {
+        if self.wins[i].flags & wf::DESKTOP != 0 { self.focus = Some(i); self.dirty = true; return; }   // the desktop layer stays at the bottom
+        self.unlink_z(i); self.zord.push(i); self.focus = Some(i); self.dirty = true;
+    }
+    fn active_win(&self) -> Option<usize> {
+        if let Some(f) = self.focus { if self.wins[f].used && self.wins[f].state != MINIMIZED { return Some(f); } }
+        self.zord.iter().rev().copied().find(|&z| self.wins[z].state != MINIMIZED)
+    }
+    fn fullscreen_win(&self) -> Option<usize> {
+        self.zord.iter().rev().copied().find(|&z| self.wins[z].flags & wf::FULLSCREEN != 0 && self.wins[z].state != MINIMIZED)
+    }
+    /// Tell windows whose focus state changed (focus follows `active_win`).
+    pub fn sync_focus(&mut self) {
+        let a = self.active_win();
+        for i in 0..MAXW {
+            if !self.wins[i].used { continue; }
+            let want = Some(i) == a;
+            if want != self.wins[i].has_focus { self.wins[i].has_focus = want; self.post(i, ev::FOCUS, want as i32, 0, 0, 0); self.dirty = true; }
+        }
+    }
+
+    // ---- geometry
+    fn hit_window(&self, x: i32, y: i32) -> Option<(usize, Zone)> {
+        for &i in self.zord.iter().rev() {
+            if self.wins[i].state == MINIMIZED { continue; }
+            let z = self.wins[i].zone(x, y);
+            if z != Zone::None { return Some((i, z)); }
+        }
+        None
+    }
+    /// Keep the frame on the screen.
+    fn clamp_pos(&mut self, i: usize) {
+        let w = &mut self.wins[i];
+        let (fw, fh) = (w.fw(), w.fh());
+        if w.x > GW - fw { w.x = GW - fw; }
+        if w.y > GH - fh { w.y = GH - fh; }
+        if w.x < 0 { w.x = 0; }
+        if w.y < 0 { w.y = 0; }
+    }
+    fn set_client_size(&mut self, i: usize, cw: i32, ch: i32) {
+        let (cw, ch) = (cw.clamp(1, GW), ch.clamp(1, GH));
+        let w = &mut self.wins[i];
+        if cw == w.cw && ch == w.ch { return; }
+        w.cw = cw; w.ch = ch;
+        self.post(i, ev::RESIZE, cw, ch, 0, 0); self.dirty = true;
+    }
+    pub fn set_state(&mut self, i: usize, st: i32) {
+        if st == self.wins[i].state { return; }
+        let (has_max, has_min) = (self.wins[i].has_max(), self.wins[i].has_min());
+        if st == MAXIMIZED && has_max {
+            let w = &mut self.wins[i];
+            if w.state == NORMAL { w.rx = w.x; w.ry = w.y; w.rcw = w.cw; w.rch = w.ch; }
+            w.state = MAXIMIZED; w.x = 0; w.y = 0;
+            self.set_client_size(i, GW - 8, GH - 26);
+        } else if st == NORMAL {
+            if self.wins[i].state == MAXIMIZED {
+                let (rx, ry, rcw, rch) = { let w = &self.wins[i]; (w.rx, w.ry, w.rcw, w.rch) };
+                self.wins[i].x = rx; self.wins[i].y = ry;
+                self.set_client_size(i, rcw, rch);
+            }
+            self.wins[i].state = NORMAL; self.raise_win(i);
+        } else if st == MINIMIZED && has_min { self.wins[i].state = MINIMIZED; }
+        self.dirty = true; self.sync_focus();
+    }
+
+    // ---- window lifetime
+    fn free_win(&mut self, i: usize) {
+        let w = &mut self.wins[i];
+        w.pix = Vec::new(); w.used = false;
+        self.unlink_z(i);
+        if self.focus == Some(i) { self.focus = None; }
+        if self.sys_win == Some(i) { self.sys_win = None; }
+        if self.capture == Some(i) { self.capture = None; }
+        if self.drag.map_or(false, |d| d.0 == i) { self.drag = None; }
+        if matches!(self.press, Some(p) if p.win == i) { self.press = None; }
+        self.dirty = true;
+    }
+    /// Free every window of a finished task.
+    pub fn free_owned(&mut self, owner: i32) {
+        for i in 0..MAXW {
+            if self.wins[i].used && self.wins[i].owner == owner {
+                klog_debug!(Fac::Gui, "window {} (\"{}\") closed with its client", i + 1, self.wins[i].title);
+                self.free_win(i);
+            }
+        }
+        self.sync_focus();
+    }
+    pub fn free_all(&mut self) { for i in 0..MAXW { if self.wins[i].used { self.free_win(i); } } }
+
+    pub fn api_create(&mut self, owner: i32, title: &str, cw: i32, ch: i32, flags: u32) -> i32 {
+        let (mut cw, mut ch, mut flags) = (cw, ch, flags);
+        if !self.session { return -E_NODEV; }
+        if flags & wf::FULLSCREEN != 0 { cw = GW; ch = GH; flags |= wf::NOFRAME; }
+        if cw < 1 || ch < 1 || cw > GW || ch > GH { return -E_INVAL; }
+        let Some(i) = (0..MAXW).find(|&i| !self.wins[i].used) else {
+            crate::klog_warn!(Fac::Gui, "window \"{}\" refused: no free window slot", title);
+            return -E_NOMEM;
+        };
+        let mut pix: Vec<u32> = Vec::new();
+        if pix.try_reserve_exact((GW * GH) as usize).is_err() { return -E_NOMEM; }
+        pix.resize((GW * GH) as usize, C_GRAY);
+        let n = self.wins.iter().filter(|w| w.used && w.framed()).count() as i32;
+        let w = &mut self.wins[i];
+        *w = Win { used: true, owner, flags, title: clip_title(title), cw, ch, pix, state: NORMAL, icon: ic::PROGRAM, ..Win::empty() };
+        let at = if flags & (wf::DESKTOP | wf::NOFRAME) != 0 { 0 } else { 40 + (n % 8) * 22 };
+        w.x = at; w.y = at;
+        self.clamp_pos(i);
+        if flags & wf::DESKTOP != 0 { self.zord.insert(0, i); if self.focus.is_none() { self.focus = Some(i); } }
+        else { self.zord.push(i); self.focus = Some(i); }
+        self.dirty = true; self.sync_focus();
+        klog_debug!(Fac::Gui, "window {} created: \"{}\" {}x{} flags 0x{:x}, owner task {}", i + 1, self.wins[i].title, cw, ch, flags, owner);
+        i as i32 + 1
+    }
+    pub fn api_destroy(&mut self, h: i32) -> i32 {
+        let Some(i) = self.win_of(h) else { return -E_INVAL };
+        klog_debug!(Fac::Gui, "window {} (\"{}\") destroyed", h, self.wins[i].title);
+        self.free_win(i); self.sync_focus(); 0
+    }
+    /// (pixels, width, height, stride) of a window's surface.
+    pub fn api_surface(&mut self, h: i32) -> Result<(*mut u32, i32, i32, i32), i32> {
+        let Some(i) = self.win_of(h) else { return Err(-E_INVAL) };
+        let w = &mut self.wins[i];
+        Ok((w.pix.as_mut_ptr(), w.cw, w.ch, GW))
+    }
+    pub fn api_present(&mut self, h: i32) -> i32 {
+        if self.win_of(h).is_none() { return -E_INVAL; }
+        self.dirty = true; 0
+    }
+    pub fn api_set_title(&mut self, h: i32, t: &str) -> i32 {
+        let Some(i) = self.win_of(h) else { return -E_INVAL };
+        self.wins[i].title = clip_title(t); self.dirty = true; 0
+    }
+    pub fn api_set_icon(&mut self, h: i32, icon: i32) -> i32 { match self.win_of(h) { Some(i) => { self.wins[i].icon = icon; 0 } None => -E_INVAL } }
+    pub fn api_move(&mut self, h: i32, x: i32, y: i32) -> i32 {
+        let Some(i) = self.win_of(h) else { return -E_INVAL };
+        self.wins[i].x = x; self.wins[i].y = y; self.clamp_pos(i); self.dirty = true; 0
+    }
+    pub fn api_resize(&mut self, h: i32, cw: i32, ch: i32) -> i32 {
+        let Some(i) = self.win_of(h) else { return -E_INVAL };
+        self.set_client_size(i, cw, ch); self.clamp_pos(i); 0
+    }
+    pub fn api_raise(&mut self, h: i32) -> i32 {
+        let Some(i) = self.win_of(h) else { return -E_INVAL };
+        self.raise_win(i); self.sync_focus(); 0
+    }
+    pub fn api_set_state(&mut self, h: i32, st: i32) -> i32 { match self.win_of(h) { Some(i) => { self.set_state(i, st); 0 } None => -E_INVAL } }
+    pub fn api_get_info(&self, h: i32) -> Result<GuiInfo, i32> {
+        let Some(i) = self.win_of(h) else { return Err(-E_INVAL) };
+        let w = &self.wins[i];
+        let (x, y) = w.origin();
+        Ok(GuiInfo { x, y, width: w.cw, height: w.ch, flags: w.flags, state: w.state, focused: (Some(i) == self.active_win()) as i32 })
+    }
+    pub fn api_fullscreen(&mut self, h: i32, on: bool) -> i32 {
+        let Some(i) = self.win_of(h) else { return -E_INVAL };
+        let is = self.wins[i].flags & wf::FULLSCREEN != 0;
+        if on && !is {
+            let w = &mut self.wins[i];
+            w.rx = w.x; w.ry = w.y; w.rcw = w.cw; w.rch = w.ch;
+            w.flags |= wf::FULLSCREEN; w.x = 0; w.y = 0;
+            self.set_client_size(i, GW, GH); self.raise_win(i);
+        } else if !on && is {
+            let (rx, ry, rcw, rch) = { let w = &mut self.wins[i]; w.flags &= !wf::FULLSCREEN; (w.rx, w.ry, w.rcw, w.rch) };
+            self.wins[i].x = rx; self.wins[i].y = ry;
+            self.set_client_size(i, rcw, rch);
+        }
+        self.dirty = true; self.sync_focus(); 0
+    }
+    /// A second launch of a single-instance program: show its windows (restore + raise).
+    pub fn show_owned(&mut self, owner: i32) {
+        for k in 0..MAXW { if self.wins[k].used && self.wins[k].owner == owner { self.wins[k].state = NORMAL; self.raise_win(k); } }
+        self.sync_focus();
+    }
+    /// Ask every window to close (the desktop is going away).
+    pub fn request_close_all(&mut self) { for i in 0..MAXW { if self.wins[i].used { self.request_close(i); } } }
+    fn request_close(&mut self, i: usize) { self.post(i, ev::CLOSE, 0, 0, 0, 0); }
+    /// Back from the text console: forget interaction state that cannot have survived.
+    pub fn after_console(&mut self) { self.press = None; self.mbtn = 0; self.capture = None; self.drag = None; self.sys_win = None; self.dirty = true; }
+
+    // ---- drawing
+    fn min_rank(&self, wi: usize) -> i32 { (0..wi).filter(|&i| self.wins[i].used && self.wins[i].state == MINIMIZED).count() as i32 }
+    /// Minimised windows of clients are packed along the bottom edge from the right (Program Manager uses the left).
+    fn min_pos(&self, wi: usize) -> (i32, i32) { (GW - (self.min_rank(wi) + 1) * ICW, GH - ICH - 2) }
+    fn hit_min(&self, x: i32, y: i32) -> Option<usize> {
+        for i in (0..MAXW).rev() {
+            if self.wins[i].used && self.wins[i].state == MINIMIZED {
+                let (ix, iy) = self.min_pos(i);
+                if inside(x, y, ix, iy, ICW, ICH) { return Some(i); }
+            }
+        }
+        None
+    }
+    fn btn_down(&self, wi: usize, zone: Zone) -> bool {
+        matches!(self.press, Some(p) if p.win == wi && p.zone == zone) && self.wins[wi].zone(self.mx, self.my) == zone
+    }
+    fn draw_window(&mut self, i: usize, active: bool) {
+        let fl = { let w = &self.wins[i];
+            (if active { FR_ACTIVE } else { 0 }) | (if w.has_min() { FR_MIN } else { 0 }) | (if w.has_max() { FR_MAX } else { 0 })
+            | (if w.state == MAXIMIZED { FR_RESTORE } else { 0 }) | (if self.btn_down(i, Zone::Min) { FR_DOWN_MIN } else { 0 })
+            | (if self.btn_down(i, Zone::Max) { FR_DOWN_MAX } else { 0 }) };
+        let w = &self.wins[i];
+        if w.framed() { self.frame.frame(w.x, w.y, w.fw(), w.fh(), &w.title, fl); }
+        let (ox, oy) = w.origin();
+        self.frame.blit(ox, oy, &w.pix, w.cw, w.ch, GW as usize);
+    }
+    fn draw_min_icons(&mut self) {
+        for i in 0..MAXW {
+            if !(self.wins[i].used && self.wins[i].state == MINIMIZED) { continue; }
+            let (x, y) = self.min_pos(i);
+            let w = &self.wins[i];
+            self.frame.icon(w.icon, x + (ICW - 32) / 2, y + 2);
+            let tw = (w.title.len() as i32 * 6).min(ICW);
+            let sel = self.min_sel == Some(i);
+            if sel { self.frame.rect(x + (ICW - tw) / 2 - 2, y + 36, tw + 3, 9, C_NAVY); }
+            self.frame.text_clip(x + (ICW - tw) / 2, y + 37, ICW, &w.title, if sel { C_WHITE } else { C_BLACK });
+        }
+    }
+    fn sys_rect(&self, sw: usize) -> (i32, i32, i32, i32) { (self.wins[sw].x + 4, self.wins[sw].y + 22, 90, 4 + 4 * 14) }
+    fn draw_sysmenu(&mut self, sw: usize) {
+        let (px, py, pw, ph) = self.sys_rect(sw);
+        self.frame.rect(px, py, pw, ph, C_WHITE); self.frame.frame_box(px, py, pw, ph, C_BLACK);
+        for k in 0..4 {
+            let y = py + 2 + k as i32 * 14;
+            let (sel, ok) = (k == self.sys_sel, self.wins[sw].sys_enabled(k));
+            let fg = if sel { C_WHITE } else if ok { C_BLACK } else { C_DGRAY };
+            if sel { self.frame.rect(px + 1, y, pw - 2, 14, C_NAVY); }
+            self.frame.text(px + 12, y + 4, SYS_ITEMS[k].0, fg);
+        }
+    }
+    /// Compose the desktop into `frame`: all windows back to front, minimised icons, menu, pointer. A full-screen window
+    /// is shown alone.
+    pub fn compose(&mut self) {
+        if let Some(fs) = self.fullscreen_win() { self.draw_window(fs, true); return; }
+        let a = self.active_win();
+        self.frame.clear(C_WHITE);
+        for j in 0..self.zord.len() {
+            let i = self.zord[j];
+            if self.wins[i].state != MINIMIZED { self.draw_window(i, Some(i) == a); }
+        }
+        self.draw_min_icons();
+        if let Some(sw) = self.sys_win { self.draw_sysmenu(sw); }
+        let (mx, my) = (self.mx, self.my);
+        self.frame.cursor(mx, my);
+    }
+
+    // ---- window commands from the user (frame buttons, system menu)
+    fn sys_do(&mut self, k: usize) {
+        let Some(wi) = self.sys_win.take() else { return };
+        self.dirty = true;
+        if !self.wins[wi].sys_enabled(k) { return; }
+        match k { 0 => self.set_state(wi, NORMAL), 1 => self.set_state(wi, MINIMIZED), 2 => self.set_state(wi, MAXIMIZED), _ => self.request_close(wi) }
+    }
+
+    // ---- pointer
+    /// A second click on the same thing, close in time and place?
+    fn is_double(&mut self, id: i32, x: i32, y: i32) -> bool {
+        let (dx, dy) = ((x - self.dc_x).abs(), (y - self.dc_y).abs());
+        let dbl = id == self.dc_id && self.now.wrapping_sub(self.dc_t) < 400 && dx < 4 && dy < 4;
+        self.dc_id = if dbl { -1 } else { id };
+        self.dc_t = self.now; self.dc_x = x; self.dc_y = y;
+        dbl
+    }
+    fn to_client(&self, i: usize, x: i32, y: i32) -> (i32, i32) { let (ox, oy) = self.wins[i].origin(); (x - ox, y - oy) }
+    fn send_button(&mut self, i: usize, x: i32, y: i32, b: i32, changed: i32) { let (cx, cy) = self.to_client(i, x, y); self.post(i, ev::BUTTON, cx, cy, b, changed); }
+    fn send_move(&mut self, i: usize, x: i32, y: i32, b: i32) { let (cx, cy) = self.to_client(i, x, y); self.post(i, ev::MOUSE, cx, cy, b, 0); }
+
+    fn drag_resize(&mut self, i: usize, d: Drag, x: i32, y: i32) {
+        let (mut nx, mut ny, mut nw, mut nh, dx, dy) = (d.ox, d.oy, d.ow, d.oh, x - d.dx, y - d.dy);
+        if d.edges & 2 != 0 { nw += dx; }
+        if d.edges & 1 != 0 { nw -= dx; nx += dx; }
+        if d.edges & 8 != 0 { nh += dy; }
+        if d.edges & 4 != 0 { nh -= dy; ny += dy; }
+        if nw < MINCW + 8 { if d.edges & 1 != 0 { nx -= MINCW + 8 - nw; } nw = MINCW + 8; }
+        if nh < MINCH + 26 { if d.edges & 4 != 0 { ny -= MINCH + 26 - nh; } nh = MINCH + 26; }
+        self.wins[i].x = nx; self.wins[i].y = ny;
+        self.set_client_size(i, nw - 8, nh - 26);
+        self.clamp_pos(i); self.dirty = true;
+    }
+    fn press_in_window(&mut self, wi: usize, zone: Zone, x: i32, y: i32) {
+        self.raise_win(wi); self.min_sel = None;
+        match zone {
+            Zone::Title => {
+                if self.wins[wi].has_max() && self.is_double(2000 + wi as i32, x, y) {
+                    let st = if self.wins[wi].state == MAXIMIZED { NORMAL } else { MAXIMIZED };
+                    self.set_state(wi, st);
+                } else if self.wins[wi].state == NORMAL {
+                    self.drag = Some((wi, Drag { dx: x - self.wins[wi].x, dy: y - self.wins[wi].y, ..Drag::default() }));
+                }
+            }
+            Zone::Sys => { if self.is_double(3000 + wi as i32, x, y) { self.request_close(wi); } else { self.sys_win = Some(wi); self.sys_sel = 0; } }
+            Zone::Min | Zone::Max => self.press = Some(Press { win: wi, zone }),
+            Zone::Client => { self.capture = Some(wi); self.send_button(wi, x, y, 1, 1); }
+            Zone::Frame if self.wins[wi].has_max() && self.wins[wi].state == NORMAL => {
+                let e = self.wins[wi].edge_bits(x, y);
+                if e != 0 { let w = &self.wins[wi]; self.drag = Some((wi, Drag { dx: x, dy: y, edges: e, ox: w.x, oy: w.y, ow: w.fw(), oh: w.fh() })); }
+            }
+            _ => {}
+        }
+        self.dirty = true; self.sync_focus();
+    }
+    fn on_press(&mut self, x: i32, y: i32) {
+        if let Some(sw) = self.sys_win {                       // the system menu is modal: pick an item or dismiss it
+            let (px, py, pw, ph) = self.sys_rect(sw);
+            if self.wins[sw].zone(x, y) == Zone::Sys && self.is_double(3000 + sw as i32, x, y) {   // double click on the gadget closes
+                self.sys_win = None; self.request_close(sw); self.dirty = true; return;
+            }
+            if inside(x, y, px, py, pw, ph) { let k = (y - py - 2) / 14; self.sys_do(if k < 4 { k.max(0) as usize } else { 3 }); }
+            else { self.sys_win = None; self.dirty = true; }
+            return;
+        }
+        if let Some(mi) = self.hit_min(x, y) {                  // minimised icons are drawn above every window, so they are hit first
+            self.min_sel = Some(mi); self.dirty = true;
+            if self.is_double(4000 + mi as i32, x, y) { self.min_sel = None; self.set_state(mi, NORMAL); }
+            return;
+        }
+        if let Some((wi, zone)) = self.hit_window(x, y) { self.press_in_window(wi, zone, x, y); return; }
+        if self.min_sel.is_some() { self.min_sel = None; self.dirty = true; }
+    }
+    fn on_release(&mut self, x: i32, y: i32) {
+        let p = self.press.take();
+        self.drag = None; self.dirty = true;
+        if let Some(c) = self.capture.take() { if self.wins[c].used { self.send_button(c, x, y, 0, 1); } }
+        if let Some(p) = p {
+            if self.wins[p.win].used && self.wins[p.win].zone(x, y) == p.zone {
+                if p.zone == Zone::Min { self.set_state(p.win, MINIMIZED); }
+                else { let st = if self.wins[p.win].state == MAXIMIZED { NORMAL } else { MAXIMIZED }; self.set_state(p.win, st); }
+            }
+        }
+    }
+    fn on_move(&mut self, x: i32, y: i32) {
+        if let Some(sw) = self.sys_win {
+            let (px, py, pw, ph) = self.sys_rect(sw);
+            if inside(x, y, px, py, pw, ph) { self.sys_sel = ((y - py - 2) / 14).clamp(0, 3) as usize; self.dirty = true; }
+            return;
+        }
+        if let Some((wi, d)) = self.drag {
+            if d.edges != 0 { self.drag_resize(wi, d, x, y); }
+            else { self.wins[wi].x = x - d.dx; self.wins[wi].y = y - d.dy; self.clamp_pos(wi); self.dirty = true; }
+            return;
+        }
+        let b = self.mbtn;
+        if let Some(c) = self.capture { if self.wins[c].used { self.send_move(c, x, y, b); } return; }
+        if let Some((wi, Zone::Client)) = self.hit_window(x, y) { self.send_move(wi, x, y, b); }
+    }
+    /// A new pointer state: logical pixels and the button mask (bit0 left, bit1 right).
+    pub fn on_pointer(&mut self, x: i32, y: i32, b: i32) {
+        let (old, moved) = (self.mbtn, x != self.mx || y != self.my);
+        self.mx = x; self.my = y; self.mbtn = b;
+        if let Some(fs) = self.fullscreen_win() {              // exclusive window: everything goes to it, in screen coordinates
+            if moved { self.send_move(fs, x, y, b); }
+            if (b ^ old) & 3 != 0 { self.send_button(fs, x, y, b, (b ^ old) & 3); }
+            return;
+        }
+        self.dirty = true;
+        if moved || matches!(self.press, Some(p) if p.zone != Zone::None) { self.on_move(x, y); }
+        if b & 1 != 0 && old & 1 == 0 { self.on_press(x, y); }
+        else if b & 1 == 0 && old & 1 != 0 { self.on_release(x, y); }
+        else if (b ^ old) & 2 != 0 {                           // right button: a plain button event for the window under the pointer
+            let wi = self.capture.or_else(|| self.hit_window(x, y).map(|h| h.0));
+            if let Some(wi) = wi { if self.wins[wi].used { self.send_button(wi, x, y, b, 2); } }
+        }
+    }
+
+    // ---- keyboard
+    fn key_sysmenu(&mut self, sc: u16, c: u16) {
+        if sc == 0x17 { self.sys_win = None; self.dirty = true; return; }
+        if sc == 2 { self.sys_sel = (self.sys_sel + 1) % 4; }
+        else if sc == 1 { self.sys_sel = (self.sys_sel + 3) % 4; }
+        else if c == 13 || c == 10 { self.sys_do(self.sys_sel); return; }
+        self.dirty = true;
+    }
+    /// A key goes to the full-screen window, else to the active one (or the system menu while it is open).
+    pub fn on_key(&mut self, sc: u16, c: u16) {
+        if self.sys_win.is_some() { self.key_sysmenu(sc, c); return; }
+        let a = self.fullscreen_win().or_else(|| self.active_win());
+        if let Some(a) = a { self.post(a, ev::KEY, sc as i32, c as i32, 0, 0); }
+    }
+
+    // ---- test support
+    /// The i-th window from the back of the z-order (the C service's `wm_debug_window`).
+    pub fn debug_window(&self, i: usize) -> Option<WinDebug> {
+        let &s = self.zord.get(i)?;
+        let w = &self.wins[s];
+        Some(WinDebug { title: w.title.clone(), x: w.x, y: w.y, w: w.cw, h: w.ch, state: w.state, focused: Some(s) == self.active_win(), owner: w.owner, flags: w.flags })
+    }
+    pub fn selected_min(&self) -> i32 { self.min_sel.map_or(-1, |i| i as i32) }
+    pub fn pointer_pos(&self) -> (i32, i32, i32) { (self.mx, self.my, self.mbtn) }
+    pub fn has_sysmenu(&self) -> bool { self.sys_win.is_some() }
+}
+
+/// Titles are at most 39 bytes (the C service's `char title[40]`), cut on a character boundary.
+fn clip_title(t: &str) -> String {
+    let mut end = t.len().min(39);
+    while !t.is_char_boundary(end) { end -= 1; }
+    String::from(&t[..end])
+}
+
+#[cfg(test)]
+mod tests;
