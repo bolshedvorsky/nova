@@ -88,6 +88,11 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 |---|---|
 | C Realms `make test-realms`: 1 of 129 checks fails on main ("AI researches upgrades", test_sim.c ~line 268): the AI does not research in that window; the Rust port reproduces the behaviour and pins the same value | from the tech-tree commit e8f3d0f; decide whether to tune the AI or the test (in Rust, after the swap) |
 
+### Resolved issues worth remembering
+| Issue | Fix |
+|---|---|
+| `make test` failed about 1 run in 3: `gui::tests::log_console_matches_the_c_golden` raced other kernel tests on the shared klog/store/gui globals (the kernel is single-threaded by design) | `RUST_TEST_THREADS=1` for the Rust test run (Makefile `test-rust`); 3 consecutive green runs |
+
 ### POSIX
 | Idea | Status |
 |---|---|
