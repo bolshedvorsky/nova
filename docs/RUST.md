@@ -61,7 +61,7 @@ check it took the final name and the C source was deleted.
 
 ## What stays C (and why)
 - **Doom** (doomgeneric + Freedoom, `ports/doom`): third-party C by nature. It stays a C program built against `libs/libc`
-  (the C library and POSIX layer, with its host tests `tests/host_libc.c`, `check_libc_obj.sh`); the Rust OS runs it unchanged.
+  (the C library and POSIX layer, with its host tests `libs/libc/tests/host_libc.c`, `check_libc_obj.sh`); the Rust OS runs it unchanged.
   `libs/libc/include/nova/{services,gui,log,pointer,uefi}.h` are also the C definition of the services protocol that
   `nova-sys` is checked against by tests (`nova-sys/tests/services_h.rs`, `nova-gui/tests/abi.rs`, `nova-kernel` services tests).
 - **Quine** (`tools/quine/`): our own self-hosting C compiler. It stays in C on purpose: it compiles itself (a byte-identical

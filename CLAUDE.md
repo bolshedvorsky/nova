@@ -38,7 +38,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
   Unsafe only at firmware/ABI seams (`nova-sys`, `nova-rt`, `nova-tui::uefi`, `nova-gui::uefi`, `nova-game::uefi`, kernel firmware halves).
 - C (Doom, libc, Quine output): target `aarch64-unknown-windows-msvc` (LLP64: `long` is 32 bits), PE/COFF, `-ffreestanding
   -fno-builtin`, `lld-link`. UEFI has no libc: use `libs/libc`.
-- The C compiler may turn loops into self-calls (`sqrt`, `memcpy`): `tests/check_libc_obj.sh` forbids unintended
+- The C compiler may turn loops into self-calls (`sqrt`, `memcpy`): `libs/libc/tests/check_libc_obj.sh` forbids unintended
   recursion in libc objects (whitelist: `fm`, `strftime`, `strptime`, `intro`).
 - **UEFI directory handles keep their read position**; restart with a fresh `Open` or `SetPosition(0)`. Host fakes
   must model this (`kernel/src/store/tests.rs`).
@@ -71,7 +71,7 @@ firmware callback.
 Read logs from the VM: `log -n 40` at the prompt (`VBoxManage controlvm Nova keyboardputstring "log -n 40"`, Enter =
 `keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/nova.log` from the disk image.
 Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/tests.rs` (`gui_log`),
-`apps/logview/core/tests`, `tests/host_libclog.c` (libc side).
+`apps/logview/core/tests`, `libs/libc/tests/host_libclog.c` (libc side).
 
 ## Repository map
 The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
@@ -79,7 +79,7 @@ disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{s
 `libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano, cc/run,
 logview, probe, gopmodes, hello, systest, progman, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
 `games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/quine/` the
-Quine compiler (C, own Makefile, demo source in `demo/`); `tests/` golden files in `tests/cases` and the libc host tests; `scripts/` disk/VM helpers; `docs/` all
+Quine compiler (C, own Makefile, demo source in `demo/`); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
 documentation.
 
 ## Releases

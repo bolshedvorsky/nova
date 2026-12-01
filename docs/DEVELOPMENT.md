@@ -30,7 +30,7 @@ files do not change.
     games/<name>/          realms, winmine (same layout, with core/)
     ports/doom/            the Doom port; fetch.sh downloads doomgeneric/ and assets/ (both gitignored)
     tools/quine/           the self-hosting C compiler (own Makefile, own tests; to be deprecated)
-    tests/                 golden files (tests/cases, used by the Rust tests) and the libc host tests
+    tests/                 shared golden files (tests/cases, used by the Rust tests); libc host tests are in libs/libc/tests
     scripts/               VirtualBox disk + VM helpers
 
 **Adding a program**: a crate under `apps/<name>` (copy `hello`), logic in a `<name>-core` crate if it should be host-tested,

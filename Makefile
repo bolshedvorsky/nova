@@ -53,9 +53,9 @@ $(LIBC): $(LIBC_OBJS)
 	$(LLVM_AR) rcs $@ $(LIBC_OBJS)
 
 # Host unit tests: the library's pure parts (strings, printf, math, fd table + pipes, paths, directories, glob, getopt,
-# time conversion, environment, setjmp, ...) are compiled natively. tests/libc_rename.h gives every public name a nova_
+# time conversion, environment, setjmp, ...) are compiled natively. libs/libc/tests/libc_rename.h gives every public name a nova_
 # prefix (the list is generated from the modules' own symbols, see rename_gen.h) so they can be compared with the host's
-# C library; the file system under the fd layer is a fake in-memory backend (tests/host_posix.c).
+# C library; the file system under the fd layer is a fake in-memory backend (libs/libc/tests/host_posix.c).
 HOST_LIBC_MODS := string ctype strconv sort printf scanf math errno path fd dir env timeconv getopt setjmp
 HOST_LIBC_OBJS := $(patsubst %,$(BUILD)/hostlibc/%.o,$(HOST_LIBC_MODS))
 HOST_LIBC_RAW  := $(patsubst %,$(BUILD)/hostlibc/raw/%.o,$(HOST_LIBC_MODS))
@@ -63,24 +63,24 @@ HOST_CFLAGS    := -O1 -g -Wall -Wextra -ffreestanding -fno-builtin -nostdinc -is
 .PHONY: test-libc
 test: test-libc
 test-libc: $(BUILD)/hostlibc/host_libc $(LIBC)
-	clang -O1 -Wall -Wextra -idirafter libs/libc/include -Ilibs/libc/src -o $(BUILD)/hostlibclog tests/host_libclog.c libs/libc/src/log.c
+	clang -O1 -Wall -Wextra -idirafter libs/libc/include -Ilibs/libc/src -o $(BUILD)/hostlibclog libs/libc/tests/host_libclog.c libs/libc/src/log.c
 	$(BUILD)/hostlibclog
 	$(BUILD)/hostlibc/host_libc
-	tests/check_libc_obj.sh $(dir $(CLANG))llvm-objdump $(BUILD)/libc
+	libs/libc/tests/check_libc_obj.sh $(dir $(CLANG))llvm-objdump $(BUILD)/libc
 
 $(BUILD)/hostlibc/raw/%.o: libs/libc/src/%.c $(LIBC_HDRS)
 	@mkdir -p $(@D)
 	clang $(HOST_CFLAGS) -c $< -o $@
 $(BUILD)/hostlibc/rename_gen.h: $(HOST_LIBC_RAW)
 	@nm -gU $(HOST_LIBC_RAW) | awk '$$2 ~ /^[TDBSC]$$/ { n = substr($$3, 2); if (n !~ /^__/ && n !~ /^nova_/ && n != "main") print "#define " n " nova_" n }' | sort -u > $@
-$(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h
+$(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) libs/libc/tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h
 	@mkdir -p $(@D)
-	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include tests/libc_rename.h -c $< -o $@
-$(BUILD)/hostlibc/host_posix.o: tests/host_posix.c tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h $(LIBC_HDRS)
-	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include tests/libc_rename.h -c $< -o $@
-$(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/libc_nova.h $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
-	bash tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
-	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
+	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include libs/libc/tests/libc_rename.h -c $< -o $@
+$(BUILD)/hostlibc/host_posix.o: libs/libc/tests/host_posix.c libs/libc/tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h $(LIBC_HDRS)
+	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include libs/libc/tests/libc_rename.h -c $< -o $@
+$(BUILD)/hostlibc/host_libc: libs/libc/tests/host_libc.c libs/libc/tests/host_libc_posix.inc libs/libc/tests/libc_nova.h $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
+	bash libs/libc/tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
+	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ libs/libc/tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
 
 # ---- Doom (optional): `ports/doom/fetch.sh` once, then `make doom` -------------------------------------------
 DG        := ports/doom/doomgeneric/doomgeneric

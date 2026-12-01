@@ -62,8 +62,8 @@ file-info renames. Memory is whatever the firmware pool gives (no `brk`); `reall
 accuracy beyond |x| ~ 1e5. Processes, descriptors, directories, signals, environment: see "POSIX layer" below.
 
 **Tests.** `make test` also builds the library's pure parts natively with every name prefixed `nova_`
-(`tests/libc_rename.h`) and compares them with the host C library on millions of edge and random cases
-(`tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math, plus the POSIX layer below). The on-Nova C self-tests (`libctest`, `posixtest`) were removed with the C example programs; Doom running is the on-VM check of the library, and `systest` checks the Rust runtime.
+(`libs/libc/tests/libc_rename.h`) and compares them with the host C library on millions of edge and random cases
+(`libs/libc/tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math, plus the POSIX layer below). The on-Nova C self-tests (`libctest`, `posixtest`) were removed with the C example programs; Doom running is the on-VM check of the library, and `systest` checks the Rust runtime.
 
 ## POSIX layer (libs/libc, Tier 1)
 Nova runs **one native program at a time in one address space** (no MMU processes, no preemption, no sockets, no users).
@@ -119,11 +119,11 @@ line, split on blanks with `"quotes"` grouping (a `"` inside an argument becomes
 against the host's libc with TZ=UTC: `strftime`/`gmtime`/`mktime`/`timegm`/`strptime`/`asctime` (400 timestamps x 46 formats,
 3000 random out-of-range `mktime` inputs), `getopt`/`getopt_long` argument sequences, `fnmatch` (all pattern/flag combinations
 plus 200,000 random patterns), `setenv`/`putenv`/`unsetenv`, the errno message table. Against a fake in-memory file system
-(`tests/host_posix.c`): the descriptor table (dup/dup2/fcntl/`EMFILE`, no leaked handles), pipes (ring wrap-around, growth to
+(`libs/libc/tests/host_posix.c`): the descriptor table (dup/dup2/fcntl/`EMFILE`, no leaked handles), pipes (ring wrap-around, growth to
 1 MB, EOF/EPIPE/EAGAIN), stat/mkdir/rmdir/rename/truncate and their errno values, path normalisation, `chdir`/`getcwd`/`realpath`,
 `basename`/`dirname`, `opendir`/`readdir`/`seekdir`/`scandir`/`glob`, the vfork descriptor snapshot, readiness, and
 `setjmp`/`longjmp` (the AArch64 assembly runs natively on Apple Silicon and is checked to preserve x19-x28 and d8-d15 across a
-jump out of a clobbering callee). The shell side of the protocol (environment blocks, captured and piped commands, exit statuses, nested captures) is checked by `kernel/tests/dos.rs`; `tests/check_symbols.sh` fails the build if a host-test object
+jump out of a clobbering callee). The shell side of the protocol (environment blocks, captured and piped commands, exit statuses, nested captures) is checked by `kernel/tests/dos.rs`; `libs/libc/tests/check_symbols.sh` fails the build if a host-test object
 defines a symbol without the `nova_` prefix. The old on-Nova `posixtest` (282 checks, passed on the VM) was deleted with the C examples; its role is taken by `systest` for the Rust runtime.
 
 ## Writing C programs inside Nova

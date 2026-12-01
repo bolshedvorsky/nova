@@ -181,7 +181,7 @@ flowchart LR
     ports["ports/doom"]
     quinedir["tools/quine/: self-hosting C compiler"]
   end
-  tests["tests/cases: golden files; tests/host_libc.c: libc host tests"]
+  tests["tests/cases: shared golden files; libs/libc/tests: libc host tests"]
   base --> cores --> apps
   base --> kernel
   libc --> ports
