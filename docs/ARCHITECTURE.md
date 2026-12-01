@@ -15,7 +15,7 @@ flowchart TB
     DISK[SATA disk: FAT volume nova.vdi]
   end
   FW["UEFI firmware<br/>boot services: console, GOP, pointer, file protocol, LoadImage/StartImage"]
-  subgraph K["Rust kernel nova-kernel.efi = BOOTAA64.EFI (rust/nova-kernel)"]
+  subgraph K["Rust kernel nova-kernel.efi = BOOTAA64.EFI (kernel)"]
     SH["Shell + DOS layer<br/>pipes, batch, PATH lookup"]
     REG["Command registry (cmd, builtins)"]
     FS["RAM file store + disk mirror"]
@@ -121,7 +121,7 @@ flowchart TB
   TM -- run_command / run_console --> SHELL[Shell]
 ```
 
-The service is `rust/nova-kernel/src/gui`; the platform sits behind a trait so it is host-tested:
+The service is `kernel/src/gui`; the platform sits behind a trait so it is host-tested:
 
 ```mermaid
 flowchart TB
@@ -170,17 +170,16 @@ debug, verbose. Details: [LOGGING.md](LOGGING.md).
 
 ```mermaid
 flowchart LR
-  subgraph rust["rust/ (cargo workspace)"]
-    kernel["nova-kernel: boot, shell/dos, store, disk, display, gui service, services, klog"]
-    base["nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game"]
+  subgraph rust["Rust cargo workspace (repo root)"]
+    kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
+    base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game"]
     cores["nc-core, edit-core, cc-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/: nc edit nano cc run logview probe gopmodes hello systest progman clock calc terminal logwin realms winmine"]
+    apps["apps/ and games/: nc edit nano cc run logview probe gopmodes hello systest progman clock calc terminal logwin realms winmine"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]
     ports["ports/doom"]
-    quinedir["quine/: self-hosting C compiler"]
-    ex["examples/c: demo sources"]
+    quinedir["tools/quine/: self-hosting C compiler"]
   end
   tests["tests/cases: golden files; tests/host_libc.c: libc host tests"]
   base --> cores --> apps
@@ -257,7 +256,7 @@ key. Child programs (the editor, `.efi` files) get the screen back through `susp
 
 ```mermaid
 flowchart TB
-  subgraph krn["nova-kernel.efi (rust/nova-kernel)"]
+  subgraph krn["nova-kernel.efi (kernel)"]
     boot["boot: init order"]
     shell["shell + cmd registry + builtins<br/>line editor, history"]
     dos["dos (home: pipes, batch, DOS commands)<br/>+ shell session: cwd, env, status"]
@@ -318,7 +317,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  subgraph progs["programs (rust/apps/*, one .efi each)"]
+  subgraph progs["programs (apps/*, one .efi each)"]
     clock["clock"] ~~~ calc["calc"] ~~~ rterm["terminal"] ~~~ rlog["logwin"] ~~~ rpm["progman"]
   end
   clients["nova-clients: Clock, Calc, Terminal, LogWin + LogModel, ProgMan + ini<br/>generic over Gui, Host, LogSource (trait Client: event, tick, draw, run loop)"]

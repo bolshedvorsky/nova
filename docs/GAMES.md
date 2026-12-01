@@ -6,7 +6,7 @@ Doom (C, a port), Nova Realms and Minesweeper (Rust): how they are built, run an
 The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as a native program, with the free
 [Freedoom](https://freedoom.github.io/) data (BSD-3-Clause). Neither is stored in this repository:
 
-    scripts/fetch-doom.sh     # once: engine source + freedoom1.wad
+    ports/doom/fetch.sh     # once: engine source + freedoom1.wad
     make doom                 # build build/doom/doom.efi (builds libs/libc first; also part of make everything)
     make run                  # puts doom.efi in /apps and freedoom1.wad on the disk root
     apps/doom                 # in Nova (extra arguments go to the game, e.g. -skill 4 -warp 1 1)
@@ -19,12 +19,12 @@ The port is `ports/doom/doomgeneric_uefi.c`: the platform layer (graphics output
 C library (`libs/libc`, which also provides file access). The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
 
-## Nova Realms (rust/realms-core, rust/apps/realms)
+## Nova Realms (games/realms/core, games/realms)
 
 An original real-time strategy game in the spirit of the 1990s classics: gold and lumber, peasants, a base, footmen and
 archers, fog of war and a computer opponent (Kingdom in blue against the Marauders in red). All art is drawn in code.
 
-    make                      # rust/target/aarch64-unknown-uefi/release/realms.efi (installed to /apps by make disk)
+    make                      # target/aarch64-unknown-uefi/release/realms.efi (installed to /apps by make disk)
     cargo test -p realms-core # host tests (make test runs them): simulations, scripted UI session, frame hashes; REALMS_SHOTS=dir writes PNG frames
     apps/realms               # in Nova
 
@@ -52,14 +52,14 @@ damaged buildings for 1 gold + 1 lumber per 10 hit points. The computer opponent
 upgrades and mixes knights, catapults and clerics into its waves.
 The code is split into pure logic (`game.rs`, `ai.rs`), drawing (`render.rs`) and the front end (`app.rs`) behind a `Platform` trait.
 
-## Minesweeper (rust/winmine-core, rust/apps/winmine)
+## Minesweeper (games/winmine/core, games/winmine)
 
 A Windows 3.1 "WINMINE" look-alike as its own native program (`/apps/winmine.efi`, also in the desktop's Games group):
 Beginner 9x9/10, Intermediate 16x16/40, Expert 30x16/99, LED mine counter and timer, smiley button (normal, surprised,
 dead, cool), flags, optional `?` marks, chord (both buttons), first click always safe, best times in `winmine.ini`
 (disk root). Colours, bevels, numerals and faces are all drawn in code.
 
-    make                      # rust/target/aarch64-unknown-uefi/release/winmine.efi (installed to /apps by make disk)
+    make                      # target/aarch64-unknown-uefi/release/winmine.efi (installed to /apps by make disk)
     cargo test -p winmine-core # host tests (make test runs them): logic, scripted-input UI, frame hashes; WINMINE_SHOTS=dir writes PNG frames
     apps/winmine              # in Nova
 

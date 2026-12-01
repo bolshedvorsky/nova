@@ -8,23 +8,23 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 
 | Concept | What it means in Nova | Where |
 |---|---|---|
-| UEFI app, not a classic kernel | `BOOTAA64.EFI` runs on firmware boot services; memory, console, disk, pointer come from UEFI protocols; no own MMU/interrupts yet | `rust/nova-kernel/src/boot.rs` |
-| Command registry | commands register `{name, help, fn}` in `cmd.rs`; modules group registrations (`mods` lists them) | `rust/nova-kernel/src/cmd.rs`, `builtins.rs` |
+| UEFI app, not a classic kernel | `BOOTAA64.EFI` runs on firmware boot services; memory, console, disk, pointer come from UEFI protocols; no own MMU/interrupts yet | `kernel/src/boot.rs` |
+| Command registry | commands register `{name, help, fn}` in `cmd.rs`; modules group registrations (`mods` lists them) | `kernel/src/cmd.rs`, `builtins.rs` |
 | Apps are separate programs | nc, edit/nano, cc/run, Doom, Quine, Realms, Minesweeper, Clock, Calculator, Program Manager, Terminal are `/apps/*.efi`; no kernel-module exceptions | `docs/DIRECTIONS.md` principle 1 |
 | GUI = system service | display, windows, pointer, focus, event routing live close to the kernel; apps are clients | principle 2, GUI-service design |
-| Single-process model | programs run synchronously via `LoadImage/StartImage`; POSIX is emulated on top (vfork emulation, posix_spawn, no real fork) | `libs/libc` (C programs), `rust/nova-kernel/src/exec.rs` |
-| Services protocol | a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`) the kernel installs so programs can call back: run command, capture output, fs rescan, GUI | `rust/nova-kernel/src/services.rs`, `libs/libc/include/nova/services.h` |
-| RAM file store mirrored to FAT | the store keeps files in RAM; `disk` syncs with the FAT volume through the UEFI file protocol; programs write through UEFI directly, then the kernel rescans | `rust/nova-kernel/src/store`, `disk.rs` |
-| Pointer input on VirtualBox | the tablet is a non-boot HID device (`80ee:0021`); firmware pointer drivers only bind boot-protocol mice, so the pointer protocols are empty console-splitter shells. Nova reads the tablet itself through `EFI_USB_IO_PROTOCOL` (8-byte reports: buttons, X, Y 0..0x7FFF) | `rust/nova-kernel/src/tablet.rs`, `rust/apps/probe` |
-| UEFI directory handle semantics | a directory handle keeps its read position; only a fresh `Open` or `SetPosition(0)` restarts. Forgetting this emptied the file store once. Host fakes must model it. | Rust: `rust/nova-kernel/src/store/tests.rs` (`reusing_an_exhausted_handle_misses_new_files`) |
+| Single-process model | programs run synchronously via `LoadImage/StartImage`; POSIX is emulated on top (vfork emulation, posix_spawn, no real fork) | `libs/libc` (C programs), `kernel/src/exec.rs` |
+| Services protocol | a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`) the kernel installs so programs can call back: run command, capture output, fs rescan, GUI | `kernel/src/services.rs`, `libs/libc/include/nova/services.h` |
+| RAM file store mirrored to FAT | the store keeps files in RAM; `disk` syncs with the FAT volume through the UEFI file protocol; programs write through UEFI directly, then the kernel rescans | `kernel/src/store`, `disk.rs` |
+| Pointer input on VirtualBox | the tablet is a non-boot HID device (`80ee:0021`); firmware pointer drivers only bind boot-protocol mice, so the pointer protocols are empty console-splitter shells. Nova reads the tablet itself through `EFI_USB_IO_PROTOCOL` (8-byte reports: buttons, X, Y 0..0x7FFF) | `kernel/src/tablet.rs`, `apps/probe` |
+| UEFI directory handle semantics | a directory handle keeps its read position; only a fresh `Open` or `SetPosition(0)` restarts. Forgetting this emptied the file store once. Host fakes must model it. | Rust: `kernel/src/store/tests.rs` (`reusing_an_exhausted_handle_misses_new_files`) |
 | libc (`libs/libc`) | freestanding C library for the target; tested against the host libc (renamed `nova_`) plus an object check forbidding unintended self-calls (compilers turn `sqrt`, `memcpy` loops into recursion) | `tests/check_libc_obj.sh` |
-| nova-tui | software text console for the text apps (own font, any resolution, key queue); replaced the C `libs/tui` | `rust/nova-tui`, [TUI.md](TUI.md) |
+| nova-tui | software text console for the text apps (own font, any resolution, key queue); replaced the C `libs/tui` | `libs/nova-tui`, [TUI.md](TUI.md) |
 | LLP64 ABI | C programs (Doom, libc, Quine output) target `aarch64-unknown-windows-msvc`: `long` is 32 bits, PE/COFF output, `__chkstk` stub; Rust uses `aarch64-unknown-uefi` | `Makefile` |
-| Display | GOP framebuffer; text console is bound to the firmware grid, so `mode` changes GOP resolution and Nova blanks the rest; `nova.ini resolution=WxH` applied at boot | `rust/nova-kernel/src/display{.rs,/gfx.rs}` (`Gfx` trait lets the GUI run on a fake screen) |
-| MiniC | tiny C subset compiled to a VM, with a library in MiniC; separate from the native toolchain | `rust/cc-core` |
-| Quine | our self-hosting C compiler, running natively on Nova and compiling itself to a byte-identical fixed point | `quine/` |
+| Display | GOP framebuffer; text console is bound to the firmware grid, so `mode` changes GOP resolution and Nova blanks the rest; `nova.ini resolution=WxH` applied at boot | `kernel/src/display{.rs,/gfx.rs}` (`Gfx` trait lets the GUI run on a fake screen) |
+| MiniC | tiny C subset compiled to a VM, with a library in MiniC; separate from the native toolchain | `apps/cc/core` |
+| Quine | our self-hosting C compiler, running natively on Nova and compiling itself to a byte-identical fixed point | `tools/quine/` |
 | Versioning | `Nova 0.5.<prompts>`: the count is the number of rows in `docs/PROMPTS.md`; every user request gets a row | `VERSION`, `docs/PROMPTS.md` |
-| Logging | one kernel log: structured entries {ms, facility, level, text} in a 128 KiB RAM ring; levels critical..verbose; facilities are a one-line table; sinks are the `log` command, `logview`, `logwin` and a batched `/nova.log`; programs write through services v4 / `syslog` | `docs/LOGGING.md`, `rust/nova-kernel/src/klog.rs` |
+| Logging | one kernel log: structured entries {ms, facility, level, text} in a 128 KiB RAM ring; levels critical..verbose; facilities are a one-line table; sinks are the `log` command, `logview`, `logwin` and a batched `/nova.log`; programs write through services v4 / `syslog` | `docs/LOGGING.md`, `kernel/src/klog.rs` |
 | Verification rule | run on the real VM and check exit codes, not greps; host tests with fake console/disk/screen are the regression oracle; agents never touch the VM | `docs/TESTING.md` |
 
 ## 2. Idea backlog
@@ -86,7 +86,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 ### Known issues
 | Issue | Notes |
 |---|---|
-| Realms: the AI does not research upgrades in the window the old C test (`test_sim.c` ~line 268) expected; the Rust port reproduces the behaviour and pins the same value (`rust/realms-core/tests/sim.rs`) | from the tech-tree commit e8f3d0f; decide whether to tune the AI or the test |
+| Realms: the AI does not research upgrades in the window the old C test (`test_sim.c` ~line 268) expected; the Rust port reproduces the behaviour and pins the same value (`games/realms/core/tests/sim.rs`) | from the tech-tree commit e8f3d0f; decide whether to tune the AI or the test |
 
 ### Resolved issues worth remembering
 | Issue | Fix |

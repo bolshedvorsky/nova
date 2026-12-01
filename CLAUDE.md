@@ -15,7 +15,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
    Push `main` to `origin` (github.com/bolshedvorsky/nova) after tested commits.
 4. **Verify on the real VM**, not only on the host. Check exit codes, not greps (`make test; echo $?`).
 5. **Original work**: no third-party code in the tree (no third-party crates either). Doom (doomgeneric + Freedoom) is fetched by
-   `scripts/fetch-doom.sh` into gitignored `third_party/` and `assets/`.
+   `ports/doom/fetch.sh` into gitignored `ports/doom/doomgeneric/` and `ports/doom/assets/`.
 6. **README stays short** (overview + links); details live in `docs/` (USING, PROGRAMMING, GAMES, DEVELOPMENT, ARCHITECTURE, DIRECTIONS, RUST, IDEAS, TESTING, HISTORY). Do not paste long sections into README.md; add or extend a doc and link it from the README table.
 7. **Keep docs alive**: update `docs/DIRECTIONS.md` status table, `docs/IDEAS.md` and the diagrams in
    `docs/ARCHITECTURE.md` when the design changes; at major milestones run `scripts/tour.sh` and add the screenshots to
@@ -23,7 +23,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
 
 ## Build, test, run
 - Rust: `. "$HOME/.cargo/env"` first when running cargo by hand (the Makefile does it). Target `aarch64-unknown-uefi` is installed.
-- `make` builds the Rust kernel and all programs (`rust/`); `make everything` also libc, Doom (after `scripts/fetch-doom.sh`) and Quine.
+- `make` builds the Rust kernel and all programs (cargo workspace at the repo root); `make everything` also libc, Doom (after `ports/doom/fetch.sh`) and Quine.
 - `make test` runs the Rust host tests (`RUST_TEST_THREADS=1`: the kernel crate's globals are single-threaded), the libc host
   tests against the host libc + object checks, and the Quine tests. It must exit 0.
 - `./scripts/make-disk.sh` updates the OS (`nova-kernel.efi` as `EFI/BOOT/BOOTAA64.EFI`) and `/apps` on the persistent disk (user
@@ -41,9 +41,9 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
 - The C compiler may turn loops into self-calls (`sqrt`, `memcpy`): `tests/check_libc_obj.sh` forbids unintended
   recursion in libc objects (whitelist: `fm`, `strftime`, `strptime`, `intro`).
 - **UEFI directory handles keep their read position**; restart with a fresh `Open` or `SetPosition(0)`. Host fakes
-  must model this (`rust/nova-kernel/src/store/tests.rs`).
-- The golden files in `tests/cases` and the hash files (`rust/nova-clients/tests/reference/c_hashes.txt`,
-  `rust/nova-kernel/tests/reference/c_frames.txt`, hashes inside the realms/winmine tests) are the oracle; they were made by C
+  must model this (`kernel/src/store/tests.rs`).
+- The golden files in `tests/cases` and the hash files (`libs/nova-clients/tests/reference/c_hashes.txt`,
+  `kernel/tests/reference/c_frames.txt`, hashes inside the realms/winmine tests) are the oracle; they were made by C
   programs that are deleted, so a change to them needs a justification.
 - `libs/libc/include/nova/{services,gui}.h` define the protocol for C; `nova-sys` and the kernel are tested against them.
 - zsh does not word-split unquoted variables: use bash scripts or `make`.
@@ -65,20 +65,21 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
 ## Logging
 Nova has a kernel log (details: `docs/LOGGING.md`). In kernel code: `klog_info!(Fac::Disk, "loaded {} files", n)` (also
 `klog_crit/err/warn/debug/verb!`); filtered levels cost one table lookup. New facility = one line in the `facilities!` table in
-`rust/nova-kernel/src/klog.rs`. Rust programs: `nova_rt::log`; C programs: `#include <nova/log.h>`, `NLOG_ERROR(...)` or
+`kernel/src/klog.rs`. Rust programs: `nova_rt::log`; C programs: `#include <nova/log.h>`, `NLOG_ERROR(...)` or
 `syslog(3)`; log milestones and errors in new apps. Never call the firmware or the file system on a path that can run in a
 firmware callback.
 Read logs from the VM: `log -n 40` at the prompt (`VBoxManage controlvm Nova keyboardputstring "log -n 40"`, Enter =
 `keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/nova.log` from the disk image.
-Host tests: `rust/nova-kernel/tests/log.rs` (`tests/cases/log.expected`), `rust/nova-kernel/src/gui/tests.rs` (`gui_log`),
-`rust/logview-core/tests`, `tests/host_libclog.c` (libc side).
+Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/tests.rs` (`gui_log`),
+`apps/logview/core/tests`, `tests/host_libclog.c` (libc side).
 
 ## Repository map
-`rust/` the cargo workspace: `nova-kernel` (boot, console, shell/DOS, store, disk, display, services, GUI service, klog),
-`nova-{sys,rt,fs,tui,gui,clients,game}` libraries, `*-core` program logic, `apps/<name>` one crate per program (nc, edit/nano,
-cc/run, logview, probe, gopmodes, hello, systest, progman, clock, calc, terminal, logwin, realms, winmine); `libs/libc` the C
-library (+ `nova/*.h` protocol headers) for Doom; `ports/doom`; `quine/` the Quine compiler (C, own Makefile); `examples/c`
-MiniC/Quine demo sources; `tests/` golden files in `tests/cases` and the libc host tests; `scripts/` disk/VM helpers; `docs/` all
+The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
+disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game}` + `diag-core`, and
+`libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano, cc/run,
+logview, probe, gopmodes, hello, systest, progman, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
+`games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/quine/` the
+Quine compiler (C, own Makefile, demo source in `demo/`); `tests/` golden files in `tests/cases` and the libc host tests; `scripts/` disk/VM helpers; `docs/` all
 documentation.
 
 ## Releases

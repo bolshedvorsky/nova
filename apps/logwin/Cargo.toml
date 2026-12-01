@@ -1,0 +1,10 @@
+[package]
+name = "logwin"
+version = "0.1.0"
+edition = "2021"
+description = "Log Console window in Rust: a client of the GUI service (logwin.efi)"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-gui = { path = "../../libs/nova-gui" }
+nova-clients = { path = "../../libs/nova-clients" }

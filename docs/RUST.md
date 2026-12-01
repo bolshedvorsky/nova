@@ -1,6 +1,6 @@
 # Rewriting Nova in Rust: plan
 
-Status: **DONE: phase 6 (the swap) is complete.** The Rust kernel (`rust/nova-kernel`) is the boot kernel and every program in
+Status: **DONE: phase 6 (the swap) is complete.** The Rust kernel (`kernel`) is the boot kernel and every program in
 `/apps` is Rust except Doom and the Quine programs. The C kernel, shell, store, GUI service, apps, games, test programs and their
 host harnesses are deleted (details in "Phase 6: the swap" below); the last all-C state is the `v1` GitHub release.
 Everything was verified on the owner's VM before the swap (verification logs at the end of this file). The history of the
@@ -64,7 +64,7 @@ check it took the final name and the C source was deleted.
   (the C library and POSIX layer, with its host tests `tests/host_libc.c`, `check_libc_obj.sh`); the Rust OS runs it unchanged.
   `libs/libc/include/nova/{services,gui,log,pointer,uefi}.h` are also the C definition of the services protocol that
   `nova-sys` is checked against by tests (`nova-sys/tests/services_h.rs`, `nova-gui/tests/abi.rs`, `nova-kernel` services tests).
-- **Quine** (`quine/`): our own self-hosting C compiler. It stays in C on purpose: it compiles itself (a byte-identical
+- **Quine** (`tools/quine/`): our own self-hosting C compiler. It stays in C on purpose: it compiles itself (a byte-identical
   fixed point), and that property is its test. Rust programs and Quine-compiled programs run side by side.
 - **Windows-ABI stack probe stub** and a few lines of assembly (coroutine switch, setjmp layout) stay as `global_asm!`.
 
@@ -77,15 +77,15 @@ check it took the final name and the C source was deleted.
   source until C is gone (`nova-sys` is checked against `services.h` by a test).
 
 ## Done: what step 1 proved
-`rust/nova-sys` (own UEFI + services bindings), `rust/nova-rt` (entry macro `nova_main!`, pool allocator, `print!`, panic handler
-that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `rust/apps/hello` (20 KB `.efi`).
+`libs/nova-sys` (own UEFI + services bindings), `libs/nova-rt` (entry macro `nova_main!`, pool allocator, `print!`, panic handler
+that returns to the shell with status 101, argv parsing, `services()`, `cwd()`, `ms()`), `apps/hello` (20 KB `.efi`).
 Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 
 ## Done: phase 3A (editors, log viewer, console polish; built and host-tested, waiting for the VM check)
 - `edit-core` + `apps/edit` (`edit.efi` blue keys, `nano.efi` nano keys, two tiny mains around one core): port of `apps/edit`:
   undo/redo operation log with merging, cut/paste buffer, search/replace, go to line, read file, save / save as with the overwrite
   question, help, status messages, new file created only by its first save, 256 KB limit, Windows-style paths, case-insensitive
-  names. The viewport follows `Console::size()` (the C editor stopped at 200 columns). Host tests (`rust/edit-core/tests`) replay
+  names. The viewport follows `Console::size()` (the C editor stopped at 200 columns). Host tests (`apps/edit/core/tests`) replay
   all scripted C sessions on real temp dirs and compare with `edit.expected`, `edit_posix.expected`, `edit_case.expected`
   **byte for byte** (no differences), plus 14 behaviour tests (1920x1200 grid, line numbers, find wrap, replace, undo limits,
   size limit, text-console fallback...).
@@ -115,7 +115,7 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 - `nova-fs`: the traits that let one program run on firmware files and on a Mac temp directory.
 - `nova-rt::fs`: `UefiFs` (Simple File System: fresh handle per listing, `\` paths on the wire, create/truncate/delete/rename/mkdir,
   `disk_rescan` after changes) and `UefiSpawn` (`spawn`, `run_command` of the services protocol, PATH lookup).
-- `nc`: port of `apps/nc`. Host tests (`rust/nc-core/tests`) replay all 15 scripted C sessions on real temp directories and
+- `nc`: port of `apps/nc`. Host tests (`apps/nc/core/tests`) replay all 15 scripted C sessions on real temp directories and
   compare them with `tests/cases/nc.expected` and `nc_case.expected` **byte for byte** at the same 100x30 screen, plus 20 more
   scenarios (grid sizes, tree copy/move, `..`, 512 cap, big files, editor round trip, text fallback...).
 - Unsafe code is confined to `nova-sys`, `nova-rt` (`fs`, startup) and `nova-tui::uefi`.
@@ -133,13 +133,13 @@ Screenshot: `docs/screenshots/v0.5.64-13-rust-hello.png`.
 
 ## Done: phase 3C, the GUI client library and the desktop clients (waiting for the VM check)
 Crates: `nova-sys::gui` (the `NovaGui` table, events, surfaces and the services v4 log record, exact C layout, checked against
-`gui.h`/`services.h` by `rust/nova-gui/tests/abi.rs`), `nova-gui` (traits `Gui`, `Host`, `LogSource`; `Event` enum; `Surface`
+`gui.h`/`services.h` by `libs/nova-gui/tests/abi.rs`), `nova-gui` (traits `Gui`, `Host`, `LogSource`; `Event` enum; `Surface`
 trait with the clipped primitives and the 5x7 text of `gfx.c`, font shared from `nova-tui`; `Look`: bevels, buttons, sunken
 fields, frames, system/min/max gadgets, the 12 program icons, the pointer; `UefiGui`/`UefiHost`/`UefiLog` backends where all
 `unsafe` lives; `FakeGui`/`FakeHost`/`FakeLog` with real pixel buffers for host tests), `nova-clients` (the five clients as
 libraries generic over those traits, shared `Client` trait and run loop) and one thin program crate each:
 `clock.efi`, `calc.efi`, `terminal.efi`, `logwin.efi`, `progman.efi` (19-66 KB).
-- **Oracle**: `rust/nova-clients/tests/reference/` builds the C clients (`apps/*.c`, `src/gui/gfx.c`) with the host compiler for
+- **Oracle**: `libs/nova-clients/tests/reference/` builds the C clients (`apps/*.c`, `src/gui/gfx.c`) with the host compiler for
   fixed states and prints FNV-1a hashes of their surfaces (`gen.sh` -> `c_hashes.txt`, committed). The Rust tests render the same
   states and require **identical hashes**: 6 clock faces, 7 calculator states, 12 Program Manager desktops (menus, dialogs, tile,
   clicks), 7 terminal states (editing, scrollback, wrap, resize), 7 log console states. All match bit for bit.
@@ -199,7 +199,7 @@ Details and differences: [GAMES.md](GAMES.md); VM checklist in [TESTING.md](TEST
 `winmine.efi` (51 KB). Swap rule as always: after the VM check the C games are deleted and the `r` prefix dropped.
 Update: `realms-core` was brought back to exact parity with the C Realms tech-tree update (e8f3d0f): see GAMES.md (18 frame
 hashes, 6 full AI games and the new scenarios all identical to the C game).
-Known limits: `make everything` needs the Doom assets (`scripts/fetch-doom.sh`); the games are full-screen programs, not
+Known limits: `make everything` needs the Doom assets (`ports/doom/fetch.sh`); the games are full-screen programs, not
 GUI clients yet (the `Platform` traits make that one new implementation).
 
 ## What the owner needed to do (done)
@@ -247,7 +247,7 @@ Still to verify on the Rust kernel: both games from the desktop (C and Rust vers
 ## Phase 6: the swap (DONE)
 - **Names**: the Rust programs lost the `r` prefix: `nc`, `edit`, `nano`, `cc`, `run`, `probe`, `gopmodes`, `hello` (replaces the C
   example), `systest` (the Rust conformance self-test; it replaces `posixtest`/`libctest`, which tested the C library), `clock`,
-  `calc`, `terminal`, `progman`, `logview`, `logwin`, `realms`, `winmine`. Crates and directories follow (`rust/apps/<name>`,
+  `calc`, `terminal`, `progman`, `logview`, `logwin`, `realms`, `winmine`. Crates and directories follow (`apps/<name>`,
   `rust/{nc,edit,logview,cc,diag,systest}-core`; `realms-core`, `winmine-core` were already named so).
 - **Boot**: `make` builds `nova-kernel.efi`; `scripts/make-disk.sh` installs it as `EFI/BOOT/BOOTAA64.EFI` (no `KERNEL=` option any
   more), removes a stale `EFI/BOOT/NOVAC.EFI`, and deletes the known stale programs from `/apps` (the old `r*.efi` names,
@@ -258,13 +258,13 @@ Still to verify on the Rust kernel: both games from the desktop (C and Rust vers
   `tests/run_*_tests.sh`, `tests/hostinc`, `tests/hostver`, `tests/autocmd.inc`) and their Makefile targets. About 17,000 lines of
   C in the first swap commit plus the generators below.
 - **Oracle generators**: the Rust tests compare against C-made expectations. The golden files `tests/cases/*` and the hash files
-  (`rust/nova-clients/tests/reference/c_hashes.txt`, `rust/nova-kernel/tests/reference/c_frames.txt`, and the hashes written into
-  `rust/{realms,winmine}-core/tests/*.rs`) stay and are the oracle now. The C programs that produced them
-  (`rust/*/tests/oracle/*.c`, `rust/nova-clients/tests/reference/ref_*.c` + `gen.sh`, `rust/nova-kernel/tests/reference/gen_frames.sh`)
+  (`libs/nova-clients/tests/reference/c_hashes.txt`, `kernel/tests/reference/c_frames.txt`, and the hashes written into
+  `games/{realms,winmine}/core/tests/*.rs`) stay and are the oracle now. The C programs that produced them
+  (`rust/*/tests/oracle/*.c`, `libs/nova-clients/tests/reference/ref_*.c` + `gen.sh`, `kernel/tests/reference/gen_frames.sh`)
   compiled the deleted C sources and can no longer run; they were removed and live in git history (before the swap commit) and
   in the `v1` release sources.
-- **Stays C, on purpose**: `libs/libc` (+ its host tests; Doom is built against it), `ports/doom`, `quine/` (self-hosting C
-  compiler, its own Makefile), `examples/c/*.c` (MiniC/Quine demo sources copied to the disk root), `tools/mouse.c` (legacy, unused).
+- **Stays C, on purpose**: `libs/libc` (+ its host tests; Doom is built against it), `ports/doom`, `tools/quine/` (self-hosting C
+  compiler, its own Makefile), `tools/quine/demo/qdemo.c` (demo source copied to the disk root).
 - **Makefile**: `make` = Rust kernel + programs; `make everything` = also libc, Doom (when fetched) and Quine; `make rust` is an
   alias; `make test` = Rust host tests (`RUST_TEST_THREADS=1`) + libc host tests + Quine tests. No C-kernel build is left.
 - Tests before/after: `make test` ran the C host harnesses plus 291 Rust tests; after the swap the same 291 Rust tests plus libc

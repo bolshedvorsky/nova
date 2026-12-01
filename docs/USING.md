@@ -36,7 +36,7 @@ This also lets you script the VM:
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 
 ## nc - Nova Commander
-A separate Rust program (`/apps/nc.efi`, sources `rust/apps/nc` and `rust/nc-core`; type `nc` or `nc <directory>`). It draws on the
+A separate Rust program (`/apps/nc.efi`, sources `apps/nc` and `apps/nc/core`; type `nc` or `nc <directory>`). It draws on the
 software console (the whole screen at any resolution), copies, moves, renames, makes and deletes through the firmware file
 protocol (whole directory trees; never a directory into itself, never overwriting; a move is a rename or, if the volume refuses, copy + delete), and starts the editor and programs
 through the services protocol. Names are case-insensitive like the FAT volume. Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c`, `.efi` or `.bat` file / views any other file),
@@ -47,7 +47,7 @@ Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
 
 ## Text editors
 Two full-screen editors are **separate programs in `/apps`** (`edit.efi`, `nano.efi`, found by the shell's PATH lookup, so
-`nano file.txt` just works; the sources are `rust/apps/edit` and `rust/edit-core`). They are the same code (buffer, undo history, search, clipboard) with
+`nano file.txt` just works; the sources are `apps/edit` and `apps/edit/core`). They are the same code (buffer, undo history, search, clipboard) with
 a different default key style, and read and write files through the firmware file protocol (`nova-rt`):
 a new file is created by its first save (one that is never saved leaves nothing behind), `^O` saves under another name, `^R`
 inserts a file. The screen and keyboard come from `nova-tui` (the software console).
@@ -68,7 +68,7 @@ to a client program. `gui` starts a desktop session (needs a graphics output; mo
 **Program Manager** (`/apps/progman.efi`), the first client; the command returns to the prompt when Program Manager exits
 (File > Exit Nova). Program Manager's group windows (Main, Accessories, Games, Applications) hold program icons; **Clock**
 (`/apps/clock.efi`), **Calculator** (`/apps/calc.efi`) and **Terminal** (`/apps/terminal.efi`) are separate programs that open as
-ordinary windows next to each other. Client programs only work inside a session (`apps/clock` from the prompt says so). All of them are Rust programs (`rust/apps/*`, `rust/nova-clients`).
+ordinary windows next to each other. Client programs only work inside a session (`apps/clock` from the prompt says so). All of them are Rust programs (`apps/*`, `libs/nova-clients`).
 
     Mouse     click selects, double click launches an icon / restores a minimised group, drag title bars,
               [v] [^] buttons minimise / maximise, double click a title bar to maximise, click the box at the left of a

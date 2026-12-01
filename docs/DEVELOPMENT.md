@@ -11,31 +11,30 @@ files do not change.
 ## Build and test
     brew install lld          # one-time (needs llvm too, for libc/Doom/Quine); Rust: rustup, then `rustup target add aarch64-unknown-uefi`
     make                      # Rust kernel + all programs (cargo, `. "$HOME/.cargo/env"` is sourced by the Makefile)
-    make everything           # also libc, Doom (after scripts/fetch-doom.sh) and Quine
+    make everything           # also libc, Doom (after ports/doom/fetch.sh) and Quine
     make run                  # build, update disk/nova.vdi (keeps your files), create the VM "Nova", boot it
     make test                 # Rust host tests (RUST_TEST_THREADS=1) + libc host tests + Quine tests; must exit 0
 `make rust` is an alias of `make`; `make test-rust`, `make test-libc`, `make test-quine` run one group. Testing on the VM: [TESTING.md](TESTING.md).
 
 ## Source layout
 
-    rust/                  cargo workspace (target aarch64-unknown-uefi, no third-party crates), see RUST.md
-      nova-kernel/         the kernel: boot, console, shell + DOS layer (dos/), command registry, RAM store + disk mirror (store/, disk),
+    Cargo.toml             cargo workspace at the root (target aarch64-unknown-uefi, no third-party crates), see RUST.md
+    kernel/                the kernel (nova-kernel): boot, console, shell + DOS layer (dos/), command registry, RAM store + disk mirror,
                            display (mode), services protocol, GUI service (gui/: window manager, coroutine tasks), klog, USB tablet
-      nova-sys/ nova-rt/   UEFI + services bindings; runtime for programs (entry, allocator, print!, files, spawn, log)
-      nova-fs/ nova-tui/   file traits; the software text console
-      nova-gui/ nova-clients/ nova-game/   GUI client library; the desktop clients as libraries; game platform
-      *-core/              program logic generic over the traits above (nc, edit, cc, logview, diag, systest, realms, winmine)
-      apps/<name>/         one thin crate per program: nc edit nano cc run logview probe gopmodes hello systest
-                           progman clock calc terminal logwin realms winmine -> /apps/<name>.efi
+    libs/nova-sys, nova-rt     UEFI + services bindings; runtime for programs (entry, allocator, print!, files, spawn, log)
+    libs/nova-fs, nova-tui     file traits; the software text console
+    libs/nova-gui, nova-clients, nova-game   GUI client library; the desktop clients as libraries; game platform
     libs/libc/             the C library + POSIX layer, used by Doom; include/nova/*.h is also the C definition of the services protocol
-    ports/doom/            the Doom port (doomgeneric fetched by scripts/fetch-doom.sh into the gitignored third_party/)
-    quine/                 the self-hosting C compiler (own Makefile, own tests)
-    examples/c/            MiniC / Quine demo sources copied to the disk root
+    apps/<name>/           one thin crate per program: nc edit nano cc run logview probe gopmodes hello systest
+                           progman clock calc terminal logwin -> /apps/<name>.efi; program logic in apps/<name>/core
+    games/<name>/          realms, winmine (same layout, with core/)
+    ports/doom/            the Doom port; fetch.sh downloads doomgeneric/ and assets/ (both gitignored)
+    tools/quine/           the self-hosting C compiler (own Makefile, own tests; to be deprecated)
     tests/                 golden files (tests/cases, used by the Rust tests) and the libc host tests
     scripts/               VirtualBox disk + VM helpers
 
-**Adding a program**: a crate under `rust/apps/<name>` (copy `hello`), logic in a `<name>-core` crate if it should be host-tested,
-add both to `members` in `rust/Cargo.toml`. **Adding a shell command**: register it in a module of `nova-kernel` (see `builtins.rs`;
+**Adding a program**: a crate under `apps/<name>` (copy `hello`), logic in a `<name>-core` crate if it should be host-tested,
+add both to `members` in `Cargo.toml`. **Adding a shell command**: register it in a module of `nova-kernel` (see `builtins.rs`;
 `help` and `mods` pick it up). Typing the name of a `.bat` file runs it, and typing the name of a `.c` file runs
 `/apps/run.efi` on it (the shell finds `run` through its PATH lookup), so MiniC programs and batch files are user-level
 extensions that need no rebuild.

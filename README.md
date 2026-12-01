@@ -15,7 +15,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 [releases page](https://github.com/bolshedvorsky/nova/releases) (`v1` = the last all-C state).
 
 ## What is in it
-- **Kernel and shell** (Rust, `rust/nova-kernel`): UEFI application with a command registry, pipes, redirection, batch files,
+- **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
 - **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, MiniC (`cc`, `run`), Nova Realms
   (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom and Quine (`apps/q`), our self-hosting C

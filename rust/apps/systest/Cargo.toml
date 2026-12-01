@@ -1,9 +1,0 @@
-[package]
-name = "systest"
-version = "0.1.0"
-edition = "2021"
-description = "Conformance self-test of the Rust runtime on Nova (systest.efi)"
-
-[dependencies]
-nova-rt = { path = "../../nova-rt" }
-systest-core = { path = "../../systest-core" }

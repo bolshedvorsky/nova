@@ -39,9 +39,9 @@ else
   echo "creating a new disk"
 fi
 mkdir -p "$MNT/EFI/BOOT"
-# The boot kernel is the Rust kernel (rust/nova-kernel, `make`). The all-C kernel is gone: its last build is the `v1` GitHub
+# The boot kernel is the Rust kernel (kernel/, `make`). The all-C kernel is gone: its last build is the `v1` GitHub
 # release. A NOVAC.EFI left on the disk by the transition builds is removed.
-RUST_OUT=rust/target/aarch64-unknown-uefi/release
+RUST_OUT=target/aarch64-unknown-uefi/release
 [ -f "$RUST_OUT/nova-kernel.efi" ] || { echo "error: $RUST_OUT/nova-kernel.efi missing: run 'make' first" >&2; exit 1; }
 cp "$RUST_OUT/nova-kernel.efi" "$MNT/EFI/BOOT/BOOTAA64.EFI"
 rm -f "$MNT/EFI/BOOT/NOVAC.EFI"
@@ -53,16 +53,16 @@ for n in rnc redit rnano rcc rrun rprobe rgopmodes rhello rsystest rclock rcalc 
   rm -f "$MNT/apps/$n.efi"
 done
 for e in "$RUST_OUT"/*.efi; do [ -f "$e" ] && [ "$(basename "$e")" != nova-kernel.efi ] && cp "$e" "$MNT/apps/"; done
-# Doom (optional: scripts/fetch-doom.sh, then make everything / make doom): the program goes to /apps, its game data to the disk root
+# Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
 # Quine: programs compiled by Quine on Nova, and the compiler sources (make quine)
 # Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
-for c in examples/c/*.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
-if [ -d quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R quine/src "$MNT/quine/src"; fi
+for c in tools/quine/demo/qdemo.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
+if [ -d tools/quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R tools/quine/src "$MNT/quine/src"; fi
 mkdir -p "$MNT/apps/q"          # own folder: the samples share names (hello, ...) with the C-library examples
 for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
-if [ -f assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
-  cp assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
+if [ -f ports/doom/assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
+  cp ports/doom/assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi
 # `make run` should land on the desktop: add startup=gui to nova.ini unless the owner already set a startup= line
 # (an empty value or `none` turns it off; the kernel runs the command after boot, the prompt follows when it ends)

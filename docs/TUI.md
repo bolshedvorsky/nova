@@ -1,7 +1,7 @@
 # nova-tui: the software text console
 
 The firmware text console only covers about 1280x800 pixels of a bigger framebuffer, so text programs on a 1920x1200 screen
-left a black border (the file manager bug). `nova-tui` (Rust, `rust/nova-tui`) draws the character grid itself on the
+left a black border (the file manager bug). `nova-tui` (Rust, `libs/nova-tui`) draws the character grid itself on the
 Graphics Output Protocol framebuffer and therefore uses the whole screen at any resolution.
 
 ## Grid

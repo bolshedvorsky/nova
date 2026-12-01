@@ -2,7 +2,7 @@
 
 ## 1. Build and boot
     cd ~/Repositories/os
-    scripts/fetch-doom.sh        # once: Doom engine source + Freedoom data (not stored in git)
+    ports/doom/fetch.sh        # once: Doom engine source + Freedoom data (not stored in git)
     make everything              # the Rust kernel and programs, the C library, Doom, the Quine compiler
     make run                     # builds the disk image (keeps your saved files) and starts the "Nova" VM
 
@@ -121,7 +121,7 @@ RAM store and disk (phase 5B; then at the prompt):
 16. nova.ini: with `nova.ini` edited behind the kernel's back by `mode` (display agent) the next rescan reloads it; `type nova.ini` shows the new line.
 10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
 ## Rust games (`realms`, `winmine`) on the VM
-Install with `./scripts/make-disk.sh` (it copies every `rust/target/.../*.efi` to `/apps`). Run from the shell prompt AND from
+Install with `./scripts/make-disk.sh` (it copies every `target/.../*.efi` to `/apps`). Run from the shell prompt AND from
 the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 and once after `mode 1920x1200`.
 1. `realms`: the title screen appears centred and scaled (2x / 3x), cursor visible. Move the mouse: **the arrow follows the
    pointer exactly** (this is the services `pointer` path; if it only works with arrows/keys, say so). Left click on map buttons,
@@ -142,7 +142,7 @@ the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 
 8. Keyboard play: arrows move a dotted cursor, Space/Enter reveal (chord on a number), F flag, M question mark, C chord, F2 new game.
 ## Rust desktop clients (`progman`, `clock`, `calc`, `terminal`, `logwin`) on the VM
 Host tests (`make test`) draw every client into memory and compare the pixels with the hashes of the former C clients
-(`rust/nova-clients/tests/reference/c_hashes.txt`), replay the C scenarios (menus, ini, terminal session) and drive
+(`libs/nova-clients/tests/reference/c_hashes.txt`), replay the C scenarios (menus, ini, terminal session) and drive
 each client with keys and mouse on a fake GUI service. What only the VM can show: the real service, the mouse, the RTC, the
 firmware file protocol. `scripts/make-disk.sh` copies the programs to `/apps` (power the VM off first).
 1. `gui` starts the desktop. In Program Manager run `Run...` (File menu) and type `@clock`, then `@calc`, `@terminal`,
@@ -229,7 +229,7 @@ See the status table in [DIRECTIONS.md](DIRECTIONS.md).
 `scripts/vmmouse.py move|click|dclick|drag|wheel ...` sends absolute mouse events straight into the running VM through VirtualBox's own API, in guest pixels (1920x1200 by default). It needs the USB tablet that `scripts/run-vbox.sh` configures. Example: `python3 scripts/vmmouse.py dclick 1087 240` opens the Clock icon. Your Mac cursor stays yours.
 
 ### Rust kernel: DOS layer (phase 5A)
-Host: `cargo test -p nova-kernel` runs `rust/nova-kernel/tests/dos.rs`: the C shell's golden script
+Host: `cargo test -p nova-kernel` runs `kernel/tests/dos.rs`: the C shell's golden script
 (`tests/cases/dos.in` -> `dos.expected`) byte for byte on `MemFs` and on the RAM store, `host_dos.c`'s services checks,
 pipes into native programs, `%ERRORLEVEL%`, PATH order, batch flow, `startup=`, `help`/`mods`.
 On the VM (then at the prompt):

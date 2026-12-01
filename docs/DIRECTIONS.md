@@ -39,7 +39,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | Layer | Today | Target |
 |---|---|---|
 | Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
-| Kernel (`rust/nova-kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol v4, display/mode, USB tablet | + threads, more services |
+| Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol v4, display/mode, USB tablet | + threads, more services |
 | File store (`nova-kernel::store`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
 | Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
@@ -97,7 +97,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
-The service (`rust/nova-kernel/src/gui`: `wm.rs`, `task.rs`, `service.rs`) is part of the kernel; clients are separate EFI programs that find it as `NovaServices.gui`
+The service (`kernel/src/gui`: `wm.rs`, `task.rs`, `service.rs`) is part of the kernel; clients are separate EFI programs that find it as `NovaServices.gui`
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the

@@ -1,0 +1,22 @@
+[package]
+name = "cc"
+version = "0.1.0"
+edition = "2021"
+description = "MiniC compiler (cc.efi) and runner (run.efi) in Rust: two tiny mains around cc-core"
+
+[lib]
+name = "cc_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cc"
+path = "src/bin/cc.rs"
+
+[[bin]]
+name = "run"
+path = "src/bin/run.rs"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-tui = { path = "../../libs/nova-tui" }
+cc-core = { path = "core" }

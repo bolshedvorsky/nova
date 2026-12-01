@@ -1,13 +1,13 @@
 # The Rust kernel (`nova-kernel`)
 
-The kernel of Nova since phase 6 of [RUST.md](RUST.md): `rust/nova-kernel` builds `nova-kernel.efi`, which
+The kernel of Nova since phase 6 of [RUST.md](RUST.md): `kernel` builds `nova-kernel.efi`, which
 `scripts/make-disk.sh` installs as `EFI/BOOT/BOOTAA64.EFI`. It boots, publishes the services protocol, runs programs, has the
 DOS-flavoured shell, the RAM store mirrored to the disk, the display/mode code, the GUI service and the USB tablet. The module
 map below was the contract the phase 5 agents filled in; "C kernel" in this page means the former all-C kernel (release `v1`),
 which these modules replaced and which is deleted. Boot it with `make run` (see [TESTING.md](TESTING.md)).
 
 ## Crate layout
-`rust/nova-kernel` is a **library** (`nova_kernel`, `src/lib.rs`: every module, testable with `cargo test -p nova-kernel`
+`kernel` is a **library** (`nova_kernel`, `src/lib.rs`: every module, testable with `cargo test -p nova-kernel`
 on the Mac) plus the **binary** `nova-kernel` (`src/main.rs`: only the UEFI entry, an empty `main` on the host).
 Code that touches the firmware is `#[cfg(target_os = "uefi")]`; everything else is plain `core`/`alloc`. No third-party
 crates; `unsafe` only at firmware calls, each with a safety comment. Dependencies: `nova-fs` (paths, the `Fs` trait),

@@ -1,10 +1,10 @@
 build/
 disk/
 .DS_Store
-third_party/
-assets/
+ports/doom/doomgeneric/
+ports/doom/assets/
 # Claude Code: shared project config (.claude/settings.json, agents, commands, skills) IS tracked;
 # agent worktrees are full repo copies and settings.local.json is per-user.
 .claude/worktrees/
 .claude/settings.local.json
-rust/target/
+target/

@@ -1,0 +1,13 @@
+[package]
+name = "edit-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nova text editors (edit and nano key styles) in one core, generic over the file system and the screen; the edit/nano programs and the host tests use it"
+
+[dependencies]
+nova-fs = { path = "../../../libs/nova-fs" }
+nova-tui = { path = "../../../libs/nova-tui" }
+
+[dev-dependencies]
+nova-fs = { path = "../../../libs/nova-fs", features = ["std"] }
+nova-tui = { path = "../../../libs/nova-tui", features = ["std"] }

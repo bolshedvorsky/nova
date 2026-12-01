@@ -23,7 +23,7 @@ pointer), `gui` (desktop session, clients, windows), `posix` (services protocol)
 An entry is kept when its level is at or below its facility's threshold (own setting, else the default; default `info`).
 
 ## The ring buffer
-`rust/nova-kernel/src/klog.rs`: 1024 slots of 128 bytes (128 KiB), oldest overwritten. Counters: entries written, entries lost
+`kernel/src/klog.rs`: 1024 slots of 128 bytes (128 KiB), oldest overwritten. Counters: entries written, entries lost
 (overwritten, or refused because a firmware callback interrupted a writer). Logging never allocates and never calls the
 firmware, so it works from early boot and from the USB tablet transfer callback (raised TPL). The first
 `klog::init` call is the first line of the kernel's entry; time zero is that moment.
@@ -91,9 +91,9 @@ syslog mapping: EMERG/ALERT/CRIT -> critical, ERR -> error, WARNING -> warning, 
 klog_info!(Fac::Disk, "loaded {} files in {} ms", n, ms);   // klog_crit!/err!/warn!/info!/debug!/verb!
 ```
 When the level is filtered out nothing is formatted and the arguments are not evaluated. Code that runs in a firmware callback
-(the USB tablet transfer) must not flush to disk: `klog` has an atomic busy flag for that (see `rust/nova-kernel/src/klog.rs`).
+(the USB tablet transfer) must not flush to disk: `klog` has an atomic busy flag for that (see `kernel/src/klog.rs`).
 
-**Add a facility:** one line in the `facilities!` table in `rust/nova-kernel/src/klog.rs`; it gets
+**Add a facility:** one line in the `facilities!` table in `kernel/src/klog.rs`; it gets
 a constant, a threshold, a `nova.ini` key `log.name`, and shows up in the viewers.
 
 ## Reading logs from the VM (screenshot method)

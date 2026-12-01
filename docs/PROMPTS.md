@@ -85,3 +85,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 72 | Happy with state; asked to finish; stop the regression suite (future direction), focus on completing the Rust migration | regression-suite work kept on a branch; Rust kernel verified on the VM; phase 6 swap done (all-Rust) |
 | 73 | (merged into 72: finish the tasks) | - |
 | 74 | No commits or pushes during workdays Mon-Fri 08:30-18:30; accumulate changes in local stashes and commit in the evenings | rule in CLAUDE.md and agent memory; nothing committed during the window |
+| 75 | Review the codebase; remove dead C code and leftovers (Quine to be deprecated soon) | removed tools/mouse.c, stale tour.sh posixtest/libctest steps, dead Makefile examples rule; libc modules unused by Doom listed for decision |

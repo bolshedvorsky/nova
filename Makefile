@@ -1,8 +1,8 @@
-# Nova: a Rust kernel and Rust programs (rust/), plus the parts that stay C by design: libs/libc + Doom (ports/doom) and
-# Quine (quine/, the self-hosting C compiler). See docs/DEVELOPMENT.md.
+# Nova: a Rust kernel and Rust programs (kernel/, libs/, apps/, games/), plus the parts that stay C by design: libs/libc + Doom (ports/doom) and
+# Quine (tools/quine/, the self-hosting C compiler). See docs/DEVELOPMENT.md.
 #
 #   make              build the Rust kernel and all Rust programs (cargo, target aarch64-unknown-uefi)
-#   make everything   also libc, Doom (after scripts/fetch-doom.sh) and Quine
+#   make everything   also libc, Doom (after ports/doom/fetch.sh) and Quine
 #   make test         Rust host tests + libc host tests + Quine tests; must exit 0
 #   make disk / run   update disk/nova.vdi / boot it in VirtualBox
 CLANG ?= /opt/homebrew/opt/llvm/bin/clang
@@ -17,7 +17,7 @@ all: rust
 # Everything the Nova disk can hold: the Rust system, the C library, Doom (if fetched) and the Quine compiler.
 # Typical use:   make everything && make run
 everything: all libc quine
-	@if [ -d $(DG) ]; then $(MAKE) doom; else echo "doom: skipped (run scripts/fetch-doom.sh first)"; fi
+	@if [ -d $(DG) ]; then $(MAKE) doom; else echo "doom: skipped (run ports/doom/fetch.sh first)"; fi
 
 disk: all
 	./scripts/make-disk.sh
@@ -26,7 +26,7 @@ run: disk
 	./scripts/run-vbox.sh
 
 clean:
-	rm -rf $(BUILD) rust/target
+	rm -rf $(BUILD) target
 
 # ---- C library (libs/libc) --------------------------------------------------------------------------------------
 # A static archive for native programs: `make libc`. Programs provide `int main(int, char **)`; the library's crt0
@@ -51,9 +51,6 @@ $(BUILD)/libc/%.o: libs/libc/src/%.c $(LIBC_HDRS)
 $(LIBC): $(LIBC_OBJS)
 	@rm -f $@
 	$(LLVM_AR) rcs $@ $(LIBC_OBJS)
-
-$(BUILD)/examples/%.efi: $(BUILD)/examples/%.o $(LIBC)
-	$(LLD) $(LDFLAGS) /out:$@ $< $(LIBC)
 
 # Host unit tests: the library's pure parts (strings, printf, math, fd table + pipes, paths, directories, glob, getopt,
 # time conversion, environment, setjmp, ...) are compiled natively. tests/libc_rename.h gives every public name a nova_
@@ -85,8 +82,8 @@ $(BUILD)/hostlibc/host_libc: tests/host_libc.c tests/host_libc_posix.inc tests/l
 	bash tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
 	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
 
-# ---- Doom (optional): `scripts/fetch-doom.sh` once, then `make doom` -------------------------------------------
-DG        := third_party/doomgeneric/doomgeneric
+# ---- Doom (optional): `ports/doom/fetch.sh` once, then `make doom` -------------------------------------------
+DG        := ports/doom/doomgeneric/doomgeneric
 DOOM_SRCS := dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loop d_main d_mode d_net f_finale f_wipe g_game hu_lib hu_stuff info i_cdmus i_endoom i_joystick i_scale i_sound i_system i_timer memio m_argv m_bbox m_cheat m_config m_controls m_fixed m_menu m_misc m_random p_ceilng p_doors p_enemy p_floor p_inter p_lights p_map p_maputl p_mobj p_plats p_pspr p_saveg p_setup p_sight p_spec p_switch p_telept p_tick p_user r_bsp r_data r_draw r_main r_plane r_segs r_sky r_things sha1 sounds statdump st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc i_input i_video doomgeneric mus2mid
 DOOM_OBJS := $(addprefix $(BUILD)/doom/,$(addsuffix .o,$(DOOM_SRCS))) $(BUILD)/doom/doomgeneric_uefi.o
 RESDIR    := $(shell $(CLANG) -print-resource-dir 2>/dev/null)/include
@@ -105,24 +102,24 @@ $(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c $(LIBC_HDRS)
 $(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)
 	$(LLD) /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$@ $(DOOM_OBJS) $(LIBC)
 
-# ---- Quine: our self-hosting C compiler with a native Nova backend (quine/) ------------------------------------
+# ---- Quine: our self-hosting C compiler with a native Nova backend (tools/quine/) ------------------------------------
 # builds build/quine/qcc (host compiler: `qcc prog.c -o prog.efi`), sample programs hello/fib/... .efi, runs its tests
 .PHONY: quine test-quine
 quine:
-	$(MAKE) -C quine B=$(abspath $(BUILD))/quine all efi test
+	$(MAKE) -C tools/quine B=$(abspath $(BUILD))/quine all efi test
 test: test-quine
 test-quine:
-	$(MAKE) -C quine B=$(abspath $(BUILD))/quine all test
+	$(MAKE) -C tools/quine B=$(abspath $(BUILD))/quine all test
 
-# ---- Rust (docs/RUST.md): `make rust` builds the cargo workspace in rust/ for aarch64-unknown-uefi ----
+# ---- Rust (docs/RUST.md): `make rust` builds the cargo workspace at the repo root for aarch64-unknown-uefi ----
 # cargo is not on the default PATH: source ~/.cargo/env first. Skipped with a note when Rust is not installed.
-RUST_OUT := rust/target/aarch64-unknown-uefi/release
+RUST_OUT := target/aarch64-unknown-uefi/release
 .PHONY: rust
 rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	P=$$(grep -cE '^\| [0-9]+ \|' docs/PROMPTS.md); \
 	G=$$(git rev-parse --short HEAD 2>/dev/null || echo nogit); git diff --quiet 2>/dev/null || G="$$G+"; \
-	if command -v cargo >/dev/null 2>&1; then cd rust && NOVA_VERSION_BASE="$$(cat ../VERSION)" NOVA_PROMPTS=$$P NOVA_GIT="$$G" cargo build --release --target aarch64-unknown-uefi; \
+	if command -v cargo >/dev/null 2>&1; then NOVA_VERSION_BASE="$$(cat VERSION)" NOVA_PROMPTS=$$P NOVA_GIT="$$G" cargo build --release --target aarch64-unknown-uefi; \
 	else echo "rust: cargo not found, skipping (see docs/RUST.md)"; fi
 
 # Host tests of the Rust crates (run on the Mac, not on the UEFI target): the software console, the GUI library and clients, the file API and the
@@ -134,7 +131,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (cd rust && RUST_TEST_THREADS=1 cargo test -p nova-sys -p nova-fs -p nova-tui -p nc-core -p edit-core -p logview-core -p cc-core -p diag-core -p systest-core -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
+	  if (RUST_TEST_THREADS=1 cargo test -p nova-sys -p nova-fs -p nova-tui -p nc-core -p edit-core -p logview-core -p cc-core -p diag-core -p systest-core -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
 	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, nc, edit, logview, cc MiniC goldens, systest, nova-gui + desktop clients, nova-kernel (shell, store, disk, log, GUI service, services layout), Realms and Minesweeper; golden files and pixel hashes): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi
