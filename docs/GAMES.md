@@ -58,8 +58,7 @@ Minesweeper is a **desktop window** (`/apps/winmine.efi`, a client of the GUI se
 drawn with the standard `nova-gui::ui` widgets in the dark application style: a toolbar (New, Beginner, Intermediate, Expert, Best Times,
 Marks), red counters for mines left and seconds, a face button (normal, surprised, dead, cool), flat squares with flags, `?` marks and
 mines, and a status bar. The window resizes to the level: Beginner 9x9/10, Intermediate 16x16/40, Expert 30x16/99. Flags, optional `?`
-marks, chord (both buttons), first click always safe, best times in `winmine.ini` (disk root; a record asks for a name). The original
-full-screen Windows 3.1 rendition (`winmine-core::app` and `render`) is kept only as the pixel-hash oracle of the old tests.
+marks, chord (both buttons), first click always safe, best times in `winmine.ini` (disk root; a record asks for a name).
 
     make                      # target/aarch64-unknown-uefi/release/winmine.efi (installed to /apps by make disk)
     cargo test -p winmine-core # host tests (make test runs them): logic, fake-GUI sessions (clicks, keys, resize, best times, pixels)

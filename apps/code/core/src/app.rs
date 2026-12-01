@@ -64,6 +64,15 @@ pub struct CodeApp<F: Fs, R: Runner> {
     cur: usize,
     top: usize,
     hs: usize,
+    /// the other end of the selection (the cursor is one end); none = nothing selected
+    anchor: Option<usize>,
+    /// the left button is down in the text: moving extends the selection
+    drag: bool,
+    /// time and position of the last click in the text, for double clicks
+    last_click: (u32, usize),
+    /// lines the output panel is scrolled back from its end
+    out_up: usize,
+    clip_line: bool,
     mode: Mode,
     msg: String,
     busy: bool,
@@ -109,7 +118,7 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     /// An editor without a window (what the host tests start from).
     pub fn new(win: i32, fs: F, runner: R, name: &str, text: Vec<u8>) -> CodeApp<F, R> {
         CodeApp {
-            fs, runner, win, w: CW, h: CH, fname: clip(name, 259), doc: Doc::new(text), cur: 0, top: 0, hs: 0, mode: Mode::Edit,
+            fs, runner, win, w: CW, h: CH, fname: clip(name, 259), doc: Doc::new(text), cur: 0, top: 0, hs: 0, anchor: None, drag: false, last_click: (0, usize::MAX), out_up: 0, clip_line: false, mode: Mode::Edit,
             msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), panel: Panel::Hidden, out_title: String::new(),
             out: Vec::new(), err_line: None, hover: Hit::Nothing, pressed: None, grab: None, title: String::new(), dirty: true, quit: false,
         }
@@ -118,6 +127,9 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     pub fn text(&self) -> &[u8] { &self.doc.b }
     pub fn file_name(&self) -> &str { &self.fname }
     pub fn cursor_line_col(&self) -> (usize, usize) { let (ls, _) = self.line_bounds(self.cur); (self.line_of(self.cur) + 1, self.cur - ls + 1) }
+    /// The first line shown (0-based).
+    pub fn top_line(&self) -> usize { self.top }
+    pub fn selection(&self) -> Option<(usize, usize)> { self.sel_range() }
     pub fn output_lines(&self) -> Vec<&str> { self.out.iter().map(|(l, _)| l.as_str()).collect() }
 
     // ---------------------------------------------------------------- geometry
@@ -200,6 +212,47 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     }
     fn line_of(&self, pos: usize) -> usize { self.b()[..pos].iter().filter(|&&c| c == b'\n').count() }
 
+    /// The selected range, None when nothing (or an empty range) is selected.
+    fn sel_range(&self) -> Option<(usize, usize)> {
+        let a = self.anchor?;
+        let (lo, hi) = (a.min(self.cur), a.max(self.cur));
+        if lo == hi { None } else { Some((lo.min(self.len()), hi.min(self.len()))) }
+    }
+
+    /// Delete the selection (the cursor goes to its start). True when there was one.
+    fn delete_selection(&mut self) -> bool {
+        let Some((lo, hi)) = self.sel_range() else { self.anchor = None; return false };
+        self.doc.del(lo, hi - lo, self.cur, lo, false);
+        self.cur = lo;
+        self.anchor = None;
+        true
+    }
+
+    fn selected_text(&self) -> Vec<u8> { self.sel_range().map(|(lo, hi)| self.b()[lo..hi].to_vec()).unwrap_or_default() }
+
+    /// The offset of the character nearest to window pixel (x, y), clamped into the text.
+    fn pos_at(&self, x: i32, y: i32) -> usize {
+        let l = self.lay();
+        let line = (self.top as i32 + (y - l.edit.y - PAD).div_euclid(LINE_H)).clamp(0, self.line_count() as i32 - 1) as usize;
+        let col = (((x - l.gut - 4 + CELL_W / 2).div_euclid(CELL_W)).max(0)) as usize + self.hs;
+        let mut p = 0;
+        for _ in 0..line { p += self.b()[p..].iter().position(|&c| c == b'\n').map_or(0, |i| i + 1); }
+        let (ls, le) = self.line_bounds(p.min(self.len()));
+        (ls + col).min(le)
+    }
+
+    fn select_word(&mut self, pos: usize) {
+        let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+        let b = self.b();
+        let pos = pos.min(b.len());
+        let (mut lo, mut hi) = (pos, pos);
+        while lo > 0 && word(b[lo - 1]) { lo -= 1; }
+        while hi < b.len() && word(b[hi]) { hi += 1; }
+        if lo == hi { return; }
+        self.anchor = Some(lo);
+        self.cur = hi;
+    }
+
     fn goto(&mut self, line: usize) {
         let (mut pos, mut l) = (0, 1);
         while l < line.max(1) && pos < self.len() { if self.b()[pos] == b'\n' { l += 1; } pos += 1; }
@@ -234,6 +287,7 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
 
     fn show(&mut self, title: &str, bytes: &[u8], status: Option<i32>) {
         self.out_title = title.to_string();
+        self.out_up = 0;
         self.out.clear();
         let text: String = bytes.iter().map(|&c| if c == b'\n' || c == b'\r' { c as char } else { visible(c) }).collect();
         for l in text.replace('\r', "").split('\n') {
@@ -288,7 +342,8 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
         let text = "Run (F5 / Ctrl-R): save, build with nrc, run; the output shows here.   Build (F6 / Ctrl-B): build only.\n\
 Save F2 / Ctrl-S   Find F4 / Ctrl-F   Next F3 / Ctrl-N   Go to line Ctrl-G   Output panel F7   Last error F8\n\
 Cut line Ctrl-K   Paste Ctrl-U   Duplicate line Ctrl-D   Toggle // comment Ctrl-T   Undo Ctrl-Z   Redo Ctrl-Y   Quit Ctrl-Q\n\
-Click to place the cursor; click an error line in this panel to jump to it. Enter keeps the indentation; Tab indents by 4.\n\
+Mouse: click places the cursor, drag selects, double-click selects a word, the wheel scrolls. Ctrl-A select all, Ctrl-L select line, Ctrl-C / Ctrl-X / Ctrl-V copy, cut, paste.\n\
+Click an error line in this panel to jump to it. Enter keeps the indentation; Tab indents by 4; Esc clears the selection or closes the panel.\n\
 Programs run to the end inside the editor and cannot read the keyboard: run interactive ones from the Terminal.";
         self.show("HELP", text.as_bytes(), None);
     }
@@ -367,6 +422,24 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
     fn edit_key(&mut self, gui: &mut dyn Gui, key: Key) {
         let (ls, le) = self.line_bounds(self.cur);
         let page = (self.rows(&self.lay()).saturating_sub(1)).max(1);
+        // moving the cursor drops the selection; editing keys replace it
+        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::PgUp | Key::PgDn | Key::Ctrl('g') | Key::Ctrl('f') | Key::F(3) | Key::F(4) | Key::Ctrl('n')) {
+            if let (Some((lo, hi)), Key::Left | Key::Right) = (self.sel_range(), key) { self.cur = if key == Key::Left { lo } else { hi }; self.anchor = None; self.dirty = true; return; }
+            self.anchor = None;
+        }
+        match key {
+            Key::Ctrl('a') => { self.anchor = Some(0); self.cur = self.len(); return; }
+            Key::Ctrl('l') => { self.anchor = Some(ls); self.cur = if le < self.len() { le + 1 } else { le }; return; }
+            Key::Ctrl('c') => { self.copy(ls, le); return; }
+            Key::Ctrl('x') => { if self.sel_range().is_some() { self.copy(ls, le); self.delete_selection(); } else { self.copy(ls, le); self.cut(ls, le); } return; }
+            Key::Ctrl('v') | Key::Ctrl('u') => { self.paste(ls); return; }
+            Key::Esc => { if self.sel_range().is_some() { self.anchor = None; } else if self.panel != Panel::Hidden { self.panel = Panel::Hidden; } return; }
+            Key::Backspace | Key::Delete if self.delete_selection() => return,
+            Key::Enter | Key::Tab => { self.delete_selection(); }
+            Key::Char(c) if (' '..'\u{7f}').contains(&c) => { self.delete_selection(); }
+            _ => {}
+        }
+        let (ls, le) = self.line_bounds(self.cur);
         match key {
             Key::F(1) => self.help(),
             Key::F(2) | Key::Ctrl('s') => self.activate(gui, Target::Save),
@@ -378,15 +451,14 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Key::F(8) => match self.err_line { Some(l) => self.goto(l), None => self.msg = "No build error".to_string() },
             Key::F(9) | Key::Ctrl('z') => match self.doc.undo() { Some(c) => { self.cur = c; self.msg = "Undid edit".to_string(); } None => self.msg = "Nothing to undo".to_string() },
             Key::F(12) | Key::Ctrl('y') => match self.doc.redo() { Some(c) => { self.cur = c; self.msg = "Redid edit".to_string(); } None => self.msg = "Nothing to redo".to_string() },
-            Key::F(10) | Key::Ctrl('q') | Key::Esc => self.request_quit(),
+            Key::F(10) | Key::Ctrl('q') => self.request_quit(),
             Key::Ctrl('g') => self.mode = Mode::Ask { label: "Go to line:", buf: String::new(), kind: AskKind::Goto },
             Key::Ctrl('k') => self.cut(ls, le),
-            Key::Ctrl('u') => { if !self.clip.is_empty() { let c = self.clip.clone(); if self.insert(ls, &c, self.cur, false) { self.cur = ls + c.len(); } } }
             Key::Ctrl('d') => self.duplicate(ls, le),
             Key::Ctrl('t') => self.toggle_comment(ls, le),
             Key::Left => self.cur = self.cur.saturating_sub(1),
             Key::Right => { if self.cur < self.len() { self.cur += 1; } }
-            Key::Home | Key::Ctrl('a') => self.cur = ls,
+            Key::Home => self.cur = ls,
             Key::End | Key::Ctrl('e') => self.cur = le,
             Key::Up | Key::PgUp => for _ in 0..(if key == Key::PgUp { page } else { 1 }) { if !self.line_up() { break; } },
             Key::Down | Key::PgDn => for _ in 0..(if key == Key::PgDn { page } else { 1 }) { if !self.line_down() { break; } },
@@ -394,6 +466,30 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             _ => self.typed(key, ls),
         }
         self.cur = self.cur.min(self.len());
+    }
+
+    /// Copy the selection, or the whole current line when nothing is selected.
+    fn copy(&mut self, ls: usize, le: usize) {
+        if self.sel_range().is_some() { self.clip = self.selected_text(); self.clip_line = false; }
+        else {
+            let e = if le < self.len() { le + 1 } else { le };
+            self.clip = self.b()[ls..e].to_vec();
+            if self.clip.last() != Some(&b'\n') { self.clip.push(b'\n'); }
+            self.clip_line = true;
+        }
+        self.msg = "Copied".to_string();
+    }
+
+    /// Paste: a copied line goes in front of the current line, anything else at the cursor (over a selection).
+    fn paste(&mut self, ls: usize) {
+        if self.clip.is_empty() { return; }
+        let c = self.clip.clone();
+        if self.clip_line && self.sel_range().is_none() {
+            if self.insert(ls, &c, self.cur, false) { self.cur = ls + c.len(); }
+        } else {
+            self.delete_selection();
+            if self.insert(self.cur, &c, self.cur, false) { self.cur += c.len(); }
+        }
     }
 
     fn start_find(&mut self) {
@@ -467,6 +563,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         if e <= ls { return; }
         self.clip = self.doc.b[ls..e].to_vec();
         if *self.clip.last().unwrap_or(&b'\n') != b'\n' { self.clip.push(b'\n'); }
+        self.clip_line = true;
         self.doc.del(ls, e - ls, self.cur, ls, false);
         self.cur = ls.min(self.len());
     }
@@ -508,28 +605,20 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
     }
 
     // ---------------------------------------------------------------- mouse
-    /// Put the cursor where a click in the text area landed.
-    fn click_text(&mut self, x: i32, y: i32) {
-        let l = self.lay();
-        let line = self.top + ((y - l.edit.y - PAD).max(0) / LINE_H) as usize;
-        let line = line.min(self.line_count() - 1);
-        let col = ((x - l.gut - 4 + CELL_W / 2).max(0) / CELL_W) as usize + self.hs;
-        let mut p = 0;
-        for _ in 0..line { p += self.b()[p..].iter().position(|&c| c == b'\n').map_or(0, |i| i + 1); }
-        let (ls, le) = self.line_bounds(p.min(self.len()));
-        self.cur = (ls + col).min(le);
-    }
-
     fn drag_thumb(&mut self, y: i32) {
         let l = self.lay();
         if let Some(g) = self.grab { self.top = ui::vscroll_top(l.sb, self.line_count(), self.rows(&l), g, y); }
     }
 
-    fn mouse_press(&mut self, x: i32, y: i32) {
+    fn mouse_press(&mut self, x: i32, y: i32, ms: u32) {
         let hit = self.hit(x, y);
         match hit {
             Hit::Button(t) => self.pressed = Some(t),
-            Hit::Text if matches!(self.mode, Mode::Edit) => self.click_text(x, y),
+            Hit::Text if matches!(self.mode, Mode::Edit) => {
+                let pos = self.pos_at(x, y);
+                if self.last_click.1 == pos && ms.wrapping_sub(self.last_click.0) < 400 { self.select_word(pos); self.last_click = (0, usize::MAX); }
+                else { self.cur = pos; self.anchor = Some(pos); self.drag = true; self.last_click = (ms, pos); }
+            }
             Hit::Thumb => {
                 let l = self.lay();
                 let (ty, _) = ui::vscroll_thumb(l.sb, self.line_count(), self.rows(&l), self.top);
@@ -544,7 +633,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Hit::PanelLine(i) => {
                 let l = self.lay();
                 let vis = ((l.panel.h - PANEL_HEAD - 4) / LINE_H).max(1) as usize;
-                let skip = self.out.len().saturating_sub(vis);
+                let skip = self.out.len().saturating_sub(vis + self.out_up);
                 if let Some((text, _)) = self.out.get(skip + i) {
                     if let Some(n) = error_line(text, &self.fname, self.line_count()) { self.goto(n); self.err_line = Some(n); self.ensure_visible(); }
                 }
@@ -614,7 +703,16 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             if p > b.len() { break; }
             let n = b[p..].iter().position(|&c| c == b'\n').unwrap_or(b.len() - p);
             let num = self.top + r;
-            if num == cur_line { s.rect(0, y - 2, l.edit.w, LINE_H, pal::BG_LINE); }
+            if num == cur_line && self.sel_range().is_none() { s.rect(0, y - 2, l.edit.w, LINE_H, pal::BG_LINE); }
+            if let Some((lo, hi)) = self.sel_range() {
+                let (a, z) = (lo.max(p), hi.min(p + n + 1));
+                if a < z {
+                    let c0 = a - p;
+                    let c1 = (z - p).min(n + 1);
+                    let (x0, x1) = (c0.max(self.hs), c1.min(self.hs + cols + 1));
+                    if x1 > x0 { s.rect(tx + (x0 - self.hs) as i32 * CELL_W, y - 2, (x1 - x0) as i32 * CELL_W, LINE_H, 0x264F78); }
+                }
+            }
             let numtxt = format!("{}", num + 1);
             s.text(l.gut - 12 - numtxt.len() as i32 * CELL_W, y, &numtxt, if num == cur_line { 0xC6C6C6 } else { pal::MUTED });
             let mut cls = alloc::vec![0u8; n];
@@ -650,7 +748,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         s.line(cb.x + 5, cb.y + 5, cb.x + 12, cb.y + 12, pal::TEXT);
         s.line(cb.x + 12, cb.y + 5, cb.x + 5, cb.y + 12, pal::TEXT);
         let vis = ((r.h - PANEL_HEAD - 4) / LINE_H).max(1) as usize;
-        let skip = self.out.len().saturating_sub(vis);
+        let skip = self.out.len().saturating_sub(vis + self.out_up);
         let maxc = ((r.w - 24) / CELL_W).max(1) as usize;
         for (i, (line, bad)) in self.out.iter().skip(skip).take(vis).enumerate() {
             let y = r.y + PANEL_HEAD + 4 + i as i32 * LINE_H;
@@ -690,12 +788,24 @@ impl<F: Fs, R: Runner> Client for CodeApp<F, R> {
                 let h = self.hit(x, y);
                 if h != self.hover { self.hover = h; self.dirty = true; }
                 if self.grab.is_some() { self.drag_thumb(y); self.dirty = true; }
+                if self.drag { self.cur = self.pos_at(x, y); self.ensure_visible(); self.dirty = true; }
                 return;
             }
+            Event::Wheel { y, delta, .. } => {
+                let l = self.lay();
+                if l.panel.h > 0 && y >= l.panel.y {
+                    let vis = ((l.panel.h - PANEL_HEAD - 4) / LINE_H).max(1) as usize;
+                    let max = self.out.len().saturating_sub(vis);
+                    self.out_up = (self.out_up as i32 - delta * 3).clamp(0, max as i32) as usize;
+                } else {
+                    self.top = (self.top as i32 + delta * 3).clamp(0, self.line_count() as i32 - 1) as usize;
+                }
+            }
             Event::Button { x, y, buttons, changed } if changed & 1 != 0 => {
-                if buttons & 1 != 0 { self.mouse_press(x, y); }
+                if buttons & 1 != 0 { self.mouse_press(x, y, e.ms); }
                 else {
                     self.grab = None;
+                    if self.drag { self.drag = false; if self.sel_range().is_none() { self.anchor = None; } }
                     if let Some(t) = self.pressed.take() { if self.hit(x, y) == Hit::Button(t) { self.activate(gui, t); } }
                 }
             }

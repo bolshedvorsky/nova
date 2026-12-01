@@ -1,8 +1,9 @@
 //! Clock (apps/clock): analogue face with hands, digital time and date; redrawn when the second changes.
 use crate::app::Client;
 use alloc::format;
-use nova_gui::{ic, Event, Gui, Look, Surface, WallClock, WinEvent};
-use nova_gui::{C_BLACK, C_DGRAY, C_RED, C_WHITE};
+use nova_gui::surface::ui_text_w;
+use nova_gui::ui::pal;
+use nova_gui::{ic, Event, Gui, Surface, WallClock, WinEvent};
 
 pub const CW: i32 = 164;
 pub const CH: i32 = 162;
@@ -25,23 +26,25 @@ fn hand(s: &mut dyn Surface, cx: i32, cy: i32, idx: i32, len: i32, col: u32, thi
 pub fn draw_face(s: &mut dyn Surface, t: &WallClock) {
     let cw = s.width();
     let h = s.height();
-    s.rect(0, 0, cw, h, C_WHITE);
+    s.rect(0, 0, cw, h, pal::BG);
     let (mx, my) = (cw / 2, 64);
+    s.disc(mx, my, 62, pal::BG_ALT);
+    s.circle(mx, my, 62, pal::BORDER);
     for i in 0..60 {
         let (px, py) = (mx + 56 * sin60(i) / 1000, my - 56 * sin60(i + 15) / 1000);
-        if i % 15 == 0 { s.rect(px - 1, py - 1, 3, 3, C_BLACK); }
-        else if i % 5 == 0 { s.rect(px, py, 2, 2, C_BLACK); }
-        else { s.rect(px, py, 1, 1, C_DGRAY); }
+        if i % 15 == 0 { s.rect(px - 1, py - 1, 3, 3, pal::TEXT); }
+        else if i % 5 == 0 { s.rect(px, py, 2, 2, pal::TEXT); }
+        else { s.rect(px, py, 1, 1, pal::MUTED); }
     }
-    hand(s, mx, my, (t.hour % 12) * 5 + t.min / 12, 30, C_BLACK, true);
-    hand(s, mx, my, t.min, 44, C_BLACK, true);
-    hand(s, mx, my, t.sec, 50, C_RED, false);
-    s.rect(mx - 1, my - 1, 3, 3, C_BLACK);
+    hand(s, mx, my, (t.hour % 12) * 5 + t.min / 12, 30, pal::TEXT, true);
+    hand(s, mx, my, t.min, 44, pal::TEXT, true);
+    hand(s, mx, my, t.sec, 50, pal::ERROR, false);
+    s.rect(mx - 1, my - 1, 3, 3, pal::ACCENT);
     let time = format!("{:02}:{:02}:{:02}", t.hour % 100, t.min % 100, t.sec % 100);
     let date = format!("{:04}-{:02}-{:02}", t.year % 10000, t.month % 100, t.day % 100);
-    s.sunken(12, 128, cw - 24, 24, C_WHITE);
-    s.text_bold((cw - nova_gui::surface::text_w(&time)) / 2, 132, &time, C_BLACK);
-    s.text((cw - nova_gui::surface::text_w(&date)) / 2, 142, &date, C_DGRAY);
+    s.rrect(12, 128, cw - 24, 26, 4, pal::BG_ALT, 15);
+    s.ui_text_bold((cw - ui_text_w(&time)) / 2, 130, &time, pal::TEXT);
+    s.ui_text((cw - ui_text_w(&date)) / 2, 141, &date, pal::MUTED);
 }
 
 pub struct Clock { win: i32, t: WallClock, dirty: bool, quit: bool }

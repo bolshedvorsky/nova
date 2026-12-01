@@ -14,6 +14,7 @@ pub mod ev {
     pub const FOCUS: i32 = 4;
     pub const CLOSE: i32 = 5;
     pub const RESIZE: i32 = 6;
+    pub const WHEEL: i32 = 7;
 }
 /// `create_window` flags.
 pub mod wf {

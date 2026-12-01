@@ -10,8 +10,8 @@ use alloc::vec::Vec;
 use nova_fs::{path, Fs};
 use nova_gui::surface::ui_text_w;
 use nova_gui::api::launch_program;
-use nova_gui::{ic, wf, Event, Gui, Look, Surface, WinEvent};
-use nova_gui::{C_BLACK, C_DGRAY, C_GRAY, C_NAVY, C_WHITE, C_YELLOW};
+use nova_gui::ui::{self, pal, BtnState, Rect};
+use nova_gui::{ic, wf, Event, Gui, Surface, WinEvent};
 
 pub const ROW_H: i32 = 16;
 const TOOL_H: i32 = 28;
@@ -183,39 +183,44 @@ impl<F: Fs> Files<F> {
     // ---- painting
     fn icon(s: &mut dyn Surface, x: i32, y: i32, e: &Entry) {
         if e.is_dir {
-            s.rect(x, y + 3, 14, 10, C_YELLOW); s.frame_box(x, y + 3, 14, 10, C_BLACK);
-            s.rect(x, y + 1, 6, 3, C_YELLOW); s.frame_box(x, y + 1, 6, 3, C_BLACK);
-            s.hline(x + 1, y + 5, 12, C_WHITE);
+            s.rect(x, y + 3, 14, 10, 0xE8B84A); s.frame_box(x, y + 3, 14, 10, 0x9A7A20);
+            s.rect(x, y + 1, 6, 3, 0xE8B84A); s.frame_box(x, y + 1, 6, 3, 0x9A7A20);
+            s.hline(x + 1, y + 5, 12, 0xFFE9A8);
         } else {
             let exe = e.ext() == "efi";
-            s.rect(x + 2, y + 1, 10, 13, if exe { C_GRAY } else { C_WHITE }); s.frame_box(x + 2, y + 1, 10, 13, C_BLACK);
-            if exe { s.rect(x + 4, y + 3, 6, 3, C_NAVY); }
-            else { for i in 0..3 { s.hline(x + 4, y + 4 + i * 3, 6, C_DGRAY); } }
+            s.rect(x + 2, y + 1, 10, 13, if exe { 0x4A4A50 } else { 0xCFCFCF }); s.frame_box(x + 2, y + 1, 10, 13, 0x1E1E1E);
+            if exe { s.rect(x + 4, y + 3, 6, 3, pal::ACCENT); }
+            else { for i in 0..3 { s.hline(x + 4, y + 4 + i * 3, 6, 0x707070); } }
         }
     }
     pub fn paint(&self, s: &mut dyn Surface) {
         let (w, h) = (s.width(), s.height());
-        s.rect(0, 0, w, h, C_GRAY);
+        s.rect(0, 0, w, h, pal::BG);
         // toolbar: Up and the address
-        s.button(4, 3, 44, 22, self.up_down);
+        s.rect(0, 0, w, TOOL_H, pal::BG_BAR);
+        s.rect(0, TOOL_H - 1, w, 1, pal::BORDER);
+        let top = self.dir == "/";
+        ui::flat_button(s, Rect::new(4, 3, 44, 22), "", false, BtnState { hover: false, down: self.up_down, primary: false });
         let o = self.up_down as i32;
-        s.ui_text(4 + (44 - ui_text_w("Up")) / 2 + o, 10 + o, "Up", if self.dir == "/" { C_DGRAY } else { C_BLACK });
-        s.ui_text(56, 10, "Address", C_BLACK);
+        s.ui_text(4 + (44 - ui_text_w("Up")) / 2 + o, 9 + o, "Up", if top { pal::MUTED } else { pal::TEXT });
+        s.ui_text(56, 9, "Address", pal::MUTED);
         let ax = 56 + ui_text_w("Address") + 8;
-        s.sunken(ax, 3, (w - ax - 6).max(20), 22, C_WHITE);
-        s.ui_text_clip(ax + 4, 10, w - ax - 14, &self.dir, C_BLACK);
+        let aw = (w - ax - 6).max(20);
+        s.rrect(ax, 3, aw, 22, 3, pal::BG, 15);
+        s.frame_box(ax, 3, aw, 22, pal::BORDER);
+        s.ui_text_clip(ax + 6, 9, w - ax - 18, &self.dir, pal::TEXT);
         // header
         let (sx, kx) = self.col_x();
         let lw = self.list_w();
+        s.rect(0, TOOL_H, w, HEAD_H, pal::BG_ALT);
         for (x, cw, label, key) in [(0, sx, "Name", Sort::Name), (sx, kx - sx, "Size", Sort::Size), (kx, lw - kx, "Type", Sort::Kind)] {
-            s.button(x, TOOL_H, cw, HEAD_H, false);
-            s.ui_text(x + 6, TOOL_H + 6, label, C_BLACK);
-            if self.sort == key { s.rect(x + cw - 12, TOOL_H + 8, 5, 2, C_DGRAY); }
+            s.ui_text(x + 8, TOOL_H + 5, label, if self.sort == key { pal::TEXT } else { pal::MUTED });
+            if x > 0 { s.vline(x, TOOL_H + 3, HEAD_H - 6, pal::BORDER); }
+            if self.sort == key { for k in 0..3 { s.hline(x + cw - 14 + k, TOOL_H + 7 + k, 7 - 2 * k, pal::ACCENT); } }
         }
-        s.rect(lw, TOOL_H, w - lw, HEAD_H, C_GRAY);
+        s.rect(0, TOOL_H + HEAD_H - 1, w, 1, pal::BORDER);
         // the list
         let (ly, lh) = (self.list_y(), self.list_h());
-        s.sunken(0, ly, lw, lh, C_WHITE);
         let rows = self.rows();
         for r in 0..rows {
             let i = self.top + r;
@@ -223,36 +228,32 @@ impl<F: Fs> Files<F> {
             let y = ly + 2 + r * ROW_H;
             if y + ROW_H > ly + lh { break; }
             let on = i == self.sel;
-            if on { s.rect(2, y, lw - 4, ROW_H, C_NAVY); }
-            let fg = if on { C_WHITE } else { C_BLACK };
+            if on { s.rect(2, y, lw - 4, ROW_H, pal::PRESSED); }
+            let fg = if on { pal::WHITE } else { pal::TEXT };
             Self::icon(s, 4, y, e);
-            s.ui_text_clip(24, y + 5, sx - 28, &e.name, fg);
-            if !e.is_dir { let t = format_size(e.size); s.ui_text(kx - 8 - ui_text_w(&t), y + 5, &t, fg); }
-            s.ui_text_clip(kx + 6, y + 5, lw - kx - 10, &e.kind(), fg);
+            s.ui_text_clip(24, y + 4, sx - 28, &e.name, fg);
+            if !e.is_dir { let t = format_size(e.size); s.ui_text(kx - 8 - ui_text_w(&t), y + 4, &t, if on { pal::WHITE } else { pal::MUTED }); }
+            s.ui_text_clip(kx + 6, y + 4, lw - kx - 10, &e.kind(), if on { pal::WHITE } else { pal::MUTED });
         }
-        // scroll bar
+        // scroll bar: flat, with the two arrow ends the mouse code still uses
         let sbx = lw;
-        s.button(sbx, ly, SB_W, SB_W, false);
-        s.button(sbx, ly + lh - SB_W, SB_W, SB_W, false);
-        for k in 0..3 { s.hline(sbx + 5 + k, ly + 8 - k, 6 - 2 * k, C_BLACK); s.hline(sbx + 5 + k, ly + lh - 9 + k, 6 - 2 * k, C_BLACK); }
+        s.rect(sbx, ly, SB_W, lh, pal::BG_ALT);
+        for k in 0..3 { s.hline(sbx + 5 + k, ly + 8 - k, 6 - 2 * k, pal::MUTED); s.hline(sbx + 5 + k, ly + lh - 9 + k, 6 - 2 * k, pal::MUTED); }
         let (ty, th) = (ly + SB_W, lh - 2 * SB_W);
-        s.rect(sbx, ty, SB_W, th, C_GRAY);
         if self.max_top() > 0 && th > 8 {
             let n = self.entries.len() as i32;
             let thumb = (th * rows / n).clamp(10, th);
             let pos = ty + (th - thumb) * self.top / self.max_top();
-            s.button(sbx, pos, SB_W, thumb, false);
+            s.rrect(sbx + 2, pos, SB_W - 4, thumb, 2, pal::SB_THUMB, 15);
         }
         // status bar
-        let sy = h - STATUS_H + 2;
         let left = if !self.status.is_empty() { self.status.clone() } else {
             match self.selected() {
                 Some(e) if !e.is_dir => format!("{} object(s)    {}  {}", self.entries.len(), e.name, format_size(e.size)),
                 _ => format!("{} object(s)", self.entries.len()),
             }
         };
-        s.sunken(0, sy, w, STATUS_H - 2, C_GRAY);
-        s.ui_text_clip(6, sy + 5, w - 12, &left, C_BLACK);
+        ui::status_bar(s, Rect::new(0, h - STATUS_H, w, STATUS_H), &left, "", false);
     }
 
     // ---- input
@@ -327,6 +328,7 @@ impl<F: Fs> Client for Files<F> {
             Event::Close => self.quit = true,
             Event::Key { scan, ch } => self.key(gui, scan, ch),
             Event::Button { x, y, buttons, changed } if changed & 1 != 0 => { if buttons & 1 != 0 { self.press(gui, x, y, e.ms); } else { self.release(gui, x, y); } }
+            Event::Wheel { delta, .. } => { self.top = (self.top + delta * 3).clamp(0, self.max_top()); self.dirty = true; }
             Event::Resize { w, h } => { self.w = w; self.h = h; self.ensure_visible(); self.dirty = true; }
             Event::Focus(_) => self.dirty = true,
             _ => {}

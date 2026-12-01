@@ -54,6 +54,24 @@ fn pointer_moves_are_coalesced_and_the_queue_drops_the_oldest() {
 }
 
 #[test]
+fn the_wheel_goes_to_the_client_area_under_the_pointer() {
+    let mut w = wm();
+    let a = w.api_create(0, "A", 300, 200, 0);
+    drain(&mut w);
+    let (ox, oy) = { let i = w.api_get_info(a).unwrap(); (i.x, i.y) };
+    w.on_pointer(ox + 30, oy + 40, 0);
+    drain(&mut w);
+    w.on_wheel(-3);
+    let ev = drain(&mut w);
+    assert_eq!(ev.len(), 1);
+    assert_eq!((ev[0].kind, ev[0].a, ev[0].b, ev[0].c), (ev::WHEEL, 30, 40, -3), "client coordinates and the notches");
+    w.on_pointer(2, 2, 0);                                     // the desktop: nobody gets it
+    drain(&mut w);
+    w.on_wheel(1);
+    assert!(drain(&mut w).is_empty());
+}
+
+#[test]
 fn title_drag_moves_and_clamps_to_the_screen() {
     let mut w = wm();
     let a = w.api_create(0, "A", 200, 100, 0);

@@ -10,8 +10,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use nova_gui::surface::ui_text_w;
 use nova_gui::api::{GuiProc, GuiSys, PROC_KERNEL};
-use nova_gui::{ic, wf, Event, Gui, Look, Surface, WinEvent};
-use nova_gui::{C_BLACK, C_DGRAY, C_GRAY, C_GREEN, C_NAVY, C_WHITE, C_YELLOW};
+use nova_gui::ui::{self, pal, Rect};
+use nova_gui::{ic, wf, Event, Gui, Surface, WinEvent};
 
 pub const ROW_H: i32 = 16;
 const TAB_H: i32 = 24;
@@ -227,57 +227,58 @@ impl Monitor {
                 (t, d, m)
             }
         };
-        s.ui_text(6, y + 2, &title, C_BLACK);
+        s.ui_text(6, y + 2, &title, pal::TEXT);
         let (gx, gy, gw, gh) = (6, y + 18, self.w - 12, GRAPH_H - 22);
-        s.sunken(gx - 2, gy - 2, gw + 4, gh + 4, C_BLACK);
+        s.rect(gx - 2, gy - 2, gw + 4, gh + 4, 0x141414);
+        s.frame_box(gx - 2, gy - 2, gw + 4, gh + 4, pal::BORDER);
         let n = data.len() as i32;
         for (k, v) in data.iter().enumerate() {
             let x = gx + gw - (n - k as i32) * 2;
             if x < gx { continue; }
             let bh = ((*v).min(max) * gh as u64 / max.max(1)) as i32;
-            s.rect(x, gy + gh - bh, 2, bh, C_GREEN);
+            s.rect(x, gy + gh - bh, 2, bh, pal::GOOD);
         }
     }
 
     pub fn paint(&self, s: &mut dyn Surface) {
         let (w, h) = (s.width(), s.height());
-        s.rect(0, 0, w, h, C_GRAY);
+        s.rect(0, 0, w, h, pal::BG);
+        s.rect(0, 0, w, TAB_H, pal::BG_ALT);
         for (i, (t, label)) in TABS.iter().enumerate() {
             let on = *t == self.tab;
-            s.button(Self::tab_x(i), 2, 80, TAB_H - 2, on);
-            s.ui_text(Self::tab_x(i) + (80 - ui_text_w(label)) / 2, 8, label, if on { C_NAVY } else { C_BLACK });
+            let x = Self::tab_x(i);
+            if on { s.rect(x, 2, 80, TAB_H - 2, pal::BG); s.rect(x, 2, 80, 2, pal::ACCENT); }
+            s.ui_text(x + (80 - ui_text_w(label)) / 2, 9, label, if on { pal::TEXT } else { pal::MUTED });
         }
         let xs = self.col_x();
         let cols = self.columns();
+        s.rect(0, TAB_H, w, HEAD_H, pal::BG_BAR);
         for (c, label) in cols.iter().enumerate() {
             let x = xs[c];
             let cw = if c + 1 < cols.len() { xs[c + 1] - x } else { self.w - x };
-            s.button(x, TAB_H, cw, HEAD_H, false);
-            s.ui_text(x + 6, TAB_H + 6, label, C_BLACK);
-            if c == self.sort { s.rect(x + cw - 12, TAB_H + 8, 5, 2, C_DGRAY); }
+            s.ui_text(x + 6, TAB_H + 5, label, if c == self.sort { pal::TEXT } else { pal::MUTED });
+            if c > 0 { s.vline(x, TAB_H + 3, HEAD_H - 6, pal::BORDER); }
+            if c == self.sort { for k in 0..3 { s.hline(x + cw - 14 + k, TAB_H + 7 + k, 7 - 2 * k, pal::ACCENT); } }
         }
+        s.rect(0, TAB_H + HEAD_H - 1, w, 1, pal::BORDER);
         let (ly, lh) = (self.list_y(), self.list_h());
-        s.sunken(0, ly, w, lh, C_WHITE);
         for (i, r) in self.rows.iter().enumerate() {
             let y = ly + 2 + i as i32 * ROW_H;
             if y + ROW_H > ly + lh { break; }
             let on = self.sel == Some(r.id);
-            if on { s.rect(2, y, w - 4, ROW_H, C_NAVY); }
-            let fg = if on { C_WHITE } else if r.kernel { C_DGRAY } else { C_BLACK };
+            if on { s.rect(2, y, w - 4, ROW_H, pal::PRESSED); }
+            let fg = if on { pal::WHITE } else if r.kernel { pal::MUTED } else { pal::TEXT };
             for c in 0..cols.len() {
                 let t = self.cell(r, c);
                 let x = xs[c] + 6;
                 let cw = if c + 1 < cols.len() { xs[c + 1] - xs[c] - 8 } else { w - xs[c] - 10 };
-                s.ui_text_clip(x, y + 5, cw, &t, fg);
+                s.ui_text_clip(x, y + 4, cw, &t, fg);
             }
         }
         self.graph(s, ly + lh + 4);
-        let sy = h - STATUS_H + 2;
-        s.sunken(0, sy, w, STATUS_H - 2, C_GRAY);
         let up = self.sys.uptime_ms / 1000;
         let line = format!("{} processes   {} windows   up {}:{:02}:{:02}   (1-4 or click: tabs, click a header: sort)", self.rows.len(), self.sys.windows, up / 3600, up / 60 % 60, up % 60);
-        s.ui_text_clip(6, sy + 5, w - 12, &line, C_BLACK);
-        let _ = C_YELLOW;
+        ui::status_bar(s, Rect::new(0, h - STATUS_H, w, STATUS_H), &line, "", false);
     }
 
     fn press(&mut self, x: i32, y: i32) {

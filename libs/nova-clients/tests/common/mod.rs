@@ -49,9 +49,9 @@ impl<A: Client> H<A> {
 
 pub mod script;
 
-/// "name hash" lines produced by the C harness (committed in tests/reference/c_hashes.txt; the C generator was removed with the C code, see docs/RUST.md).
-pub fn c_hashes() -> BTreeMap<String, u64> {
-    let p = format!("{}/tests/reference/c_hashes.txt", env!("CARGO_MANIFEST_DIR"));
+/// "name hash" lines (tests/reference/pixel_hashes.txt; regenerate with NOVA_UPDATE_GOLDEN=1).
+pub fn pixel_hashes() -> BTreeMap<String, u64> {
+    let p = format!("{}/tests/reference/pixel_hashes.txt", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(p).unwrap().lines().filter_map(|l| {
         let mut it = l.split_whitespace();
         Some((it.next()?.to_string(), u64::from_str_radix(it.next()?, 16).ok()?))
@@ -60,14 +60,14 @@ pub fn c_hashes() -> BTreeMap<String, u64> {
 
 /// Assert that a Rust rendering equals what the C client drew for the same state.
 /// `NOVA_UPDATE_GOLDEN=1 cargo test`: write the hash instead of comparing (the look changed on purpose; review the diff).
-pub fn same_as_c(name: &str, rust: u64) {
+pub fn same_as_golden(name: &str, rust: u64) {
     if std::env::var("NOVA_UPDATE_GOLDEN").is_ok() { update_hash(name, rust); return; }
-    let c = *c_hashes().get(name).unwrap_or_else(|| panic!("no C hash named {}", name));
+    let c = *pixel_hashes().get(name).unwrap_or_else(|| panic!("no golden hash named {}", name));
     assert_eq!(rust, c, "pixels of {} differ from the reference: rust {:016x} reference {:016x}", name, rust, c);
 }
 
 fn update_hash(name: &str, rust: u64) {
-    let path = format!("{}/tests/reference/c_hashes.txt", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/tests/reference/pixel_hashes.txt", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let mut out = String::new();
     let mut done = false;
@@ -76,4 +76,8 @@ fn update_hash(name: &str, rust: u64) {
     }
     if !done { out += &format!("{} {:016x}\n", name, rust); }
     std::fs::write(path, out).unwrap();
+}
+
+impl<A: Client> H<A> {
+    pub fn wheel(&mut self, delta: i32) { let w = self.win(); self.gui.wheel(w, 50, 50, delta); self.pump(); }
 }

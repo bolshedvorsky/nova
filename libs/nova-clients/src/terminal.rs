@@ -11,7 +11,10 @@ use nova_fs::path;
 use nova_gui::api::{program_kind, ProgKind};
 use nova_gui::console::HOST_WINDOW;
 use nova_gui::{ic, wf, Event, Gui, Host, Surface, WinEvent, LAUNCH_SINGLE};
-use nova_gui::{C_BLACK, C_GRAY, C_GREEN};
+use nova_gui::ui::pal;
+const C_BLACK: u32 = pal::BG;
+const C_GRAY: u32 = pal::TEXT;
+const C_GREEN: u32 = pal::OK;
 
 pub const CELL_W: i32 = 6;
 pub const CELL_H: i32 = 10;
@@ -264,6 +267,11 @@ impl<H: Host> Client for Terminal<H> {
             Event::Key { scan, ch } => self.key(gui, scan, ch),
             Event::Resize { .. } => {
                 if let Some(s) = gui.surface(self.win) { let (w, h) = (s.width(), s.height()); self.fit_grid(w, h); }
+                self.dirty = true;
+            }
+            Event::Wheel { delta, .. } => {
+                let maxscroll = self.lines.len() as i32 + (!self.cur.is_empty()) as i32;
+                self.scroll = (self.scroll - delta * 3).clamp(0, maxscroll);
                 self.dirty = true;
             }
             Event::Focus(_) => self.dirty = true,

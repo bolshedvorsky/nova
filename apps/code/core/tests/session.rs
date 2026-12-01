@@ -217,6 +217,69 @@ fn find_and_goto_use_the_input_box() {
     fs::remove_dir_all(&r2.dir).ok();
 }
 
+/// Window pixel at the left edge of text column `col` on text line `line` (the gutter is 40 px wide, the text starts at y = 58).
+fn at(col: i32, line: i32) -> (i32, i32) { (44 + col * 6, 58 + 5 + line * 13 + 6) }
+
+#[test]
+fn dragging_selects_and_typing_replaces_the_selection() {
+    let mut r = rig("s.rs", Some("hello world\nsecond\n"), fake());
+    let (x0, y0) = at(0, 0);
+    let (x1, _) = at(5, 0);
+    r.gui.press(r.win, x0, y0, 1);
+    r.gui.mv(r.win, x1, y0, 1);
+    r.gui.release(r.win, x1, y0, 1);
+    r.text("X"); r.ctrl('s'); r.ctrl('q');
+    r.go();
+    assert_eq!(r.read("s.rs"), "X world\nsecond\n");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn double_click_selects_a_word_and_backspace_deletes_it() {
+    let mut r = rig("s.rs", Some("hello world\n"), fake());
+    let (x, y) = at(8, 0);
+    r.gui.click(r.win, x, y); r.gui.click(r.win, x, y);
+    r.gui.key(r.win, '\u{8}'); r.ctrl('s'); r.ctrl('q');
+    r.go();
+    assert_eq!(r.read("s.rs"), "hello \n");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn select_all_copy_and_paste() {
+    let mut r = rig("s.rs", Some("ab\ncd\n"), fake());
+    r.ctrl('a'); r.ctrl('c');
+    r.gui.scan(r.win, 3);                                  // Right: the selection collapses to its end
+    r.ctrl('v');                                           // pasted at the cursor, after "ab\ncd\n"
+    r.ctrl('s'); r.ctrl('q');
+    r.go();
+    assert_eq!(r.read("s.rs"), "ab\ncd\nab\ncd\n");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn the_selection_is_painted() {
+    let mut r = rig("s.rs", Some("ab\ncd\n"), fake());
+    r.gui.key(r.win, '\u{1}');                            // Ctrl-A
+    r.gui.push(r.win, nova_gui::Event::Focus(true));
+    // drive one event round by hand so the app is still alive for the screenshot
+    while let Some(e) = r.gui.poll_event() { nova_clients::Client::event(&mut r.app, &mut r.gui, &e); }
+    assert!(r.app.selection().is_some());
+    assert!(has_color(&r.shot(), 0x264F78), "selected text has the selection colour behind it");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn the_wheel_scrolls_the_text() {
+    let text: String = (1..=100).map(|i| format!("line {}\n", i)).collect();
+    let mut r = rig("w.rs", Some(&text), fake());
+    r.gui.wheel(r.win, 100, 200, 2);
+    r.gui.push(r.win, nova_gui::Event::Close);
+    r.go();
+    assert_eq!(r.app.top_line(), 6, "three lines a notch");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
 #[test]
 fn resizing_the_window_repaints_at_the_new_size() {
     let mut r = rig("j.rs", Some("fn main() {}\n"), fake());

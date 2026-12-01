@@ -7,6 +7,7 @@
 //!   F5 / Ctrl-R  save, build with `nrc`, run, show the output     F6 / Ctrl-B  build only     F7 panel size    F8 last error
 //!   F2 / Ctrl-S  save   F4 / Ctrl-F  find   F3 / Ctrl-N  next   Ctrl-G  go to line   Ctrl-K cut line   Ctrl-U paste
 //!   Ctrl-D duplicate line   Ctrl-T toggle // comment   Ctrl-Z / Ctrl-Y undo / redo   F1 help   Ctrl-Q quit
+//!   Selection: drag, double-click a word, Ctrl-A all, Ctrl-L line; Ctrl-C / Ctrl-X / Ctrl-V copy, cut, paste; the wheel scrolls
 //!
 //! Generic over the GUI service, the file system (`nova_fs::Fs`) and the command runner ([`Runner`], which the program
 //! backs with the shell's `run_command`), so the host tests drive it all with the fake GUI, a temp directory and a canned

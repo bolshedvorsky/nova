@@ -722,6 +722,15 @@ impl Wm {
         }
     }
 
+    /// The wheel turned: to the full-screen or capturing window, else the one under the pointer when over its client area.
+    pub fn on_wheel(&mut self, notches: i32) {
+        let (x, y) = (self.mx, self.my);
+        let target = self.fullscreen_win().or(self.capture).or_else(|| match self.hit_window(x, y) { Some((wi, Zone::Client)) => Some(wi), _ => None });
+        if let Some(wi) = target {
+            if self.wins[wi].used { let (cx, cy) = self.to_client(wi, x, y); self.post(wi, ev::WHEEL, cx, cy, notches, 0); }
+        }
+    }
+
     // ---- keyboard
     fn key_sysmenu(&mut self, sc: u16, c: u16) {
         if sc == 0x17 { self.sys_win = None; self.dirty = true; return; }

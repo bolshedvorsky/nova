@@ -38,6 +38,8 @@ pub trait Env {
     fn present(&self, frame: &[u32]);
     /// New pointer state (logical pixels, buttons bit0 left, bit1 right), None when nothing changed.
     fn pointer(&self) -> Option<(i32, i32, u32)>;
+    /// Mouse wheel notches since the last call (positive = down); the default has no wheel.
+    fn wheel(&self) -> i32 { 0 }
     fn key_poll(&self) -> Option<(u16, u16)>;
     /// Run a client program to completion; called on the client's own task stack.
     fn run_program(&self, path: &str, cmdline: &str) -> i32;
@@ -200,6 +202,8 @@ fn iteration(e: &dyn Env) {
     });
     let _ = drawn;
     if let Some((x, y, b)) = e.pointer() { with_wm(|w| w.on_pointer(x, y, b as i32)); }
+    let notches = e.wheel();
+    if notches != 0 { with_wm(|w| w.on_wheel(notches)); }
     while let Some((sc, c)) = e.key_poll() { with_wm(|w| w.on_key(sc, c)); }
     with_wm(|w| w.sync_focus());
     if let Some(cmd) = with_wm(|w| w.take_nova_command()) { nova_run(cmd); }

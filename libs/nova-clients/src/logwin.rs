@@ -5,8 +5,8 @@
 use crate::app::Client;
 use crate::logmodel::{level_name, LogModel, LEVELS};
 use alloc::format;
-use nova_gui::{ic, wf, Event, Gui, Look, LogSource, Surface, WinEvent};
-use nova_gui::{C_BLACK, C_DGRAY, C_DRED, C_GRAY, C_RED, C_TEAL, C_WHITE};
+use nova_gui::ui::{self, pal, BtnState};
+use nova_gui::{ic, wf, Event, Gui, LogSource, Surface, WinEvent};
 
 pub const CW: i32 = 560;
 pub const CH: i32 = 300;
@@ -24,7 +24,7 @@ const B_CLEAR: Rect = (330, 3, 48, 16);
 fn inside(r: Rect, x: i32, y: i32) -> bool { x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3 }
 
 fn level_fg(l: u8) -> u32 {
-    match l { 0 => C_WHITE, 1 => C_RED, 2 => 0x906000, 3 => C_BLACK, 4 => C_TEAL, _ => C_DGRAY }
+    match l { 0 => pal::WHITE, 1 => pal::ERROR, 2 => 0xE0C060, 3 => pal::TEXT, 4 => 0x4EC9B0, _ => pal::MUTED }
 }
 
 pub struct LogWin<L: LogSource> {
@@ -71,22 +71,23 @@ impl<L: LogSource> LogWin<L> {
     }
 
     fn button(s: &mut dyn Surface, r: Rect, label: &str) {
-        s.button(r.0, r.1, r.2, r.3, false);
-        s.text_clip(r.0 + 6, r.1 + 5, r.2 - 8, label, C_BLACK);
+        ui::flat_button(s, ui::Rect::new(r.0, r.1, r.2, r.3), "", false, BtnState::default());
+        s.text_clip(r.0 + 6, r.1 + 5, r.2 - 8, label, pal::TEXT);
     }
 
     /// Paint into a surface (also records its size for paging).
     pub fn paint(&mut self, s: &mut dyn Surface) {
         self.w = s.width(); self.h = s.height();
         let (w, h) = (self.w, self.h);
-        s.rect(0, 0, w, h, C_GRAY);
+        s.rect(0, 0, w, h, pal::BG);
         self.clamp_top();
+        s.rect(0, 0, w, BAR_H, pal::BG_BAR);
+        s.rect(0, BAR_H - 1, w, 1, pal::BORDER);
         Self::button(s, B_LEVEL, &format!("Level: {}", level_name(self.model.maxlvl)));
         Self::button(s, B_FAC, &format!("Facility: {}", if self.model.fac < 0 { "all" } else { self.model.fac_name(self.model.fac) }));
         Self::button(s, B_FOLLOW, if self.follow { "[x] Follow" } else { "[ ] Follow" });
         Self::button(s, B_CLEAR, "Clear");
         let (ly, lh, lw) = (BAR_H, h - BAR_H - STAT_H, w - SB_W - 4);
-        s.sunken(2, ly, lw, lh, C_WHITE);
         let r = self.rows_visible();
         for i in 0..r {
             let idx = self.top + i;
@@ -94,21 +95,17 @@ impl<L: LogSource> LogWin<L> {
             let e = &self.model.entries[self.model.vis[idx as usize]];
             let y = ly + 3 + i * ROW_H;
             let t = self.model.line(e);
-            if e.level == 0 { s.rect(3, y - 1, lw - 2, ROW_H, C_DRED); }
+            if e.level == 0 { s.rect(3, y - 1, lw - 2, ROW_H, 0x8B1A1A); }
             s.text_clip(5, y, lw - 6, &t, level_fg(e.level));
         }
         // scroll bar: track, thumb
         let (tx, tl) = (w - SB_W - 2, lh);
-        s.sunken(tx, ly, SB_W, tl, C_GRAY);
-        if self.nvis() > r {
-            let th = (tl * r / self.nvis()).max(8);
-            let (span, max) = (tl - th, self.nvis() - r);
-            let ty = ly + if max != 0 { span * self.top / max } else { 0 };
-            s.button(tx, ty, SB_W, th, false);
-        }
+        let track = ui::Rect::new(tx, ly, SB_W, tl);
+        ui::vscroll(s, track, self.nvis().max(0) as usize, r as usize, self.top.max(0) as usize, false);
         let t = format!("{} of {} entries{}{}", self.nvis(), self.model.entries.len(), if self.model.lost != 0 { "  (some lost)" } else { "" },
                         if self.follow { "  - following" } else { "" });
-        s.text(6, h - STAT_H + 3, &t, C_BLACK);
+        s.rect(0, h - STAT_H, w, STAT_H, pal::ACCENT);
+        s.text(6, h - STAT_H + 3, &t, pal::WHITE);
     }
 
     fn filters_changed(&mut self) { self.model.refilter(); self.dirty = true; }
@@ -164,6 +161,7 @@ impl<L: LogSource> Client for LogWin<L> {
             Event::Key { scan, ch } => self.on_key(scan, ch),
             Event::Button { x, y, buttons, changed } if buttons & changed & 1 != 0 => self.on_click(x, y, false),
             Event::Button { x, y, buttons, changed } if buttons & changed & 2 != 0 => self.on_click(x, y, true),
+            Event::Wheel { delta, .. } => self.scroll_by(delta * 3),
             Event::Resize { .. } | Event::Focus(_) => self.dirty = true,
             _ => {}
         }

@@ -19,6 +19,8 @@ pub enum Event {
     Close,
     /// New client size: fetch the surface again.
     Resize { w: i32, h: i32 },
+    /// The mouse wheel turned over the window: `delta` notches, positive = scroll down.
+    Wheel { x: i32, y: i32, delta: i32 },
     Other(i32),
 }
 
@@ -35,6 +37,7 @@ impl WinEvent {
             ev::FOCUS => Event::Focus(r.a != 0),
             ev::CLOSE => Event::Close,
             ev::RESIZE => Event::Resize { w: r.a, h: r.b },
+            ev::WHEEL => Event::Wheel { x: r.a, y: r.b, delta: r.c },
             k => Event::Other(k),
         };
         WinEvent { win: r.win, ev: e, ms: r.ms }

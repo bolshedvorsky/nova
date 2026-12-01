@@ -33,6 +33,8 @@ Every windowed program is built the same way, so they look and behave alike:
 - **Registering:** `nova_gui::api::program_kind` (windowed programs are launched as desktop tasks, from the Terminal, Files and the Nova menu `wm::NOVA_ITEMS`).
 - **Testing:** the app's logic crate is generic over `Gui`, `Fs` and (for the editor) a command runner; `nova_gui::fake::FakeGui` gives real pixel buffers and a
   scripted event queue, so clicks, keys, resizes and pixels are tested on the Mac (`apps/code/core/tests`, `games/winmine/core/tests/gui.rs`).
+**The wheel:** the USB tablet's wheel byte becomes `Event::Wheel { x, y, delta }` (positive = down, `NGUI_EV_WHEEL` in `gui.h`) for the window under the pointer; Code, Files, Terminal and the Log Console scroll with it.
+All the desktop clients (Files, Calculator, Clock, Terminal, Log Console, Activity Monitor, Code, Minesweeper) draw with this palette; their pixel golden files are in `libs/nova-clients/tests/reference/pixel_hashes.txt` (`NOVA_UPDATE_GOLDEN=1` regenerates them when the look changes on purpose).
 Text-mode programs (`nc`, `edit`, `nano`, `logview`) still run in a console window (`nova_gui::console::WindowPlatform`); new applications should be desktop clients.
 
 ## C library (libs/libc)

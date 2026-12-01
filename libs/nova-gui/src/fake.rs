@@ -70,6 +70,8 @@ impl FakeGui {
     pub fn release(&mut self, win: i32, x: i32, y: i32, button: i32) { self.push(win, Event::Button { x, y, buttons: 0, changed: button }); }
     /// Move, press and release the left button.
     pub fn click(&mut self, win: i32, x: i32, y: i32) { self.press(win, x, y, 1); self.release(win, x, y, 1); }
+    /// The wheel turned over (x, y): `delta` notches, positive = down.
+    pub fn wheel(&mut self, win: i32, x: i32, y: i32, delta: i32) { self.push(win, Event::Wheel { x, y, delta }); }
     pub fn rclick(&mut self, win: i32, x: i32, y: i32) { self.press(win, x, y, 2); self.release(win, x, y, 2); }
     /// Resize a window as the service does: new surface, a resize event.
     pub fn user_resize(&mut self, win: i32, w: i32, h: i32) {

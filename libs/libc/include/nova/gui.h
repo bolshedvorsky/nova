@@ -34,7 +34,8 @@ enum {                                   /* NovaGuiEvent.type */
     NGUI_EV_BUTTON,                      /* a, b = x, y; c = button mask now (bit0 left, bit1 right); d = mask that changed */
     NGUI_EV_FOCUS,                       /* a = 1 the window got the keyboard focus, 0 it lost it */
     NGUI_EV_CLOSE,                       /* the user asked to close the window (close gadget, system menu) */
-    NGUI_EV_RESIZE                       /* a, b = new client size; the surface changed: call get_surface() */
+    NGUI_EV_RESIZE,                      /* a, b = new client size; the surface changed: call get_surface() */
+    NGUI_EV_WHEEL                        /* the wheel turned over the client area: a, b = x, y; c = notches (positive = down) */
 };
 
 typedef struct NovaGuiEvent {

@@ -9,7 +9,7 @@ use nova_clients::logwin::LogWin;
 use nova_clients::terminal::Terminal;
 use nova_clients::{run, Client};
 use nova_gui::fake::{FakeGui, FakeHost, FakeLog};
-use nova_gui::{ic, Event, C_BLACK};
+use nova_gui::{ic, Event};
 
 fn case(name: &str) -> String {
     std::fs::read_to_string(format!("{}/../../tests/cases/{}", env!("CARGO_MANIFEST_DIR"), name)).unwrap()
@@ -112,7 +112,7 @@ fn terminal_wraps_tabs_and_shows_the_input_tail() {
     // the line editor keeps the cursor visible: painting does not panic and the cursor cell is drawn gray
     assert_eq!(h.app.input().1, 100);
     let b = &h.gui.first().buf;
-    assert!(b.data().iter().any(|&p| p == nova_gui::C_GRAY));
+    assert!(b.data().iter().any(|&p| p == nova_gui::ui::pal::TEXT));
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn clock_window_follows_the_rtc() {
     let w = h.gui.first();
     assert_eq!((w.title.as_str(), w.buf.width(), w.buf.height(), w.x, w.y, w.icon), ("Clock", 164, 162, 420, 60, ic::CLOCK));
     assert_eq!(h.app.time_text(), "03:00:00");
-    assert_eq!(w.buf.get(82 + 30, 64), C_BLACK, "the hour hand points right at 3 o'clock");
+    assert_eq!(w.buf.get(82 + 30, 64), nova_gui::ui::pal::TEXT, "the hour hand points right at 3 o'clock");
     let (p, hash) = (w.presents, h.hash());
     h.gui.now += 200; h.pump();
     assert_eq!((h.gui.first().presents, h.hash()), (p, hash), "no redraw while the time is the same");
@@ -351,7 +351,7 @@ mod activity {
     use super::*;
     use nova_clients::activity::{bytes, percent, rate, Monitor, Tab};
     use nova_gui::api::{GuiProc, GuiSys, PROC_KERNEL};
-    use nova_gui::{Gui, Surface};
+    use nova_gui::Gui;
 
     fn proc(id: u32, name: &str, cpu_ms: u32, dr: u64, dw: u64) -> GuiProc {
         let mut p = GuiProc::EMPTY;

@@ -2,9 +2,9 @@
 //! C program exactly (`'a'..'d'` are MC MR MS M+, `'n'` +/-, `'q'` sqrt, `'r'` 1/x).
 use crate::app::Client;
 use alloc::string::String;
-use nova_gui::surface::text_w;
-use nova_gui::{ic, Event, Gui, Look, Surface, WinEvent};
-use nova_gui::{C_BLACK, C_BLUE, C_GRAY, C_RED, C_WHITE};
+use nova_gui::surface::ui_text_w;
+use nova_gui::ui::pal;
+use nova_gui::{ic, Event, Gui, Surface, WinEvent};
 
 pub const CW: i32 = 212;
 pub const CH: i32 = 168;
@@ -173,10 +173,11 @@ impl Calc {
     pub fn paint(&self, s: &mut dyn Surface) {
         let cw = s.width();
         let h = s.height();
-        s.rect(0, 0, cw, h, C_GRAY);
-        s.sunken(6, 8, cw - 12, 26, C_WHITE);
-        s.text_bold(cw - 12 - text_w(&self.disp) - 1, 17, &self.disp, C_BLACK);
-        if self.mem != 0.0 { s.text_bold(11, 17, "M", C_BLACK); }
+        s.rect(0, 0, cw, h, pal::BG);
+        s.rrect(6, 8, cw - 12, 26, 4, pal::BG_ALT, 15);
+        s.frame_box(6, 8, cw - 12, 26, pal::BORDER);
+        s.ui_text_bold(cw - 14 - ui_text_w(&self.disp), 16, &self.disp, pal::TEXT);
+        if self.mem != 0.0 { s.ui_text_bold(13, 16, "M", pal::ACCENT); }
         for id in 0..27 {
             let k = if id < 24 { id } else { 100 + id - 24 };
             let (bx, by, bw, bh) = button_rect(k);
@@ -184,9 +185,12 @@ impl Calc {
             let lbl = if k >= 100 { TOP_LABELS[(k - 100) as usize] } else { LABELS[(k / 6) as usize][(k % 6) as usize] };
             let c = code(k);
             let digit = c.is_ascii_digit() || c == b'.' || c == b'n';
-            s.button(bx, by, bw, bh, down);
+            let equals = c == b'=';
+            let bg = if down { pal::PRESSED } else if equals { pal::ACCENT } else if digit { 0x3C3C3F } else { pal::BG_BAR };
+            s.rrect(bx, by, bw, bh, 3, bg, 15);
+            let col = if equals { pal::WHITE } else if digit { pal::TEXT } else { 0xF0A050 };
             let d = down as i32;
-            s.text_bold(bx + (bw - text_w(lbl)) / 2 + d, by + (bh - 7) / 2 + d, lbl, if digit { C_BLUE } else { C_RED });
+            s.ui_text_bold(bx + (bw - ui_text_w(lbl)) / 2 + d, by + (bh - 9) / 2 + d, lbl, col);
         }
     }
 }

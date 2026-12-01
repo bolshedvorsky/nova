@@ -53,7 +53,7 @@ Auto-indent: a level deeper after `{`, `}` steps back, Enter between `{}` opens 
 
 - **Run** (`F5` / `Ctrl-R`) saves, builds with `nrc` (`foo.rs` becomes `foo.efi` next to it) and runs; the compiler's messages and the program's output
   appear in the output panel with its exit status. **Build** (`F6` / `Ctrl-B`) builds only. A build error jumps to its line; clicking an error line in the panel (or `F8`) jumps again.
-- Mouse: click to place the cursor, click toolbar buttons, drag the scroll bar, click a panel line. Keys: `F7` panel hidden / small / large, `F2` / `Ctrl-S` save (a name box opens when untitled), `F4` / `Ctrl-F` find,
+- Mouse: click to place the cursor, drag to select, double-click a word, wheel to scroll (text and output panel), click toolbar buttons, drag the scroll bar, click a panel line. `Ctrl-A` select all, `Ctrl-L` select line, `Ctrl-C` / `Ctrl-X` / `Ctrl-V` copy, cut, paste (typing replaces a selection). Keys: `F7` panel hidden / small / large, `F2` / `Ctrl-S` save (a name box opens when untitled), `F4` / `Ctrl-F` find,
   `F3` / `Ctrl-N` next, `Ctrl-G` go to line, `Ctrl-K` / `Ctrl-U` cut / paste line, `Ctrl-D` duplicate line, `Ctrl-T` toggle `//` comment, `Ctrl-Z` / `Ctrl-Y` undo / redo, `F1` help, `Ctrl-Q` quit (asks when modified).
 - Programs run to the end inside the editor, so they cannot read the keyboard; run interactive ones from the Terminal. The language is the subset
   nrc compiles ([NRC.md](NRC.md)): `main` is `pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut u8) -> i32` with `#![no_main]`.

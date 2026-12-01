@@ -17,6 +17,7 @@ impl Env for KernelEnv {
     fn desktop_size(&self) -> (i32, i32) { gfx::desktop_size().unwrap_or((640, 400)) }
     fn present(&self, frame: &[u32]) { gfx::present(frame); }
     fn pointer(&self) -> Option<(i32, i32, u32)> { gfx::pointer() }
+    fn wheel(&self) -> i32 { crate::tablet::take_wheel() }
     fn key_poll(&self) -> Option<(u16, u16)> { gfx::key_poll() }
     fn run_program(&self, path: &str, cmdline: &str) -> i32 { crate::services::run_client(path, cmdline) }
     fn console_run(&self, cmd: &str) -> i32 { crate::boot::run_command_ex(cmd, None, false).0 }

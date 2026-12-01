@@ -3,21 +3,21 @@
 //! The VirtualBox USB tablet is a HID device WITHOUT the boot protocol (class 3, subclass 0, protocol 0). The firmware's
 //! pointer drivers only bind boot-protocol mice, so nothing drives the tablet. The firmware's USB bus driver still
 //! enumerates it, so we start an asynchronous interrupt transfer through EFI_USB_IO ourselves and keep the latest report.
-//! Report layout (8 bytes, measured on the VM): [0] buttons (bit0 left, bit1 right, bit2 middle), [4..5] X and [6..7] Y,
-//! little endian, 0..0x7FFF over the whole screen.
+//! Report layout (8 bytes, measured on the VM): [0] buttons (bit0 left, bit1 right, bit2 middle), [1] wheel (HID: signed notches since
+//! the last report, positive = up; `Report::wheel` flips it so positive = down), [4..5] X and [6..7] Y, little endian, 0..0x7FFF over the whole screen.
 //!
 //! The transfer callback runs at a raised TPL: it only stores into atomics and logs through `klog` (inside
 //! `enter_callback`/`leave_callback`, so an error entry never tries to flush to disk).
-use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::Relaxed};
 
 /// One decoded report.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Report { pub buttons: u32, pub x: u32, pub y: u32 }
+pub struct Report { pub buttons: u32, pub x: u32, pub y: u32, pub wheel: i32 }
 
 /// Decode an input report (needs at least 8 bytes).
 pub fn parse_report(d: &[u8]) -> Option<Report> {
     if d.len() < 8 { return None; }
-    Some(Report { buttons: (d[0] & 7) as u32, x: d[4] as u32 | (d[5] as u32) << 8, y: d[6] as u32 | (d[7] as u32) << 8 })
+    Some(Report { buttons: (d[0] & 7) as u32, x: d[4] as u32 | (d[5] as u32) << 8, y: d[6] as u32 | (d[7] as u32) << 8, wheel: -(d[1] as i8 as i32) })
 }
 
 /// Map a tablet coordinate (0..0x7FFF) onto `size` screen pixels.
@@ -27,10 +27,13 @@ static X: AtomicU32 = AtomicU32::new(0);
 static Y: AtomicU32 = AtomicU32::new(0);
 static B: AtomicU32 = AtomicU32::new(0);
 static SEQ: AtomicU32 = AtomicU32::new(0);
+/// Wheel notches reported and not yet taken (a report carries a delta, not a state, so they are summed).
+static WHEEL: AtomicI32 = AtomicI32::new(0);
 
 /// Store a report as the latest state; returns the new report number (1 for the first).
 pub fn store(r: Report) -> u32 {
     B.store(r.buttons, Relaxed); X.store(r.x, Relaxed); Y.store(r.y, Relaxed);
+    if r.wheel != 0 { WHEEL.fetch_add(r.wheel, Relaxed); }
     SEQ.fetch_add(1, Relaxed) + 1
 }
 
@@ -39,6 +42,8 @@ pub fn latest() -> Option<(u32, u32, u32)> {
     if SEQ.load(Relaxed) == 0 { return None; }
     Some((X.load(Relaxed), Y.load(Relaxed), B.load(Relaxed)))
 }
+/// The wheel notches since the last call (positive = down); resets the count.
+pub fn take_wheel() -> i32 { WHEEL.swap(0, Relaxed) }
 /// Number of reports seen (a consumer compares it with its last value to detect news).
 pub fn reports() -> u32 { SEQ.load(Relaxed) }
 
@@ -122,7 +127,9 @@ mod tests {
     #[test]
     fn report_layout() {
         let r = parse_report(&[0x0B, 0, 0, 0, 0x34, 0x12, 0xFF, 0x7F]).unwrap();
-        assert_eq!(r, Report { buttons: 3, x: 0x1234, y: 0x7FFF });      // only the low three button bits
+        assert_eq!(r, Report { buttons: 3, x: 0x1234, y: 0x7FFF, wheel: 0 });      // only the low three button bits
+        assert_eq!(parse_report(&[0, 0xFF, 0, 0, 0, 0, 0, 0]).unwrap().wheel, 1, "the wheel byte is signed HID (negative = down); the report says positive = down");
+        assert_eq!(parse_report(&[0, 3, 0, 0, 0, 0, 0, 0]).unwrap().wheel, -3);
         assert!(parse_report(&[0; 7]).is_none());
         assert_eq!(parse_report(&[4, 0, 0, 0, 0, 0, 0, 0, 9, 9]).unwrap().buttons, 4);   // longer packets are fine
     }
@@ -134,9 +141,10 @@ mod tests {
     fn latest_state() {
         // one test only: the state is a process-wide global
         assert_eq!(latest(), None);
-        assert_eq!(store(Report { buttons: 1, x: 5, y: 6 }), 1);
+        assert_eq!(store(Report { buttons: 1, x: 5, y: 6, wheel: 2 }), 1);
         assert_eq!(latest(), Some((5, 6, 1)));
-        assert_eq!(store(Report { buttons: 0, x: 7, y: 8 }), 2);
+        assert_eq!(store(Report { buttons: 0, x: 7, y: 8, wheel: 1 }), 2);
         assert_eq!((latest(), reports()), (Some((7, 8, 0)), 2));
+        assert_eq!((take_wheel(), take_wheel()), (3, 0), "deltas add up until taken");
     }
 }

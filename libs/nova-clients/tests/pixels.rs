@@ -1,5 +1,5 @@
-//! Pixel parity: the Rust clients draw exactly what the C clients draw for the same state (FNV hashes of the window surface,
-//! computed by the former C harness from the C clients and gfx.c; committed in tests/reference/c_hashes.txt).
+//! Pixel golden files: FNV hashes of the window surface for fixed states of each client (the dark application look of
+//! committed in tests/reference/pixel_hashes.txt).
 mod common;
 use common::*;
 use nova_clients::calc::Calc;
@@ -14,41 +14,41 @@ fn face(h: i32, m: i32, s: i32) -> u64 {
 }
 
 #[test]
-fn clock_faces_match_c() {
-    same_as_c("clock_10_09_30", face(10, 9, 30));
-    same_as_c("clock_03_00_00", face(3, 0, 0));
-    same_as_c("clock_09_45_15", face(9, 45, 15));
-    same_as_c("clock_12_30_45", face(12, 30, 45));
-    same_as_c("clock_00_00_00", face(0, 0, 0));
-    same_as_c("clock_23_59_59", face(23, 59, 59));
+fn clock_faces_match_golden() {
+    same_as_golden("clock_10_09_30", face(10, 9, 30));
+    same_as_golden("clock_03_00_00", face(3, 0, 0));
+    same_as_golden("clock_09_45_15", face(9, 45, 15));
+    same_as_golden("clock_12_30_45", face(12, 30, 45));
+    same_as_golden("clock_00_00_00", face(0, 0, 0));
+    same_as_golden("clock_23_59_59", face(23, 59, 59));
 }
 
 fn calc_hash(c: &Calc) -> u64 { let mut b = Buffer::new(212, 168); c.paint(&mut b); b.hash() }
 fn keys(c: &mut Calc, s: &str) { for k in s.bytes() { c.key(k); } }
 
 #[test]
-fn calculator_matches_c() {
+fn calculator_matches_golden() {
     let mut c = Calc::new(1);
-    same_as_c("calc_initial", calc_hash(&c));
+    same_as_golden("calc_initial", calc_hash(&c));
     keys(&mut c, "12+30=");
-    same_as_c("calc_12_plus_30", calc_hash(&c));
+    same_as_golden("calc_12_plus_30", calc_hash(&c));
     c.key(b'C'); keys(&mut c, "100/8=");
-    same_as_c("calc_100_div_8", calc_hash(&c));
+    same_as_golden("calc_100_div_8", calc_hash(&c));
     c.key(b'C'); keys(&mut c, "5/0=");
-    same_as_c("calc_error", calc_hash(&c));
+    same_as_golden("calc_error", calc_hash(&c));
     c.key(b'C'); keys(&mut c, "25"); c.key(b'c'); c.key(b'C');
-    same_as_c("calc_memory", calc_hash(&c));
+    same_as_golden("calc_memory", calc_hash(&c));
     c.key(b'a'); c.key(b'C'); keys(&mut c, "0.1+0.2=");
-    same_as_c("calc_decimals", calc_hash(&c));
+    same_as_golden("calc_decimals", calc_hash(&c));
 }
 
 #[test]
-fn calculator_pressed_button_matches_c() {
+fn calculator_pressed_button_matches_golden() {
     let mut h = H::new(|g| Calc::open(g).unwrap());
     let w = h.win();
     h.gui.mv(w, 45, 95, 0); h.gui.press(w, 45, 95, 1);
     h.pump();
-    same_as_c("calc_pressed_7", h.hash());
+    same_as_golden("calc_pressed_7", h.hash());
 }
 
 
@@ -58,22 +58,22 @@ use nova_clients::terminal::Terminal;
 use nova_gui::fake::FakeLog;
 
 #[test]
-fn terminal_matches_c() {
+fn terminal_matches_golden() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
-    same_as_c("terminal_start", h.hash());
+    same_as_golden("terminal_start", h.hash());
     h.text("ver\r"); h.text("echo hello world\r"); h.text("dir\r");
-    same_as_c("terminal_commands", h.hash());
+    same_as_golden("terminal_commands", h.hash());
     h.text("echo abcd"); h.scan(4); h.scan(4);
-    same_as_c("terminal_editing", h.hash());
+    same_as_golden("terminal_editing", h.hash());
     h.key('\u{8}'); h.scan(5); h.scan(8); h.text("Y");
-    same_as_c("terminal_edited", h.hash());
+    same_as_golden("terminal_edited", h.hash());
     h.scan(0x17); h.text("long\r"); h.scan(9); h.scan(9);
-    same_as_c("terminal_scrolled", h.hash());
+    same_as_golden("terminal_scrolled", h.hash());
     h.scan(10); h.scan(10); h.scan(10); h.text("wide\r");
-    same_as_c("terminal_wrapped", h.hash());
+    same_as_golden("terminal_wrapped", h.hash());
     let w = h.win();
     h.gui.user_resize(w, 200, 100); h.pump();
-    same_as_c("terminal_small", h.hash());
+    same_as_golden("terminal_small", h.hash());
 }
 
 /// The 60 entries the C log window was fed when the reference hashes were made.
@@ -89,13 +89,13 @@ pub fn seeded_log() -> FakeLog {
 }
 
 #[test]
-fn log_console_matches_c() {
+fn log_console_matches_golden() {
     let mut h = H::new(|g| LogWin::open(g, seeded_log()).ok().unwrap());
-    same_as_c("logwin_start", h.hash());
-    h.key('3'); same_as_c("logwin_warning", h.hash());
-    h.key('6'); h.scan(5); h.scan(10); same_as_c("logwin_scrolled", h.hash());
-    h.scan(6); h.click(174, 10); h.click(174, 10); same_as_c("logwin_facility", h.hash());
-    h.rclick(54, 10); h.click(300, 10); same_as_c("logwin_level_unfollow", h.hash());
-    h.click(548, 200); same_as_c("logwin_scrollbar", h.hash());
-    h.click(340, 10); same_as_c("logwin_cleared", h.hash());
+    same_as_golden("logwin_start", h.hash());
+    h.key('3'); same_as_golden("logwin_warning", h.hash());
+    h.key('6'); h.scan(5); h.scan(10); same_as_golden("logwin_scrolled", h.hash());
+    h.scan(6); h.click(174, 10); h.click(174, 10); same_as_golden("logwin_facility", h.hash());
+    h.rclick(54, 10); h.click(300, 10); same_as_golden("logwin_level_unfollow", h.hash());
+    h.click(548, 200); same_as_golden("logwin_scrollbar", h.hash());
+    h.click(340, 10); same_as_golden("logwin_cleared", h.hash());
 }
