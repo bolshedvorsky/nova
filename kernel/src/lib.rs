@@ -10,7 +10,7 @@ extern crate alloc;
 extern crate std;
 
 // ---- foundations (pure)
-pub mod global;
+pub use nova_kbase::global;
 pub mod version;
 pub mod klog;
 pub mod io;
@@ -33,7 +33,7 @@ pub mod platform;
 pub mod dos;
 pub mod store;
 pub mod gui;
-pub mod thread;
+pub use nova_kbase::thread;
 pub mod display;
 // ---- firmware-only modules
 #[cfg(target_os = "uefi")]

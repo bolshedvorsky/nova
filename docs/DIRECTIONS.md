@@ -97,7 +97,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
-The service (`kernel/src/gui`: `wm.rs`, `task.rs`, `service.rs`) is part of the kernel; clients are separate EFI programs that find it as `NovaServices.gui`
+The service is the `nova-wm` crate (`wm.rs`, `service.rs`; coroutines in `nova-kbase`), hosted by the kernel through `kernel/src/gui` (the real `Env`, the `gui` command). It no longer depends on kernel code; the next steps make it a resident image of its own; clients are separate EFI programs that find it as `NovaServices.gui`
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the
@@ -109,7 +109,7 @@ The service (`kernel/src/gui`: `wm.rs`, `task.rs`, `service.rs`) is part of the 
   service; keys go to the focused window, the pointer to the window under it (captured by the window where a button went down).
 - **Presentation:** everything is composed into the 640x400 logical frame and scaled by the kernel (`display::gfx`) as before.
 - **Multi-client scheme (cooperative tasks):** programs run synchronously under UEFI `StartImage`, so the service gives each client
-  its own 2 MiB stack (`task.rs`: an AArch64 register-switch coroutine, no preemption). The session loop polls input, composes when
+  its own 2 MiB stack (`nova-kbase::task`: an AArch64 register-switch coroutine, no preemption). The session loop polls input, composes when
   something changed, then resumes every client task, which runs until it calls `wait_event` (or `present` after a while) and yields back.
   `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Program Manager, Clock, Calculator and
   Terminal really run side by side. When Program Manager exits the session ends: all other clients get a close request and are given 2 s.

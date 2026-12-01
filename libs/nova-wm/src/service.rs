@@ -11,11 +11,9 @@
 //! stragglers are abandoned (leaked), not killed.
 //!
 //! Locking rule: never keep a `Global::with` open across a task switch or a call into `Env` that can run client code.
-use super::task::{self, Co};
-use super::wm::{Wm, E_INVAL, E_NOMEM, E_NODEV, GH, GW};
-use crate::global::Global;
-use crate::klog::Fac;
-use crate::{klog_debug, klog_err, klog_info, klog_warn};
+use crate::wm::{Wm, E_INVAL, E_NOMEM, E_NODEV, GH, GW};
+use nova_kbase::task::{self, Co};
+use nova_kbase::Global;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -43,7 +41,19 @@ pub trait Env {
     fn console_run(&self, cmd: &str) -> i32;
     fn console_print(&self, s: &str);
     fn console_wait_key(&self);
+    /// Write a log record (the kernel maps it to its `klog` facility for the GUI); the default drops it.
+    fn log(&self, _level: Level, _msg: core::fmt::Arguments) {}
+    /// Push buffered log records out (to the log file) after a console command or the end of a session.
+    fn log_flush(&self) {}
 }
+
+/// Severity of a log record from the window system.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Level { Debug, Info, Warn, Err }
+
+#[doc(hidden)]
+pub fn log(level: Level, msg: core::fmt::Arguments) { if let Some(e) = env() { e.log(level, msg); } }
+fn log_flush() { if let Some(e) = env() { e.log_flush(); } }
 
 static ENV: Global<Option<&'static dyn Env>> = Global::new(None);
 static WM: Global<Option<Wm>> = Global::new(None);
@@ -52,7 +62,7 @@ static SCREEN_OWNED: AtomicBool = AtomicBool::new(false);
 
 /// Install the platform (boot, or a test).
 pub fn install_env(e: &'static dyn Env) { ENV.with(|s| *s = Some(e)); }
-fn env() -> Option<&'static dyn Env> { ENV.with(|s| *s) }
+pub fn env() -> Option<&'static dyn Env> { ENV.with(|s| *s) }
 pub fn screen_owned() -> bool { SCREEN_OWNED.load(Ordering::Relaxed) }
 
 /// Run `f` on the window manager with its clock set.
@@ -70,22 +80,22 @@ fn cur_owner() -> i32 { task::current_tag().unwrap_or(-1) }
 
 fn task_new(path: &str, cmd: &str, shell: bool) -> bool {
     let Some(slot) = TASKS.with(|t| t.iter().position(|s| s.is_none())) else {
-        klog_warn!(Fac::Gui, "cannot start {}: no free client task", path); return false;
+        wm_log!(Warn, "cannot start {}: no free client task", path); return false;
     };
     let (p, c) = (clip(path, 79), clip(cmd, 95));
     let (rp, rc) = (p.clone(), c.clone());
     let body = move || { if let Some(e) = env() { e.run_program(&rp, &rc); } };
     let Some(co) = Co::new(slot as i32, Box::new(body)) else {
-        klog_warn!(Fac::Gui, "cannot start {}: out of memory", path); return false;
+        wm_log!(Warn, "cannot start {}: out of memory", path); return false;
     };
     TASKS.with(|t| t[slot] = Some(Task { co, path: p, shell }));
-    klog_debug!(Fac::Gui, "client task {} started: {} ({})", slot, path, if shell { "desktop shell" } else { "client" });
+    wm_log!(Debug, "client task {} started: {} ({})", slot, path, if shell { "desktop shell" } else { "client" });
     true
 }
 fn task_ptr(i: usize) -> Option<*mut Co> { TASKS.with(|t| t[i].as_mut().map(|k| &mut *k.co as *mut Co)) }
 fn task_reap(i: usize) {
     let t = TASKS.with(|t| t[i].take());
-    if let Some(t) = &t { klog_debug!(Fac::Gui, "client task {} exited: {}", i, t.path); }
+    if let Some(t) = &t { wm_log!(Debug, "client task {} exited: {}", i, t.path); }
     drop(t);
     with_wm(|w| w.free_owned(i as i32));
 }
@@ -123,7 +133,7 @@ pub fn api_launch(path: &str, cmd: &str, flags: u32) -> i32 {
         let hit = TASKS.with(|t| t.iter().position(|k| matches!(k, Some(k) if !k.shell && k.path.eq_ignore_ascii_case(path))));
         if let Some(i) = hit { with_wm(|w| w.show_owned(i as i32)); return 0; }
     }
-    klog_debug!(Fac::Gui, "launch {}", path);
+    wm_log!(Debug, "launch {}", path);
     if task_new(path, cmd, false) { 0 } else { -E_NOMEM }
 }
 
@@ -134,12 +144,12 @@ pub fn api_run_console(cmd: &str) -> i32 {
     let cmd = cmd.trim_start_matches(' ');
     let (quiet, cmd) = match cmd.strip_prefix('!') { Some(r) => (true, r), None => (false, cmd) };
     if cmd.is_empty() { return 0; }
-    klog_info!(Fac::Gui, "console command from the desktop: {}", cmd);
+    wm_log!(Info, "console command from the desktop: {}", cmd);
     SCREEN_OWNED.store(false, Ordering::Relaxed);
     e.gfx_close();
     let status = e.console_run(cmd);
-    klog_debug!(Fac::Gui, "console command finished, status {}", status);
-    crate::klog::global().flush();
+    wm_log!(Debug, "console command finished, status {}", status);
+    log_flush();
     let nested = cmd.len() >= 5 && cmd.as_bytes()[..5].eq_ignore_ascii_case(b"comma");
     if !nested && !(quiet && status == 0) { e.console_print("\nPress any key to return to the desktop..."); e.console_wait_key(); }
     let ok = e.gfx_open();
@@ -168,10 +178,10 @@ pub fn session(shell_prog: &str, cmdline: &str) -> i32 {
     let t_start = e.ms();
     with_wm(|w| { w.reset(); w.session = true; });
     SCREEN_OWNED.store(true, Ordering::Relaxed);
-    klog_info!(Fac::Gui, "desktop session started (shell program {})", shell_prog);
+    wm_log!(Info, "desktop session started (shell program {})", shell_prog);
     if !task_new(shell_prog, cmdline, true) {
         with_wm(|w| w.session = false); SCREEN_OWNED.store(false, Ordering::Relaxed);
-        klog_err!(Fac::Gui, "desktop session failed: cannot start {}", shell_prog);
+        wm_log!(Err, "desktop session failed: cannot start {}", shell_prog);
         return -1;
     }
     run_tasks();                                       // let Program Manager build its desktop before the first frame
@@ -184,8 +194,8 @@ pub fn session(shell_prog: &str, cmdline: &str) -> i32 {
     for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { core::mem::forget(t); }
     with_wm(|w| w.session = false);
     SCREEN_OWNED.store(false, Ordering::Relaxed);
-    klog_info!(Fac::Gui, "desktop session ended after {} ms", e.ms().wrapping_sub(t_start));
-    crate::klog::global().flush();
+    wm_log!(Info, "desktop session ended after {} ms", e.ms().wrapping_sub(t_start));
+    log_flush();
     0
 }
 
@@ -242,33 +252,8 @@ static TABLE: Gui = Gui {
 pub fn table() -> *mut c_void { &TABLE as *const Gui as *mut c_void }
 pub fn table_ref() -> &'static Gui { &TABLE }
 
-// ---------------------------------------------------------------- the `gui` command
-fn c_gui(cx: &mut crate::cmd::Cx, _args: &str) {
-    use crate::out;
-    let present = matches!(cx.fs.stat("/apps/progman.efi"), Ok(st) if !st.is_dir);
-    if !present {
-        klog_err!(Fac::Gui, "/apps/progman.efi not found: the desktop cannot start");
-        out!(cx.io, "gui: /apps/progman.efi not found (run make disk)\n"); cx.status = 1; return;
-    }
-    let Some(e) = env() else { out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return };
-    if !e.gfx_open() {
-        klog_err!(Fac::Gui, "no graphics output: the desktop cannot start");
-        out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return;
-    }
-    if session("/apps/progman", "progman") < 0 { out!(cx.io, "gui: could not start Program Manager\n"); cx.status = 1; }
-    e.gfx_close();
-    crate::klog::global().flush();
-}
-
-/// Register the `gui` command.
-pub fn register_command() {
-    use crate::cmd::{self, Command};
-    cmd::register_all("gui", &[Command { name: "gui", group: Some("System"), usage: "gui",
-        help: "open the desktop: Program Manager + windows (mouse + keyboard)", run: c_gui }]);
-}
-
 /// Test support: forget tasks and windows between scenarios.
-#[cfg(test)]
+#[doc(hidden)]
 pub fn reset_for_test() {
     for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { core::mem::forget(t); }
     WM.with(|w| *w = None);

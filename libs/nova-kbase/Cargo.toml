@@ -1,0 +1,5 @@
+[package]
+name = "nova-kbase"
+version = "0.1.0"
+edition = "2021"
+description = "Kernel foundations shared by the kernel and the window system: Global state cell, cooperative coroutines and threads, semaphore/lock/condvar"

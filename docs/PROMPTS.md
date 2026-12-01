@@ -93,4 +93,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 80 | Carry on with the highest-priority kernel features | cooperative kernel threads (`kernel/src/thread.rs`: control block, own stack, faked first frame, stack canary) with semaphore, lock and condition variable; 7 host tests |
 | 81 | Capture screenshots and commit (explicitly overriding the weekday no-commit window for this commit) | boot screenshot of the Program Manager desktop on the new kernel; stale VirtualBox disk registration (old `os/` path) cleared |
 | 82 | Should the GUI live outside the kernel as a standalone process, the kernel only providing support and hooks? | answered yes, in steps: extract `nova-wm` crate, move tasks onto threads, separate resident driver image + service registry |
-| 83 | Do these steps (the GUI extraction) | in progress |
+| 83 | Do these steps (the GUI extraction) | step 1 done: `libs/nova-kbase` (Global, coroutines, threads) and `libs/nova-wm` (window manager, service table, session loop, `Env` seam with log hooks); kernel `gui` is glue; `make test` 298 OK, golden files untouched; VM: desktop + Clock window verified. Steps 2-3 (tasks on threads, resident image + registry) open |
+| 84 | (queued while working) let's modernise the GUI so it looks more like a modern window manager | added to the idea backlog; style to be chosen |
+| 85 | Add to future ideas: replace `nc` with a GUI file manager | idea backlog (GUI file manager) |

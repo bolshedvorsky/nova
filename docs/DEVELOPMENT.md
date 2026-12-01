@@ -23,6 +23,7 @@ files do not change.
                            display (mode), services protocol, GUI service (gui/: window manager, coroutine tasks), klog, USB tablet
     libs/nova-sys, nova-rt     UEFI + services bindings; runtime for programs (entry, allocator, print!, files, spawn, log)
     libs/nova-fs, nova-tui     file traits; the software text console
+    libs/nova-kbase, nova-wm                 kernel foundations (Global, coroutines, threads); the window system
     libs/nova-gui, nova-clients, nova-game   GUI client library; the desktop clients as libraries; game platform
     libs/libc/             the C library + POSIX layer, used by Doom; include/nova/*.h is also the C definition of the services protocol
     apps/<name>/           one thin crate per program: nc edit nano cc run logview probe gopmodes hello systest

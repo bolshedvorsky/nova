@@ -5,8 +5,6 @@
 //! This file is pure: no firmware, no tasks, no time source of its own (`Wm::now` is set by the service before every
 //! call). The service loop, the client tasks and the `NovaGui` table are in `service.rs`. Everything is drawn into a
 //! 640x400 logical frame which the kernel scales onto the display.
-use crate::klog::Fac;
-use crate::klog_debug;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nova_gui::{ic, Buffer, Look, Surface, C_BLACK, C_DGRAY, C_GRAY, C_NAVY, C_WHITE};
@@ -284,7 +282,7 @@ impl Wm {
     pub fn free_owned(&mut self, owner: i32) {
         for i in 0..MAXW {
             if self.wins[i].used && self.wins[i].owner == owner {
-                klog_debug!(Fac::Gui, "window {} (\"{}\") closed with its client", i + 1, self.wins[i].title);
+                wm_log!(Debug, "window {} (\"{}\") closed with its client", i + 1, self.wins[i].title);
                 self.free_win(i);
             }
         }
@@ -298,7 +296,7 @@ impl Wm {
         if flags & wf::FULLSCREEN != 0 { cw = GW; ch = GH; flags |= wf::NOFRAME; }
         if cw < 1 || ch < 1 || cw > GW || ch > GH { return -E_INVAL; }
         let Some(i) = (0..MAXW).find(|&i| !self.wins[i].used) else {
-            crate::klog_warn!(Fac::Gui, "window \"{}\" refused: no free window slot", title);
+            wm_log!(Warn, "window \"{}\" refused: no free window slot", title);
             return -E_NOMEM;
         };
         let mut pix: Vec<u32> = Vec::new();
@@ -313,12 +311,12 @@ impl Wm {
         if flags & wf::DESKTOP != 0 { self.zord.insert(0, i); if self.focus.is_none() { self.focus = Some(i); } }
         else { self.zord.push(i); self.focus = Some(i); }
         self.dirty = true; self.sync_focus();
-        klog_debug!(Fac::Gui, "window {} created: \"{}\" {}x{} flags 0x{:x}, owner task {}", i + 1, self.wins[i].title, cw, ch, flags, owner);
+        wm_log!(Debug, "window {} created: \"{}\" {}x{} flags 0x{:x}, owner task {}", i + 1, self.wins[i].title, cw, ch, flags, owner);
         i as i32 + 1
     }
     pub fn api_destroy(&mut self, h: i32) -> i32 {
         let Some(i) = self.win_of(h) else { return -E_INVAL };
-        klog_debug!(Fac::Gui, "window {} (\"{}\") destroyed", h, self.wins[i].title);
+        wm_log!(Debug, "window {} (\"{}\") destroyed", h, self.wins[i].title);
         self.free_win(i); self.sync_focus(); 0
     }
     /// (pixels, width, height, stride) of a window's surface.

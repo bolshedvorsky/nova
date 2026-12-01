@@ -150,6 +150,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nova-kbase"
+version = "0.1.0"
+
+[[package]]
 name = "nova-kernel"
 version = "0.1.0"
 dependencies = [
@@ -157,8 +161,10 @@ dependencies = [
  "nova-clients",
  "nova-fs",
  "nova-gui",
+ "nova-kbase",
  "nova-rt",
  "nova-sys",
+ "nova-wm",
 ]
 
 [[package]]
@@ -180,6 +186,15 @@ dependencies = [
  "nova-rt",
  "nova-sys",
  "nova-tui",
+]
+
+[[package]]
+name = "nova-wm"
+version = "0.1.0"
+dependencies = [
+ "nova-gui",
+ "nova-kbase",
+ "nova-sys",
 ]
 
 [[package]]

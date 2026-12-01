@@ -6,7 +6,7 @@
 //! (tests/reference/c_frames.txt, made once by the former C harness, which was removed; the hashes are the oracle now).
 //! Needs AArch64 (the coroutine switch); elsewhere the scenarios are skipped.
 #![cfg(target_arch = "aarch64")]
-use super::service::{self, Env};
+use nova_wm::{service, Env};
 use crate::display::gfx::testing::FakeGfx;
 use crate::display::gfx::Gfx;
 use alloc::rc::Rc;
@@ -64,6 +64,8 @@ struct TestEnv;
 static ENV: TestEnv = TestEnv;
 
 impl Env for TestEnv {
+    fn log(&self, level: nova_wm::Level, msg: core::fmt::Arguments) { super::log_to_klog(level, msg); }
+    fn log_flush(&self) { crate::klog::global().flush(); }
     fn ms(&self) -> u32 { st(|t| t.vtime) }
     fn sleep(&self, ms: u32) { st(|t| t.vtime += ms); }
     fn gfx_open(&self) -> bool { let ok = st(|t| t.gfx.open().is_some()); if ok { say("[gfx_open]\n"); } ok }

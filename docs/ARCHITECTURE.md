@@ -121,14 +121,14 @@ flowchart TB
   TM -- run_command / run_console --> SHELL[Shell]
 ```
 
-The service is `kernel/src/gui`; the platform sits behind a trait so it is host-tested:
+The service is the `nova-wm` crate (`libs/nova-wm`; kernel glue in `kernel/src/gui`); the platform sits behind a trait so it is host-tested:
 
 ```mermaid
 flowchart TB
   subgraph K["nova-kernel gui"]
     SVC["service.rs: NovaGui table, session loop, launch, run_console, gui command"]
     WM["wm.rs: windows, z-order, focus, events, compose (nova_gui::Look)"]
-    TASK["task.rs: AArch64 coroutines, 2 MiB stacks"]
+    TASK["nova-kbase task.rs: AArch64 coroutines, 2 MiB stacks"]
     ENV["Env trait"]
   end
   SVC --> WM

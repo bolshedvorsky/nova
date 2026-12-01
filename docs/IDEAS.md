@@ -36,6 +36,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 |---|---|---|---|
 | Cooperative threads (control block + own stack, switch only at block/yield/exit, faked first frame, stack canary) | done (kernel/src/thread.rs, host tests; not yet used by a service) | Pintos appendix A | setjmp register layout |
 | Semaphore / lock / condition variable on threads | done (kernel/src/thread.rs, host tests) | Pintos | threads |
+| GUI as a standalone resident image (kernel gives hooks only): step 1 done (`nova-wm` + `nova-kbase` crates, kernel is glue); step 2 tasks on threads, step 3 driver image + service registry | step 1 done | prompt 82 | threads |
 | GUI service with clients, exclusive full-screen surface, windowed Terminal | in progress (agent) | user prompts 31, 45 | event waits (threads help) |
 | Own software text console (scalable at any resolution, installed as ConOut) | later | resolution prompt | GUI font code |
 | Timer-driven preemption via a UEFI timer event | maybe | Pintos | threads |
@@ -59,6 +60,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Ghost second pointer image seen after a window closed under the pointer (cursor sprite not restored?) | next | seen in VM screenshot after double-clicking a system box |
 | Keyboard close/move for client windows (Alt+F4, Alt+Space system menu): Calculator can only be closed with the mouse today | next | found in VM test of GUI v1 |
 | Mouse for full-screen games: kernel-served tablet via services v3 `pointer` | done (VM: Minesweeper; Realms uses the same code) | Doom has no mouse code |
+| **GUI file manager** (a windowed client of the GUI service, with mouse, drag and drop, icons/list view) that replaces the text-mode `nc` as the default file manager; `nc` stays only if it is still useful in the console | later | user prompt 85 |
+| **Modern look for the GUI** (flat/modern window frames, widgets and fonts instead of Windows 3.1; touches `nova_gui::Look`, the window frames in `nova-wm` and the pixel-hash oracles, so the new hashes need a recorded justification) | later (style to be chosen) | user prompt 84 |
 | Realms, Minesweeper, Doom as exclusive-surface clients instead of `run_console` | later | |
 | Interruptible Terminal commands; kill stragglers at session end | later | |
 | Windows larger than 640x400 logical; client system menu | later | |

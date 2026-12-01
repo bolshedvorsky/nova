@@ -9,8 +9,8 @@
 //! anywhere: these types are plain `Cell`/`RefCell` state.
 //!
 //! Single threaded by design, like the rest of the kernel: the scheduler is a plain static. AArch64 only (the switch is
-//! `gui::task::co_switch`); on other architectures the pure parts still build.
-use crate::gui::task::{co_switch, Ctx};
+//! `task::co_switch`); on other architectures the pure parts still build.
+use crate::task::{co_switch, Ctx};
 use alloc::alloc::{alloc, dealloc, Layout};
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;

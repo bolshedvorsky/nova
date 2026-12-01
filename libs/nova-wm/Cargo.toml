@@ -1,0 +1,13 @@
+[package]
+name = "nova-wm"
+version = "0.1.0"
+edition = "2021"
+description = "Nova window system: window manager + compositor, the NovaGui service table, client tasks and the desktop session loop. Platform-independent: the kernel (or, later, a resident driver image) supplies an Env"
+
+[dependencies]
+nova-sys = { path = "../nova-sys" }
+nova-gui = { path = "../nova-gui" }
+nova-kbase = { path = "../nova-kbase" }
+
+[dev-dependencies]
+nova-gui = { path = "../nova-gui", features = ["std"] }

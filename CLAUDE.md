@@ -6,7 +6,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
 
 ## Standing rules (from the owner)
 1. **Every application is a separate program** in `/apps` (nc, editors, cc, Doom, Quine, Realms, Clock...). No
-   application as a kernel module. The one exception by design: the **GUI is a system service** close to the kernel;
+   application as a kernel module. The one exception by design: the **GUI is a system service** (code in the `nova-wm` crate, hosted by the kernel today; the goal is a standalone resident image, kernel providing only hooks);
    apps (Program Manager first) are its clients.
 2. **Log every user prompt** as the next numbered row in `docs/PROMPTS.md` (`| # | Prompt | Delivered |`), never
    renumber. The row count is stamped into the version (`Nova 0.5.<count>`, shown by `ver`).
@@ -70,12 +70,12 @@ Nova has a kernel log (details: `docs/LOGGING.md`). In kernel code: `klog_info!(
 firmware callback.
 Read logs from the VM: `log -n 40` at the prompt (`VBoxManage controlvm Nova keyboardputstring "log -n 40"`, Enter =
 `keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/nova.log` from the disk image.
-Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/tests.rs` (`gui_log`),
+Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/tests.rs` (`gui_log`, GUI scenarios), `libs/nova-wm` (window manager tests),
 `apps/logview/core/tests`, `libs/libc/tests/host_libclog.c` (libc side).
 
 ## Repository map
 The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
-disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game}` + `diag-core`, and
+disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game}`, `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
 `libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano, cc/run,
 logview, probe, gopmodes, hello, systest, progman, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
 `games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/quine/` the

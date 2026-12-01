@@ -1,6 +1,6 @@
 //! The real platform of the GUI service (UEFI only): time from the kernel clock, graphics and input from `display::gfx`,
 //! client programs through `services::run_client`, console commands through the shell.
-use super::service::Env;
+use nova_wm::{Env, Level};
 use crate::display::gfx;
 use crate::{console, platform};
 
@@ -19,4 +19,6 @@ impl Env for KernelEnv {
     fn console_run(&self, cmd: &str) -> i32 { crate::boot::run_command_ex(cmd, None, false).0 }
     fn console_print(&self, s: &str) { console::puts(s); }
     fn console_wait_key(&self) { console::read_key(); }
+    fn log(&self, level: Level, msg: core::fmt::Arguments) { super::log_to_klog(level, msg); }
+    fn log_flush(&self) { crate::klog::global().flush(); }
 }

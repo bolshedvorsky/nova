@@ -1,5 +1,5 @@
 //! Cooperative tasks (coroutines) for the GUI service: every client program runs on its own stack and hands the CPU back to
-//! the service loop when it waits for an event (port of src/gui/task.c). No preemption, no timer: a task runs until it
+//! the service loop when it waits for an event . No preemption, no timer: a task runs until it
 //! calls `yield_now()` or its closure returns. AArch64 only (the context switch is a few instructions of assembly; other
 //! architectures compile a stub that panics, so the pure parts of the crate still build everywhere).
 //!

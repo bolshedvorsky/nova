@@ -1,28 +1,53 @@
-//! The GUI service of the Rust kernel (phase 5C; port of src/gui/{wm,task,gui}.c). A system service, not an app: the
-//! desktop clients (Program Manager, Clock, Calculator, Terminal, Log Console; C and Rust) are separate programs that talk
-//! to it through the `NovaGui` table of `Services.gui` (`libs/libc/include/nova/gui.h`).
+//! The GUI service in the kernel: glue only. The window system itself is the `nova-wm` crate (window manager,
+//! compositor, client tasks, `NovaGui` table, session loop); this module supplies the real platform and the shell command.
 //!
-//! * `wm`      window manager + compositor + pointer/keyboard router (pure; frames drawn with `nova_gui::Look`, the same
-//!             Win 3.1 code the Rust clients use, so there is no third copy of the 2D layer; the 5x7 font is nova-tui's)
-//! * `task`    AArch64 coroutines (2 MiB stacks) so clients can block in `wait_event`
-//! * `service` the table, the client tasks, the session loop, the `gui` command, the `Env` platform seam
-//! * `kenv`    (UEFI) the real platform: `display::gfx`, console, `services::run_client`
+//! * `kenv`  (UEFI) the real platform (`Env`): `display::gfx`, console, `services::run_client`, `klog`
+//! * the `gui` command and the boot hook (`register`)
 //!
 //! Interfaces for the rest of the kernel: `table()` (services `gui` field), `register()` (boot), `screen_owned()` (exec
 //! must not touch the screen while the desktop owns it).
-pub mod task;
-pub mod wm;
-pub mod service;
 #[cfg(target_os = "uefi")]
 pub mod kenv;
 #[cfg(test)]
 mod tests;
 
-pub use service::{install_env, screen_owned, table, Env};
+pub use nova_wm::{install_env, screen_owned, table, Env};
+use crate::klog::Fac;
+use crate::klog_err;
+
+/// Map the window system's log level to a `klog` record of facility `Gui`.
+pub fn log_to_klog(level: nova_wm::Level, msg: core::fmt::Arguments) {
+    use crate::klog::{global, Level as K};
+    let k = match level {
+        nova_wm::Level::Debug => K::Debug, nova_wm::Level::Info => K::Info,
+        nova_wm::Level::Warn => K::Warning, nova_wm::Level::Err => K::Error,
+    };
+    let l = global();
+    if l.on(Fac::Gui, k) { l.emit(Fac::Gui, k, msg); }
+}
+
+fn c_gui(cx: &mut crate::cmd::Cx, _args: &str) {
+    use crate::out;
+    let present = matches!(cx.fs.stat("/apps/progman.efi"), Ok(st) if !st.is_dir);
+    if !present {
+        klog_err!(Fac::Gui, "/apps/progman.efi not found: the desktop cannot start");
+        out!(cx.io, "gui: /apps/progman.efi not found (run make disk)\n"); cx.status = 1; return;
+    }
+    let Some(e) = nova_wm::env() else { out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return };
+    if !e.gfx_open() {
+        klog_err!(Fac::Gui, "no graphics output: the desktop cannot start");
+        out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return;
+    }
+    if nova_wm::session("/apps/progman", "progman") < 0 { out!(cx.io, "gui: could not start Program Manager\n"); cx.status = 1; }
+    e.gfx_close();
+    crate::klog::global().flush();
+}
 
 /// Register the `gui` command and install the real platform (boot step).
 pub fn register() {
     #[cfg(target_os = "uefi")]
     install_env(&kenv::KERNEL_ENV);
-    service::register_command();
+    use crate::cmd::{self, Command};
+    cmd::register_all("gui", &[Command { name: "gui", group: Some("System"), usage: "gui",
+        help: "open the desktop: Program Manager + windows (mouse + keyboard)", run: c_gui }]);
 }
