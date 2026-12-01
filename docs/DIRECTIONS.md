@@ -44,7 +44,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal, Log Console are clients | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/apps`:** Rust `files`, `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/apps`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 **Now**

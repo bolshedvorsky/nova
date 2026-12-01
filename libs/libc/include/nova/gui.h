@@ -122,6 +122,11 @@ typedef struct NovaGui {
      * returns 1, or 0 past the last row. sys_info fills the system-wide numbers. Counters only grow. */
     int (*proc_info)(int index, NovaGuiProc *p);
     void (*sys_info)(NovaGuiSys *s);
+
+    /* System clipboard: UTF-8 text shared by all clients (at most 65536 bytes). clip_set replaces it (0 or -errno);
+     * clip_get copies up to `cap` bytes into `buf` (NULL asks only) and returns the full length. */
+    int (*clip_set)(const char *data, unsigned int len);
+    int (*clip_get)(char *buf, unsigned int cap);
 } NovaGui;
 
 #endif

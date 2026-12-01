@@ -84,6 +84,10 @@ pub trait Gui {
     fn proc_info(&mut self, _index: i32) -> Option<GuiProc> { None }
     /// Activity Monitor: system-wide numbers; None when the kernel does not offer them.
     fn sys_info(&mut self) -> Option<GuiSys> { None }
+    /// Replace the system clipboard (text shared by all programs). False when the service has none.
+    fn clip_set(&mut self, _text: &str) -> bool { false }
+    /// The system clipboard text ("" when empty or unavailable).
+    fn clip_get(&mut self) -> String { String::new() }
 }
 
 /// Wait for one event, then take every event already queued: the loop shape every client uses. Empty on timeout.

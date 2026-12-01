@@ -78,6 +78,8 @@ pub struct CodeApp<F: Fs, R: Runner> {
     busy: bool,
     find_str: String,
     clip: Vec<u8>,
+    /// the right-click menu while it is open
+    menu: Option<ui::PopupMenu>,
     panel: Panel,
     out_title: String,
     out: Vec<(String, bool)>,
@@ -94,6 +96,14 @@ pub struct CodeApp<F: Fs, R: Runner> {
 /// Window geometry derived from the size and the panel.
 #[derive(Clone, Copy)]
 struct Lay { w: i32, tool: Rect, tab: Rect, edit: Rect, sb: Rect, panel: Rect, status: Rect, gut: i32 }
+
+const MENU_CUT: u8 = 1;
+const MENU_COPY: u8 = 2;
+const MENU_PASTE: u8 = 3;
+const MENU_ALL: u8 = 4;
+const MENU_LINE: u8 = 5;
+const MENU_UNDO: u8 = 6;
+const MENU_COMMENT: u8 = 7;
 
 impl<F: Fs, R: Runner> CodeApp<F, R> {
     /// Open the window on `name` ("" = an untitled buffer with a small program in it). Err = what to tell the user.
@@ -119,7 +129,7 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     pub fn new(win: i32, fs: F, runner: R, name: &str, text: Vec<u8>) -> CodeApp<F, R> {
         CodeApp {
             fs, runner, win, w: CW, h: CH, fname: clip(name, 259), doc: Doc::new(text), cur: 0, top: 0, hs: 0, anchor: None, drag: false, last_click: (0, usize::MAX), out_up: 0, clip_line: false, mode: Mode::Edit,
-            msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), panel: Panel::Hidden, out_title: String::new(),
+            msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), menu: None, panel: Panel::Hidden, out_title: String::new(),
             out: Vec::new(), err_line: None, hover: Hit::Nothing, pressed: None, grab: None, title: String::new(), dirty: true, quit: false,
         }
     }
@@ -129,6 +139,8 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     pub fn cursor_line_col(&self) -> (usize, usize) { let (ls, _) = self.line_bounds(self.cur); (self.line_of(self.cur) + 1, self.cur - ls + 1) }
     /// The first line shown (0-based).
     pub fn top_line(&self) -> usize { self.top }
+    /// The right-click menu's rectangle while it is open (tests click its rows).
+    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
     pub fn selection(&self) -> Option<(usize, usize)> { self.sel_range() }
     pub fn output_lines(&self) -> Vec<&str> { self.out.iter().map(|(l, _)| l.as_str()).collect() }
 
@@ -430,9 +442,9 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         match key {
             Key::Ctrl('a') => { self.anchor = Some(0); self.cur = self.len(); return; }
             Key::Ctrl('l') => { self.anchor = Some(ls); self.cur = if le < self.len() { le + 1 } else { le }; return; }
-            Key::Ctrl('c') => { self.copy(ls, le); return; }
-            Key::Ctrl('x') => { if self.sel_range().is_some() { self.copy(ls, le); self.delete_selection(); } else { self.copy(ls, le); self.cut(ls, le); } return; }
-            Key::Ctrl('v') | Key::Ctrl('u') => { self.paste(ls); return; }
+            Key::Ctrl('c') => { self.copy(gui, ls, le); return; }
+            Key::Ctrl('x') => { self.cut_selection(gui, ls, le); return; }
+            Key::Ctrl('v') | Key::Ctrl('u') => { self.paste(gui, ls); return; }
             Key::Esc => { if self.sel_range().is_some() { self.anchor = None; } else if self.panel != Panel::Hidden { self.panel = Panel::Hidden; } return; }
             Key::Backspace | Key::Delete if self.delete_selection() => return,
             Key::Enter | Key::Tab => { self.delete_selection(); }
@@ -453,7 +465,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Key::F(12) | Key::Ctrl('y') => match self.doc.redo() { Some(c) => { self.cur = c; self.msg = "Redid edit".to_string(); } None => self.msg = "Nothing to redo".to_string() },
             Key::F(10) | Key::Ctrl('q') => self.request_quit(),
             Key::Ctrl('g') => self.mode = Mode::Ask { label: "Go to line:", buf: String::new(), kind: AskKind::Goto },
-            Key::Ctrl('k') => self.cut(ls, le),
+            Key::Ctrl('k') => self.cut(gui, ls, le),
             Key::Ctrl('d') => self.duplicate(ls, le),
             Key::Ctrl('t') => self.toggle_comment(ls, le),
             Key::Left => self.cur = self.cur.saturating_sub(1),
@@ -469,7 +481,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
     }
 
     /// Copy the selection, or the whole current line when nothing is selected.
-    fn copy(&mut self, ls: usize, le: usize) {
+    fn copy(&mut self, gui: &mut dyn Gui, ls: usize, le: usize) {
         if self.sel_range().is_some() { self.clip = self.selected_text(); self.clip_line = false; }
         else {
             let e = if le < self.len() { le + 1 } else { le };
@@ -477,11 +489,21 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             if self.clip.last() != Some(&b'\n') { self.clip.push(b'\n'); }
             self.clip_line = true;
         }
+        gui.clip_set(&String::from_utf8_lossy(&self.clip));
         self.msg = "Copied".to_string();
     }
 
+    /// Ctrl-X and the menu's Cut: the selection, or the whole line when nothing is selected.
+    fn cut_selection(&mut self, gui: &mut dyn Gui, ls: usize, le: usize) {
+        if self.sel_range().is_some() { self.copy(gui, ls, le); self.delete_selection(); }
+        else { self.cut(gui, ls, le); }
+    }
+
     /// Paste: a copied line goes in front of the current line, anything else at the cursor (over a selection).
-    fn paste(&mut self, ls: usize) {
+    fn paste(&mut self, gui: &mut dyn Gui, ls: usize) {
+        // text another program put on the system clipboard is plain text, not a copied line
+        let sys = gui.clip_get();
+        if !sys.is_empty() && sys.as_bytes() != self.clip.as_slice() { self.clip = sys.into_bytes(); self.clip_line = false; }
         if self.clip.is_empty() { return; }
         let c = self.clip.clone();
         if self.clip_line && self.sel_range().is_none() {
@@ -490,6 +512,47 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             self.delete_selection();
             if self.insert(self.cur, &c, self.cur, false) { self.cur += c.len(); }
         }
+    }
+
+    /// Open the right-click menu at (x, y); a right click outside the selection first moves the cursor there.
+    fn open_menu(&mut self, x: i32, y: i32) {
+        let pos = self.pos_at(x, y);
+        match self.sel_range() { Some((lo, hi)) if pos >= lo && pos <= hi => {} _ => { self.cur = pos; self.anchor = None; } }
+        let items = [
+            ui::MenuItem::new(MENU_CUT, "Cut", "Ctrl+X", true),
+            ui::MenuItem::new(MENU_COPY, "Copy", "Ctrl+C", true),
+            ui::MenuItem::new(MENU_PASTE, "Paste", "Ctrl+V", true),
+            ui::MenuItem::SEP,
+            ui::MenuItem::new(MENU_ALL, "Select All", "Ctrl+A", self.len() > 0),
+            ui::MenuItem::new(MENU_LINE, "Select Line", "Ctrl+L", true),
+            ui::MenuItem::SEP,
+            ui::MenuItem::new(MENU_UNDO, "Undo", "Ctrl+Z", true),
+            ui::MenuItem::new(MENU_COMMENT, "Toggle Comment", "Ctrl+T", true),
+        ];
+        self.menu = Some(ui::PopupMenu::open(&items, x, y, self.w, self.h));
+    }
+
+    /// Route an event to the open menu; true when it consumed it.
+    fn menu_event(&mut self, gui: &mut dyn Gui, e: &WinEvent) -> bool {
+        let Some(out) = self.menu.as_mut().and_then(|m| m.event(&e.ev)) else { return false };
+        match out { ui::MenuOutcome::Open => {} ui::MenuOutcome::Closed => self.menu = None, ui::MenuOutcome::Chosen(id) => self.menu_action(gui, id) }
+        true
+    }
+
+    fn menu_action(&mut self, gui: &mut dyn Gui, id: u8) {
+        self.menu = None;
+        let (ls, le) = self.line_bounds(self.cur);
+        match id {
+            MENU_CUT => self.cut_selection(gui, ls, le),
+            MENU_COPY => self.copy(gui, ls, le),
+            MENU_PASTE => self.paste(gui, ls),
+            MENU_ALL => { self.anchor = Some(0); self.cur = self.len(); }
+            MENU_LINE => { self.anchor = Some(ls); self.cur = if le < self.len() { le + 1 } else { le }; }
+            MENU_UNDO => self.edit_key(gui, Key::Ctrl('z')),
+            MENU_COMMENT => self.toggle_comment(ls, le),
+            _ => {}
+        }
+        self.ensure_visible();
     }
 
     fn start_find(&mut self) {
@@ -558,12 +621,13 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             .find(|&i| b[i..i + p.len()].iter().zip(p).all(|(x, y)| x.eq_ignore_ascii_case(y)))
     }
 
-    fn cut(&mut self, ls: usize, le: usize) {
+    fn cut(&mut self, gui: &mut dyn Gui, ls: usize, le: usize) {
         let e = if le < self.len() { le + 1 } else { le };
         if e <= ls { return; }
         self.clip = self.doc.b[ls..e].to_vec();
         if *self.clip.last().unwrap_or(&b'\n') != b'\n' { self.clip.push(b'\n'); }
         self.clip_line = true;
+        gui.clip_set(&String::from_utf8_lossy(&self.clip));
         self.doc.del(ls, e - ls, self.cur, ls, false);
         self.cur = ls.min(self.len());
     }
@@ -664,6 +728,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         let left = if self.msg.is_empty() { "Ready" } else { self.msg.as_str() };
         ui::status_bar(s, l.status, left, &format!("Ln {}, Col {}     Spaces: 4     Rust", ln, col), self.busy);
         self.paint_overlay(s, &l);
+        if let Some(m) = &self.menu { m.paint(s); }
     }
 
     fn paint_toolbar(&self, s: &mut dyn Surface, l: &Lay) {
@@ -781,6 +846,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
 
 impl<F: Fs, R: Runner> Client for CodeApp<F, R> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
+        if self.menu.is_some() && self.menu_event(gui, e) { self.dirty = true; return; }
         match e.ev {
             Event::Close => self.request_quit(),
             Event::Key { scan, ch } => { let k = Key::from_raw(RawKey { scan, unicode: ch }); self.key(gui, k); }
@@ -800,6 +866,9 @@ impl<F: Fs, R: Runner> Client for CodeApp<F, R> {
                 } else {
                     self.top = (self.top as i32 + delta * 3).clamp(0, self.line_count() as i32 - 1) as usize;
                 }
+            }
+            Event::Button { x, y, buttons, changed } if changed & 2 != 0 && buttons & 2 != 0 => {
+                if matches!(self.hit(x, y), Hit::Text) && matches!(self.mode, Mode::Edit) { self.open_menu(x, y); }
             }
             Event::Button { x, y, buttons, changed } if changed & 1 != 0 => {
                 if buttons & 1 != 0 { self.mouse_press(x, y, e.ms); }

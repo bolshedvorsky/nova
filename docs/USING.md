@@ -91,11 +91,14 @@ Start menu; the Nova menu does that job. The desktop is as large as the screen a
                 resize at the border; windows stay below the taskbar
     Files       the file manager: Up button, address, Name / Size / Type columns (click a header to sort), folders first.
                 Double click or Enter opens a folder, `.efi` programs run, other files open in the editor, Backspace = up,
-                Up/Down/PgUp/PgDn/Home/End select, a letter jumps to the next name, F5 refreshes
+                Up/Down/PgUp/PgDn/Home/End select, a letter jumps to the next name, F5 refreshes; right click a row: Open, Copy Path, Copy Name
     Calculator  buttons or keys 0-9 . + - * / = Enter, c / Esc clear, Del clear entry, Backspace, q sqrt, r 1/x, n +/-, %
     Terminal    type any shell command (output is captured into the window), Up/Down history, Left/Right/Home/End/Del/Backspace
                 line editing, PgUp/PgDn scrollback, Esc clears the line, `cd`, `cls`, `exit`; editors, `nc`, games and the
-                nested prompt need the whole screen and run on the console (the desktop pauses and comes back)
+                nested prompt need the whole screen and run on the console (the desktop pauses and comes back);
+                Ctrl-V or right click > Paste inserts the clipboard, right click > Copy All copies the scrollback
+    Clipboard   one system clipboard for all windows: copy a path in Files, a selection in Code (Ctrl-C / Ctrl-X, or right click in the
+                text: Cut, Copy, Paste, Select All, Select Line, Undo, Toggle Comment) and paste it anywhere (Ctrl-V / Paste)
 
 The programs are separate Rust programs (`apps/*`, `libs/nova-clients`): `/apps/files.efi`, `clock`, `calc`, `terminal`, `logwin`;
 they only work inside a session (`apps/clock` from the prompt says so). The window system is the `nova-wm` crate hosted by the

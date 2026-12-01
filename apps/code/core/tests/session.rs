@@ -313,3 +313,74 @@ fn no_desktop_session_is_reported() {
 
 #[allow(dead_code)]
 fn _unused(_: &mut dyn Gui, _: &mut dyn Surface) {}
+
+#[test]
+fn copy_and_cut_go_to_the_system_clipboard() {
+    let mut r = rig("s.rs", Some("ab\ncd\n"), fake());
+    r.ctrl('a'); r.ctrl('c'); r.ctrl('x');
+    r.go();
+    assert_eq!(r.gui.clipboard, "ab\ncd\n", "copy and cut of the selection put it on the clipboard");
+    assert_eq!(r.app.text(), b"");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn paste_takes_text_from_another_program() {
+    let mut r = rig("s.rs", Some("ab\n"), fake());
+    r.gui.clipboard = "XY".into();
+    r.ctrl('v');
+    r.go();
+    assert_eq!(r.app.text(), b"XYab\n");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+/// Centre of row `row` of a menu opened at (x, y) (rows are 22 px, separators 7 px, the frame 4 px).
+fn menu_row(x: i32, y: i32, seps_before: i32, row: i32) -> (i32, i32) { (x + 20, y + 4 + row * 22 + seps_before * 7 + 11) }
+
+#[test]
+fn right_click_menu_copy_fills_the_clipboard() {
+    let mut r = rig("s.rs", Some("hello world\n"), fake());
+    let (x0, y0) = at(0, 0);
+    let (x1, _) = at(5, 0);
+    r.gui.press(r.win, x0, y0, 1); r.gui.mv(r.win, x1, y0, 1); r.gui.release(r.win, x1, y0, 1);
+    let (mx, my) = (x0 + 12, y0);                // inside the selection: it stays
+    r.gui.rclick(r.win, mx, my);
+    let (cx, cy) = menu_row(mx, my, 0, 1);       // Copy
+    r.gui.click(r.win, cx, cy);
+    r.go();
+    assert!(r.app.menu_rect().is_none(), "choosing an item closes the menu");
+    assert_eq!(r.gui.clipboard, "hello");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn right_click_menu_is_painted_and_escape_closes_it() {
+    let mut r = rig("s.rs", Some("ab\n"), fake());
+    let (x, y) = at(0, 0);
+    r.gui.rclick(r.win, x, y);
+    r.go();
+    assert!(r.app.menu_rect().is_some(), "a right click in the text opens the menu");
+    assert!(has_color(&r.shot(), 0xBDBDBD), "the menu's shadow is painted");
+    let mut r2 = rig("s.rs", Some("ab\n"), fake());
+    r2.gui.rclick(r2.win, x, y);
+    r2.gui.scan(r2.win, 0x17);                   // Esc
+    r2.go();
+    assert!(r2.app.menu_rect().is_none());
+    fs::remove_dir_all(&r.dir).ok(); fs::remove_dir_all(&r2.dir).ok();
+}
+
+#[test]
+fn menu_select_all_then_cut() {
+    let mut r = rig("s.rs", Some("ab\ncd\n"), fake());
+    let (x, y) = at(0, 0);
+    r.gui.rclick(r.win, x, y);
+    let (ax, ay) = menu_row(x, y, 1, 3);         // Select All (after Cut, Copy, Paste and a separator)
+    r.gui.click(r.win, ax, ay);
+    r.gui.rclick(r.win, x, y);
+    let (cx, cy) = menu_row(x, y, 0, 0);         // Cut
+    r.gui.click(r.win, cx, cy);
+    r.go();
+    assert_eq!(r.gui.clipboard, "ab\ncd\n");
+    assert_eq!(r.app.text(), b"");
+    fs::remove_dir_all(&r.dir).ok();
+}

@@ -99,6 +99,16 @@ Verified on the VM with the extended compiler: `nrc` compiled itself again on No
 
 ![tuples and slices compiled on Nova](screenshots/v0.6.109-nrc-tuples-slices-on-nova.png)
 
+### 0.6.119: a system clipboard and context menus (prompt 119)
+The GUI service gained a text clipboard shared by all programs (`clip_set` / `clip_get` at the end of the `NovaGui` table), and
+`nova-gui::ui::PopupMenu` is the one right-click menu. Verified on the VM: Copy Path in Files, then Paste from Code's menu and from
+the Terminal's menu inserts `/hello.rs`.
+
+| | |
+|---|---|
+| ![files menu](screenshots/v0.6.119-files-context-menu.png) **Files: right click selects the row; Open, Copy Path, Copy Name, Refresh** | ![code menu](screenshots/v0.6.119-code-context-menu.png) **Code: Cut, Copy, Paste, Select All/Line, Undo, Toggle Comment** |
+| ![terminal menu](screenshots/v0.6.119-terminal-context-menu.png) **Terminal: Paste, Copy All, Clear** | |
+
 ### 0.6.118: the Code editor, Minesweeper as a window, one light application look, mouse wheel (prompts 112-118)
 `code` is a desktop client (toolbar with Run/Build, tab, syntax colours, output panel, selection and clipboard); Run saves, builds
 with `nrc` and runs the program on Nova. Minesweeper is a window on the same widget toolkit (`nova-gui::ui`), and Files, Calculator,

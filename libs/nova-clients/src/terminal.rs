@@ -11,7 +11,7 @@ use nova_fs::path;
 use nova_gui::api::{program_kind, ProgKind};
 use nova_gui::console::HOST_WINDOW;
 use nova_gui::{ic, wf, Event, Gui, Host, Surface, WinEvent, LAUNCH_SINGLE};
-use nova_gui::ui::pal;
+use nova_gui::ui::{self, pal};
 const C_BLACK: u32 = pal::BG;
 const C_GRAY: u32 = pal::TEXT;
 const C_GREEN: u32 = pal::OK;
@@ -41,9 +41,15 @@ pub struct Terminal<H: Host> {
     hist_base: usize,
     hpos: usize,
     cwd: String,
+    /// the right-click menu while it is open
+    menu: Option<ui::PopupMenu>,
     dirty: bool,
     quit: bool,
 }
+
+const M_PASTE: u8 = 1;
+const M_COPY_ALL: u8 = 2;
+const M_CLEAR: u8 = 3;
 
 impl<H: Host> Terminal<H> {
     /// Window 456x230 resizable at (60,50), prompt icon, banner line.
@@ -60,7 +66,7 @@ impl<H: Host> Terminal<H> {
     /// A terminal without a window (tests).
     pub fn new(win: i32, host: H, cwd: String) -> Terminal<H> {
         Terminal { host, win, lines: VecDeque::new(), cur: String::new(), cols: 76, rows: 23, scroll: 0, inp: String::new(), incur: 0,
-                   hist: Vec::new(), hist_base: 0, hpos: 0, cwd, dirty: true, quit: false }
+                   hist: Vec::new(), hist_base: 0, hpos: 0, cwd, menu: None, dirty: true, quit: false }
     }
 
     pub fn fit_grid(&mut self, w: i32, h: i32) {
@@ -69,6 +75,8 @@ impl<H: Host> Terminal<H> {
     }
     pub fn grid(&self) -> (i32, i32) { (self.cols, self.rows) }
     pub fn cwd(&self) -> &str { &self.cwd }
+    /// The right-click menu's rectangle while it is open.
+    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
     /// Run `line` as if it had been typed (a Terminal started to execute a program: `terminal hello`).
     pub fn start_command(&mut self, gui: &mut dyn Gui, line: &str) {
         self.inp = line.chars().take(LINEMAX).collect();
@@ -141,7 +149,9 @@ impl<H: Host> Terminal<H> {
                 }
             }
         }
+        self.paint_menu(s);
     }
+    fn paint_menu(&self, s: &mut dyn Surface) { if let Some(m) = &self.menu { m.paint(s); } }
     /// The visible grid as text, one "|line" per row (what the C host tests print).
     pub fn dump(&self) -> String {
         let pr = self.prompt();
@@ -232,11 +242,51 @@ impl<H: Host> Terminal<H> {
         self.hpos = np as usize;
         if self.hpos == n { self.set_input(""); } else { let h = self.hist[self.hpos - self.hist_base].clone(); self.set_input(&h); }
     }
+    /// Insert the system clipboard at the cursor: line breaks become spaces, unprintable characters are dropped.
+    fn paste_clip(&mut self, gui: &mut dyn Gui) {
+        let t = gui.clip_get();
+        for c in t.chars() {
+            let c = if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c };
+            if (' '..='~').contains(&c) && self.inp.len() < LINEMAX { self.inp.insert(self.incur, c); self.incur += 1; }
+        }
+        self.scroll = 0;
+    }
+    fn open_menu(&mut self, gui: &mut dyn Gui, x: i32, y: i32) {
+        let have = !gui.clip_get().is_empty();
+        let items = [
+            ui::MenuItem::new(M_PASTE, "Paste", "Ctrl+V", have),
+            ui::MenuItem::new(M_COPY_ALL, "Copy All", "", !self.lines.is_empty()),
+            ui::MenuItem::SEP,
+            ui::MenuItem::new(M_CLEAR, "Clear", "", true),
+        ];
+        let (w, h) = gui.surface(self.win).map_or((self.cols * CELL_W, self.rows * CELL_H), |s| (s.width(), s.height()));
+        self.menu = Some(ui::PopupMenu::open(&items, x, y, w, h));
+    }
+    fn menu_action(&mut self, gui: &mut dyn Gui, id: u8) {
+        self.menu = None;
+        match id {
+            M_PASTE => self.paste_clip(gui),
+            M_COPY_ALL => {
+                let mut t = String::new();
+                for l in &self.lines { t.push_str(l); t.push('\n'); }
+                gui.clip_set(&t);
+            }
+            M_CLEAR => self.clear_screen(),
+            _ => {}
+        }
+    }
+    /// Route an event to the open menu; true when it consumed it.
+    fn menu_event(&mut self, gui: &mut dyn Gui, e: &WinEvent) -> bool {
+        let Some(out) = self.menu.as_mut().and_then(|m| m.event(&e.ev)) else { return false };
+        match out { ui::MenuOutcome::Open => {} ui::MenuOutcome::Closed => self.menu = None, ui::MenuOutcome::Chosen(id) => self.menu_action(gui, id) }
+        true
+    }
     pub fn key(&mut self, gui: &mut dyn Gui, scan: u16, ch: u16) {
         self.dirty = true;
         if scan == 0 {
             match ch {
                 13 | 10 => self.submit(gui),
+                22 => self.paste_clip(gui),                    // Ctrl-V
                 8 => { if self.incur > 0 { self.inp.remove(self.incur - 1); self.incur -= 1; } self.scroll = 0; }
                 32..=126 if self.inp.len() < LINEMAX => { self.inp.insert(self.incur, ch as u8 as char); self.incur += 1; self.scroll = 0; }
                 _ => {}
@@ -262,7 +312,9 @@ impl<H: Host> Terminal<H> {
 
 impl<H: Host> Client for Terminal<H> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
+        if self.menu.is_some() && self.menu_event(gui, e) { self.dirty = true; return; }
         match e.ev {
+            Event::Button { x, y, buttons, changed } if changed & 2 != 0 && buttons & 2 != 0 => { self.open_menu(gui, x, y); self.dirty = true; }
             Event::Close => self.quit = true,
             Event::Key { scan, ch } => self.key(gui, scan, ch),
             Event::Resize { .. } => {

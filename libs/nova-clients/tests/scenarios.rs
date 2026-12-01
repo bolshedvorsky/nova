@@ -68,6 +68,28 @@ fn terminal_commands_history_and_editing() {
 }
 
 #[test]
+fn terminal_paste_and_context_menu_use_the_system_clipboard() {
+    let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
+    h.gui.clipboard = "echo a\nb".into();
+    h.key('\u{16}');                                           // Ctrl-V: line breaks become spaces
+    assert_eq!(h.app.input().0, "echo a b");
+    h.scan(0x17);
+    h.text("echo hi\r");
+    h.rclick(20, 20);                                          // the menu: Paste (row 0), Copy All (row 1), separator, Clear
+    let m = h.app.menu_rect().expect("right click opens the menu");
+    h.click(m.x + 20, m.y + 4 + 22 + 11);                      // Copy All
+    assert!(h.app.menu_rect().is_none());
+    assert!(h.gui.clipboard.contains("echo hi"), "the scrollback is on the clipboard: {:?}", h.gui.clipboard);
+    h.rclick(20, 20);
+    let m = h.app.menu_rect().unwrap();
+    h.click(m.x + 20, m.y + 4 + 11);                           // Paste
+    assert!(h.app.input().0.contains("echo hi"));
+    h.rclick(20, 20);
+    h.scan(0x17);                                              // Esc closes it without touching the input
+    assert!(h.app.menu_rect().is_none());
+}
+
+#[test]
 fn terminal_cd_dir_cls_and_unknown_commands() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
     h.text("cd docs\r"); assert_eq!(h.app.cwd(), "/docs");

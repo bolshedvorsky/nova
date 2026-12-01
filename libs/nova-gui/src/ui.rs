@@ -120,3 +120,112 @@ pub fn input_box(s: &mut dyn Surface, r: Rect, label: &str, text: &str) {
     let cx = tx + ui_text_w(text).min(r.right() - tx - 14) + 1;
     s.rect(cx, r.y + 6, 1, r.h - 12, pal::TEXT);
 }
+
+// ---------------------------------------------------------------- popup (context) menu
+
+/// One row of a [`PopupMenu`]. `id` is what the application gets back; an empty `label` is a separator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MenuItem { pub id: u8, pub label: &'static str, pub hint: &'static str, pub enabled: bool }
+impl MenuItem {
+    pub const fn new(id: u8, label: &'static str, hint: &'static str, enabled: bool) -> MenuItem { MenuItem { id, label, hint, enabled } }
+    pub const SEP: MenuItem = MenuItem { id: 0, label: "", hint: "", enabled: false };
+    fn is_sep(&self) -> bool { self.label.is_empty() }
+}
+
+const MENU_ROW: i32 = 22;
+const MENU_SEP: i32 = 7;
+
+/// What became of an event given to an open [`PopupMenu`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuOutcome { Open, Closed, Chosen(u8) }
+
+/// A context menu: the application opens one at the pointer on a right click, forwards pointer moves and presses to it and
+/// acts on the item id it returns. It is drawn into the window's own surface (so it stays inside the window; it moves to fit).
+#[derive(Clone, Debug)]
+pub struct PopupMenu { items: alloc::vec::Vec<MenuItem>, rect: Rect, hover: Option<usize> }
+
+impl PopupMenu {
+    /// Open at (x, y) inside a `bounds_w` x `bounds_h` surface; the menu slides left/up when it would not fit.
+    pub fn open(items: &[MenuItem], x: i32, y: i32, bounds_w: i32, bounds_h: i32) -> PopupMenu {
+        let w = items.iter().map(|i| ui_text_w(i.label) + if i.hint.is_empty() { 0 } else { 24 + ui_text_w(i.hint) }).max().unwrap_or(0) + 32;
+        let h = items.iter().map(|i| if i.is_sep() { MENU_SEP } else { MENU_ROW }).sum::<i32>() + 8;
+        let rx = if x + w > bounds_w { (x - w).max(0) } else { x };
+        let ry = if y + h > bounds_h { (y - h).max(0) } else { y };
+        PopupMenu { items: items.to_vec(), rect: Rect::new(rx, ry, w, h), hover: None }
+    }
+    pub fn rect(&self) -> Rect { self.rect }
+    pub fn contains(&self, px: i32, py: i32) -> bool { self.rect.contains(px, py) }
+    fn row_rect(&self, idx: usize) -> Rect {
+        let mut y = self.rect.y + 4;
+        for (i, it) in self.items.iter().enumerate() {
+            let h = if it.is_sep() { MENU_SEP } else { MENU_ROW };
+            if i == idx { return Rect::new(self.rect.x + 3, y, self.rect.w - 6, h); }
+            y += h;
+        }
+        Rect::default()
+    }
+    fn index_at(&self, px: i32, py: i32) -> Option<usize> {
+        (0..self.items.len()).find(|&i| !self.items[i].is_sep() && self.row_rect(i).contains(px, py))
+    }
+    /// The pointer moved; true when the highlight changed (repaint).
+    pub fn hover_at(&mut self, px: i32, py: i32) -> bool {
+        let h = self.index_at(px, py).filter(|&i| self.items[i].enabled);
+        let changed = h != self.hover;
+        self.hover = h;
+        changed
+    }
+    /// The item id under the pointer when it is enabled (a press or release there chooses it).
+    pub fn pick(&self, px: i32, py: i32) -> Option<u8> {
+        self.index_at(px, py).map(|i| self.items[i]).filter(|i| i.enabled).map(|i| i.id)
+    }
+    /// Move the highlight to the next (or previous) enabled row.
+    pub fn key_down(&mut self, forward: bool) {
+        let n = self.items.len();
+        let mut i = self.hover.map_or(if forward { n - 1 } else { 0 }, |h| h);
+        for _ in 0..n {
+            i = if forward { (i + 1) % n } else { (i + n - 1) % n };
+            if self.items[i].enabled && !self.items[i].is_sep() { self.hover = Some(i); return; }
+        }
+    }
+    /// Feed one window event to the open menu. `None`: not an input event (resize, close, focus...), handle it as usual;
+    /// otherwise the menu consumed it and says what became of it.
+    pub fn event(&mut self, ev: &crate::api::Event) -> Option<MenuOutcome> {
+        use crate::api::Event;
+        match *ev {
+            Event::Mouse { x, y, .. } => { self.hover_at(x, y); Some(MenuOutcome::Open) }
+            Event::Button { x, y, buttons, changed } if changed & 3 != 0 && buttons & 3 != 0 => {
+                Some(match self.pick(x, y) {
+                    Some(id) if buttons & 1 != 0 => MenuOutcome::Chosen(id),
+                    _ if self.contains(x, y) => MenuOutcome::Open,
+                    _ => MenuOutcome::Closed,
+                })
+            }
+            Event::Button { .. } | Event::Wheel { .. } => Some(MenuOutcome::Open),
+            Event::Key { scan, ch } => Some(match (scan, ch) {
+                (0x17, _) => MenuOutcome::Closed,
+                (1, _) => { self.key_down(false); MenuOutcome::Open }
+                (2, _) => { self.key_down(true); MenuOutcome::Open }
+                (_, 13) | (_, 10) => self.pick_highlighted().map_or(MenuOutcome::Closed, MenuOutcome::Chosen),
+                _ => MenuOutcome::Open,
+            }),
+            _ => None,
+        }
+    }
+    pub fn pick_highlighted(&self) -> Option<u8> { self.hover.map(|i| self.items[i].id) }
+    pub fn paint(&self, s: &mut dyn Surface) {
+        let r = self.rect;
+        s.rect(r.x + 2, r.y + 2, r.w, r.h, 0xBDBDBD);          // a hard shadow
+        s.rect(r.x, r.y, r.w, r.h, pal::BG);
+        s.frame_box(r.x, r.y, r.w, r.h, pal::BORDER);
+        for (i, it) in self.items.iter().enumerate() {
+            let rr = self.row_rect(i);
+            if it.is_sep() { s.rect(rr.x + 4, rr.y + rr.h / 2, rr.w - 8, 1, pal::BORDER); continue; }
+            let on = self.hover == Some(i);
+            if on { s.rrect(rr.x, rr.y, rr.w, rr.h, 3, pal::PRESSED, 15); }
+            let c = if it.enabled { pal::TEXT } else { 0xA8A8A8 };
+            let ty = rr.y + (rr.h - 9) / 2 + 1;
+            s.ui_text(rr.x + 10, ty, it.label, c);
+            if !it.hint.is_empty() { s.ui_text(rr.right() - 10 - ui_text_w(it.hint), ty, it.hint, if it.enabled { pal::MUTED } else { 0xA8A8A8 }); }
+        }
+    }
+}

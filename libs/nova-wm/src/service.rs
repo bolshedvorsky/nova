@@ -323,11 +323,32 @@ unsafe extern "efiapi" fn t_proc(index: i32, p: *mut GuiProc) -> i32 {
 }
 unsafe extern "efiapi" fn t_sys(s: *mut GuiSys) { if !s.is_null() { *s = api_sys_info(); } }
 
+/// The system clipboard: text shared by every client.
+static CLIP: Global<Vec<u8>> = Global::new(Vec::new());
+pub fn api_clip_set(data: &[u8]) -> i32 {
+    if data.len() > nova_sys::gui::CLIP_MAX { return -E_INVAL; }
+    CLIP.with(|c| { c.clear(); c.extend_from_slice(data); });
+    wm_log!(Debug, "clipboard set: {} bytes", data.len());
+    0
+}
+/// Copy up to `out.len()` bytes; the full length.
+pub fn api_clip_get(out: &mut [u8]) -> usize {
+    CLIP.with(|c| { let n = c.len().min(out.len()); out[..n].copy_from_slice(&c[..n]); c.len() })
+}
+unsafe extern "efiapi" fn t_clip_set(data: *const u8, len: u32) -> i32 {
+    if data.is_null() && len > 0 { return -E_INVAL; }
+    api_clip_set(if len == 0 { &[] } else { core::slice::from_raw_parts(data, len as usize) })
+}
+unsafe extern "efiapi" fn t_clip_get(buf: *mut u8, cap: u32) -> i32 {
+    if buf.is_null() || cap == 0 { return api_clip_get(&mut []) as i32; }
+    api_clip_get(core::slice::from_raw_parts_mut(buf, cap as usize)) as i32
+}
+
 static TABLE: Gui = Gui {
     version: GUI_VERSION, size: core::mem::size_of::<Gui>() as u32,
     create_window: t_create, destroy_window: t_destroy, get_surface: t_surface, present: t_present, wait_event: t_wait, poll_event: t_poll,
     set_title: t_title, set_icon: t_icon, move_window: t_move, resize_window: t_resize, raise_window: t_raise, focus_window: t_raise,
-    set_state: t_state, get_info: t_info, set_fullscreen: t_fullscreen, screen_size: t_screen, launch: t_launch, run_console: t_console, ms: t_ms, proc_info: t_proc, sys_info: t_sys,
+    set_state: t_state, get_info: t_info, set_fullscreen: t_fullscreen, screen_size: t_screen, launch: t_launch, run_console: t_console, ms: t_ms, proc_info: t_proc, sys_info: t_sys, clip_set: t_clip_set, clip_get: t_clip_get,
 };
 
 /// The `NovaGui` table for `Services.gui`.

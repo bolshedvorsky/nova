@@ -38,6 +38,7 @@ fn gui_table_matches_gui_h() {
         ("set_fullscreen", offset_of!(Gui, set_fullscreen)), ("screen_size", offset_of!(Gui, screen_size)),
         ("launch", offset_of!(Gui, launch)), ("run_console", offset_of!(Gui, run_console)), ("ms", offset_of!(Gui, ms)),
         ("proc_info", offset_of!(Gui, proc_info)), ("sys_info", offset_of!(Gui, sys_info)),
+        ("clip_set", offset_of!(Gui, clip_set)), ("clip_get", offset_of!(Gui, clip_get)),
     ];
     assert_eq!(names.len(), rust.len(), "C members: {:?}", names);
     for (i, n) in names.iter().enumerate() {

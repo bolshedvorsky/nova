@@ -101,7 +101,14 @@ pub struct Gui {
     /// Activity Monitor: fill `p` with process row `index` (0 = the kernel, then the client tasks); 1, or 0 past the last.
     pub proc_info: unsafe extern "efiapi" fn(index: i32, p: *mut GuiProc) -> i32,
     pub sys_info: unsafe extern "efiapi" fn(s: *mut GuiSys),
+    /// The system clipboard (UTF-8 text, at most `CLIP_MAX` bytes): replace it with `len` bytes; 0 or -errno.
+    pub clip_set: unsafe extern "efiapi" fn(data: *const u8, len: u32) -> i32,
+    /// Copy up to `cap` bytes of the clipboard into `buf` (may be null to ask the size); returns the full length.
+    pub clip_get: unsafe extern "efiapi" fn(buf: *mut u8, cap: u32) -> i32,
 }
+
+/// Largest clipboard content in bytes.
+pub const CLIP_MAX: usize = 65536;
 
 /// The start of EFI_RUNTIME_SERVICES: the header and GetTime (the only function the clients use).
 #[repr(C)]

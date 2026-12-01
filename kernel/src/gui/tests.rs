@@ -198,6 +198,13 @@ impl Gui for TableGui {
     fn launch(&mut self, path: &str, cmdline: &str, flags: u32) -> i32 { let (p, c) = (cs(path), cs(cmdline)); unsafe { (self.g.launch)(p.as_ptr(), c.as_ptr(), flags) } }
     fn run_console(&mut self, cmdline: &str) -> i32 { let c = cs(cmdline); unsafe { (self.g.run_console)(c.as_ptr()) } }
     fn ms(&mut self) -> u32 { unsafe { (self.g.ms)() } }
+    fn clip_set(&mut self, text: &str) -> bool { unsafe { (self.g.clip_set)(text.as_ptr(), text.len() as u32) == 0 } }
+    fn clip_get(&mut self) -> String {
+        let n = unsafe { (self.g.clip_get)(core::ptr::null_mut(), 0) } as usize;
+        let mut v = vec![0u8; n];
+        if n > 0 { unsafe { (self.g.clip_get)(v.as_mut_ptr(), n as u32); } }
+        String::from_utf8_lossy(&v).into_owned()
+    }
     fn wallclock(&mut self) -> Option<WallClock> { let (h, m, s) = st(|t| t.hms); Some(WallClock { year: 2026, month: 11, day: 28, hour: h, min: m, sec: s }) }
 }
 #[allow(dead_code)]
@@ -388,3 +395,22 @@ fn check(name: &str, shell: &str, ini: Option<&str>, ini_file: Option<&str>) {
 #[test] fn window_service_two_clients_matches_the_c_golden() { check("wm", "testa", None, None); }
 #[test] fn log_console_matches_the_c_golden() { check("log", "logwin", None, None); }
 #[test] fn terminal_matches_the_c_golden() { check("term", "terminal", None, None); }
+
+/// The system clipboard through the real table: one client's text is what another reads, whole or truncated.
+#[test]
+fn clipboard_is_shared_through_the_service_table() {
+    let g = service::table_ref();
+    let text = "hello, clipboard \u{e9}";
+    assert_eq!(unsafe { (g.clip_set)(text.as_ptr(), text.len() as u32) }, 0);
+    assert_eq!(unsafe { (g.clip_get)(core::ptr::null_mut(), 0) }, text.len() as i32, "a null buffer asks the size");
+    let mut buf = [0u8; 5];
+    assert_eq!(unsafe { (g.clip_get)(buf.as_mut_ptr(), 5) }, text.len() as i32, "the full length comes back even when truncated");
+    assert_eq!(&buf, b"hello");
+    let mut c = TableGui::new();
+    assert_eq!(c.clip_get(), text);
+    assert!(c.clip_set("second"));
+    assert_eq!(c.clip_get(), "second");
+    let big = vec![b'x'; nova_sys::gui::CLIP_MAX + 1];
+    assert!(unsafe { (g.clip_set)(big.as_ptr(), big.len() as u32) } < 0, "too large is refused");
+    assert_eq!(c.clip_get(), "second", "and the old content stays");
+}

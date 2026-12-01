@@ -62,7 +62,14 @@ pub struct Files<F: Fs> {
     quit: bool,
     last_click: (i32, u32),
     up_down: bool,
+    /// the right-click menu while it is open
+    menu: Option<ui::PopupMenu>,
 }
+
+const M_OPEN: u8 = 1;
+const M_COPY_PATH: u8 = 2;
+const M_COPY_NAME: u8 = 3;
+const M_REFRESH: u8 = 4;
 
 impl<F: Fs> Files<F> {
     /// The window (560x340 client, resizable) showing the program's current directory.
@@ -78,12 +85,14 @@ impl<F: Fs> Files<F> {
     /// A file manager without a window (tests), listing `dir`.
     pub fn new(win: i32, fs: F, dir: String) -> Files<F> {
         let mut f = Files { fs, win, dir, entries: Vec::new(), sel: -1, top: 0, sort: Sort::Name, w: 560, h: 340, status: String::new(),
-                            dirty: true, quit: false, last_click: (-1, 0), up_down: false };
+                            dirty: true, quit: false, last_click: (-1, 0), up_down: false, menu: None };
         f.load(None);
         f
     }
 
     pub fn dir(&self) -> &str { &self.dir }
+    /// The right-click menu's rectangle while it is open.
+    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
     pub fn entries(&self) -> &[Entry] { &self.entries }
     pub fn selected(&self) -> Option<&Entry> { if self.sel >= 0 { self.entries.get(self.sel as usize) } else { None } }
     pub fn sort(&self) -> Sort { self.sort }
@@ -254,6 +263,7 @@ impl<F: Fs> Files<F> {
             }
         };
         ui::status_bar(s, Rect::new(0, h - STATUS_H, w, STATUS_H), &left, "", false);
+        if let Some(m) = &self.menu { m.paint(s); }
     }
 
     // ---- input
@@ -314,6 +324,39 @@ impl<F: Fs> Files<F> {
             }
         }
     }
+    /// Right click: a row in the list is selected first; the menu offers what applies to it.
+    fn open_menu(&mut self, x: i32, y: i32) {
+        let (lw, ly, lh) = (self.list_w(), self.list_y(), self.list_h());
+        if x < lw && y >= ly && y < ly + lh {
+            let row = self.top + (y - ly - 2) / ROW_H;
+            self.sel = if row >= 0 && (row as usize) < self.entries.len() { row } else { -1 };
+        }
+        let on = self.selected().is_some();
+        let items = [
+            ui::MenuItem::new(M_OPEN, "Open", "Enter", on),
+            ui::MenuItem::SEP,
+            ui::MenuItem::new(M_COPY_PATH, "Copy Path", "", on),
+            ui::MenuItem::new(M_COPY_NAME, "Copy Name", "", on),
+            ui::MenuItem::SEP,
+            ui::MenuItem::new(M_REFRESH, "Refresh", "F5", true),
+        ];
+        self.menu = Some(ui::PopupMenu::open(&items, x, y, self.w, self.h));
+        self.dirty = true;
+    }
+    fn menu_action(&mut self, gui: &mut dyn Gui, id: u8) {
+        self.menu = None;
+        match id {
+            M_OPEN => self.activate(gui),
+            M_COPY_PATH | M_COPY_NAME => if let Some(e) = self.selected().cloned() {
+                let t = if id == M_COPY_PATH { self.full(&e.name) } else { e.name.clone() };
+                gui.clip_set(&t);
+                self.status = format!("Copied {}", t);
+            },
+            M_REFRESH => { self.refresh(); self.status.clear(); }
+            _ => {}
+        }
+        self.dirty = true;
+    }
     fn release(&mut self, gui: &mut dyn Gui, x: i32, y: i32) {
         if self.up_down {
             self.up_down = false; self.dirty = true;
@@ -324,7 +367,13 @@ impl<F: Fs> Files<F> {
 
 impl<F: Fs> Client for Files<F> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
+        if let Some(out) = self.menu.as_mut().and_then(|m| m.event(&e.ev)) {
+            match out { ui::MenuOutcome::Open => {} ui::MenuOutcome::Closed => self.menu = None, ui::MenuOutcome::Chosen(id) => self.menu_action(gui, id) }
+            self.dirty = true;
+            return;
+        }
         match e.ev {
+            Event::Button { x, y, buttons, changed } if changed & 2 != 0 && buttons & 2 != 0 => self.open_menu(x, y),
             Event::Close => self.quit = true,
             Event::Key { scan, ch } => self.key(gui, scan, ch),
             Event::Button { x, y, buttons, changed } if changed & 1 != 0 => { if buttons & 1 != 0 { self.press(gui, x, y, e.ms); } else { self.release(gui, x, y); } }

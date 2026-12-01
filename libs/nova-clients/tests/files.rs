@@ -154,3 +154,28 @@ fn sizes_are_formatted_like_the_explorer() {
     assert_eq!(format_size(3000), "3 KB");
     assert_eq!(format_size(2_000_000), "2 MB");
 }
+
+#[test]
+fn right_click_selects_the_row_and_the_menu_copies_its_path() {
+    let root = tree("menu");
+    let mut h = harness(&root);
+    let (x, y) = row(2);                                // Alpha.c
+    h.rclick(x, y);
+    assert_eq!(h.app.selected().unwrap().name, "Alpha.c", "a right click selects the row under the pointer");
+    let m = h.app.menu_rect().expect("the menu is open");
+    h.click(m.x + 20, m.y + 4 + 22 + 7 + 11);           // Open, separator, Copy Path
+    assert!(h.app.menu_rect().is_none());
+    assert_eq!(h.gui.clipboard, "/Alpha.c");
+    h.rclick(x, y);
+    let m = h.app.menu_rect().unwrap();
+    h.click(m.x + 20, m.y + 4 + 2 * 22 + 7 + 11);       // Copy Name
+    assert_eq!(h.gui.clipboard, "Alpha.c");
+    h.rclick(x, y);
+    let m = h.app.menu_rect().unwrap();
+    h.click(m.x + 20, m.y + 4 + 11);                    // Open: the text editor starts
+    assert_eq!(h.gui.launched.len(), 1);
+    h.rclick(x, y);
+    h.click(2, 2);                                      // a click elsewhere dismisses it
+    assert!(h.app.menu_rect().is_none());
+    let _ = std::fs::remove_dir_all(root);
+}

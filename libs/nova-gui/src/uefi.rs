@@ -95,6 +95,19 @@ impl Gui for UefiGui {
         unsafe { (self.g.sys_info)(&mut s); }
         Some(s)
     }
+    fn clip_set(&mut self, text: &str) -> bool {
+        if (self.g.size as usize) < offset_of!(RawGui, clip_get) + size_of::<usize>() { return false; }
+        let b = text.as_bytes();
+        let b = &b[..b.len().min(nova_sys::gui::CLIP_MAX)];
+        unsafe { (self.g.clip_set)(b.as_ptr(), b.len() as u32) == 0 }
+    }
+    fn clip_get(&mut self) -> String {
+        if (self.g.size as usize) < offset_of!(RawGui, clip_get) + size_of::<usize>() { return String::new(); }
+        let n = unsafe { (self.g.clip_get)(null_mut(), 0) }.max(0) as usize;
+        let mut v = vec![0u8; n];
+        if n > 0 { unsafe { (self.g.clip_get)(v.as_mut_ptr(), n as u32); } }
+        String::from_utf8_lossy(&v).into_owned()
+    }
     fn wallclock(&mut self) -> Option<WallClock> {
         let rt = nova_rt::system_table().runtime_services as *const RuntimeServicesHead;
         if rt.is_null() { return None; }
