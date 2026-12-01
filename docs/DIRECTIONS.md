@@ -88,7 +88,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
 | Native programs (`exec`), Doom | yes | Doom: re-check on the Rust kernel after the swap; Rust programs: yes |
 | GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
-| Code Editor (`code`: Rust colours, F5 build with nrc + run, output panel) | yes (syntax unit tests, scripted sessions with a fake runner) | yes (F5 on an untitled buffer: builds and runs, output in the panel) |
+| Code Editor (`code`, a GUI client: Rust colours, Run = nrc build + run, output panel, mouse) + `nova-gui::ui` widgets | yes (syntax tests, fake-GUI sessions: keys, mouse, pixels, a canned compiler) | yes (Run button on an untitled buffer: builds and runs, output in the panel) |
 | nrc compiler (Rust subset, replaced Quine) | yes (tests against rustc, emulator, fixed point) | yes: compiles and runs programs on Nova and compiles itself there (`fc` shows the result is byte-identical) |
 | Nova Realms, Minesweeper (Rust) | yes (sims, UI, frame hashes) | yes (Realms: Start Game, mouse; Minesweeper: play, exit) |
 | Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |

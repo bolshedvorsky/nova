@@ -2,7 +2,7 @@
 name = "code"
 version = "0.1.0"
 edition = "2021"
-description = "code.efi: the Nova code editor (edit Rust, F5 builds with nrc and runs); the logic is in code-core"
+description = "code.efi: the Nova code editor, a desktop client (edit Rust, Run builds with nrc and runs); the logic is in code-core"
 
 [[bin]]
 name = "code"
@@ -10,6 +10,6 @@ path = "src/bin/code.rs"
 
 [dependencies]
 nova-rt = { path = "../../libs/nova-rt" }
-nova-tui = { path = "../../libs/nova-tui" }
 nova-gui = { path = "../../libs/nova-gui" }
+nova-clients = { path = "../../libs/nova-clients" }
 code-core = { path = "core" }

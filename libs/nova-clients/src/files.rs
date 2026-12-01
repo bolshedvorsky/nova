@@ -1,7 +1,7 @@
 //! Files: the Nova file manager, a windowed client in the style of the Windows 2000 Explorer (details view). A toolbar with
 //! an Up button and the address, a header row (Name / Size / Type; click to sort), the list of the folder with small icons,
 //! a scroll bar and a status bar. Folders open on double click or Enter, files go to the program that handles them
-//! (`.efi` programs run, everything else opens in the text editor on the console). Navigation only for now: no copy, move,
+//! (`.efi` programs run, `.rs` files open in the Code editor, everything else in the text editor). Navigation only for now: no copy, move,
 //! delete or rename (the text-mode `nc` still does those).
 use crate::app::Client;
 use alloc::format;
@@ -171,6 +171,9 @@ impl<F: Fs> Files<F> {
             self.status = format!("{}: no program is associated with this file", e.name);
             self.dirty = true;
             return;
+        } else if ext == "rs" {
+            // Rust sources open in the code editor (a window of its own: edit, build and run)
+            if launch_program(gui, "/apps/code", &format!("code {}", p)) < 0 { gui.run_console(&format!("code {}", p)); }
         } else {
             if launch_program(gui, "/apps/edit", &format!("edit {}", p)) < 0 { gui.run_console(&format!("edit {}", p)); }
         }

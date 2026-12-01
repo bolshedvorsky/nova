@@ -19,7 +19,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 ## What is in it
 - **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
-- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, **`code`** (the code editor: Rust syntax colours, F5 = build with `nrc` and run, output panel), Nova Realms
+- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
   (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (it compiles itself on Nova).
 - **Desktop**: an indigo, Windows 2000 style desktop (the GUI is a system service: windows, mouse, keyboard, a taskbar along the top
   with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal, the Code Editor and the
