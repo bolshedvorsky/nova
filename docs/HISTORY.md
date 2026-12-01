@@ -65,3 +65,8 @@ as clients; Nova Realms runs; shell finds programs through `PATH`. Known gap: th
 | ![libc](screenshots/v0.5.50-07-libc-selftest.png) **C library self-test, 212/212** | ![realms menu](screenshots/v0.5.50-08-realms-menu.png) **Nova Realms menu** |
 | ![realms](screenshots/v0.5.50-09-realms-game.png) **Nova Realms in game** | ![desktop](screenshots/v0.5.50-10-desktop.png) **Desktop (Program Manager client)** |
 | ![clock](screenshots/v0.5.50-11-desktop-clock.png) **Clock client window** | ![calc](screenshots/v0.5.50-12-desktop-calculator.png) **Calculator client, 7*6 = 42** |
+
+### Kernel threads (prompt 80)
+Cooperative kernel threads, semaphore, lock and condition variable (`kernel/src/thread.rs`, host tests only so far); the VM still boots to the desktop.
+
+![desktop after kernel threads](screenshots/v0.5.82-boot-prompt.png)

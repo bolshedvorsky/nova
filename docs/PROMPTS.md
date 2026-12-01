@@ -91,3 +91,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 78 | Doom resources are spread out, should it all be inside ports? | ports/doom holds fetch.sh, doomgeneric/ and assets/ |
 | 79 | Is a top-level tests folder needed, can tests live closer to the source? | libc host tests moved to libs/libc/tests; tests/cases stays (golden files shared by many crates) |
 | 80 | Carry on with the highest-priority kernel features | cooperative kernel threads (`kernel/src/thread.rs`: control block, own stack, faked first frame, stack canary) with semaphore, lock and condition variable; 7 host tests |
+| 81 | Capture screenshots and commit (explicitly overriding the weekday no-commit window for this commit) | boot screenshot of the Program Manager desktop on the new kernel; stale VirtualBox disk registration (old `os/` path) cleared |
+| 82 | Should the GUI live outside the kernel as a standalone process, the kernel only providing support and hooks? | answered yes, in steps: extract `nova-wm` crate, move tasks onto threads, separate resident driver image + service registry |
+| 83 | Do these steps (the GUI extraction) | in progress |
