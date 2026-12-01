@@ -153,3 +153,42 @@ impl RelDevice {
 
 /// Wait `us` microseconds.
 pub fn stall(us: usize) { unsafe { (boot_services().stall)(us); } }
+
+// ---------------------------------------------------------------- serial
+/// A firmware serial port (EFI_SERIAL_IO_PROTOCOL).
+pub struct SerialPort(*mut SerialIo, Handle);
+/// Every serial port the firmware exposes.
+pub fn serial_ports() -> Vec<SerialPort> {
+    handles(BY_PROTOCOL, Some(&SERIAL_IO_GUID)).into_iter().filter_map(|h| protocol::<SerialIo>(h, &SERIAL_IO_GUID).map(|p| SerialPort(p, h))).collect()
+}
+impl SerialPort {
+    /// (baud rate, FIFO depth, timeout in microseconds), when the firmware reports a mode.
+    pub fn mode(&self) -> Option<(u64, u32, u32)> {
+        // SAFETY: a live protocol interface; `mode` points to firmware-owned data.
+        unsafe { let m = (*self.0).mode; if m.is_null() { None } else { Some(((*m).baud_rate, (*m).receive_fifo_depth, (*m).timeout)) } }
+    }
+    /// Stop the firmware's terminal driver from reading this port as a console, so we are the only reader (otherwise it
+    /// takes a share of the bytes and types them into the focused window). Returns the firmware status.
+    pub fn take_over(&self) -> Status {
+        // SAFETY: disconnects the drivers managing the port's handle; the SerialIo interface itself stays installed.
+        unsafe { (boot_services().disconnect_controller)(self.1, null_mut(), null_mut()) }
+    }
+    /// Let the firmware's drivers (the terminal console) manage the port again.
+    pub fn give_back(&self) {
+        // SAFETY: reconnects the drivers to the port's handle.
+        unsafe { (boot_services().connect_controller)(self.1, null_mut(), null_mut(), true); }
+    }
+    /// Read what is waiting (up to `buf.len()` bytes) without blocking for long; the status is returned on failure.
+    pub fn read(&self, buf: &mut [u8]) -> Result<usize, Status> {
+        let mut n = buf.len();
+        // SAFETY: the buffer is valid for `n` bytes.
+        let st = unsafe { ((*self.0).read)(self.0, &mut n, buf.as_mut_ptr()) };
+        if st == SUCCESS || n > 0 { Ok(n) } else { Err(st) }
+    }
+    pub fn write(&self, data: &[u8]) -> Result<usize, Status> {
+        let mut n = data.len();
+        // SAFETY: the buffer is valid for `n` bytes.
+        let st = unsafe { ((*self.0).write)(self.0, &mut n, data.as_ptr()) };
+        if st == SUCCESS { Ok(n) } else { Err(st) }
+    }
+}

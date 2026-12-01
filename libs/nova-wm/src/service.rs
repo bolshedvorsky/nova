@@ -18,7 +18,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use nova_sys::gui::{Gui, GuiEvent, GuiInfo, GuiProc, GuiSurface, GuiSys, GUI_VERSION, LAUNCH_SINGLE, PROC_KERNEL};
 
 pub const MAXTASK: usize = 8;
@@ -41,6 +41,14 @@ pub trait Env {
     /// Mouse wheel notches since the last call (positive = down); the default has no wheel.
     fn wheel(&self) -> i32 { 0 }
     fn key_poll(&self) -> Option<(u16, u16)>;
+    /// The line to the host (the VM's serial port): take it over at the start of a desktop session ...
+    fn host_attach(&self) -> bool { false }
+    /// ... give it back at the end ...
+    fn host_detach(&self) {}
+    /// ... read what the host sent (0 when nothing is waiting) ...
+    fn host_read(&self, _buf: &mut [u8]) -> usize { 0 }
+    /// ... and write to it (everything, or give up after a while).
+    fn host_write(&self, _data: &[u8]) {}
     /// Run a client program to completion; called on the client's own task stack.
     fn run_program(&self, path: &str, cmdline: &str) -> i32;
     /// Run a command line on the text console (graphics already closed); its exit status.
@@ -205,12 +213,43 @@ fn iteration(e: &dyn Env) {
     let notches = e.wheel();
     if notches != 0 { with_wm(|w| w.on_wheel(notches)); }
     while let Some((sc, c)) = e.key_poll() { with_wm(|w| w.on_key(sc, c)); }
+    let busy = host_bridge(e);
     with_wm(|w| w.sync_focus());
     if let Some(cmd) = with_wm(|w| w.take_nova_command()) { nova_run(cmd); }
     run_tasks();
     let spent = e.ms().wrapping_sub(t0) as u64;
     nova_kbase::acct::add_cpu(-1, spent.saturating_sub(TASK_MS.with(|t| *t)));          // the desktop's own work, not the sleep
-    if !with_wm(|w| w.dirty) { e.sleep(10); }
+    if !busy && !with_wm(|w| w.dirty) { e.sleep(10); }
+}
+
+// ---------------------------------------------------------------- the host clipboard bridge
+static BRIDGE: Global<crate::bridge::Bridge> = Global::new(crate::bridge::Bridge::new());
+static BRIDGE_ON: AtomicBool = AtomicBool::new(false);
+/// Bumped whenever a client (not the host) sets the clipboard.
+static CLIP_GEN: AtomicU32 = AtomicU32::new(0);
+static CLIP_SEEN: AtomicU32 = AtomicU32::new(0);
+
+/// Serve the host line once per iteration: apply clipboards the host sent, answer its requests, announce local changes.
+/// True when there was traffic (the loop then does not sleep, so a transfer is not slowed to one chunk per tick).
+fn host_bridge(e: &dyn Env) -> bool {
+    if !BRIDGE_ON.load(Ordering::Relaxed) { return false; }
+    let mut buf = [0u8; 256];
+    let n = e.host_read(&mut buf);
+    let gen = CLIP_GEN.load(Ordering::Relaxed);
+    let changed = gen != CLIP_SEEN.swap(gen, Ordering::Relaxed);
+    if n == 0 && !changed { return false; }
+    let events = BRIDGE.with(|b| {
+        if changed { b.announce(CLIP.with(|c| c.len())); }
+        CLIP.with(|c| b.feed(&buf[..n], c))
+    });
+    for ev in events {
+        let crate::bridge::Event::SetClip(data) = ev;
+        CLIP.with(|c| { c.clear(); c.extend_from_slice(&data); });
+        wm_log!(Info, "clipboard set from the host: {} bytes", data.len());
+    }
+    let tx = BRIDGE.with(|b| core::mem::take(&mut b.tx));
+    if !tx.is_empty() { e.host_write(&tx); }
+    true
 }
 
 /// Run a desktop session: start `shell_prog` (Program Manager) as the first client, serve until it exits, ask the rest to
@@ -222,6 +261,7 @@ pub fn session(shell_prog: &str, cmdline: &str) -> i32 {
     with_wm(|w| { w.set_desktop(dw, dh); w.reset(); w.session = true; });
     SCREEN_OWNED.store(true, Ordering::Relaxed);
     wm_log!(Info, "desktop session started (shell program {})", shell_prog);
+    if e.host_attach() { BRIDGE_ON.store(true, Ordering::Relaxed); wm_log!(Info, "host clipboard bridge on (serial port)"); }
     let shell_less = shell_prog.is_empty();                // the desktop is the window manager itself (taskbar + Nova menu)
     if !shell_less && !task_new(shell_prog, cmdline, true) {
         with_wm(|w| w.session = false); SCREEN_OWNED.store(false, Ordering::Relaxed);
@@ -238,6 +278,7 @@ pub fn session(shell_prog: &str, cmdline: &str) -> i32 {
     for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { t.th.abandon(); }
     with_wm(|w| w.session = false);
     SCREEN_OWNED.store(false, Ordering::Relaxed);
+    if BRIDGE_ON.swap(false, Ordering::Relaxed) { e.host_detach(); }
     wm_log!(Info, "desktop session ended after {} ms", e.ms().wrapping_sub(t_start));
     log_flush();
     0
@@ -328,6 +369,7 @@ static CLIP: Global<Vec<u8>> = Global::new(Vec::new());
 pub fn api_clip_set(data: &[u8]) -> i32 {
     if data.len() > nova_sys::gui::CLIP_MAX { return -E_INVAL; }
     CLIP.with(|c| { c.clear(); c.extend_from_slice(data); });
+    CLIP_GEN.fetch_add(1, Ordering::Relaxed);
     wm_log!(Debug, "clipboard set: {} bytes", data.len());
     0
 }

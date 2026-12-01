@@ -129,13 +129,16 @@ flowchart TB
     SVC["service.rs: NovaGui table, session loop, launch, run_console, gui command"]
     WM["wm.rs: windows, z-order, focus, events, compose (nova_gui::Look)"]
     TASK["nova-kbase task.rs: AArch64 coroutines, 2 MiB stacks"]
+    BR["bridge.rs: host clipboard protocol (chunks + CRC + acks)"]
     ENV["Env trait"]
   end
   SVC --> WM
+  SVC --> BR
   SVC --> TASK
   SVC --> ENV
   ENV -- "kenv.rs (UEFI)" --> GFX["display::gfx open/present/pointer/key_poll"]
   ENV -- "kenv.rs" --> RUN["services::run_client -> exec::run_file (StartImage on the task stack)"]
+  ENV -- "host_read/host_write" --> UART["UEFI SerialIo (VM UART) <-> unix socket <-> scripts/vmclip.py on the Mac"]
   ENV -. "tests: scripted fake" .-> FAKE["pointer, keys, virtual time, FakeGfx"]
   TASK -- resume until wait_event --> CLIENTS["clients (Rust)"]
 ```

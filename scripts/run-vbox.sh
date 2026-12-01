@@ -19,6 +19,9 @@ VBoxManage modifyvm "$VM" --usb-xhci on --keyboard usb --mouse usbtablet >/dev/n
 # No screen recording (it writes a growing video file next to the VM). Display size: see `mode` inside Nova, and
 # VirtualBox's View > Scaled Mode (Host+C) to scale the picture to the window.
 VBoxManage modifyvm "$VM" --recording off >/dev/null 2>&1 || true
+# The clipboard bridge (scripts/vmclip.py): the VM's serial port is served on a unix socket next to the disk image.
+rm -f "$PWD/disk/nova-serial.sock"
+VBoxManage modifyvm "$VM" --uart1 0x3F8 4 --uart-mode1 server "$PWD/disk/nova-serial.sock" >/dev/null 2>&1 || true
 # Drop any stale registration of the (rebuilt) VDI before attaching.
 VBoxManage closemedium disk "$VDI" 2>/dev/null || true
 VBoxManage storageattach "$VM" --storagectl SATA --port 0 --device 0 --type hdd --medium "$VDI"

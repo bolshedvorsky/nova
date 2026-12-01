@@ -43,7 +43,31 @@ fn counts(label: &str) -> (alloc::vec::Vec<AbsDevice>, alloc::vec::Vec<RelDevice
     (a, r)
 }
 
-fn main(_args: &[String]) -> usize {
+/// `probe serial`: lists the firmware serial ports, sends a line and shows what arrives for 15 s (the host clipboard bridge).
+fn serial(args_take: bool) -> usize {
+    let ports = serial_ports();
+    println!("serial: {} port(s)", ports.len());
+    for (i, p) in ports.iter().enumerate() {
+        match p.mode() { Some((b, f, t)) => println!("  [{}] baud {} fifo {} timeout {} us", i, b, f, t), None => println!("  [{}] no mode", i) }
+        println!("  [{}] write: {:?}", i, p.write(b"nova serial test\r\n"));
+    }
+    if ports.is_empty() { return 1; }
+    if args_take { for p in &ports { println!("  take over: status 0x{:x}", p.take_over()); } }
+    println!("send text from the host now (15 s)...");
+    let mut got = 0usize;
+    for _ in 0..(if args_take { 60000 } else { 750 }) {
+        for (i, p) in ports.iter().enumerate() {
+            let mut b = [0u8; 64];
+            if let Ok(n) = p.read(&mut b) { if n > 0 { got += n; if n < 8 || got < 100 { println!("  [{}] read {} byte(s): {:?}", i, n, String::from_utf8_lossy(&b[..n])); } } }
+        }
+        stall(if args_take { 100 } else { 20000 });
+    }
+    println!("serial: {} byte(s) received", got);
+    0
+}
+
+fn main(args: &[String]) -> usize {
+    if args.iter().any(|a| a == "serial") { return serial(args.iter().any(|a| a == "take")); }
     print!("probe: ");
     match gop_summary() { Some(g) => println!("GOP {}x{} fmt {}", g.hres, g.vres, g.format), None => println!("no GOP") }
     list_usb();

@@ -144,7 +144,8 @@ pub struct BootServices {
     pub stall: unsafe extern "efiapi" fn(microseconds: usize) -> Status,
     pub set_watchdog_timer: unsafe extern "efiapi" fn(usize, u64, usize, *const u16) -> Status,
     pub connect_controller: unsafe extern "efiapi" fn(controller: Handle, drivers: *mut Handle, remaining: *mut c_void, recursive: bool) -> Status,
-    pub disconnect_controller: Fp, pub open_protocol: Fp, pub close_protocol: Fp,
+    pub disconnect_controller: unsafe extern "efiapi" fn(controller: Handle, driver: Handle, child: Handle) -> Status,
+    pub open_protocol: Fp, pub close_protocol: Fp,
     pub open_protocol_information: Fp, pub protocols_per_handle: Fp,
     pub locate_handle_buffer: unsafe extern "efiapi" fn(search_type: u32, *const Guid, *mut c_void, *mut usize, *mut *mut Handle) -> Status,
     pub locate_protocol: unsafe extern "efiapi" fn(*const Guid, *mut c_void, *mut *mut c_void) -> Status,
@@ -259,6 +260,21 @@ pub struct UsbIo {
 }
 
 // ---- pointer protocols ----
+/// EFI_SERIAL_IO_PROTOCOL: the firmware's UART driver (the host clipboard bridge talks through it).
+pub const SERIAL_IO_GUID: Guid = Guid { a: 0xBB25CF6F, b: 0xF1D4, c: 0x11D2, d: [0x9A, 0x0C, 0x00, 0x90, 0x27, 0x3F, 0xC1, 0xFD] };
+#[repr(C)]
+pub struct SerialIo {
+    pub revision: u32,
+    pub reset: unsafe extern "efiapi" fn(*mut SerialIo) -> Status,
+    pub set_attributes: unsafe extern "efiapi" fn(*mut SerialIo, u64, u32, u32, u32, u8, u32) -> Status,
+    pub set_control_bits: Fp,
+    pub get_control_bits: unsafe extern "efiapi" fn(*mut SerialIo, *mut u32) -> Status,
+    pub write: unsafe extern "efiapi" fn(*mut SerialIo, *mut usize, *const u8) -> Status,
+    pub read: unsafe extern "efiapi" fn(*mut SerialIo, *mut usize, *mut u8) -> Status,
+    pub mode: *const SerialMode,
+}
+#[repr(C)]
+pub struct SerialMode { pub control_mask: u32, pub timeout: u32, pub baud_rate: u64, pub receive_fifo_depth: u32, pub data_bits: u32, pub parity: u32, pub stop_bits: u32 }
 pub const ABSOLUTE_POINTER_GUID: Guid = Guid { a: 0x8D59D32B, b: 0xC655, c: 0x4AE9, d: [0x9B, 0x15, 0xF2, 0x59, 0x04, 0x99, 0x2A, 0x43] };
 pub const SIMPLE_POINTER_GUID: Guid = Guid { a: 0x31878c87, b: 0x0b75, c: 0x11d5, d: [0x9a, 0x4f, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d] };
 #[repr(C)]

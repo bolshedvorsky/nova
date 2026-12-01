@@ -14,9 +14,21 @@ Up/Down recall command history. Examples:
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `autoexec.bat` to run commands at every boot.
 
-## Pasting from the Mac (`scripts/vmpaste.sh`)
+## Clipboard between the Mac and Nova (`scripts/vmclip.py`)
 
-VirtualBox's clipboard sharing needs Guest Additions, which Nova does not have, so Cmd-V on the Mac does not reach the VM. `scripts/vmpaste.sh` types text into the focused Nova window instead: with no argument it types the Mac clipboard, `vmpaste.sh file.rs` a file, `... | vmpaste.sh -` stdin; `-e` presses Enter after the last line. Newlines become Enter and tabs become Tab. Click the window you want first (the Terminal is the safest target: editors with auto-indent indent the text again). Your Mac's cursor and clipboard are not touched. Pasted code can be saved from the Code editor and run as usual.
+VirtualBox's own clipboard sharing needs Guest Additions, which Nova does not have, so Nova brings its own bridge: the VM's serial port is connected (by `scripts/run-vbox.sh`) to a unix socket, `disk/nova-serial.sock`, and the desktop session speaks a small checksummed protocol over it (`libs/nova-wm/src/bridge.rs`). It works while the Nova desktop is running.
+
+```
+scripts/vmclip.py watch       # keep both clipboards in sync: Cmd-C on the Mac, then Ctrl-V in Nova; Ctrl-C in Nova, then Cmd-V on the Mac
+scripts/vmclip.py push        # one shot: the Mac clipboard (or `push file.rs`) into Nova's clipboard
+scripts/vmclip.py pull        # one shot: Nova's clipboard onto the Mac
+```
+
+Only one `vmclip.py` can hold the socket (stop `watch` before `push`/`pull`). Text up to 64 KiB, UTF-8, tabs and newlines kept; a 40 KB clipboard crosses in about half a second. While the desktop session runs Nova owns the serial port (the firmware's serial console is detached, and re-attached when the session ends). If the VM was started some other way than `run-vbox.sh`, run `VBoxManage modifyvm Nova --uart1 0x3F8 4 --uart-mode1 server "$PWD/disk/nova-serial.sock"` with the VM off.
+
+### Typing text in (`scripts/vmpaste.sh`)
+
+The fallback that needs nothing in the guest: `scripts/vmpaste.sh` types the Mac clipboard (or `vmpaste.sh file.rs`, or `... | vmpaste.sh -`) through the virtual keyboard into the focused window; `-e` adds a final Enter. It is slow and an editor with auto-indent will indent the text again, so prefer `vmclip.py` for code.
 
 ## Starting on the desktop
 `make run` boots straight into the desktop: `scripts/make-disk.sh` adds `startup=gui` to `/nova.ini` when the file has no `startup=`
