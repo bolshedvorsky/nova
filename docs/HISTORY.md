@@ -2,7 +2,7 @@
 
 A visual log of the OS at each major iteration. Screenshots are taken from the real VM (not mocked) by
 `scripts/tour.sh`, which boots the current disk and captures the main screens without needing the mouse. Files are
-named `docs/screenshots/v<version>-<NN>-<screen>.png`, where `<version>` is the number `ver` prints (`0.5.<prompts>`).
+named `docs/screenshots/v<version>-<NN>-<screen>.png`, where `<version>` is the number `ver` prints (`0.6.<prompts>` since 0.6; 0.5.x before).
 
 **How to add an iteration** (do this at each major milestone, e.g. after a merge that changes what the user sees):
 1. `make everything && ./scripts/make-disk.sh`
@@ -70,3 +70,19 @@ as clients; Nova Realms runs; shell finds programs through `PATH`. Known gap: th
 Cooperative kernel threads, semaphore, lock and condition variable (`kernel/src/thread.rs`, host tests only so far); the VM still boots to the desktop.
 
 ![desktop after kernel threads](screenshots/v0.5.82-boot-prompt.png)
+
+### Windows 2000 theme and top taskbar (prompts 93-95)
+
+| | |
+|---|---|
+| ![nova menu](screenshots/v0.5.94-win2k-nova-menu.png) **Nova menu on the top taskbar** | ![calculator](screenshots/v0.5.94-win2k-calc-from-menu.png) **Calculator launched from it, with its taskbar button** |
+
+### 0.6: the indigo Windows 2000 desktop (prompts 93-102)
+A taskbar with the Nova menu instead of Program Manager, a Files icon on the desktop, the Files file manager, the hinted UI
+font, indigo as the primary colour. Captured with `scripts/mouse.sh` and `scripts/capture.sh` on the VM.
+
+| | |
+|---|---|
+| ![desktop](screenshots/v0.6.104-tour-1-desktop.png) **The bare desktop: taskbar, Nova button, Files icon** | ![files](screenshots/v0.6.104-tour-2-files.png) **Files opened from the desktop icon** |
+| ![folder](screenshots/v0.6.104-tour-3-folder.png) **Browsing `/apps`** | ![windows](screenshots/v0.6.104-tour-4-windows.png) **Files, Calculator, Clock and Terminal, each with a taskbar button** |
+| ![nova menu](screenshots/v0.6.104-tour-5-nova-menu.png) **The Nova menu** | |

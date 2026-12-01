@@ -96,3 +96,20 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 83 | Do these steps (the GUI extraction) | step 1 done: `libs/nova-kbase` (Global, coroutines, threads) and `libs/nova-wm` (window manager, service table, session loop, `Env` seam with log hooks); kernel `gui` is glue; `make test` 298 OK, golden files untouched; VM: desktop + Clock window verified. Steps 2-3 (tasks on threads, resident image + registry) open |
 | 84 | (queued while working) let's modernise the GUI so it looks more like a modern window manager | added to the idea backlog; style to be chosen |
 | 85 | Add to future ideas: replace `nc` with a GUI file manager | idea backlog (GUI file manager) |
+| 86 | Modern UI as a blend, maybe like something from Linux (and commit the GUI split, last commit before the window) | GNOME-like `Modern` theme slice 1 (see IDEAS.md); classic look and all golden files untouched; 304 tests; frames verified on the VM, Program Manager chrome still classic |
+| 87 | Do the font and resolution work, then step 2 of the GUI split | modern desktop at screen/2 (960x600) with a runtime desktop size, original proportional anti-aliased stroke font (`uifont`), theme passed to client programs via `NovaGui.theme`; VM verified; step 2 follows |
+| 88 | Add a bit more contrast to the UI, it is too white | chrome, header bars, buttons and content areas darkened in two steps |
+| 89 | Use a bluer colour | slate-blue palette and a stronger blue accent |
+| 90 | Make the main colour a darker blue | accent `0x1B4F9E`, secondary blue darker |
+| 91 | More like Windows 2000 | queued: a Win2000-style theme (grey 3D chrome, gradient title bars, teal desktop) |
+| 92 | Move to a desktop-style program manager with folders on the desktop for these windows | queued: desktop shell with icons/folders instead of group windows |
+| 93 | Update the UI so it better matches Windows 2000 | `Win2k` theme: 3D grey chrome, gradient title bars, small raised title buttons, teal desktop |
+| 94 | It should replace modern | the slate-blue Modern theme removed; `modern` is an alias of Win2k |
+| 95 | No Start menu for now, taskbar at the top; instead a menu with the Nova icon that behaves like a start menu | top taskbar with a Nova menu button, window buttons, work area below it; VM verified (Nova menu > Calculator) |
+| 96 | No explicit program manager any more (taskbar + Nova menu replace it); a file manager is needed to navigate the file system | Program Manager removed; GUI file manager `Files` (`/apps/files.efi`, Nova menu entry) |
+| 97 | I don't need the classic theme, let's remove it | classic theme, Win3.1 widgets/icons, bottom minimised icons removed; Windows 2000 is the only look; hash goldens regenerated on purpose |
+| 98 | Should we also increase the version to 0.6 as it is a major update | `VERSION` 0.6 |
+| 99 | The font is hard to read, can we improve it a bit | UI font hinted to the pixel grid (crisp 1 px stems, whole-pixel advances, aligned baseline/x-height/cap height), cap height 9, `I`/`l`/`1`/`0` distinguishable; VM verified |
+| 100 | Can we have a file manager icon on the desktop | a Files icon on the desktop background (click selects, double click opens Files; `wm::DESKTOP_ICONS`) |
+| 101 | Use indigo as the primary system colour and the baseline of the theme instead of blue | `theme::W_INDIGO` and the indigo title gradient, desktop and selection; classic navy/blue map to it |
+| 102 | Capture screenshots so they are ready for the evening commit | tour of the 0.6 desktop captured on the VM (`docs/screenshots/v0.6.*-tour-*.png`) |

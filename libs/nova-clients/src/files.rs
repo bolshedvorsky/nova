@@ -1,0 +1,340 @@
+//! Files: the Nova file manager, a windowed client in the style of the Windows 2000 Explorer (details view). A toolbar with
+//! an Up button and the address, a header row (Name / Size / Type; click to sort), the list of the folder with small icons,
+//! a scroll bar and a status bar. Folders open on double click or Enter, files go to the program that handles them
+//! (`.efi` programs run, everything else opens in the text editor on the console). Navigation only for now: no copy, move,
+//! delete or rename (the text-mode `nc` still does those).
+use crate::app::Client;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use nova_fs::{path, Fs};
+use nova_gui::surface::ui_text_w;
+use nova_gui::{ic, wf, Event, Gui, Look, Surface, WinEvent, LAUNCH_SINGLE};
+use nova_gui::{C_BLACK, C_DGRAY, C_GRAY, C_NAVY, C_WHITE, C_YELLOW};
+
+pub const ROW_H: i32 = 16;
+const TOOL_H: i32 = 28;
+const HEAD_H: i32 = 18;
+const STATUS_H: i32 = 20;
+const SB_W: i32 = 16;
+const SIZE_W: i32 = 84;
+const KIND_W: i32 = 104;
+const DOUBLE_MS: u32 = 400;
+const MAX_ENTRIES: usize = 4096;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sort { Name, Size, Kind }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry { pub name: String, pub is_dir: bool, pub size: u64 }
+
+impl Entry {
+    fn ext(&self) -> String {
+        if self.is_dir { return String::new(); }
+        match self.name.rfind('.') { Some(i) if i > 0 => self.name[i + 1..].to_ascii_lowercase(), _ => String::new() }
+    }
+    /// The "Type" column.
+    pub fn kind(&self) -> String {
+        if self.is_dir { return String::from("Folder"); }
+        let e = self.ext();
+        if e.is_empty() { String::from("File") } else { format!("{} File", e.to_ascii_uppercase()) }
+    }
+}
+
+/// "12 KB" style size.
+pub fn format_size(n: u64) -> String {
+    if n < 1024 { format!("{} B", n) } else if n < 1024 * 1024 { format!("{} KB", (n + 1023) / 1024) } else { format!("{} MB", (n + 1024 * 1024 - 1) / (1024 * 1024)) }
+}
+
+pub struct Files<F: Fs> {
+    fs: F,
+    win: i32,
+    dir: String,
+    entries: Vec<Entry>,
+    sel: i32,
+    top: i32,
+    sort: Sort,
+    w: i32,
+    h: i32,
+    status: String,
+    dirty: bool,
+    quit: bool,
+    last_click: (i32, u32),
+    up_down: bool,
+}
+
+impl<F: Fs> Files<F> {
+    /// The window (560x340 client, resizable) showing the program's current directory.
+    pub fn open(gui: &mut dyn Gui, fs: F) -> Result<Files<F>, i32> {
+        let win = gui.create_window("Files", 560, 340, wf::RESIZABLE)?;
+        gui.set_icon(win, ic::FILES);
+        let dir = fs.cwd();
+        let mut f = Files::new(win, fs, if dir.is_empty() { String::from("/") } else { dir });
+        if let Some(s) = gui.surface(win) { f.w = s.width(); f.h = s.height(); }
+        gui.set_title(win, &f.title());
+        Ok(f)
+    }
+    /// A file manager without a window (tests), listing `dir`.
+    pub fn new(win: i32, fs: F, dir: String) -> Files<F> {
+        let mut f = Files { fs, win, dir, entries: Vec::new(), sel: -1, top: 0, sort: Sort::Name, w: 560, h: 340, status: String::new(),
+                            dirty: true, quit: false, last_click: (-1, 0), up_down: false };
+        f.load(None);
+        f
+    }
+
+    pub fn dir(&self) -> &str { &self.dir }
+    pub fn entries(&self) -> &[Entry] { &self.entries }
+    pub fn selected(&self) -> Option<&Entry> { if self.sel >= 0 { self.entries.get(self.sel as usize) } else { None } }
+    pub fn sort(&self) -> Sort { self.sort }
+    pub fn status(&self) -> &str { &self.status }
+    pub fn title(&self) -> String { format!("Files - {}", self.dir) }
+
+    // ---- the folder
+    fn sorted(&mut self) {
+        let sort = self.sort;
+        self.entries.sort_by(|a, b| {
+            b.is_dir.cmp(&a.is_dir).then_with(|| match sort {
+                Sort::Name => path::cmp_ci(&a.name, &b.name),
+                Sort::Size => a.size.cmp(&b.size).then_with(|| path::cmp_ci(&a.name, &b.name)),
+                Sort::Kind => a.ext().cmp(&b.ext()).then_with(|| path::cmp_ci(&a.name, &b.name)),
+            })
+        });
+    }
+    /// Read `self.dir` again; `select` names the entry to highlight afterwards (the folder we just left, for Up).
+    fn load(&mut self, select: Option<&str>) {
+        self.entries.clear();
+        match self.fs.list(&self.dir, MAX_ENTRIES) {
+            Ok(list) => {
+                self.entries = list.into_iter().map(|e| Entry { name: e.name, is_dir: e.is_dir, size: e.size }).collect();
+                self.status = String::new();
+            }
+            Err(_) => self.status = String::from("This folder cannot be read"),
+        }
+        self.sorted();
+        self.sel = match select.and_then(|n| self.entries.iter().position(|e| path::eq_ci(&e.name, n))) { Some(i) => i as i32, None => if self.entries.is_empty() { -1 } else { 0 } };
+        self.top = 0;
+        self.ensure_visible();
+        self.dirty = true;
+    }
+    pub fn refresh(&mut self) { let keep = self.selected().map(|e| e.name.clone()); self.load(keep.as_deref()); }
+    /// Go to the parent folder, selecting the one we came from.
+    pub fn up(&mut self) {
+        if self.dir == "/" || self.dir.is_empty() { return; }
+        let from = String::from(path::base_of(&self.dir));
+        self.dir = path::parent_of(&self.dir);
+        if self.dir.is_empty() { self.dir = String::from("/"); }
+        self.load(Some(&from));
+    }
+    pub fn enter(&mut self, name: &str) {
+        self.dir = path::join(&self.dir, name);
+        self.load(None);
+    }
+    pub fn set_sort(&mut self, s: Sort) {
+        let keep = self.selected().map(|e| e.name.clone());
+        self.sort = s;
+        self.sorted();
+        self.sel = keep.and_then(|n| self.entries.iter().position(|e| e.name == n)).map_or(if self.entries.is_empty() { -1 } else { 0 }, |i| i as i32);
+        self.ensure_visible();
+        self.dirty = true;
+    }
+
+    // ---- geometry
+    fn list_y(&self) -> i32 { TOOL_H + HEAD_H }
+    fn list_h(&self) -> i32 { (self.h - self.list_y() - STATUS_H).max(ROW_H) }
+    fn list_w(&self) -> i32 { (self.w - SB_W).max(60) }
+    fn rows(&self) -> i32 { (self.list_h() / ROW_H).max(1) }
+    fn max_top(&self) -> i32 { (self.entries.len() as i32 - self.rows()).max(0) }
+    fn ensure_visible(&mut self) {
+        if self.sel < 0 { return; }
+        let rows = self.rows();
+        if self.sel < self.top { self.top = self.sel; }
+        if self.sel >= self.top + rows { self.top = self.sel - rows + 1; }
+        self.top = self.top.clamp(0, self.max_top());
+    }
+    fn col_x(&self) -> (i32, i32) { let lw = self.list_w(); (lw - SIZE_W - KIND_W, lw - KIND_W) }   // start of the Size and Type columns
+
+    // ---- opening things
+    fn full(&self, name: &str) -> String { path::join(&self.dir, name) }
+    fn activate(&mut self, gui: &mut dyn Gui) {
+        let Some(e) = self.selected().cloned() else { return };
+        if e.is_dir {
+            self.enter(&e.name);
+            gui.set_title(self.win, &self.title());
+            return;
+        }
+        let p = self.full(&e.name);
+        let ext = e.ext();
+        if ext == "efi" {
+            if gui.launch(&p, &e.name, LAUNCH_SINGLE) < 0 { gui.run_console(&format!("!{}", p)); }
+        } else if ext == "wad" || ext == "vdi" {
+            self.status = format!("{}: no program is associated with this file", e.name);
+            self.dirty = true;
+            return;
+        } else {
+            gui.run_console(&format!("edit {}", p));
+        }
+        self.refresh();
+    }
+
+    // ---- painting
+    fn icon(s: &mut dyn Surface, x: i32, y: i32, e: &Entry) {
+        if e.is_dir {
+            s.rect(x, y + 3, 14, 10, C_YELLOW); s.frame_box(x, y + 3, 14, 10, C_BLACK);
+            s.rect(x, y + 1, 6, 3, C_YELLOW); s.frame_box(x, y + 1, 6, 3, C_BLACK);
+            s.hline(x + 1, y + 5, 12, C_WHITE);
+        } else {
+            let exe = e.ext() == "efi";
+            s.rect(x + 2, y + 1, 10, 13, if exe { C_GRAY } else { C_WHITE }); s.frame_box(x + 2, y + 1, 10, 13, C_BLACK);
+            if exe { s.rect(x + 4, y + 3, 6, 3, C_NAVY); }
+            else { for i in 0..3 { s.hline(x + 4, y + 4 + i * 3, 6, C_DGRAY); } }
+        }
+    }
+    pub fn paint(&self, s: &mut dyn Surface) {
+        let (w, h) = (s.width(), s.height());
+        s.rect(0, 0, w, h, C_GRAY);
+        // toolbar: Up and the address
+        s.button(4, 3, 44, 22, self.up_down);
+        let o = self.up_down as i32;
+        s.ui_text(4 + (44 - ui_text_w("Up")) / 2 + o, 10 + o, "Up", if self.dir == "/" { C_DGRAY } else { C_BLACK });
+        s.ui_text(56, 10, "Address", C_BLACK);
+        let ax = 56 + ui_text_w("Address") + 8;
+        s.sunken(ax, 3, (w - ax - 6).max(20), 22, C_WHITE);
+        s.ui_text_clip(ax + 4, 10, w - ax - 14, &self.dir, C_BLACK);
+        // header
+        let (sx, kx) = self.col_x();
+        let lw = self.list_w();
+        for (x, cw, label, key) in [(0, sx, "Name", Sort::Name), (sx, kx - sx, "Size", Sort::Size), (kx, lw - kx, "Type", Sort::Kind)] {
+            s.button(x, TOOL_H, cw, HEAD_H, false);
+            s.ui_text(x + 6, TOOL_H + 6, label, C_BLACK);
+            if self.sort == key { s.rect(x + cw - 12, TOOL_H + 8, 5, 2, C_DGRAY); }
+        }
+        s.rect(lw, TOOL_H, w - lw, HEAD_H, C_GRAY);
+        // the list
+        let (ly, lh) = (self.list_y(), self.list_h());
+        s.sunken(0, ly, lw, lh, C_WHITE);
+        let rows = self.rows();
+        for r in 0..rows {
+            let i = self.top + r;
+            let Some(e) = self.entries.get(i as usize) else { break };
+            let y = ly + 2 + r * ROW_H;
+            if y + ROW_H > ly + lh { break; }
+            let on = i == self.sel;
+            if on { s.rect(2, y, lw - 4, ROW_H, C_NAVY); }
+            let fg = if on { C_WHITE } else { C_BLACK };
+            Self::icon(s, 4, y, e);
+            s.ui_text_clip(24, y + 5, sx - 28, &e.name, fg);
+            if !e.is_dir { let t = format_size(e.size); s.ui_text(kx - 8 - ui_text_w(&t), y + 5, &t, fg); }
+            s.ui_text_clip(kx + 6, y + 5, lw - kx - 10, &e.kind(), fg);
+        }
+        // scroll bar
+        let sbx = lw;
+        s.button(sbx, ly, SB_W, SB_W, false);
+        s.button(sbx, ly + lh - SB_W, SB_W, SB_W, false);
+        for k in 0..3 { s.hline(sbx + 5 + k, ly + 8 - k, 6 - 2 * k, C_BLACK); s.hline(sbx + 5 + k, ly + lh - 9 + k, 6 - 2 * k, C_BLACK); }
+        let (ty, th) = (ly + SB_W, lh - 2 * SB_W);
+        s.rect(sbx, ty, SB_W, th, C_GRAY);
+        if self.max_top() > 0 && th > 8 {
+            let n = self.entries.len() as i32;
+            let thumb = (th * rows / n).clamp(10, th);
+            let pos = ty + (th - thumb) * self.top / self.max_top();
+            s.button(sbx, pos, SB_W, thumb, false);
+        }
+        // status bar
+        let sy = h - STATUS_H + 2;
+        let left = if !self.status.is_empty() { self.status.clone() } else {
+            match self.selected() {
+                Some(e) if !e.is_dir => format!("{} object(s)    {}  {}", self.entries.len(), e.name, format_size(e.size)),
+                _ => format!("{} object(s)", self.entries.len()),
+            }
+        };
+        s.sunken(0, sy, w, STATUS_H - 2, C_GRAY);
+        s.ui_text_clip(6, sy + 5, w - 12, &left, C_BLACK);
+    }
+
+    // ---- input
+    fn move_sel(&mut self, to: i32) {
+        if self.entries.is_empty() { return; }
+        self.sel = to.clamp(0, self.entries.len() as i32 - 1);
+        self.ensure_visible(); self.dirty = true;
+    }
+    fn key(&mut self, gui: &mut dyn Gui, scan: u16, ch: u16) {
+        match scan {
+            1 => self.move_sel(self.sel - 1),
+            2 => self.move_sel(self.sel + 1),
+            5 => self.move_sel(0),
+            6 => self.move_sel(i32::MAX / 2),
+            9 => self.move_sel(self.sel - self.rows()),
+            10 => self.move_sel(self.sel + self.rows()),
+            15 => self.refresh(),                          // F5
+            _ => match ch {
+                13 | 10 => self.activate(gui),
+                8 => { self.up(); gui.set_title(self.win, &self.title()); }
+                c if c > 32 && c < 127 => {                // type a letter: jump to the next entry that starts with it
+                    let c = (c as u8 as char).to_ascii_lowercase();
+                    let n = self.entries.len() as i32;
+                    for k in 1..=n {
+                        let i = (self.sel + k).rem_euclid(n.max(1));
+                        if self.entries.get(i as usize).is_some_and(|e| e.name.to_ascii_lowercase().starts_with(c)) { self.move_sel(i); break; }
+                    }
+                }
+                _ => {}
+            },
+        }
+    }
+    fn press(&mut self, gui: &mut dyn Gui, x: i32, y: i32, ms: u32) {
+        let (lw, ly, lh) = (self.list_w(), self.list_y(), self.list_h());
+        if y < TOOL_H {
+            if x >= 4 && x < 48 && y >= 3 && y < 25 { self.up_down = true; self.dirty = true; }
+        } else if y < TOOL_H + HEAD_H {
+            let (sx, kx) = self.col_x();
+            if x < lw { self.set_sort(if x < sx { Sort::Name } else if x < kx { Sort::Size } else { Sort::Kind }); }
+        } else if x >= lw && y >= ly && y < ly + lh {
+            let (ty, th) = (ly + SB_W, lh - 2 * SB_W);
+            if y < ly + SB_W { self.top = (self.top - 1).max(0); }
+            else if y >= ly + lh - SB_W { self.top = (self.top + 1).min(self.max_top()); }
+            else {
+                let n = self.entries.len().max(1) as i32;
+                let thumb = (th * self.rows() / n).clamp(10, th.max(10));
+                let pos = ty + (th - thumb).max(0) * self.top / self.max_top().max(1);
+                if y < pos { self.top = (self.top - self.rows()).max(0); } else if y >= pos + thumb { self.top = (self.top + self.rows()).min(self.max_top()); }
+            }
+            self.dirty = true;
+        } else if x < lw && y >= ly && y < ly + lh {
+            let row = self.top + (y - ly - 2) / ROW_H;
+            if row >= 0 && (row as usize) < self.entries.len() {
+                let double = self.last_click.0 == row && ms.wrapping_sub(self.last_click.1) < DOUBLE_MS;
+                self.sel = row; self.dirty = true;
+                self.last_click = if double { (-1, 0) } else { (row, ms) };
+                if double { self.activate(gui); }
+            }
+        }
+    }
+    fn release(&mut self, gui: &mut dyn Gui, x: i32, y: i32) {
+        if self.up_down {
+            self.up_down = false; self.dirty = true;
+            if x >= 4 && x < 48 && y >= 3 && y < 25 { self.up(); gui.set_title(self.win, &self.title()); }
+        }
+    }
+}
+
+impl<F: Fs> Client for Files<F> {
+    fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
+        match e.ev {
+            Event::Close => self.quit = true,
+            Event::Key { scan, ch } => self.key(gui, scan, ch),
+            Event::Button { x, y, buttons, changed } if changed & 1 != 0 => { if buttons & 1 != 0 { self.press(gui, x, y, e.ms); } else { self.release(gui, x, y); } }
+            Event::Resize { w, h } => { self.w = w; self.h = h; self.ensure_visible(); self.dirty = true; }
+            Event::Focus(_) => self.dirty = true,
+            _ => {}
+        }
+    }
+    fn draw(&mut self, gui: &mut dyn Gui) {
+        if let Some(s) = gui.surface(self.win) { self.w = s.width(); self.h = s.height(); self.paint(s); }
+        gui.present_all(self.win);
+        self.dirty = false;
+    }
+    fn dirty(&self) -> bool { self.dirty }
+    fn done(&self) -> bool { self.quit }
+    fn timeout(&self) -> i32 { -1 }
+    fn win(&self) -> i32 { self.win }
+}

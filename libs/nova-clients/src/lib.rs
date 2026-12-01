@@ -1,16 +1,15 @@
-//! The Nova desktop clients (Clock, Calculator, Terminal, Log Console, Program Manager) as libraries generic over the GUI
+//! The Nova desktop clients (Clock, Calculator, Terminal, Log Console, Files) as libraries generic over the GUI
 //! service (`nova_gui::Gui`) and the shell/log services, so host tests drive them against the fake service and the
-//! `apps/r*` programs only plug in the real one. Faithful ports of apps/{clock,calc,terminal,logwin,progman}.
+//! `apps/r*` programs only plug in the real one. Faithful ports of apps/{clock,calc,terminal,logwin}.
 #![no_std]
 extern crate alloc;
 
 pub mod app;
 pub mod calc;
 pub mod clock;
-pub mod ini;
+pub mod files;
 pub mod logmodel;
 pub mod logwin;
-pub mod progman;
 pub mod terminal;
 
 pub use app::{run, Client};

@@ -43,7 +43,7 @@ state: t=280
 [Beta] focus lost
 state: t=350
   Beta         app   at 180,150 size 188x126
-  Alpha        app   at 20,0 size 208x146 focused
+  Alpha        app   at 20,22 size 208x146 focused
 [Alpha] focus lost
 [Beta] focus gained
 [Beta] resize 188x106
@@ -51,21 +51,21 @@ state: t=350
 [Beta] resize 205x119
 [Beta] resize 214x126
 state: t=420
-  Alpha        app   at 20,0 size 208x146
+  Alpha        app   at 20,22 size 208x146
   Beta         app   at 180,150 size 222x152 focused
 [png beta_resized]
 [Beta] mouse 116,28 buttons=0
 [Beta] button 116,28 now=1 changed=1
 [Beta] button 116,28 now=0 changed=1
 [png beta_dot]
-[Beta] resize 632x374
+[Beta] resize 632x352
 state: t=480
-  Alpha        app   at 20,0 size 208x146
-  Beta         app   at 0,0 size 640x400 max focused
+  Alpha        app   at 20,22 size 208x146
+  Beta         app   at 0,22 size 640x378 max focused
 [png beta_maximised]
 [Beta] resize 214x126
 state: t=510
-  Alpha        app   at 20,0 size 208x146
+  Alpha        app   at 20,22 size 208x146
   Beta         app   at 180,150 size 222x152 focused
 [Alpha] focus gained
 [Beta] focus lost
@@ -73,13 +73,13 @@ state: t=510
 [Beta] focus gained
 state: t=540
   Beta         app   at 180,150 size 222x152 focused
-  Alpha        app   at 20,0 size 208x146 min
+  Alpha        app   at 20,22 size 208x146 min
 [png alpha_minimised]
 [Alpha] focus gained
 [Beta] focus lost
-state: t=720
+state: t=570
   Beta         app   at 180,150 size 222x152
-  Alpha        app   at 20,0 size 208x146 focused
+  Alpha        app   at 20,22 size 208x146 focused
 [Beta] mouse 116,28 buttons=0
 [Alpha] focus lost
 [Beta] button 116,28 now=1 changed=1
@@ -88,8 +88,8 @@ state: t=720
 [Beta] key scan=0 char=103
 [Beta] focus lost
 [Game] focus gained
-state: t=820
-  Alpha        app   at 20,0 size 208x146
+state: t=670
+  Alpha        app   at 20,22 size 208x146
   Beta         app   at 180,150 size 222x152
   Game         app   at 0,0 size 640x400 focused fullscreen
 [png fullscreen]
@@ -97,15 +97,15 @@ state: t=820
 [Game] key scan=0 char=104
 [Game] key scan=23 char=0
 [Beta] focus gained
-state: t=900
-  Alpha        app   at 20,0 size 208x146
+state: t=750
+  Alpha        app   at 20,22 size 208x146
   Beta         app   at 180,150 size 222x152 focused
 [png after_fullscreen]
-[Alpha] mouse 16,38 buttons=0
-[Alpha] button 16,38 now=1 changed=1
+[Alpha] mouse 16,16 buttons=0
+[Alpha] button 16,16 now=1 changed=1
 [Alpha] focus gained
 [Beta] focus lost
-[Alpha] button 16,38 now=0 changed=1
+[Alpha] button 16,16 now=0 changed=1
 [Alpha] key scan=0 char=99
 [gfx_close]
 [dos_exec echo hello]

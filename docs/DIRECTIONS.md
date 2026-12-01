@@ -18,7 +18,7 @@ verifiability matter more than completeness.
    way, with no kernel-module exceptions. The **display and window system is different: it is a system service close
    to the kernel**, not an app. It owns the screen, the pointer and keyboard focus, composes windows, and exposes a
    client API through the services protocol (create a window/surface, draw into it, receive input events). The
-   desktop shell (Program Manager) is a client of that service, and so are the windowed apps.
+   desktop shell is the window manager itself (a taskbar with the Nova menu, Windows 2000 style), and the windowed apps (Files, Clock, Calculator, Terminal, Log Console) are clients of that service.
 2. **POSIX-style where it makes sense.** Nova runs one program at a time in one address space (no MMU processes, no
    preemption), so we provide a *POSIX-style single-process* API (the C library `libs/libc` for C programs, `nova-rt` for Rust ones) rather than pretending to be
    a Unix. What is emulated, stubbed or unsupported is documented, never hidden.
@@ -44,7 +44,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal, Log Console are clients | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/apps`:** Rust `progman`, `clock`, `calc`, `terminal`, `logwin`, `edit`, `nano`, `nc`, `cc`, `run`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/apps`:** Rust `files`, `clock`, `calc`, `terminal`, `logwin`, `edit`, `nano`, `nc`, `cc`, `run`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 **Now**
@@ -89,7 +89,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | MiniC compiler (struct, printf, pointers) | yes | yes |
 | C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
 | Native programs (`exec`), Doom | yes | Doom: re-check on the Rust kernel after the swap; Rust programs: yes |
-| GUI service (Rust) + Program Manager, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
+| GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
 | Quine compiler | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
 | Nova Realms, Minesweeper (Rust) | yes (sims, UI, frame hashes) | yes (Realms: Start Game, mouse; Minesweeper: play, exit) |
 | Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
@@ -102,17 +102,17 @@ The service is the `nova-wm` crate (`wm.rs`, `service.rs`; coroutines in `nova-k
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the
   Windows 3.1 frame (title bar, sys/min/max gadgets, borders) and does move, raise, focus, minimise, maximise, border resize and the
-  system menu itself. Flags: resizable, no frame (Program Manager's full-screen desktop window), desktop layer (always at the back),
+  system menu itself. Flags: resizable, no frame (a shell client's full-screen desktop window; the default desktop has none), desktop layer (always at the back),
   no minimise, **full screen** (exclusive: only that window is composed and all input goes to it).
 - **Events:** one queue per window (key with scan code + character, pointer move and button with client-relative coordinates,
   focus gained/lost, close request, resize); the client blocks in `wait_event(timeout)`. Pointer and keyboard polling stay in the
   service; keys go to the focused window, the pointer to the window under it (captured by the window where a button went down).
 - **Presentation:** everything is composed into the 640x400 logical frame and scaled by the kernel (`display::gfx`) as before.
 - **Multi-client scheme (cooperative tasks):** programs run synchronously under UEFI `StartImage`, so the service gives each client
-  its own 2 MiB stack (`nova-kbase::task`: an AArch64 register-switch coroutine, no preemption). The session loop polls input, composes when
+  its own 2 MiB stack (`nova-kbase::thread`: a kernel thread per client with a 2 MiB stack, resumed in slot order by the session loop, no preemption). The session loop polls input, composes when
   something changed, then resumes every client task, which runs until it calls `wait_event` (or `present` after a while) and yields back.
-  `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Program Manager, Clock, Calculator and
-  Terminal really run side by side. When Program Manager exits the session ends: all other clients get a close request and are given 2 s.
+  `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Files, Clock, Calculator and
+  Terminal really run side by side. The session ends with Exit Nova in the Nova menu (or when an optional shell client exits): all clients get a close request and are given 2 s.
 - **Limits (honest list):** (1) no preemption: a client that never waits freezes everything; (2) `run_console` (editors, nc, games, the
   nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile and a running command cannot be
   interrupted; (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client

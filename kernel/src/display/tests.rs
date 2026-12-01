@@ -162,15 +162,16 @@ fn registered_command_exists_and_reports_no_graphics_on_the_host() {
 // ---------------------------------------------------------------- graphics maths
 #[test]
 fn scale_and_centre() {
-    let l = |w, h| { let i = layout(w, h); (i.scale, i.org_x, i.org_y) };
-    assert_eq!(l(640, 480), (1, 0, 40));
-    assert_eq!(l(800, 600), (1, 80, 100));
-    assert_eq!(l(1280, 800), (2, 0, 0));
-    assert_eq!(l(1920, 1200), (3, 0, 0));
-    assert_eq!(l(3840, 2160), (5, 320, 80));                              // limited by the height: 2160/400 = 5
-    assert_eq!(l(320, 200), (1, 0, 0));                                   // smaller than the picture: scale 1, no negative origin
+    let l = |w, h| { let i = layout(w, h); (i.scale, i.logical_w, i.logical_h, i.org_x, i.org_y) };
+    assert_eq!(l(640, 480), (1, 640, 480, 0, 0));
+    assert_eq!(l(800, 600), (1, 800, 600, 0, 0));
+    assert_eq!(l(1280, 800), (2, 640, 400, 0, 0));
+    assert_eq!(l(1920, 1200), (2, 960, 600, 0, 0));
+    assert_eq!(l(2561, 1601), (2, 1280, 800, 0, 0));                      // the odd pixel stays a border
+    assert_eq!(l(3840, 2160), (2, 1920, 1080, 0, 0));
+    assert_eq!(l(320, 200), (1, 640, 400, 0, 0));                         // smaller than the minimum picture: it is clipped
     let i = layout(1920, 1200);
-    assert_eq!((i.screen_w, i.screen_h, i.logical_w, i.logical_h), (1920, 1200, 640, 400));
+    assert_eq!((i.screen_w, i.screen_h), (1920, 1200));
 }
 
 #[test]
@@ -189,26 +190,25 @@ fn frame_scaling() {
 
 #[test]
 fn tablet_mapping_to_logical_pixels() {
-    let info = layout(1920, 1200);
+    let info = layout(1920, 1200);                                        // a 960x600 desktop at 2x
     let mut p = PointerState::new(&info);
     assert_eq!(p.get(), None);
     p.tablet(&info, 0x4000, 0x4000, 1);
-    assert_eq!(p.get(), Some((320, 200, 1)));
+    assert_eq!(p.get(), Some((480, 300, 1)));
     p.tablet(&info, 0x7FFF, 0x7FFF, 0x0B);
-    assert_eq!(p.get(), Some((639, 399, 3)));                             // corner stays inside the frame; the unused bit is dropped
+    assert_eq!(p.get(), Some((959, 599, 3)));                             // corner stays inside the frame; the unused bit is dropped
     p.tablet(&info, 0, 0, 4);
     assert_eq!(p.get(), Some((0, 0, 4)));                                 // middle button is bit 2
     let info = layout(1280, 800);
     p.tablet(&info, 0x4000, 0x4000, 0);
     assert_eq!(p.get(), Some((320, 200, 0)));
-    // centred picture on 3840x2160 (scale 5, origin 320,80): outside the picture clamps to the edge
-    let info = layout(3840, 2160);
+    let info = layout(3840, 2160);                                        // 1920x1080 at 2x, no border
     p.tablet(&info, 0, 0, 0);
     assert_eq!(p.get(), Some((0, 0, 0)));
     p.tablet(&info, 0x4000, 0x4000, 0);
-    assert_eq!(p.get(), Some((320, 200, 0)));                             // (1920-320)/5, (1080-80)/5
+    assert_eq!(p.get(), Some((960, 540, 0)));
     p.tablet(&info, 0x7FFF, 0x7FFF, 0);
-    assert_eq!(p.get(), Some((639, 399, 0)));
+    assert_eq!(p.get(), Some((1919, 1079, 0)));
 }
 
 #[test]
@@ -241,8 +241,8 @@ fn the_gui_can_run_on_a_fake_screen() {
     let mut f = FakeGfx::new(1920, 1200);
     f.pointer_script.push_back((10, 20, 1));
     let (info, p) = session(&mut f).unwrap();
-    assert_eq!((info.scale, p), (3, Some((10, 20, 1))));
-    assert_eq!((f.frames.len(), f.frames[0].len(), f.closes, f.opened), (1, 256_000, 1, false));
+    assert_eq!((info.scale, p), (2, Some((10, 20, 1))));
+    assert_eq!((f.frames.len(), f.frames[0].len(), f.closes, f.opened), (1, 960 * 600, 1, false));
     let mut none = FakeGfx::new(800, 600);
     none.has_gfx = false;
     assert!(session(&mut none).is_none());

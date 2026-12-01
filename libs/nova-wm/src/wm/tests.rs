@@ -63,29 +63,27 @@ fn title_drag_moves_and_clamps_to_the_screen() {
     assert_eq!((w.win(a).unwrap().x, w.win(a).unwrap().y), (140, 132));
     w.on_pointer(190, 140 - 132 + 108, 0);
     w.on_pointer(200, 150, 1); w.on_pointer(-300, -300, 1); w.on_pointer(-300, -300, 0);
-    assert_eq!((w.win(a).unwrap().x, w.win(a).unwrap().y), (0, 0));
+    assert_eq!((w.win(a).unwrap().x, w.win(a).unwrap().y), (0, TB_H), "clamped at the left edge and below the taskbar");
 }
 
 #[test]
-fn maximise_restore_minimise_and_icons() {
+fn maximise_restore_and_minimise() {
     let mut w = wm();
     let a = w.api_create(0, "Win", 200, 100, wf::RESIZABLE);
     w.api_move(a, 50, 60);
     drain(&mut w);
     w.api_set_state(a, MAXIMIZED);
     let info = w.api_get_info(a).unwrap();
-    assert_eq!((info.x, info.y, info.width, info.height, info.state), (4, 22, GW - 8, GH - 26, MAXIMIZED));
+    assert_eq!((info.x, info.y, info.width, info.height, info.state), (4, TB_H + 22, GW - 8, GH - TB_H - 26, MAXIMIZED));
     assert!(drain(&mut w).iter().any(|e| e.kind == ev::RESIZE && e.a == GW - 8));
     w.api_set_state(a, NORMAL);
     let info = w.api_get_info(a).unwrap();
     assert_eq!((info.x, info.width, info.height), (54, 200, 100));
     w.api_set_state(a, MINIMIZED);
     assert_eq!(w.api_get_info(a).unwrap().focused, 0);
-    // the icon sits bottom right; a double click restores it
-    let (ix, iy) = (GW - ICW + 10, GH - ICH + 5);
-    w.now = 1000; click(&mut w, ix, iy);
-    assert_eq!(w.selected_min(), (a - 1));
-    w.now = 1100; click(&mut w, ix, iy);
+    // a minimised window lives on the taskbar: its button restores it
+    let btn = w.taskbar_buttons().iter().find(|b| b.0 == a as usize - 1).copied().unwrap();
+    click(&mut w, btn.1 + 4, 8);
     assert_eq!(w.api_get_info(a).unwrap().state, NORMAL);
     // NOMIN windows refuse to minimise
     let b = w.api_create(0, "Fixed", 50, 50, wf::NOMIN);
@@ -155,26 +153,28 @@ fn full_screen_window_is_exclusive() {
     w.api_destroy(g);
     assert_eq!(w.api_get_info(a).unwrap().focused, 1);
     w.compose();
-    assert_eq!(w.frame.get(300, 380), C_WHITE, "desktop background is back");
+    assert_eq!(w.frame.get(300, 380), nova_gui::theme::W_DESKTOP, "desktop background is back");
 }
 
 #[test]
 fn frame_pixels_show_active_and_inactive_titles() {
     let mut w = wm();
     let a = w.api_create(0, "A", 200, 100, 0);
-    w.api_move(a, 10, 10);
+    w.api_move(a, 10, 40);
     let b = w.api_create(0, "B", 200, 100, 0);
-    w.api_move(b, 300, 10);
+    w.api_move(b, 300, 40);
     w.compose();
-    assert_eq!(w.frame.get(100, 15), C_WHITE, "inactive title bar is white");
-    assert_eq!(w.frame.get(400, 15), C_NAVY, "active title bar is navy");
-    assert_eq!(w.frame.get(10, 10), C_BLACK, "black outer border");
+    let (inactive, active) = (w.frame.get(10 + 4 + 40, 40 + 4 + 15), w.frame.get(300 + 4 + 40, 40 + 4 + 15));
+    let (ir, ig, ib) = ((inactive >> 16) & 255, (inactive >> 8) & 255, inactive & 255);
+    assert!(ir == ig && ig == ib, "inactive title bar is grey: {:06x}", inactive);
+    assert!(active & 255 > (active >> 16) & 255 + 0x20, "active title bar is blue: {:06x}", active);
+    assert_eq!(w.frame.get(10 + 1, 40 + 1), nova_gui::theme::W_HILIGHT, "white inner highlight of the 3D frame");
 }
 
 #[test]
 fn desktop_layer_stays_at_the_bottom() {
     let mut w = wm();
-    let d = w.api_create(0, "Desk", 640, 400, wf::DESKTOP | wf::NOFRAME);
+    let d = w.api_create(0, "Desk", 640, 400 - TB_H, wf::DESKTOP | wf::NOFRAME);
     let a = w.api_create(0, "A", 100, 100, 0);
     w.api_raise(d);
     assert_eq!(w.debug_window(0).unwrap().title, "Desk");
@@ -188,3 +188,161 @@ fn titles_are_cut_at_39_bytes() {
     let a = w.api_create(0, &"é".repeat(30), 100, 100, 0);
     assert!(w.win(a).unwrap().title.len() <= 39);
 }
+
+// ---- the Windows 2000 frame
+#[test]
+fn win2k_frame_has_a_close_button_and_keeps_min_max_zones_shifted_left() {
+    let mut w = wm();
+    let a = w.api_create(0, "A", 200, 100, wf::RESIZABLE);
+    drain(&mut w);
+    let (fx, fy) = { let m = w.win(a).unwrap(); (m.x, m.y) };
+    let (right, ty) = (fx + 4 + 200, fy + 4);
+    assert_eq!(w.win(a).unwrap().zone(right - 9, ty + 9), Zone::Close);
+    assert_eq!(w.win(a).unwrap().zone(right - 27, ty + 9), Zone::Max);
+    assert_eq!(w.win(a).unwrap().zone(right - 45, ty + 9), Zone::Min);
+    assert_eq!(w.win(a).unwrap().zone(right - 70, ty + 9), Zone::Title);
+    assert_eq!(w.win(a).unwrap().zone(fx + 8, ty + 9), Zone::Sys);
+    click(&mut w, right - 9, ty + 9);
+    assert_eq!(kinds(&drain(&mut w)), [ev::CLOSE]);
+    click(&mut w, right - 27, ty + 9);
+    assert_eq!(w.api_get_info(a).unwrap().state, MAXIMIZED);
+}
+
+#[test]
+fn win2k_compose_recolours_the_desktop_and_draws_a_gradient_title_bar() {
+    let mut w = wm();
+    let a = w.api_create(0, "Win2k", 200, 100, wf::RESIZABLE);
+    let (p, cw, ch, stride) = w.api_surface(a).unwrap();
+    // SAFETY: the surface of a live window, cw x ch pixels with `stride` pixels per row.
+    unsafe { for y in 0..ch as usize { for x in 0..cw as usize { *p.add(y * stride as usize + x) = C_GRAY; } } }
+    w.compose();
+    let f = &w.frame;
+    let (fx, fy) = { let m = w.win(a).unwrap(); (m.x, m.y) };
+    assert_eq!(f.get(5, 100), nova_gui::theme::W_DESKTOP, "desktop colour");
+    assert_eq!(f.get(fx + 20, fy + 40), nova_gui::theme::W_FACE, "client area: classic gray recoloured to the 2000 face");
+    let (left, right) = (f.get(fx + 4 + 22, fy + 4 + 15), f.get(fx + 4 + 200 - 60, fy + 4 + 15));
+    assert_eq!(left & 0xFF0000, left & 0xFF0000);
+    assert!(((right >> 16) & 255) > ((left >> 16) & 255), "the active title bar fades from navy to light blue: {:06x} -> {:06x}", left, right);
+    assert_eq!(f.get(fx + 4 + 200 - 18 + 3, fy + 4 + 4), nova_gui::theme::W_FACE, "close button face");
+    if let Ok(path) = std::env::var("NOVA_DUMP_PPM") {
+        let mut v = std::format!("P6\n{} {}\n255\n", f.width(), f.height()).into_bytes();
+        for p in f.data() { v.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]); }
+        std::fs::write(path, v).unwrap();
+    }
+}
+
+#[test]
+fn a_larger_desktop_allows_bigger_windows_and_maximises_to_it() {
+    let mut w = Wm::new();
+    w.set_desktop(960, 600);
+    w.session = true;
+    assert_eq!((w.gw, w.gh, w.frame.width(), w.frame.height()), (960, 600, 960, 600));
+    assert_eq!(w.api_create(0, "big", 900, 560, wf::RESIZABLE), 1);
+    assert_eq!(w.api_create(0, "too big", 961, 100, 0), -E_INVAL);
+    let (_, cw, ch, stride) = w.api_surface(1).unwrap();
+    assert_eq!((cw, ch, stride), (900, 560, 960));
+    w.set_state(0, MAXIMIZED);
+    assert_eq!((w.win(1).unwrap().cw, w.win(1).unwrap().ch), (960 - 8, 600 - TB_H - 26));
+    w.compose();
+    assert_eq!(w.frame.data().len(), 960 * 600);
+    // never smaller than the classic size
+    let mut s = Wm::new();
+    s.set_desktop(100, 100);
+    assert_eq!((s.gw, s.gh), (GW, GH));
+}
+
+// ---- taskbar at the top and the Nova menu
+fn tb_wm() -> Wm { wm() }
+
+#[test]
+fn windows_stay_below_the_taskbar_and_maximise_to_the_work_area() {
+    let mut w = tb_wm();
+    assert_eq!(w.work_h(), 400 - TB_H);
+    assert_eq!(w.api_create(0, "tall", 100, 400 - TB_H + 1, 0), -E_INVAL, "taller than the work area");
+    let a = w.api_create(0, "A", 200, 100, wf::RESIZABLE);
+    w.win(a).map(|m| assert!(m.y >= TB_H));
+    // drag the title bar far up: the frame stops at the taskbar
+    let (fx, fy) = { let m = w.win(a).unwrap(); (m.x, m.y) };
+    w.on_pointer(fx + 40, fy + 9, 0); w.on_pointer(fx + 40, fy + 9, 1); w.on_pointer(fx + 40, TB_H + 2, 1); w.on_pointer(fx + 40, TB_H + 2, 0);
+    assert_eq!(w.win(a).unwrap().y, TB_H);
+    w.set_state(a as usize - 1, MAXIMIZED);
+    let m = w.win(a).unwrap();
+    assert_eq!((m.x, m.y, m.cw, m.ch), (0, TB_H, 640 - 8, 400 - TB_H - 26));
+}
+
+#[test]
+fn taskbar_buttons_raise_minimise_and_restore_windows() {
+    let mut w = tb_wm();
+    let a = w.api_create(0, "A", 200, 100, 0);
+    let b = w.api_create(0, "B", 200, 100, 0);
+    drain(&mut w);
+    let btns = w.taskbar_buttons();
+    assert_eq!(btns.len(), 2);
+    let (ax, bx) = (btns[0].1 + 4, btns[1].1 + 4);
+    click(&mut w, ax, 8);                                      // A is not active: raise it
+    assert_eq!(w.api_get_info(a).unwrap().focused, 1);
+    click(&mut w, ax, 8);                                      // active: minimise
+    assert_eq!(w.api_get_info(a).unwrap().state, MINIMIZED);
+    click(&mut w, bx, 8);                                      // B (now active by fallback or not): toggles
+    click(&mut w, ax, 8);                                      // restore A
+    assert_eq!(w.api_get_info(a).unwrap().state, NORMAL);
+    let _ = b;
+}
+
+#[test]
+fn nova_menu_opens_picks_a_command_and_closes_on_outside_clicks() {
+    let mut w = tb_wm();
+    let (bx, by) = (NOVA_BTN.0 + 5, NOVA_BTN.1 + 5);
+    click(&mut w, bx, by);
+    assert!(w.nova_open);
+    let (mx, my, _, _) = w.nova_menu_rect();
+    w.on_pointer(mx + 40, my + 3 + 22 * 3 + 6, 0);            // hover: Calculator is the 4th item
+    assert_eq!(w.nova_sel.map(|k| NOVA_ITEMS[k].0), Some("Calculator"));
+    click(&mut w, mx + 40, my + 3 + 22 * 3 + 6);
+    assert!(!w.nova_open);
+    assert_eq!(w.take_nova_command(), Some("@calc"));
+    assert_eq!(w.take_nova_command(), None);
+    click(&mut w, bx, by); assert!(w.nova_open);
+    click(&mut w, 300, 200);                                  // elsewhere: just closes
+    assert!(!w.nova_open && w.take_nova_command().is_none());
+    click(&mut w, bx, by);
+    let (mx, my, mw, _) = w.nova_menu_rect();
+    click(&mut w, mx + mw / 2, my + 3 + 22 * 6 + 3);          // the separator does nothing but close
+    assert!(w.take_nova_command().is_none());
+}
+
+#[test]
+fn taskbar_and_menu_are_drawn_on_top_of_windows() {
+    let mut w = tb_wm();
+    w.api_create(0, "Shown", 200, 100, 0);
+    w.compose();
+    assert_eq!(w.frame.get(300, 4), nova_gui::theme::W_FACE, "taskbar face");
+    click(&mut w, NOVA_BTN.0 + 5, NOVA_BTN.1 + 5);
+    w.compose();
+    let (mx, my, _, _) = w.nova_menu_rect();
+    assert_eq!(w.frame.get(mx + 100, my + 1), nova_gui::theme::W_HILIGHT, "menu edge");
+    assert_eq!(w.frame.get(mx + 4, my + 5).max(1) > 1, true, "banner drawn");
+}
+
+#[test]
+fn the_files_icon_on_the_desktop_selects_on_click_and_runs_on_double_click() {
+    let mut w = wm();
+    let (x, y) = (DI_X + DI_W / 2, DI_Y + 16);
+    w.now = 1000; click(&mut w, x, y);
+    assert_eq!(w.desk_sel, Some(0));
+    assert_eq!(w.take_nova_command(), None, "one click only selects");
+    w.compose();
+    assert_ne!(w.frame.get(x, y), nova_gui::theme::W_DESKTOP, "the icon is drawn on the desktop");
+    w.now = 1200; click(&mut w, x, y);
+    assert_eq!(w.take_nova_command(), Some("@files"));
+    assert_eq!(w.desk_sel, None);
+    w.now = 3000; click(&mut w, x, y);
+    click(&mut w, 400, 300);                           // empty desktop: the selection goes away
+    assert_eq!(w.desk_sel, None);
+    // a window over the icon takes the click
+    let a = w.api_create(0, "Cover", 200, 120, 0);
+    w.api_move(a, 4, TB_H + 4);
+    click(&mut w, x, y);
+    assert_eq!(w.desk_sel, None);
+}
+

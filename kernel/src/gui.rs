@@ -28,17 +28,13 @@ pub fn log_to_klog(level: nova_wm::Level, msg: core::fmt::Arguments) {
 
 fn c_gui(cx: &mut crate::cmd::Cx, _args: &str) {
     use crate::out;
-    let present = matches!(cx.fs.stat("/apps/progman.efi"), Ok(st) if !st.is_dir);
-    if !present {
-        klog_err!(Fac::Gui, "/apps/progman.efi not found: the desktop cannot start");
-        out!(cx.io, "gui: /apps/progman.efi not found (run make disk)\n"); cx.status = 1; return;
-    }
     let Some(e) = nova_wm::env() else { out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return };
     if !e.gfx_open() {
         klog_err!(Fac::Gui, "no graphics output: the desktop cannot start");
         out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return;
     }
-    if nova_wm::session("/apps/progman", "progman") < 0 { out!(cx.io, "gui: could not start Program Manager\n"); cx.status = 1; }
+    // The desktop is the window manager itself: a taskbar with the Nova menu, no shell program. Exit Nova ends it.
+    if nova_wm::session("", "") < 0 { out!(cx.io, "gui: could not start the desktop\n"); cx.status = 1; }
     e.gfx_close();
     crate::klog::global().flush();
 }
@@ -49,5 +45,5 @@ pub fn register() {
     install_env(&kenv::KERNEL_ENV);
     use crate::cmd::{self, Command};
     cmd::register_all("gui", &[Command { name: "gui", group: Some("System"), usage: "gui",
-        help: "open the desktop: Program Manager + windows (mouse + keyboard)", run: c_gui }]);
+        help: "open the desktop: taskbar, Nova menu and windows (mouse + keyboard)", run: c_gui }]);
 }

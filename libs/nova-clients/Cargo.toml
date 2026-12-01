@@ -10,3 +10,4 @@ nova-fs = { path = "../nova-fs" }
 
 [dev-dependencies]
 nova-gui = { path = "../nova-gui", features = ["std"] }
+nova-fs = { path = "../nova-fs", features = ["std"] }

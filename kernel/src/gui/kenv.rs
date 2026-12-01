@@ -12,6 +12,7 @@ impl Env for KernelEnv {
     fn sleep(&self, ms: u32) { console::sleep_ms(ms); }
     fn gfx_open(&self) -> bool { gfx::open().is_some() }
     fn gfx_close(&self) { gfx::close(); }
+    fn desktop_size(&self) -> (i32, i32) { gfx::desktop_size().unwrap_or((640, 400)) }
     fn present(&self, frame: &[u32]) { gfx::present(frame); }
     fn pointer(&self) -> Option<(i32, i32, u32)> { gfx::pointer() }
     fn key_poll(&self) -> Option<(u16, u16)> { gfx::key_poll() }

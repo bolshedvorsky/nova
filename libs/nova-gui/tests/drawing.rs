@@ -1,10 +1,9 @@
-//! The 2D layer on an in-memory surface: clipping, text, the Win 3.1 look, the fake service.
+//! The 2D layer on an in-memory surface: clipping, text, the Windows 2000 look, the fake service.
 use nova_gui::fake::FakeGui;
 use nova_gui::look::{FR_ACTIVE, FR_MAX, FR_MIN};
 use nova_gui::surface::text_w;
+use nova_gui::theme::{W_DARK, W_FACE, W_HILIGHT, W_SHADOW, W_TITLE_L};
 use nova_gui::*;
-
-const PAL: [(u32, char); 4] = [(C_BLACK, '#'), (C_WHITE, '.'), (C_GRAY, ' '), (C_DGRAY, '+')];
 
 #[test]
 fn rect_and_blit_clip_to_the_surface() {
@@ -49,38 +48,39 @@ fn button_and_sunken_field_look() {
     let mut b = Buffer::new(12, 8);
     b.clear(C_BLUE);
     b.button(0, 0, 12, 8, false);
-    let art = b.ascii(0, 0, 12, 8, &PAL);
-    let lines: Vec<&str> = art.lines().collect();
-    assert_eq!(lines[0], "############");                  // black outline
-    assert_eq!(lines[1], "#......... #");                  // white highlight, black outer edge on the right
-    assert!(lines[7].chars().all(|c| c == '#'));
+    // raised, two layers: face and dark outside, white and shadow inside
+    assert_eq!((b.get(0, 0), b.get(11, 7), b.get(1, 1), b.get(10, 6), b.get(5, 4)), (W_FACE, W_DARK, W_HILIGHT, W_SHADOW, W_FACE));
     let mut p = Buffer::new(12, 8);
     p.button(0, 0, 12, 8, true);
     assert_ne!(p.hash(), b.hash(), "pressed looks different");
-    let mut s = Buffer::new(6, 4);
-    s.sunken(0, 0, 6, 4, C_WHITE);
-    assert_eq!((s.get(0, 0), s.get(5, 3), s.get(2, 2)), (C_DGRAY, C_WHITE, C_WHITE));
+    assert_eq!((p.get(0, 0), p.get(11, 7), p.get(1, 1)), (W_SHADOW, W_HILIGHT, W_DARK), "pressed is sunken");
+    let mut s = Buffer::new(8, 6);
+    s.sunken(0, 0, 8, 6, C_WHITE);
+    assert_eq!((s.get(0, 0), s.get(7, 5), s.get(1, 1), s.get(3, 3)), (W_SHADOW, W_HILIGHT, W_DARK, C_WHITE));
 }
 
 #[test]
-fn frame_has_title_bar_and_gadgets() {
+fn frame_has_gradient_title_bar_and_title_buttons() {
     let mut b = Buffer::new(100, 60);
     b.frame(0, 0, 100, 60, "Hi", FR_ACTIVE | FR_MIN | FR_MAX);
-    assert_eq!(b.get(50, 8), C_NAVY, "active title bar is navy");
-    assert_eq!(b.get(0, 0), C_BLACK);
+    let (l, r) = (b.get(46, 19), b.get(70, 19));       // title row below the glyphs: navy fading to light blue
+    assert!(((r >> 16) & 255) > ((l >> 16) & 255), "{:06x} -> {:06x}", l, r);
+    assert_eq!(b.get(0, 0), W_FACE);
+    assert_eq!(b.get(1, 1), W_HILIGHT);
+    assert_eq!(b.get(99, 59), W_DARK);
+    assert_eq!(b.get(4, 4), W_TITLE_L, "the gradient starts navy at the left of the bar");
     let mut i = Buffer::new(100, 60);
     i.frame(0, 0, 100, 60, "Hi", FR_MIN | FR_MAX);
-    assert_eq!(i.get(50, 8), C_WHITE, "inactive title bar is white");
-    // the client area (x+4, y+22) stays gray
-    assert_eq!(b.get(10, 30), C_GRAY);
+    let g = i.get(46, 19);
+    assert!(g & 255 == (g >> 8) & 255 && g & 255 == (g >> 16) & 255, "inactive title bar is grey: {:06x}", g);
+    assert_eq!(b.get(10, 30), W_FACE, "the client area (x+4, y+22) is the 3D face colour");
+    let (a, c) = (b.get(100 - 4 - 18 + 4, 4 + 5), b.get(100 - 4 - 18 + 8, 4 + 8));
+    assert_eq!(a, W_FACE, "the close button face");
+    assert_eq!(c, C_BLACK, "the close glyph");
 }
 
 #[test]
-fn icons_cursor_and_hash() {
-    let mut b = Buffer::new(32, 32);
-    let mut seen = std::collections::BTreeSet::new();
-    for k in 0..12 { b.clear(C_WHITE); b.icon(k, 0, 0); seen.insert(b.hash()); }
-    assert_eq!(seen.len(), 12, "the twelve icons differ (number 6 is the generic program icon)");
+fn cursor_and_hash() {
     let mut c = Buffer::new(14, 20);
     c.cursor(0, 0);
     assert_eq!((c.get(0, 0), c.get(1, 2)), (C_BLACK, C_WHITE));

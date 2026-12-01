@@ -2,15 +2,17 @@
 //! depend on the other.
 //!
 //! * `global`  `Global<T>`: the one pattern for global state in a single-threaded kernel
-//! * `task`    AArch64 coroutines (asymmetric: a scheduler resumes a task, the task yields back); also owns the context switch
-//! * `thread`  cooperative threads (symmetric, run queue) with `Semaphore`, `Lock` and `Condvar`
+//! * `ctx`     the AArch64 context switch
+//! * `thread`  cooperative threads with `Semaphore`, `Lock` and `Condvar`; run-queue scheduling (`yield_now`, `block`) and
+//!             directed coroutine-style scheduling (`spawn_parked`, `resume`, `yield_to_parent`) that the GUI service uses for
+//!             its client tasks (deterministic slot order, which the C-service goldens depend on)
 #![cfg_attr(not(test), no_std)]
 extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
 pub mod global;
-pub mod task;
+pub mod ctx;
 pub mod thread;
 
 pub use global::Global;

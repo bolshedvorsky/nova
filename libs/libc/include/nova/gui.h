@@ -95,7 +95,7 @@ typedef struct NovaGui {
     int (*set_state)(int win, int state);
     int (*get_info)(int win, NovaGuiInfo *info);
     int (*set_fullscreen)(int win, int on);             /* switch a window into / out of exclusive full-screen mode */
-    void (*screen_size)(int *w, int *h);                /* the logical desktop, 640x400 */
+    void (*screen_size)(int *w, int *h);                /* the logical desktop below the taskbar (screen/2 pixels: 960x600 at 1920x1200) */
 
     /* Start another client program ("/apps/clock") as a task of the desktop; returns at once (>= 0) or -errno. */
     int (*launch)(const char *path, const char *cmdline, unsigned int flags);

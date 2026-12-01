@@ -20,8 +20,9 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 - **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, MiniC (`cc`, `run`), Nova Realms
   (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom and Quine (`apps/q`), our self-hosting C
   compiler, in C.
-- **Desktop**: the GUI is a system service (windows, mouse, keyboard); Program Manager, Clock, Calculator, a windowed
-  Terminal and the Log Console are its clients.
+- **Desktop**: an indigo, Windows 2000 style desktop (the GUI is a system service: windows, mouse, keyboard, a taskbar along the top
+  with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal and the
+  Log Console are its clients.
 - **Runtime**: our own Rust crates (UEFI and services bindings, allocator, software text console, GUI library; no third-party
   crates) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
 - **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.
@@ -43,4 +44,4 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 | [docs/PROMPTS.md](docs/PROMPTS.md) | every request that built this, in order (feeds the version number) |
 | [CLAUDE.md](CLAUDE.md) | instructions for working on the project with Claude Code |
 
-**Versioning:** `Nova 0.5.<prompts>`, where the last number is the count of logged prompts.
+**Versioning:** `Nova 0.6.<prompts>`, where the last number is the count of logged prompts (0.5.x was the Program Manager era, 0.6 is the Windows 2000 desktop).

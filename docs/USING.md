@@ -63,41 +63,31 @@ Both: `Ctrl-Z` undo and `F12` redo (typing and runs of Delete/Backspace undo as 
 spaces, files up to 256 KB. `nc` starts `edit` for F4. The old line-at-a-time editor is `ed` (a shell built-in).
 
 ## Desktop (gui)
-The **GUI is a system service in the kernel** (display, windows, pointer, keyboard focus, event routing); every window belongs
-to a client program. `gui` starts a desktop session (needs a graphics output; mouse and keyboard) and launches
-**Program Manager** (`/apps/progman.efi`), the first client; the command returns to the prompt when Program Manager exits
-(File > Exit Nova). Program Manager's group windows (Main, Accessories, Games, Applications) hold program icons; **Clock**
-(`/apps/clock.efi`), **Calculator** (`/apps/calc.efi`) and **Terminal** (`/apps/terminal.efi`) are separate programs that open as
-ordinary windows next to each other. Client programs only work inside a session (`apps/clock` from the prompt says so). All of them are Rust programs (`apps/*`, `libs/nova-clients`).
+The **GUI is a system service** (display, windows, pointer, keyboard focus, event routing, taskbar); every window belongs to a
+client program. `gui` starts a desktop session (needs a graphics output; mouse and keyboard). The desktop has the Windows 2000
+look: grey 3D windows with gradient title bars and small minimise / maximise / close buttons, an indigo background, and a
+**taskbar along the top** with the **Nova menu** button and one button per open window. There is no Program Manager and no
+Start menu; the Nova menu does that job. The desktop is as large as the screen allows at 2x pixels (960x600 at 1920x1200).
 
-    Mouse     click selects, double click launches an icon / restores a minimised group, drag title bars,
-              [v] [^] buttons minimise / maximise, double click a title bar to maximise, click the box at the left of a
-              title bar for the system menu (double click closes), click menus, hover highlights entries;
-              windows of other programs: drag the title bar, click to raise/focus, resizable ones (Terminal) can be
-              resized at the border; minimised windows sit as icons at the bottom right (double click restores)
-    Keyboard  arrows/Home/End select an icon, Enter launches, Tab / PgDn next group window, PgUp previous,
-              F10 menus (arrows, Enter, Esc, or the underlined letter), F9 system menu of the active group window,
-              Esc closes dialogs and menus (Esc clears the calculator, closes the clock)
-    Menus     File: Open, Run..., Exit Nova...   Options: Auto Arrange   Window: Cascade, Tile, group list   Help: About
+    Nova menu   click the Nova button: Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, Minesweeper, Realms,
+                Doom, Exit Nova (ends the session and returns to the prompt). Clients start as windows (one instance);
+                text-mode and full-screen programs take over the screen and come back ("Press any key to return to the desktop...")
+    Taskbar     one button per window: click raises it, clicks the active one to minimise it, restores a minimised one
+    Windows     drag the title bar, buttons at the right minimise / maximise / close, double click the title bar to maximise,
+                click the small icon at the left for the system menu (double click closes), resizable ones (Files, Terminal)
+                resize at the border; windows stay below the taskbar
+    Files       the file manager: Up button, address, Name / Size / Type columns (click a header to sort), folders first.
+                Double click or Enter opens a folder, `.efi` programs run, other files open in the editor, Backspace = up,
+                Up/Down/PgUp/PgDn/Home/End select, a letter jumps to the next name, F5 refreshes
     Calculator  buttons or keys 0-9 . + - * / = Enter, c / Esc clear, Del clear entry, Backspace, q sqrt, r 1/x, n +/-, %
-    Terminal  type any shell command (output is captured into the window), Up/Down history, Left/Right/Home/End/Del/Backspace
-              line editing, PgUp/PgDn scrollback, Esc clears the line, `cd`, `cls`, `exit`; editors, `nc`, games and the
-              nested prompt need the whole screen and run on the console (the desktop pauses and comes back)
-    Programs  text-mode and native programs (items without a leading @) take over the screen like DOS apps under Windows 3.1:
-              the desktop leaves graphics, runs the command, says "Press any key to return to the desktop..." and comes back.
-              "DOS Box" starts a nested shell (`command`; type `exit` to return).
+    Terminal    type any shell command (output is captured into the window), Up/Down history, Left/Right/Home/End/Del/Backspace
+                line editing, PgUp/PgDn scrollback, Esc clears the line, `cd`, `cls`, `exit`; editors, `nc`, games and the
+                nested prompt need the whole screen and run on the console (the desktop pauses and comes back)
 
-Extra groups and items come from an optional `/progman.ini` on the disk (`;` comments):
-
-    [Tools]
-    Notes=edit notes.txt
-    Memory=mem
-
-The icon is chosen from the command (`nc`, `edit`, `apps/...`, `run x.c`, ...); `@name` launches `/apps/name.efi` as a GUI
-client (`@clock`, `@calc`, `@terminal`); `@run` opens the Run dialog. The desktop is a 640x400 logical picture (`nova_gui::Look`:
-5x7 font, bevels, icons) that the kernel scales by an integer factor and blits with the Graphics Output Protocol;
-the pointer is the Absolute (tablet) or Simple (mouse) protocol, whichever reports. The client API (windows with shared pixel
-surfaces, per-window event queues, `wait_event`, full-screen mode, `launch`, `run_console`) is `libs/libc/include/nova/gui.h`,
-reached through `NovaServices.gui` (services protocol, version 4 today); the scheme is described in docs/DIRECTIONS.md.
-The Rust tests (`cargo test -p nova-kernel -p nova-clients`) run the real service and the client programs on the host with a scripted mouse/keyboard (`tests/cases/gui_*.in`).
-
+The programs are separate Rust programs (`apps/*`, `libs/nova-clients`): `/apps/files.efi`, `clock`, `calc`, `terminal`, `logwin`;
+they only work inside a session (`apps/clock` from the prompt says so). The window system is the `nova-wm` crate hosted by the
+kernel; the look is `nova_gui::Look` (two-layer 3D edges, gradient title bars) with a proportional anti-aliased font. The client API
+(windows with shared pixel surfaces, per-window event queues, `wait_event`, full-screen mode, `launch`, `run_console`) is
+`libs/libc/include/nova/gui.h`, reached through `NovaServices.gui` (services protocol, version 4 today); see docs/DIRECTIONS.md.
+The Rust tests (`cargo test -p nova-wm -p nova-kernel -p nova-clients`) run the real service and the clients on the host with a
+scripted mouse and keyboard (`tests/cases/gui_*.in`).

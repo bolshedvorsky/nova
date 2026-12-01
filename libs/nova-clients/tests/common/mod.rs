@@ -59,7 +59,21 @@ pub fn c_hashes() -> BTreeMap<String, u64> {
 }
 
 /// Assert that a Rust rendering equals what the C client drew for the same state.
+/// `NOVA_UPDATE_GOLDEN=1 cargo test`: write the hash instead of comparing (the look changed on purpose; review the diff).
 pub fn same_as_c(name: &str, rust: u64) {
+    if std::env::var("NOVA_UPDATE_GOLDEN").is_ok() { update_hash(name, rust); return; }
     let c = *c_hashes().get(name).unwrap_or_else(|| panic!("no C hash named {}", name));
-    assert_eq!(rust, c, "pixels of {} differ from the C client: rust {:016x} c {:016x}", name, rust, c);
+    assert_eq!(rust, c, "pixels of {} differ from the reference: rust {:016x} reference {:016x}", name, rust, c);
+}
+
+fn update_hash(name: &str, rust: u64) {
+    let path = format!("{}/tests/reference/c_hashes.txt", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut out = String::new();
+    let mut done = false;
+    for l in text.lines() {
+        if l.split_whitespace().next() == Some(name) { out += &format!("{} {:016x}\n", name, rust); done = true; } else { out += l; out.push('\n'); }
+    }
+    if !done { out += &format!("{} {:016x}\n", name, rust); }
+    std::fs::write(path, out).unwrap();
 }

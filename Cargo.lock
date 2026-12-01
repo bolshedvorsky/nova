@@ -59,6 +59,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "files"
+version = "0.1.0"
+dependencies = [
+ "nova-clients",
+ "nova-gui",
+ "nova-rt",
+]
+
+[[package]]
 name = "gopmodes"
 version = "0.1.0"
 dependencies = [
@@ -204,15 +213,6 @@ dependencies = [
  "diag-core",
  "nova-rt",
  "nova-sys",
-]
-
-[[package]]
-name = "progman"
-version = "0.1.0"
-dependencies = [
- "nova-clients",
- "nova-gui",
- "nova-rt",
 ]
 
 [[package]]

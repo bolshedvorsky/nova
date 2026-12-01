@@ -253,3 +253,15 @@ Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts
 3. At the prompt: `nc`, `edit`, `nano`, `cc`/`run` (`run fib`), `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
 4. `mode 1280x800`, `reboot`: resolution kept; files made before the reboot are still there; `shutdown` powers off.
 5. Doom (`apps/doom`) starts, plays, quits. Quine: `apps/q/qcc qdemo.c -o qdemo.efi`, reboot, `qdemo` (`[exit 7]`); self-hosting `fc` check as in section 2.
+
+## Windows 2000 desktop, taskbar and Files (0.6) on the VM
+1. `gui` (or boot with `startup=gui`): an indigo desktop and a grey taskbar along the top with a **Nova** button; no Program Manager.
+2. Click Nova: a menu opens (Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, games, Exit Nova); hover highlights an
+   entry; click outside closes it. Choose Calculator: a window opens and a pressed taskbar button appears.
+3. Windows: gradient title bar, minimise / maximise / close at the right, drag the title bar (stops below the taskbar), maximise
+   fills the area below the taskbar, minimise removes the window and its taskbar button restores it, close ends the client.
+4. Files: lists `/` with folder and file icons, sizes and types; double click or Enter opens a folder (address and title follow),
+   Up and Backspace go up, header clicks sort, the scroll bar and PgUp/PgDn scroll, a letter jumps; Enter on a `.efi` runs it,
+   on a text file opens the editor on the console and comes back.
+5. File Manager text mode (`nc`) still works from Command Prompt; **Exit Nova** returns to the prompt.
+

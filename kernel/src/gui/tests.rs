@@ -13,7 +13,6 @@ use alloc::rc::Rc;
 use core::cell::RefCell;
 use nova_clients::calc::Calc;
 use nova_clients::clock::Clock;
-use nova_clients::progman::ProgMan;
 use nova_clients::terminal::Terminal;
 use nova_clients::Client;
 use nova_gui::api::{Errno, WallClock, WinEvent, EINVAL};
@@ -50,7 +49,6 @@ struct St {
 }
 thread_local! {
     static T: RefCell<Option<St>> = const { RefCell::new(None) };
-    static PM: RefCell<Option<Rc<RefCell<ProgMan<FakeHost>>>>> = const { RefCell::new(None) };
     static CALC: RefCell<Option<Rc<RefCell<Calc>>>> = const { RefCell::new(None) };
     static CLOCK: RefCell<Option<Rc<RefCell<Clock>>>> = const { RefCell::new(None) };
     static TERM: RefCell<Option<Rc<RefCell<Terminal<FakeHost>>>>> = const { RefCell::new(None) };
@@ -110,7 +108,6 @@ impl Env for TestEnv {
         let shell = st(|t| t.shell.clone());
         let mut gui = TableGui::new();
         match base {
-            "progman" => run_progman(&mut gui),
             "clock" => run_shared(&mut gui, &CLOCK, |g| Clock::open(g).ok()),
             "calc" => run_shared(&mut gui, &CALC, |g| Calc::open(g).ok()),
             // The C harness links the clients into one process: Terminal's static `quit` flag stays set after its first run, so
@@ -141,21 +138,8 @@ impl Env for TestEnv {
 fn print_state() -> String {
     let (shell, vtime) = st(|t| (t.shell.clone(), t.vtime));
     let wins: Vec<_> = service::with_wm(|w| (0..).map_while(|i| w.debug_window(i)).collect());
-    let act = wins.iter().filter(|d| d.focused && d.flags & wf::DESKTOP == 0).map(|d| d.title.clone()).last().unwrap_or_else(|| "-".into());
-    let pm = shell == "progman";
     let mut o = String::new();
-    if pm {
-        let handle = PM.with(|p| p.borrow().clone()).expect("progman running");
-        let p = handle.borrow();
-        let mut line = p.state_line();
-        if act != "-" {
-            let i = line.find("active=").unwrap();
-            let rest = line[i..].find(' ').map(|k| line[i + k..].to_string()).unwrap_or_default();
-            line = std::format!("{}active={}{}", &line[..i], act, rest);
-        }
-        o += &std::format!("state: t={} {}\n", vtime, line);
-        for l in p.group_lines() { o += &std::format!("  {}\n", l); }
-    } else { o += &std::format!("state: t={}\n", vtime); }
+    o += &std::format!("state: t={}\n", vtime);
     if shell == "logwin" {
         let l = LOGW.with(|l| l.borrow().clone()).expect("logwin running");
         let s = l.borrow_mut().state();
@@ -166,16 +150,7 @@ fn print_state() -> String {
         let framed = d.flags & (wf::NOFRAME | wf::FULLSCREEN) == 0;
         o += &std::format!("  {:<12} app   at {},{} size {}x{}{}{}{}{}\n", d.title, d.x, d.y, d.w + if framed { 8 } else { 0 }, d.h + if framed { 26 } else { 0 },
             if d.state == 1 { " min" } else { "" }, if d.state == 2 { " max" } else { "" },
-            if pm { " sel=0" } else if d.focused { " focused" } else { "" }, if d.flags & wf::FULLSCREEN != 0 { " fullscreen" } else { "" });
-    }
-    if pm {
-        let calc = CALC.with(|c| c.borrow().as_ref().map(|c| { let c = c.borrow(); std::format!("calc=\"{}\" mem={}", c.display(), c.memory()) }))
-            .unwrap_or_else(|| "calc=\"0\" mem=0".into());
-        let clock = CLOCK.with(|c| c.borrow().as_ref().map(|c| c.borrow().time_text())).unwrap_or_else(|| { let (h, m, s) = st(|t| t.hms); std::format!("{:02}:{:02}:{:02}", h, m, s) });
-        let handle = PM.with(|p| p.borrow().clone()).unwrap();
-        let p = handle.borrow();
-        o += &std::format!("  {} auto={} clock={}\n", calc, p.auto_arrange as i32, clock);
-        if p.dlg == nova_clients::progman::D_RUN { o += &std::format!("  run text=\"{}\"\n", p.dlg_text); }
+            if d.focused { " focused" } else { "" }, if d.flags & wf::FULLSCREEN != 0 { " fullscreen" } else { "" });
     }
     o
 }
@@ -280,16 +255,6 @@ fn drive<A: Client>(gui: &mut TableGui, app: &Rc<RefCell<A>>) {
     let w = app.borrow().win();
     gui.destroy_window(w);
 }
-fn run_progman(gui: &mut TableGui) -> i32 {
-    let mut host = FakeHost::new();
-    if let Some(t) = INI.with(|i| i.borrow().clone()) { host.files.insert("/progman.ini".into(), t.into_bytes()); }
-    let Ok(pm) = ProgMan::open(gui, host) else { return 1 };
-    let pm = Rc::new(RefCell::new(pm));
-    PM.with(|p| *p.borrow_mut() = Some(pm.clone()));
-    drive(gui, &pm);
-    0
-}
-
 // ---------------------------------------------------------------- the two fake clients of the window scenarios
 fn fill(g: &mut TableGui, win: i32, c: u32, label: &str) {
     if let Some(s) = g.surface(win) {
@@ -366,7 +331,6 @@ fn case(name: &str) -> String { std::fs::read_to_string(std::format!("{}/../test
 fn scenario(script_text: &str, shell: &str, ini: Option<&str>) -> Run {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     service::reset_for_test();
-    for k in [&PM] { k.with(|c| *c.borrow_mut() = None); }
     CALC.with(|c| *c.borrow_mut() = None);
     CLOCK.with(|c| *c.borrow_mut() = None);
     TERM.with(|c| *c.borrow_mut() = None);
@@ -391,26 +355,36 @@ fn frames_ref() -> BTreeMap<String, u64> {
     t.lines().filter_map(|l| { let mut i = l.split_whitespace(); Some((i.next()?.to_string(), u64::from_str_radix(i.next()?, 16).ok()?)) }).collect()
 }
 
-/// Output equals the C golden; every frame equals the C service's frame of the same scenario.
+/// `NOVA_UPDATE_GOLDEN=1 cargo test -p nova-kernel`: rewrite the golden text and the frame hashes of a scenario (the look
+/// changed on purpose; review the diff before committing).
+fn update_golden(name: &str, r: &Run) {
+    let dir = std::format!("{}/../tests/cases", env!("CARGO_MANIFEST_DIR"));
+    std::fs::write(std::format!("{}/gui_{}.expected", dir, name), &r.out).unwrap();
+    let path = std::format!("{}/tests/reference/c_frames.txt", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+    for (p, h) in &r.pngs {
+        let key = std::format!("{}/{}", name, p);
+        let new = std::format!("{} {:016x}", key, h);
+        match lines.iter().position(|l| l.split_whitespace().next() == Some(key.as_str())) { Some(i) => lines[i] = new, None => lines.push(new) }
+    }
+    std::fs::write(path, lines.join("\n") + "\n").unwrap();
+}
+
+/// Output equals the golden; every frame equals the reference hash of the same scenario.
 fn check(name: &str, shell: &str, ini: Option<&str>, ini_file: Option<&str>) {
     let r = scenario(&case(&std::format!("gui_{}.in", name)), shell, ini_file.map(|f| case(f)).as_deref().or(ini));
+    if std::env::var("NOVA_UPDATE_GOLDEN").is_ok() { update_golden(name, &r); return; }
     let want = case(&std::format!("gui_{}.expected", name));
-    assert_eq!(r.out, want, "console output of gui_{} differs from the C golden", name);
+    assert_eq!(r.out, want, "console output of gui_{} differs from the golden", name);
     let refs = frames_ref();
     let mut compared = 0;
     for (p, h) in &r.pngs {
-        if let Some(c) = refs.get(&std::format!("{}/{}", name, p)) { assert_eq!(h, c, "frame {}/{} differs from the C service: rust {:016x} c {:016x}", name, p, h, c); compared += 1; }
+        if let Some(c) = refs.get(&std::format!("{}/{}", name, p)) { assert_eq!(h, c, "frame {}/{} differs from the reference: got {:016x} reference {:016x}", name, p, h, c); compared += 1; }
     }
     if !refs.is_empty() { assert!(compared > 0 || r.pngs.is_empty(), "no reference frames for {}", name); }
 }
 
 #[test] fn window_service_two_clients_matches_the_c_golden() { check("wm", "testa", None, None); }
-#[test] fn look_matches_the_c_golden() { check("look", "progman", None, None); }
-#[test] fn launch_matches_the_c_golden() { check("launch", "progman", None, None); }
-#[test] fn win_matches_the_c_golden() { check("win", "progman", None, None); }
-#[test] fn calc_matches_the_c_golden() { check("calc", "progman", None, None); }
-#[test] fn clock_matches_the_c_golden() { check("clock", "progman", None, None); }
-#[test] fn menu_matches_the_c_golden() { check("menu", "progman", None, None); }
-#[test] fn ini_matches_the_c_golden() { check("ini", "progman", None, Some("gui_progman.ini")); }
 #[test] fn log_console_matches_the_c_golden() { check("log", "logwin", None, None); }
 #[test] fn terminal_matches_the_c_golden() { check("term", "terminal", None, None); }

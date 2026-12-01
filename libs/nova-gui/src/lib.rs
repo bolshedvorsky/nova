@@ -13,6 +13,8 @@ pub mod api;
 pub mod font;
 pub mod look;
 pub mod surface;
+pub mod theme;
+pub mod uifont;
 #[cfg(feature = "std")]
 pub mod fake;
 #[cfg(target_os = "uefi")]

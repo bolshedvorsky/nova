@@ -9,8 +9,8 @@
 //! anywhere: these types are plain `Cell`/`RefCell` state.
 //!
 //! Single threaded by design, like the rest of the kernel: the scheduler is a plain static. AArch64 only (the switch is
-//! `task::co_switch`); on other architectures the pure parts still build.
-use crate::task::{co_switch, Ctx};
+//! `ctx::co_switch`); on other architectures the pure parts still build.
+use crate::ctx::{co_switch, Ctx};
 use alloc::alloc::{alloc, dealloc, Layout};
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -34,13 +34,20 @@ pub struct Thread {
     name: String,
     state: State,
     stack: *mut u8,                       // null for thread 0 (it runs on the original stack)
+    stack_size: usize,
+    /// Whoever spawned the thread can label it (the GUI service stores the client task slot); -1 = none.
+    tag: i32,
+    /// An abandoned thread's stack is leaked on purpose (the firmware may still refer to it).
+    keep_stack: bool,
+    /// Set by `resume`: the thread that gets the CPU back on `yield_to_parent` and when this one ends.
+    parent: Tp,
     entry: Option<Box<dyn FnOnce()>>,
 }
 
 impl Drop for Thread {
     fn drop(&mut self) {
         // SAFETY: allocated in `spawn` with this layout; a dead thread never runs again.
-        if !self.stack.is_null() { unsafe { dealloc(self.stack, Layout::from_size_align_unchecked(STACK_SIZE, 16)); } }
+        if !self.stack.is_null() && !self.keep_stack { unsafe { dealloc(self.stack, Layout::from_size_align_unchecked(self.stack_size, 16)); } }
     }
 }
 
@@ -58,7 +65,7 @@ fn sched() -> &'static mut Sched {
     let s = unsafe { &mut *SCHED.0.get() };
     s.get_or_insert_with(|| {
         let mut main = Box::new(Thread { ctx: Ctx::default(), id: 0, name: String::from("main"), state: State::Running,
-                                         stack: core::ptr::null_mut(), entry: None });
+                                         stack: core::ptr::null_mut(), stack_size: 0, tag: -1, keep_stack: false, parent: core::ptr::null_mut(), entry: None });
         let cur: Tp = &mut *main;
         Sched { cur, ready: VecDeque::new(), all: alloc::vec![main], next_id: 1 }
     })
@@ -103,6 +110,19 @@ fn schedule() {
     reap();                               // back on `prev`'s stack
 }
 
+/// Hand the CPU directly to `next` (no run queue involved); returns when `prev` is given the CPU again.
+fn switch_to(prev: Tp, next: Tp) {
+    check_canary(prev);
+    check_canary(next);
+    // SAFETY: both are live control blocks owned by `all`; `next` is not running.
+    unsafe {
+        (*next).state = State::Running;
+        sched().cur = next;
+        co_switch(&mut (*prev).ctx, &(*next).ctx);
+    }
+    reap();
+}
+
 /// First code of a new thread: run the closure, then leave for good.
 extern "C" fn thread_entry() -> ! {
     reap();
@@ -119,7 +139,9 @@ pub fn exit() -> ! {
     // SAFETY: the running thread.
     if unsafe { (*cur).id } == 0 { panic!("thread 0 cannot exit"); }
     unsafe { (*cur).state = State::Dead; }
-    schedule();
+    // SAFETY: the running thread; a resumed thread goes back to whoever resumed it.
+    let parent = unsafe { (*cur).parent };
+    if parent.is_null() { schedule(); } else { switch_to(cur, parent); }
     unreachable!("a dead thread was scheduled")
 }
 
@@ -131,6 +153,27 @@ pub fn yield_now() {
     unsafe { (*cur).state = State::Ready; }
     s.ready.push_back(cur);
     schedule();
+}
+
+/// Run `h` until it calls `yield_to_parent` or ends, then return (the coroutine style used by the GUI service: the caller
+/// decides the order in which threads get the CPU, the run queue is not involved). No-op for a finished thread.
+pub fn resume(h: &JoinHandle) {
+    if h.finished() { return; }
+    let prev = sched().cur;
+    assert!(prev != h.t, "a thread cannot resume itself");
+    // SAFETY: `h` is unfinished, so its control block is alive; `prev` is the running thread.
+    unsafe { (*h.t).parent = prev; (*prev).state = State::Blocked; }
+    switch_to(prev, h.t);
+}
+
+/// Give the CPU back to the thread that resumed this one; a no-op in a thread nobody resumed.
+pub fn yield_to_parent() {
+    let cur = sched().cur;
+    // SAFETY: the running thread.
+    let parent = unsafe { (*cur).parent };
+    if parent.is_null() { return; }
+    unsafe { (*cur).state = State::Ready; }
+    switch_to(cur, parent);
 }
 
 /// Stop the running thread until someone calls `unblock` on it. Callers record the thread (`current`) first.
@@ -157,25 +200,48 @@ pub struct ThreadRef(Tp);
 
 pub fn current() -> ThreadRef { ThreadRef(sched().cur) }
 pub fn current_id() -> u32 { unsafe { (*sched().cur).id } }
+/// The tag the running thread was spawned with; None for threads without one (and for thread 0).
+pub fn current_tag() -> Option<i32> { let t = unsafe { (*sched().cur).tag }; if t >= 0 { Some(t) } else { None } }
 pub fn current_name() -> String { unsafe { (*sched().cur).name.clone() } }
 /// Number of threads that exist (not yet reaped), thread 0 included.
 pub fn count() -> usize { sched().all.len() }
 
 /// A spawned thread: wait for it with `join`.
+#[derive(Clone)]
 pub struct JoinHandle { t: Tp, id: u32, done: Rc<Semaphore> }
 
 impl JoinHandle {
     pub fn id(&self) -> u32 { self.id }
     /// Block until the thread's closure has returned.
     pub fn join(self) { self.done.down(); }
+    /// Has the closure returned?
+    pub fn finished(&self) -> bool { self.done.value.get() > 0 }
+    /// Give up on a thread that will not finish: it is never scheduled again and its stack is leaked on purpose. Must not
+    /// be called for the running thread. A thread blocked on a semaphore stays in that semaphore's wait list.
+    pub fn abandon(self) {
+        if self.finished() { return; }
+        let s = sched();
+        assert!(s.cur != self.t, "a thread cannot abandon itself");
+        s.ready.retain(|&p| p != self.t);
+        // SAFETY: the thread has not finished, so it is still in `all` (reaping only removes dead threads).
+        unsafe { (*self.t).keep_stack = true; (*self.t).state = State::Dead; }
+    }
     /// Is the stack canary of the thread intact (false once it has overflowed; always true after it ended)?
     pub fn stack_ok(&self) -> bool { self.done.value.get() > 0 || canary_ok(self.t) }
 }
 
 /// Create a ready thread that runs `f` on its own stack. None when out of memory. It first runs when the creator
 /// yields or blocks.
-pub fn spawn(name: &str, f: Box<dyn FnOnce()>) -> Option<JoinHandle> {
-    let layout = Layout::from_size_align(STACK_SIZE, 16).ok()?;
+pub fn spawn(name: &str, f: Box<dyn FnOnce()>) -> Option<JoinHandle> { spawn_ex(name, -1, STACK_SIZE, f) }
+
+/// `spawn` with a tag (see `current_tag`) and a chosen stack size (the GUI clients get 2 MiB: programs run on it).
+pub fn spawn_ex(name: &str, tag: i32, stack_size: usize, f: Box<dyn FnOnce()>) -> Option<JoinHandle> { spawn_inner(name, tag, stack_size, true, f) }
+
+/// Like `spawn_ex`, but the thread is not put on the run queue: it only runs when someone `resume`s it.
+pub fn spawn_parked(name: &str, tag: i32, stack_size: usize, f: Box<dyn FnOnce()>) -> Option<JoinHandle> { spawn_inner(name, tag, stack_size, false, f) }
+
+fn spawn_inner(name: &str, tag: i32, stack_size: usize, queued: bool, f: Box<dyn FnOnce()>) -> Option<JoinHandle> {
+    let layout = Layout::from_size_align(stack_size, 16).ok()?;
     // SAFETY: non-zero size, valid layout; freed in `Thread::drop` with the same layout.
     let stack = unsafe { alloc(layout) };
     if stack.is_null() { return None; }
@@ -187,14 +253,14 @@ pub fn spawn(name: &str, f: Box<dyn FnOnce()>) -> Option<JoinHandle> {
     let id = s.next_id;
     s.next_id += 1;
     let mut t = Box::new(Thread {
-        ctx: Ctx::default(), id, name: String::from(name), state: State::Ready, stack,
+        ctx: Ctx::default(), id, name: String::from(name), state: State::Ready, stack, stack_size, tag, keep_stack: false, parent: core::ptr::null_mut(),
         entry: Some(Box::new(move || { f(); d.up(); })),
     });
     t.ctx.r[11] = thread_entry as *const () as usize as u64;          // x30: where the first switch "returns" to
-    t.ctx.sp = (stack as u64 + STACK_SIZE as u64) & !15;
+    t.ctx.sp = (stack as u64 + stack_size as u64) & !15;
     let p: Tp = &mut *t;
     s.all.push(t);
-    s.ready.push_back(p);
+    if queued { s.ready.push_back(p); }
     Some(JoinHandle { t: p, id, done })
 }
 
@@ -420,5 +486,55 @@ mod tests {
         assert!(h.stack_ok());
         gate.up();
         h.join();
+    }
+
+    #[test]
+    fn tags_and_stack_size_belong_to_the_spawned_thread() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(current_tag(), None);
+        let seen = Rc::new(Cell::new(-5));
+        let s = seen.clone();
+        let h = spawn_ex("tagged", 7, 64 * 1024, Box::new(move || { s.set(current_tag().unwrap_or(-9)); })).unwrap();
+        assert!(!h.finished());
+        h.join();
+        assert_eq!(seen.get(), 7);
+        assert_eq!(current_tag(), None);
+    }
+
+    #[test]
+    fn an_abandoned_thread_never_runs_again_and_finished_ones_are_noticed() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ran = Rc::new(Cell::new(0u32));
+        let r = ran.clone();
+        let stuck = spawn("loop", Box::new(move || loop { r.set(r.get() + 1); yield_now(); })).unwrap();
+        let quick = spawn("quick", Box::new(|| {})).unwrap();
+        yield_now();
+        assert_eq!(ran.get(), 1);
+        assert!(quick.finished() && !stuck.finished());
+        stuck.abandon();
+        for _ in 0..3 { yield_now(); }
+        assert_eq!(ran.get(), 1, "an abandoned thread is not scheduled any more");
+        quick.abandon();                                       // already finished: a no-op
+    }
+
+    #[test]
+    fn resume_runs_exactly_one_thread_until_it_yields_to_its_parent() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let l = log();
+        let mk = |name: &'static str, n: u32| {
+            let l = l.clone();
+            spawn_parked(name, 1, 64 * 1024, Box::new(move || { for i in 0..n { l.borrow_mut().push(format!("{name}{i}")); yield_to_parent(); } })).unwrap()
+        };
+        let (a, b) = (mk("a", 2), mk("b", 1));
+        yield_now();                                            // parked threads are not on the run queue
+        assert!(l.borrow().is_empty());
+        resume(&a); resume(&b); resume(&a);
+        assert_eq!(*l.borrow(), ["a0", "b0", "a1"]);
+        assert!(!a.finished() && !b.finished());
+        resume(&b); resume(&a);
+        assert!(a.finished() && b.finished());
+        resume(&a);                                             // finished: a no-op
+        assert_eq!(l.borrow().len(), 3);
+        assert_eq!(current_id(), 0);
     }
 }

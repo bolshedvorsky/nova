@@ -3,7 +3,7 @@
 Source layout, how to add to the kernel, versioning and the host-side checks. Design rules and roadmap: [DIRECTIONS.md](DIRECTIONS.md); diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Versioning
-The version is `Nova <VERSION>.<prompts>` (for example `0.5.64`): the second part is the number of prompts logged in
+The version is `Nova <VERSION>.<prompts>` (for example `0.6.98`): the second part is the number of prompts logged in
 [PROMPTS.md](PROMPTS.md). `make` passes it (and the git commit) to cargo as `NOVA_VERSION_BASE`, `NOVA_PROMPTS`, `NOVA_GIT`; it is
 shown by the boot banner, `ver` and `about`. A plain `cargo build` shows `0.5.0` / `nogit`, and host tests use fixed values so golden
 files do not change.
@@ -27,7 +27,7 @@ files do not change.
     libs/nova-gui, nova-clients, nova-game   GUI client library; the desktop clients as libraries; game platform
     libs/libc/             the C library + POSIX layer, used by Doom; include/nova/*.h is also the C definition of the services protocol
     apps/<name>/           one thin crate per program: nc edit nano cc run logview probe gopmodes hello systest
-                           progman clock calc terminal logwin -> /apps/<name>.efi; program logic in apps/<name>/core
+                           files clock calc terminal logwin -> /apps/<name>.efi; program logic in apps/<name>/core
     games/<name>/          realms, winmine (same layout, with core/)
     ports/doom/            the Doom port; fetch.sh downloads doomgeneric/ and assets/ (both gitignored)
     tools/quine/           the self-hosting C compiler (own Makefile, own tests; to be deprecated)

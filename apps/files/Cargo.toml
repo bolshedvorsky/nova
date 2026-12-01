@@ -1,8 +1,8 @@
 [package]
-name = "progman"
+name = "files"
 version = "0.1.0"
 edition = "2021"
-description = "Program Manager in Rust: the desktop shell, a client of the GUI service (progman.efi)"
+description = "Files: the GUI file manager, a client of the GUI service (files.efi)"
 
 [dependencies]
 nova-rt = { path = "../../libs/nova-rt" }

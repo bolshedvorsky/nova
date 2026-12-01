@@ -4,7 +4,6 @@ mod common;
 use common::*;
 use nova_clients::calc::Calc;
 use nova_clients::clock::draw_face;
-use nova_clients::progman::ProgMan;
 use nova_gui::fake::FakeHost;
 use nova_gui::{Buffer, WallClock};
 
@@ -52,24 +51,7 @@ fn calculator_pressed_button_matches_c() {
     same_as_c("calc_pressed_7", h.hash());
 }
 
-fn pm() -> H<ProgMan<FakeHost>> { H::new(|g| ProgMan::open(g, FakeHost::new()).unwrap()) }
 
-#[test]
-fn program_manager_matches_c() {
-    let mut h = pm();
-    same_as_c("progman_default", h.hash());
-    h.scan(20); same_as_c("progman_menu_file", h.hash());
-    h.scan(2); h.scan(2); same_as_c("progman_menu_file_sel3", h.hash());
-    h.scan(0x17); h.scan(20); h.scan(3); h.scan(3); same_as_c("progman_menu_window", h.hash());
-    h.scan(0x17); h.scan(20); h.scan(2); h.key('\r'); same_as_c("progman_dlg_run", h.hash());
-    h.text("run primes.c"); same_as_c("progman_dlg_run_typed", h.hash());
-    h.scan(0x17); h.scan(20); h.key('h'); h.key('a'); same_as_c("progman_dlg_about", h.hash());
-    h.key('\r'); h.scan(20); h.key('x'); same_as_c("progman_dlg_exit", h.hash());
-    h.scan(0x17); h.scan(20); h.scan(3); same_as_c("progman_menu_options", h.hash());
-    h.scan(0x17); h.key('\t'); same_as_c("progman_tab", h.hash());
-    h.scan(20); h.scan(3); h.scan(3); h.key('t'); same_as_c("progman_tile", h.hash());
-    h.mv(120, 60, 0); h.mv(120, 60, 1); h.mv(120, 60, 0); same_as_c("progman_click_icon", h.hash());
-}
 
 use nova_clients::logwin::LogWin;
 use nova_clients::terminal::Terminal;

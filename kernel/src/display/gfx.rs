@@ -11,7 +11,7 @@
 //! framebuffers; `present` hands the frame over unchanged.
 use alloc::vec::Vec;
 
-/// Logical size of the desktop picture.
+/// Smallest logical size of the desktop picture.
 pub const LOGICAL_W: u32 = 640;
 pub const LOGICAL_H: u32 = 400;
 
@@ -19,12 +19,13 @@ pub const LOGICAL_H: u32 = 400;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct GfxInfo { pub screen_w: u32, pub screen_h: u32, pub scale: u32, pub org_x: u32, pub org_y: u32, pub logical_w: u32, pub logical_h: u32 }
 
-/// Integer scale (at least 1) and centring offset (never negative: a screen smaller than the picture clips) of the
-/// 640x400 frame on a `screen_w` x `screen_h` screen.
+/// The desktop picture for a `screen_w` x `screen_h` screen: pixels are doubled (1x on screens under 1280x800), so the
+/// logical desktop is as large as the screen allows (960x600 at 1920x1200), never smaller than 640x400. Any remainder is
+/// split into a black border.
 pub fn layout(screen_w: u32, screen_h: u32) -> GfxInfo {
-    let scale = (screen_w / LOGICAL_W).min(screen_h / LOGICAL_H).max(1);
-    let org = |screen: u32, logical: u32| (screen.saturating_sub(logical * scale)) / 2;
-    GfxInfo { screen_w, screen_h, scale, org_x: org(screen_w, LOGICAL_W), org_y: org(screen_h, LOGICAL_H), logical_w: LOGICAL_W, logical_h: LOGICAL_H }
+    let scale = if (screen_w / LOGICAL_W).min(screen_h / LOGICAL_H) >= 2 { 2 } else { 1 };
+    let (lw, lh) = (screen_w / scale, screen_h / scale);
+    GfxInfo { screen_w, screen_h, scale, org_x: (screen_w - lw * scale) / 2, org_y: (screen_h - lh * scale) / 2, logical_w: lw.max(LOGICAL_W), logical_h: lh.max(LOGICAL_H) }
 }
 
 /// Scale a `w` x `h` frame by `s` into `out` (resized to `w*s * h*s`): each source row is widened once, then copied.
@@ -121,6 +122,7 @@ mod host {
     pub fn close() {}
     pub fn present(_frame: &[u32]) {}
     pub fn pointer() -> Option<(i32, i32, u32)> { None }
+    pub fn desktop_size() -> Option<(i32, i32)> { None }
 }
 #[cfg(not(target_os = "uefi"))]
 pub use host::*;
@@ -195,6 +197,9 @@ mod imp {
             unsafe { (g.blt)(g, s.big.as_mut_ptr() as *mut c_void, BLT_BUFFER_TO_VIDEO, 0, 0, info.org_x as usize, info.org_y as usize, bw, bh, w * sc * 4); }
         });
     }
+
+    /// Logical size of the open desktop picture (None when graphics are closed).
+    pub fn desktop_size() -> Option<(i32, i32)> { STATE.with(|s| s.info.map(|i| (i.logical_w as i32, i.logical_h as i32))) }
 
     /// Latest pointer state in logical pixels; `None` until a device has reported.
     pub fn pointer() -> Option<(i32, i32, u32)> {

@@ -15,18 +15,19 @@ z
 <click 280,150><state><png beta_raised>
 # drag Beta by its title bar: the service moves it, the client gets no event
 <drag 200,100,260,160><state><png beta_moved>
-# drag Alpha's title bar upward: clamped at the screen edge
+# drag Alpha's title bar upward: clamped at the screen edge, below the taskbar
 <drag 100,56,100,0><state>
 # resize Beta at its bottom-right corner: the client gets a resize event and repaints
 <drag 366,274,400,300><state><png beta_resized>
 # paint a dot in Beta
 <click 300,200><png beta_dot>
-# maximise Beta with its button, restore with the same button
-<click 389,162><state><png beta_maximised>
-<click 627,10><state>
-# minimise Alpha: its icon sits at the bottom right; a double click restores it
-<click 215,12><state><png alpha_minimised>
-<dbl 600,365><state>
+# maximise Beta with its button (right-hand title buttons: minimise, maximise, close), restore with the same button;
+# a maximised window fills the work area below the taskbar
+<click 371,163><state><png beta_maximised>
+<click 609,35><state>
+# minimise Alpha: it lives on the taskbar now; its taskbar button restores it
+<click 197,35><state><png alpha_minimised>
+<click 100,10><state>
 # Beta opens an exclusive full-screen window: only it is shown, keys and mouse go to it; Esc leaves
 <click 300,200>
 g<wait 50>
@@ -36,7 +37,6 @@ g<wait 50>
 # the console path: Alpha leaves graphics, runs a command, comes back
 <click 40,60>
 c<wait 50>
-# the system menu of Alpha: Minimize, then restore it through the menu of its icon is not possible, so close instead:
-# a double click on the system gadget asks Alpha to close; Alpha is the shell client, so the desktop ends
-<dbl 32,12>
+# a double click on Alpha's system gadget (the small window icon) asks Alpha to close; Alpha is the shell client, so the desktop ends
+<dbl 33,35>
 <wait 100>

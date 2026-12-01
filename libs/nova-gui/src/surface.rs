@@ -98,12 +98,59 @@ pub trait Surface {
         for y in -r..=r { for x in -r..=r { if x * x + y * y <= r * r { self.put(cx + x, cy + y, c); } } }
     }
 
+
+    /// Blend one pixel over what is there (`a` 0..=255), ignored outside the surface.
+    fn put_alpha(&mut self, x: i32, y: i32, c: u32, a: u32) {
+        if a == 0 || x < 0 || y < 0 || x >= self.width() || y >= self.height() { return; }
+        let i = y as usize * self.stride() + x as usize;
+        let px = self.pixels();
+        px[i] = crate::theme::blend(px[i], c, a);
+    }
+    /// Filled rounded rectangle with anti-aliased corners (4x4 supersampling). `corners`: bit0 top-left, bit1 top-right,
+    /// bit2 bottom-left, bit3 bottom-right are rounded; the others stay square.
+    fn rrect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: u32, corners: u32) {
+        let r = r.min(w / 2).min(h / 2).max(0);
+        if w <= 0 || h <= 0 { return; }
+        if r == 0 { self.rect(x, y, w, h, c); return; }
+        self.rect(x + r, y, w - 2 * r, h, c);
+        self.rect(x, y + r, r, h - 2 * r, c);
+        self.rect(x + w - r, y + r, r, h - 2 * r, c);
+        for (bit, cx0, cy0, sx, sy) in [(1u32, x, y, 1, 1), (2, x + w - r, y, -1, 1), (4, x, y + h - r, 1, -1), (8, x + w - r, y + h - r, -1, -1)] {
+            if corners & bit == 0 { self.rect(cx0, cy0, r, r, c); continue; }
+            // circle centre of this corner, in 4x sub-pixels, relative to the corner square's outer corner
+            for j in 0..r { for i in 0..r {
+                let mut n = 0;
+                for sj in 0..4 { for si in 0..4 {
+                    // sub-sample position measured from the outer corner (outer corner = origin, growing inwards)
+                    let (u, v) = (if sx > 0 { i * 4 + si } else { (r - 1 - i) * 4 + (3 - si) }, if sy > 0 { j * 4 + sj } else { (r - 1 - j) * 4 + (3 - sj) });
+                    let (du, dv) = (8 * r - (2 * u + 1), 8 * r - (2 * v + 1));   // doubled distance to the circle centre (sample centre = +0.5)
+                    if du * du + dv * dv <= 64 * r * r { n += 1; }
+                } }
+                if n == 16 { self.put(cx0 + i, cy0 + j, c); } else { self.put_alpha(cx0 + i, cy0 + j, c, n * 255 / 16); }
+            } }
+        }
+    }
+
     /// Draw one glyph: base 5x7 font, 9-row descenders for g j p q y, '?' outside ASCII.
     fn glyph(&mut self, x: i32, y: i32, ch: u8, c: u32) {
         let g = crate::font::columns(ch);
         for (col, bits) in g.iter().enumerate() {
             for row in 0..9 { if bits & (1 << row) != 0 { self.put(x + col as i32, y + row, c); } }
         }
+    }
+    /// UI text: the proportional anti-aliased font (cap height 9, `y` as for `text`: the top of the 5x7 capitals, so the text sits one pixel higher). Use it for chrome and labels; fixed-cell grids (terminal, log)
+    /// keep `text`.
+    fn ui_text(&mut self, x: i32, y: i32, s: &str, c: u32) {
+        crate::uifont::draw(self, x, y + 8, s, crate::uifont::UI_SIZE, c, false);
+    }
+    /// `ui_text` cut off (no ellipsis) so that it is at most `maxw` pixels wide.
+    fn ui_text_clip(&mut self, x: i32, y: i32, maxw: i32, s: &str, c: u32) {
+        let mut t = alloc::string::String::from(s);
+        while !t.is_empty() && ui_text_w(&t) > maxw { t.pop(); }
+        self.ui_text(x, y, &t, c);
+    }
+    fn ui_text_bold(&mut self, x: i32, y: i32, s: &str, c: u32) {
+        crate::uifont::draw(self, x, y + 8, s, crate::uifont::UI_SIZE, c, true);
     }
     /// 5x7 text, 6px advance.
     fn text(&mut self, x: i32, y: i32, s: &str, c: u32) {
@@ -120,6 +167,8 @@ pub trait Surface {
 
 /// Pixel width of a string in the 6px font (bytes, like the C `gfx_text_w`).
 pub fn text_w(s: &str) -> i32 { s.len() as i32 * 6 }
+/// Pixel width of a string drawn with `ui_text`.
+pub fn ui_text_w(s: &str) -> i32 { crate::uifont::text_width(s, crate::uifont::UI_SIZE) }
 
 /// An in-memory surface (host tests, off-screen drawing).
 #[derive(Clone)]
@@ -129,6 +178,7 @@ impl Buffer {
     pub fn new(w: i32, h: i32) -> Buffer { Buffer { w, h, px: vec![0; (w.max(0) * h.max(0)) as usize] } }
     pub fn get(&self, x: i32, y: i32) -> u32 { self.px[(y * self.w + x) as usize] }
     pub fn data(&self) -> &[u32] { &self.px }
+    pub fn data_mut(&mut self) -> &mut [u32] { &mut self.px }
     /// FNV-1a over the pixel values: the fingerprint used to compare with the C clients' output.
     pub fn hash(&self) -> u64 { hash_pixels(&self.px) }
     /// Resize, keeping nothing (a window resize gives the client a new surface).

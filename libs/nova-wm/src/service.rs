@@ -1,5 +1,5 @@
 //! The GUI service proper (port of the service half of src/gui/wm.c and src/gui/gui.c): the `NovaGui` table the
-//! services protocol publishes, the client tasks (one coroutine per program, started through the exec path on its own
+//! services protocol publishes, the client tasks (one kernel thread per program, started through the exec path on its own
 //! 2 MiB stack), the session loop (compose + present when something changed, poll pointer and keys, route them, resume
 //! every task until it waits) and the `gui` command.
 //!
@@ -8,11 +8,11 @@
 //!
 //! Limits (as in the C service): 24 windows, 8 client tasks, 64 queued events per window, 2 MiB per task stack, a client
 //! that never waits for an event freezes the desktop (cooperative, no preemption), 2 s grace for clients at session end,
-//! stragglers are abandoned (leaked), not killed.
+//! stragglers are abandoned (their thread is never scheduled again, its stack is leaked), not killed.
 //!
 //! Locking rule: never keep a `Global::with` open across a task switch or a call into `Env` that can run client code.
-use crate::wm::{Wm, E_INVAL, E_NOMEM, E_NODEV, GH, GW};
-use nova_kbase::task::{self, Co};
+use crate::wm::{Wm, E_INVAL, E_NOMEM, E_NODEV};
+use nova_kbase::thread::{self, JoinHandle};
 use nova_kbase::Global;
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -30,7 +30,9 @@ pub trait Env {
     /// Take over the screen; false without graphics.
     fn gfx_open(&self) -> bool;
     fn gfx_close(&self);
-    /// Show a 640x400 BGRX frame.
+    /// Size of the desktop in logical pixels once graphics are open (the platform picks it from the screen and the theme).
+    fn desktop_size(&self) -> (i32, i32) { (crate::wm::GW, crate::wm::GH) }
+    /// Show a BGRX frame of `desktop_size()`.
     fn present(&self, frame: &[u32]);
     /// New pointer state (logical pixels, buttons bit0 left, bit1 right), None when nothing changed.
     fn pointer(&self) -> Option<(i32, i32, u32)>;
@@ -72,11 +74,13 @@ pub fn with_wm<R>(f: impl FnOnce(&mut Wm) -> R) -> R {
 }
 
 // ---------------------------------------------------------------- tasks
-struct Task { co: Box<Co>, path: String, shell: bool }
+struct Task { th: JoinHandle, path: String, shell: bool }
 static TASKS: Global<[Option<Task>; MAXTASK]> = Global::new([const { None }; MAXTASK]);
 
 fn clip(s: &str, max: usize) -> String { s.chars().take(max).collect() }
-fn cur_owner() -> i32 { task::current_tag().unwrap_or(-1) }
+fn cur_owner() -> i32 { thread::current_tag().unwrap_or(-1) }
+/// Stack of a client task: programs are `StartImage`d on it.
+const TASK_STACK: usize = 2 * 1024 * 1024;
 
 fn task_new(path: &str, cmd: &str, shell: bool) -> bool {
     let Some(slot) = TASKS.with(|t| t.iter().position(|s| s.is_none())) else {
@@ -85,30 +89,31 @@ fn task_new(path: &str, cmd: &str, shell: bool) -> bool {
     let (p, c) = (clip(path, 79), clip(cmd, 95));
     let (rp, rc) = (p.clone(), c.clone());
     let body = move || { if let Some(e) = env() { e.run_program(&rp, &rc); } };
-    let Some(co) = Co::new(slot as i32, Box::new(body)) else {
+    let Some(th) = thread::spawn_parked(&p, slot as i32, TASK_STACK, Box::new(body)) else {
         wm_log!(Warn, "cannot start {}: out of memory", path); return false;
     };
-    TASKS.with(|t| t[slot] = Some(Task { co, path: p, shell }));
+    TASKS.with(|t| t[slot] = Some(Task { th, path: p, shell }));
     wm_log!(Debug, "client task {} started: {} ({})", slot, path, if shell { "desktop shell" } else { "client" });
     true
 }
-fn task_ptr(i: usize) -> Option<*mut Co> { TASKS.with(|t| t[i].as_mut().map(|k| &mut *k.co as *mut Co)) }
 fn task_reap(i: usize) {
     let t = TASKS.with(|t| t[i].take());
     if let Some(t) = &t { wm_log!(Debug, "client task {} exited: {}", i, t.path); }
     drop(t);
     with_wm(|w| w.free_owned(i as i32));
 }
-/// Let every client run until it waits again; finished clients are cleaned up (their windows vanish).
+/// Let every client run until it waits again, in slot order (the order the goldens depend on); finished clients are cleaned
+/// up (their windows vanish).
 fn run_tasks() {
     let mut reaped = false;
     for i in 0..MAXTASK {
-        let Some(c) = task_ptr(i) else { continue };
-        // SAFETY: the coroutine is alive (its slot is occupied), not running, and no `with` is open here.
-        let done = unsafe { Co::resume(c); (*c).done() };
-        if done { task_reap(i); reaped = true; }
+        let Some(h) = TASKS.with(|t| t[i].as_ref().map(|k| k.th.clone())) else { continue };
+        thread::resume(&h);                                // no `with` is open here
+        if h.finished() { task_reap(i); reaped = true; }
     }
-    if reaped { for i in 0..MAXTASK { if let Some(c) = task_ptr(i) { unsafe { Co::resume(c); } } } }   // focus moved: tell the others now
+    if reaped {                                            // focus moved: tell the others now
+        for i in 0..MAXTASK { if let Some(h) = TASKS.with(|t| t[i].as_ref().map(|k| k.th.clone())) { thread::resume(&h); } }
+    }
 }
 fn tasks_alive() -> usize { TASKS.with(|t| t.iter().flatten().count()) }
 fn shell_alive() -> bool { TASKS.with(|t| t.iter().flatten().any(|k| k.shell)) }
@@ -121,8 +126,8 @@ pub fn api_wait_event(timeout_ms: i32) -> Result<Option<GuiEvent>, i32> {
         if let Some(ev) = with_wm(|w| w.pop_for(owner)) { return Ok(Some(ev)); }
         if timeout_ms < 0 && with_wm(|w| w.count_owned(owner)) == 0 { return Err(-E_INVAL); }
         if timeout_ms >= 0 && (e.ms().wrapping_sub(start) as i32) >= timeout_ms { return Ok(None); }
-        if task::current_tag().is_none() { e.sleep(10); return Ok(None); }
-        task::yield_now();
+        if thread::current_tag().is_none() { e.sleep(10); return Ok(None); }
+        thread::yield_to_parent();
         if timeout_ms == 0 { return Ok(with_wm(|w| w.pop_for(owner))); }
     }
 }
@@ -158,6 +163,19 @@ pub fn api_run_console(cmd: &str) -> i32 {
     status
 }
 
+/// Run a Nova menu command like Program Manager does: `@name` starts /apps/name as a window (one instance, console fallback),
+/// `@exit` ends the desktop, anything else runs on the text console (full-screen graphical programs with the `!` prefix).
+fn nova_run(cmd: &str) {
+    if cmd == "@exit" { with_wm(|w| w.shutting = true); return; }
+    if let Some(name) = cmd.strip_prefix('@') {
+        let path = alloc::format!("/apps/{}", name);
+        if api_launch(&path, name, LAUNCH_SINGLE) < 0 { api_run_console(&path); }
+        return;
+    }
+    let graphical = ["winmine", "realms", "doom"].contains(&cmd);
+    if graphical { api_run_console(&alloc::format!("!{}", cmd)); } else { api_run_console(cmd); }
+}
+
 // ---------------------------------------------------------------- the session
 fn iteration(e: &dyn Env) {
     let drawn = with_wm(|w| {
@@ -167,6 +185,7 @@ fn iteration(e: &dyn Env) {
     if let Some((x, y, b)) = e.pointer() { with_wm(|w| w.on_pointer(x, y, b as i32)); }
     while let Some((sc, c)) = e.key_poll() { with_wm(|w| w.on_key(sc, c)); }
     with_wm(|w| w.sync_focus());
+    if let Some(cmd) = with_wm(|w| w.take_nova_command()) { nova_run(cmd); }
     run_tasks();
     if !with_wm(|w| w.dirty) { e.sleep(10); }
 }
@@ -176,22 +195,24 @@ fn iteration(e: &dyn Env) {
 pub fn session(shell_prog: &str, cmdline: &str) -> i32 {
     let Some(e) = env() else { return -1 };
     let t_start = e.ms();
-    with_wm(|w| { w.reset(); w.session = true; });
+    let (dw, dh) = e.desktop_size();
+    with_wm(|w| { w.set_desktop(dw, dh); w.reset(); w.session = true; });
     SCREEN_OWNED.store(true, Ordering::Relaxed);
     wm_log!(Info, "desktop session started (shell program {})", shell_prog);
-    if !task_new(shell_prog, cmdline, true) {
+    let shell_less = shell_prog.is_empty();                // the desktop is the window manager itself (taskbar + Nova menu)
+    if !shell_less && !task_new(shell_prog, cmdline, true) {
         with_wm(|w| w.session = false); SCREEN_OWNED.store(false, Ordering::Relaxed);
         wm_log!(Err, "desktop session failed: cannot start {}", shell_prog);
         return -1;
     }
     run_tasks();                                       // let Program Manager build its desktop before the first frame
-    while shell_alive() && !with_wm(|w| w.shutting) { iteration(e); }
+    while (shell_less || shell_alive()) && !with_wm(|w| w.shutting) { iteration(e); }
     with_wm(|w| w.request_close_all());                // the desktop is going away
     let t0 = e.ms();
     while tasks_alive() > 0 && (e.ms().wrapping_sub(t0) as i32) < 2000 { iteration(e); }
     with_wm(|w| w.free_all());
     // stragglers are abandoned, not killed: their stacks are leaked on purpose (the firmware may still refer to them)
-    for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { core::mem::forget(t); }
+    for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { t.th.abandon(); }
     with_wm(|w| w.session = false);
     SCREEN_OWNED.store(false, Ordering::Relaxed);
     wm_log!(Info, "desktop session ended after {} ms", e.ms().wrapping_sub(t_start));
@@ -236,7 +257,7 @@ unsafe extern "efiapi" fn t_info(win: i32, info: *mut GuiInfo) -> i32 {
     match with_wm(|m| m.api_get_info(win)) { Ok(i) => { *info = i; 0 } Err(e) => e }
 }
 unsafe extern "efiapi" fn t_fullscreen(win: i32, on: i32) -> i32 { with_wm(|m| m.api_fullscreen(win, on != 0)) }
-unsafe extern "efiapi" fn t_screen(w: *mut i32, h: *mut i32) { if !w.is_null() { *w = GW; } if !h.is_null() { *h = GH; } }
+unsafe extern "efiapi" fn t_screen(w: *mut i32, h: *mut i32) { let (gw, gh) = with_wm(|m| (m.gw, m.work_h())); if !w.is_null() { *w = gw; } if !h.is_null() { *h = gh; } }
 unsafe extern "efiapi" fn t_launch(path: *const u8, cmd: *const u8, flags: u32) -> i32 { api_launch(cstr(path), cstr(cmd), flags) }
 unsafe extern "efiapi" fn t_console(cmd: *const u8) -> i32 { api_run_console(cstr(cmd)) }
 unsafe extern "efiapi" fn t_ms() -> u32 { env().map_or(0, |e| e.ms()) }
@@ -255,7 +276,7 @@ pub fn table_ref() -> &'static Gui { &TABLE }
 /// Test support: forget tasks and windows between scenarios.
 #[doc(hidden)]
 pub fn reset_for_test() {
-    for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { core::mem::forget(t); }
+    for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { t.th.abandon(); }
     WM.with(|w| *w = None);
     SCREEN_OWNED.store(false, Ordering::Relaxed);
 }
