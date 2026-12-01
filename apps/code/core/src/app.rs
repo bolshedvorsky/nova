@@ -17,6 +17,7 @@ use nova_tui::keys::{Key, RawKey};
 pub const CW: i32 = 720;
 pub const CH: i32 = 460;
 
+const MENU_H: i32 = ui::MENUBAR_H;
 const TOOL_H: i32 = 32;
 const TAB_H: i32 = 26;
 const STATUS_H: i32 = 22;
@@ -37,10 +38,10 @@ const TOOLBAR: [(Target, &str); 5] = [(Target::Run, "Run"), (Target::Build, "Bui
 enum Panel { Hidden, Small, Large }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum After { Nothing, Build, Run, Quit }
+enum After { Nothing, Build, Run, Quit, New, Open }
 
 #[derive(Clone, PartialEq, Eq)]
-enum AskKind { Find, Goto, SaveAs(After) }
+enum AskKind { Find, Goto, SaveAs(After), Open }
 
 enum Mode {
     Edit,
@@ -80,6 +81,10 @@ pub struct CodeApp<F: Fs, R: Runner> {
     clip: Vec<u8>,
     /// the right-click menu while it is open
     menu: Option<ui::PopupMenu>,
+    /// the File / Edit / Run menu bar
+    bar: ui::MenuBar,
+    /// what to do once the "Save changes?" question is answered
+    then: After,
     panel: Panel,
     out_title: String,
     out: Vec<(String, bool)>,
@@ -95,7 +100,7 @@ pub struct CodeApp<F: Fs, R: Runner> {
 
 /// Window geometry derived from the size and the panel.
 #[derive(Clone, Copy)]
-struct Lay { w: i32, tool: Rect, tab: Rect, edit: Rect, sb: Rect, panel: Rect, status: Rect, gut: i32 }
+struct Lay { w: i32, menu: Rect, tool: Rect, tab: Rect, edit: Rect, sb: Rect, panel: Rect, status: Rect, gut: i32 }
 
 const MENU_CUT: u8 = 1;
 const MENU_COPY: u8 = 2;
@@ -104,6 +109,32 @@ const MENU_ALL: u8 = 4;
 const MENU_LINE: u8 = 5;
 const MENU_UNDO: u8 = 6;
 const MENU_COMMENT: u8 = 7;
+const MENU_NEW: u8 = 10;
+const MENU_OPEN: u8 = 11;
+const MENU_SAVE: u8 = 12;
+const MENU_SAVE_AS: u8 = 13;
+const MENU_CLOSE: u8 = 14;
+const MENU_REDO: u8 = 21;
+const MENU_FIND: u8 = 22;
+const MENU_GOTO: u8 = 23;
+const MENU_RUN: u8 = 30;
+const MENU_BUILD: u8 = 31;
+const MENU_OUTPUT: u8 = 32;
+
+/// The items of the menu bar's menu `i` (File, Edit, Run, Window).
+fn bar_items(i: usize) -> Vec<ui::MenuItem> {
+    use ui::MenuItem as M;
+    match i {
+        0 => alloc::vec![M::new(MENU_NEW, "New", "", true), M::new(MENU_OPEN, "Open...", "Ctrl+O", true), M::SEP,
+                         M::new(MENU_SAVE, "Save", "Ctrl+S", true), M::new(MENU_SAVE_AS, "Save As...", "", true), M::SEP,
+                         M::new(MENU_CLOSE, "Close", "Ctrl+Q", true)],
+        1 => alloc::vec![M::new(MENU_UNDO, "Undo", "Ctrl+Z", true), M::new(MENU_REDO, "Redo", "Ctrl+Y", true), M::SEP,
+                         M::new(MENU_CUT, "Cut", "Ctrl+X", true), M::new(MENU_COPY, "Copy", "Ctrl+C", true), M::new(MENU_PASTE, "Paste", "Ctrl+V", true), M::SEP,
+                         M::new(MENU_ALL, "Select All", "Ctrl+A", true), M::new(MENU_FIND, "Find...", "Ctrl+F", true), M::new(MENU_GOTO, "Go to Line...", "Ctrl+G", true)],
+        3 => ui::window_size_items(),
+        _ => alloc::vec![M::new(MENU_RUN, "Run", "F5", true), M::new(MENU_BUILD, "Build", "F6", true), M::SEP, M::new(MENU_OUTPUT, "Output Panel", "F7", true)],
+    }
+}
 
 impl<F: Fs, R: Runner> CodeApp<F, R> {
     /// Open the window on `name` ("" = an untitled buffer with a small program in it). Err = what to tell the user.
@@ -129,7 +160,7 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     pub fn new(win: i32, fs: F, runner: R, name: &str, text: Vec<u8>) -> CodeApp<F, R> {
         CodeApp {
             fs, runner, win, w: CW, h: CH, fname: clip(name, 259), doc: Doc::new(text), cur: 0, top: 0, hs: 0, anchor: None, drag: false, last_click: (0, usize::MAX), out_up: 0, clip_line: false, mode: Mode::Edit,
-            msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), menu: None, panel: Panel::Hidden, out_title: String::new(),
+            msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), menu: None, bar: ui::MenuBar::new(&["File", "Edit", "Run", "Window"]), then: After::Quit, panel: Panel::Hidden, out_title: String::new(),
             out: Vec::new(), err_line: None, hover: Hit::Nothing, pressed: None, grab: None, title: String::new(), dirty: true, quit: false,
         }
     }
@@ -141,23 +172,27 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     pub fn top_line(&self) -> usize { self.top }
     /// The right-click menu's rectangle while it is open (tests click its rows).
     pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
+    /// The menu bar's open drop-down (tests).
+    pub fn bar_menu_rect(&self) -> Option<ui::Rect> { self.bar.menu_rect() }
+    /// The client size the editor lays out for (follows `Resize` events).
+    pub fn window_size(&self) -> (i32, i32) { (self.w, self.h) }
     pub fn selection(&self) -> Option<(usize, usize)> { self.sel_range() }
     pub fn output_lines(&self) -> Vec<&str> { self.out.iter().map(|(l, _)| l.as_str()).collect() }
 
     // ---------------------------------------------------------------- geometry
     fn panel_height(&self, total_h: i32) -> i32 {
-        let free = total_h - TOOL_H - TAB_H - STATUS_H;
+        let free = total_h - MENU_H - TOOL_H - TAB_H - STATUS_H;
         match self.panel { Panel::Hidden => 0, Panel::Small => 132.min(free / 2), Panel::Large => (free * 3 / 5).max(80).min(free - 60) }
     }
 
     fn lay(&self) -> Lay {
         let (w, h) = (self.w, self.h);
         let ph = self.panel_height(h);
-        let edit_h = h - TOOL_H - TAB_H - STATUS_H - ph;
+        let edit_h = h - MENU_H - TOOL_H - TAB_H - STATUS_H - ph;
         let total = 1 + self.doc.b.iter().filter(|&&c| c == b'\n').count();
         let gut = (total.to_string().len().max(3) as i32) * CELL_W + 22;
-        let edit = Rect::new(0, TOOL_H + TAB_H, w - SB_W, edit_h);
-        Lay { w, tool: Rect::new(0, 0, w, TOOL_H), tab: Rect::new(0, TOOL_H, w, TAB_H), edit, sb: Rect::new(w - SB_W, edit.y, SB_W, edit_h),
+        let edit = Rect::new(0, MENU_H + TOOL_H + TAB_H, w - SB_W, edit_h);
+        Lay { w, menu: Rect::new(0, 0, w, MENU_H), tool: Rect::new(0, MENU_H, w, TOOL_H), tab: Rect::new(0, MENU_H + TOOL_H, w, TAB_H), edit, sb: Rect::new(w - SB_W, edit.y, SB_W, edit_h),
               panel: Rect::new(0, edit.bottom(), w, ph), status: Rect::new(0, h - STATUS_H, w, STATUS_H), gut }
     }
 
@@ -170,7 +205,7 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
         let mut x = 8;
         for (tt, label) in TOOLBAR {
             let bw = ui::button_width(label, tt == Target::Run);
-            if tt == t { return Rect::new(x, 4, bw, TOOL_H - 8); }
+            if tt == t { return Rect::new(x, MENU_H + 4, bw, TOOL_H - 8); }
             x += bw + 4 + if tt == Target::Save { 8 } else { 0 };
         }
         let ov = self.overlay(&l);
@@ -368,15 +403,46 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Target::Find => self.start_find(),
             Target::Output => self.cycle_panel(),
             Target::PanelClose => self.panel = Panel::Hidden,
-            Target::CfSave => { self.mode = Mode::Edit; if self.save(After::Quit) { self.quit = true; } }
-            Target::CfDiscard => { self.mode = Mode::Edit; self.quit = true; }
+            Target::CfSave => { self.mode = Mode::Edit; let a = self.then; if self.save(a) { self.finish(a); } }
+            Target::CfDiscard => { self.mode = Mode::Edit; let a = self.then; self.finish(a); }
             Target::CfCancel => self.mode = Mode::Edit,
         }
     }
 
     fn cycle_panel(&mut self) { self.panel = match self.panel { Panel::Hidden => Panel::Small, Panel::Small => Panel::Large, Panel::Large => Panel::Hidden }; }
 
-    fn request_quit(&mut self) { if self.doc.modified() { self.mode = Mode::Confirm; } else { self.quit = true; } }
+    /// Leave, or start over, once unsaved changes are dealt with.
+    fn request(&mut self, then: After) {
+        if self.doc.modified() { self.then = then; self.mode = Mode::Confirm; } else { self.finish(then); }
+    }
+    fn request_quit(&mut self) { self.request(After::Quit); }
+
+    fn finish(&mut self, then: After) {
+        match then {
+            After::Quit => self.quit = true,
+            After::New => self.new_doc(),
+            After::Open => self.mode = Mode::Ask { label: "Open file:", buf: String::new(), kind: AskKind::Open },
+            _ => {}
+        }
+    }
+
+    /// Replace the buffer (cursor and view to the start); the name is empty until the first Save.
+    fn load(&mut self, name: &str, text: Vec<u8>) {
+        self.doc = Doc::new(text);
+        self.fname = clip(name, 259);
+        self.cur = 0; self.top = 0; self.hs = 0; self.anchor = None; self.drag = false; self.err_line = None;
+    }
+    fn new_doc(&mut self) { self.load("", Vec::new()); self.msg = "New file: Save asks for a name".to_string(); }
+
+    fn open_file(&mut self, name: &str) {
+        match slurp(&mut self.fs, name) {
+            Ok(t) => { self.load(name, t); self.msg = format!("Opened {}", clip(name, 40)); }
+            Err(ReadError::Missing) => self.msg = format!("{}: no such file (File > New, then Save As)", clip(name, 30)),
+            Err(ReadError::IsDir) => self.msg = "That is a directory".to_string(),
+            Err(ReadError::TooBig) => self.msg = "That file is too large to edit".to_string(),
+            Err(ReadError::Other) => self.msg = "Cannot read that file".to_string(),
+        }
+    }
 
     // ---------------------------------------------------------------- keys
     fn key(&mut self, gui: &mut dyn Gui, key: Key) {
@@ -414,18 +480,20 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
                 let want = buf.chars().take_while(|c| c.is_ascii_digit()).fold(0usize, |a, c| a.saturating_mul(10).saturating_add(c as usize - '0' as usize));
                 self.goto(want);
             }
+            AskKind::Open => { if !buf.is_empty() { self.open_file(&buf); } }
             AskKind::SaveAs(after) => {
                 if buf.is_empty() { return; }
                 if buf.contains(' ') { self.msg = "Names with spaces cannot be built".to_string(); return; }
                 if self.fs.stat(&buf).map(|s| s.is_dir).unwrap_or(false) { self.msg = "That is a directory".to_string(); return; }
                 if !parent_ok(&mut self.fs, &buf) { self.msg = "Cannot create that file".to_string(); return; }
+                if !edit_core::files::same_name(&buf, &self.fname) && self.fs.stat(&buf).is_ok() { self.msg = "That file already exists: pick another name".to_string(); return; }
                 self.fname = buf;
                 if !self.save(after) { return; }
                 match after {
                     After::Run => self.build_and_run(gui),
                     After::Build => { self.build(gui, After::Build); }
-                    After::Quit => self.quit = true,
-                    After::Nothing => self.msg = "saved".to_string(),
+                    After::Quit | After::New | After::Open => self.finish(after),
+                    After::Nothing => self.msg = format!("saved as {}", clip(&self.fname, 40)),
                 }
             }
         }
@@ -464,6 +532,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Key::F(9) | Key::Ctrl('z') => match self.doc.undo() { Some(c) => { self.cur = c; self.msg = "Undid edit".to_string(); } None => self.msg = "Nothing to undo".to_string() },
             Key::F(12) | Key::Ctrl('y') => match self.doc.redo() { Some(c) => { self.cur = c; self.msg = "Redid edit".to_string(); } None => self.msg = "Nothing to redo".to_string() },
             Key::F(10) | Key::Ctrl('q') => self.request_quit(),
+            Key::Ctrl('o') => self.request(After::Open),
             Key::Ctrl('g') => self.mode = Mode::Ask { label: "Go to line:", buf: String::new(), kind: AskKind::Goto },
             Key::Ctrl('k') => self.cut(gui, ls, le),
             Key::Ctrl('d') => self.duplicate(ls, le),
@@ -549,6 +618,18 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             MENU_ALL => { self.anchor = Some(0); self.cur = self.len(); }
             MENU_LINE => { self.anchor = Some(ls); self.cur = if le < self.len() { le + 1 } else { le }; }
             MENU_UNDO => self.edit_key(gui, Key::Ctrl('z')),
+            MENU_REDO => self.edit_key(gui, Key::Ctrl('y')),
+            MENU_NEW => self.request(After::New),
+            MENU_OPEN => self.request(After::Open),
+            MENU_SAVE => self.activate(gui, Target::Save),
+            MENU_SAVE_AS => self.mode = Mode::Ask { label: "Save as:", buf: self.fname.clone(), kind: AskKind::SaveAs(After::Nothing) },
+            MENU_CLOSE => self.request_quit(),
+            MENU_FIND => self.start_find(),
+            MENU_GOTO => self.mode = Mode::Ask { label: "Go to line:", buf: String::new(), kind: AskKind::Goto },
+            MENU_RUN => self.activate(gui, Target::Run),
+            MENU_BUILD => self.activate(gui, Target::Build),
+            MENU_OUTPUT => self.cycle_panel(),
+            id if ui::WINDOW_SIZE_IDS.contains(&id) => { nova_gui::api::apply_window_size(gui, self.win, id); }
             MENU_COMMENT => self.toggle_comment(ls, le),
             _ => {}
         }
@@ -729,6 +810,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         ui::status_bar(s, l.status, left, &format!("Ln {}, Col {}     Spaces: 4     Rust", ln, col), self.busy);
         self.paint_overlay(s, &l);
         if let Some(m) = &self.menu { m.paint(s); }
+        self.bar.paint(s, l.menu);
     }
 
     fn paint_toolbar(&self, s: &mut dyn Surface, l: &Lay) {
@@ -847,6 +929,13 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
 impl<F: Fs, R: Runner> Client for CodeApp<F, R> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
         if self.menu.is_some() && self.menu_event(gui, e) { self.dirty = true; return; }
+        let (bar, bounds) = (self.lay().menu, (self.w, self.h));
+        if let Some(out) = self.bar.event(&e.ev, bar, bounds, &bar_items) {
+            if self.bar.is_open() { self.menu = None; }
+            if let ui::MenuOutcome::Chosen(id) = out { self.menu_action(gui, id); }
+            self.dirty = true;
+            return;
+        }
         match e.ev {
             Event::Close => self.request_quit(),
             Event::Key { scan, ch } => { let k = Key::from_raw(RawKey { scan, unicode: ch }); self.key(gui, k); }

@@ -90,6 +90,24 @@ pub trait Gui {
     fn clip_get(&mut self) -> String { String::new() }
 }
 
+/// Resize window `win` to a preset of the Window menu (`ui::window_size_items`): 90 small, 91 medium, 92 large (about 80% of the
+/// desktop), 93 fill the screen (moved to the corner). Returns false for any other id. The client gets the usual `Resize` event.
+pub fn apply_window_size(gui: &mut dyn Gui, win: i32, id: u8) -> bool {
+    let (sw, sh) = gui.screen_size();
+    let (fw, fh) = (8, 26);                       // the frame around the client area
+    let (w, h) = match id {
+        90 => (480, 300),
+        91 => (720, 460),
+        92 => (sw * 4 / 5 - fw, sh * 4 / 5 - fh),
+        93 => (sw - fw, sh - fh),
+        _ => return false,
+    };
+    let (w, h) = (w.min(sw - fw).max(200), h.min(sh - fh).max(120));
+    gui.move_window(win, if id == 93 { 0 } else { 40 }, if id == 93 { 0 } else { 30 });
+    gui.resize_window(win, w, h);
+    true
+}
+
 /// Wait for one event, then take every event already queued: the loop shape every client uses. Empty on timeout.
 pub fn next_events(gui: &mut dyn Gui, timeout_ms: i32) -> Result<Vec<WinEvent>, Errno> {
     let mut out = Vec::new();

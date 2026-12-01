@@ -48,7 +48,7 @@ impl Exit {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Act {
-    None, Save, WriteOut, Quit, Find, Next, Goto, Cut, Paste, Nums, Help, Undo, Redo, Read, Replace, CurPos,
+    None, Save, WriteOut, Quit, Menu, Find, Next, Goto, Cut, Paste, Nums, Help, Undo, Redo, Read, Replace, CurPos,
     PgUp, PgDn, DelCh, Left, Right, Up, Down, Home, End, Refresh,
 }
 
@@ -77,15 +77,13 @@ pub struct Editor<'a, P: Platform, F: Fs> {
 /// name, `args[1]` the file.
 pub fn run<P: Platform, F: Fs>(con: &mut Console<P>, fs: &mut F, args: &[String], style: Style) -> Exit {
     let nano = style == Style::Nano;
-    let Some(name) = args.get(1).filter(|a| !a.is_empty()) else {
-        return Exit::fail(if nano { "usage: nano <file>      (^O writes out, ^X exits, ^G shows help)" }
-                          else { "usage: edit <file>      (Ctrl-S saves, Ctrl-Q quits, F1 shows all keys)" });
-    };
-    if fs.stat(name).map(|s| s.is_dir).unwrap_or(false) { return Exit::fail("that is a directory"); }
+    // no file name: an untitled buffer, named by its first save
+    let name = args.get(1).map(|a| a.as_str()).unwrap_or("");
+    if !name.is_empty() && fs.stat(name).map(|s| s.is_dir).unwrap_or(false) { return Exit::fail("that is a directory"); }
     let (cols, rows) = con.size();
     if cols < MIN_COLS || rows < MIN_ROWS { return Exit::fail("screen too small for the editor (need 40x10)"); }
     // a new file is only created by its first save: one that is never saved leaves nothing behind
-    let is_new = fs.stat(name).is_err();
+    let is_new = name.is_empty() || fs.stat(name).is_err();
     let text = if is_new { Vec::new() } else {
         match slurp(fs, name) {
             Ok(t) => t,
@@ -94,7 +92,7 @@ pub fn run<P: Platform, F: Fs>(con: &mut Console<P>, fs: &mut F, args: &[String]
             Err(_) => return Exit::fail("cannot read that file"),
         }
     };
-    if is_new && !parent_ok(fs, name) { return Exit::fail("cannot create file (bad name, missing directory, or disk full)"); }
+    if is_new && !name.is_empty() && !parent_ok(fs, name) { return Exit::fail("cannot create file (bad name, missing directory, or disk full)"); }
     let mut ed = Editor {
         con, fs, nano, fname: clip(name, 259), disklen: text.len(), doc: Doc::new(text), cur: 0, top: 0, nums: false,
         last_cut: false, msg: String::new(), find_str: String::new(), clip: Vec::new(), cols, rows,
@@ -204,6 +202,78 @@ impl<'a, P: Platform, F: Fs> Editor<'a, P, F> {
         true
     }
 
+    /// Save under the current name; an untitled buffer asks for one first. True when written.
+    fn save_current(&mut self) -> bool {
+        if self.fname.is_empty() { return self.write_out(); }
+        let n = self.fname.clone();
+        let ok = self.store_as(&n);
+        if ok { self.msg = "saved".to_string(); }
+        ok
+    }
+
+    /// Before the buffer is replaced: true when nothing is lost (unmodified, saved, or the user chose to discard).
+    fn discard_ok(&mut self) -> bool {
+        if !self.doc.modified() { return true; }
+        match self.yesno("Save changes?  y = save   n = discard   Esc = cancel", false) {
+            Some('n') => true,
+            Some('y') => self.save_current(),
+            _ => false,
+        }
+    }
+
+    /// File > New: an empty untitled buffer.
+    fn new_file(&mut self) {
+        if !self.discard_ok() { return; }
+        self.load("", Vec::new());
+        self.msg = "New file: saving asks for a name".to_string();
+    }
+
+    /// File > Open: replace the buffer with another file.
+    fn open_file(&mut self) {
+        if !self.discard_ok() { return; }
+        let mut name = String::new();
+        if !self.ask("Open file: ", &mut name, 260) || name.is_empty() { self.msg = "Cancelled".to_string(); return; }
+        match slurp(self.fs, &name) {
+            Ok(t) => { self.load(&name, t); let n = self.count_lines(); self.say("Opened ", Some(n), " lines"); }
+            Err(ReadError::Missing) => self.msg = format!("{}: no such file (File > New, then Save As)", clip(&name, 40)),
+            Err(ReadError::IsDir) => self.msg = "That is a directory".to_string(),
+            Err(ReadError::TooBig) => self.msg = "That file is too large to edit".to_string(),
+            Err(ReadError::Other) => self.msg = "Cannot read that file".to_string(),
+        }
+    }
+
+    fn load(&mut self, name: &str, text: Vec<u8>) {
+        self.disklen = text.len();
+        self.doc = Doc::new(text);
+        self.fname = clip(name, 259);
+        self.cur = 0; self.top = 0; self.last_cut = false;
+    }
+
+    /// The File menu (Ctrl-O in the blue editor, F4 in nano): New, Open, Save, Save As, Exit. True when the editor ends.
+    fn file_menu(&mut self) -> bool {
+        let mut sel = 0usize;
+        loop {
+            screen::draw(self);
+            screen::draw_menu(self, &screen::FILE_MENU, sel);
+            match self.con.read_key() {
+                Key::Esc | Key::Ctrl('c') | Key::F(4) | Key::F(10) => return false,
+                Key::Up => sel = (sel + screen::FILE_MENU.len() - 1) % screen::FILE_MENU.len(),
+                Key::Down => sel = (sel + 1) % screen::FILE_MENU.len(),
+                Key::Enter => break,
+                Key::Char(c) => match lowc(c as u8) { b'n' => { sel = 0; break; } b'o' => { sel = 1; break; } b's' => { sel = 2; break; } b'a' => { sel = 3; break; } b'x' | b'q' => { sel = 4; break; } _ => {} },
+                _ => {}
+            }
+        }
+        match sel {
+            0 => self.new_file(),
+            1 => self.open_file(),
+            2 => { self.save_current(); }
+            3 => { self.write_out(); }
+            _ => return self.quit(),
+        }
+        false
+    }
+
     // ---------------------------------------------------------------- the key tables
     fn translate(&self, key: Key) -> Act {
         let common = match key {
@@ -224,7 +294,7 @@ impl<'a, P: Platform, F: Fs> Editor<'a, P, F> {
 
     fn nano_key(key: Key) -> Act {
         match key {
-            Key::F(2) => Act::Quit, Key::F(3) => Act::WriteOut, Key::F(5) => Act::Read, Key::F(6) => Act::Find,
+            Key::F(2) => Act::Quit, Key::F(3) => Act::WriteOut, Key::F(4) => Act::Menu, Key::F(5) => Act::Read, Key::F(6) => Act::Find,
             Key::F(7) => Act::PgUp, Key::F(8) => Act::PgDn, Key::F(9) => Act::Cut, Key::F(10) => Act::Paste,
             Key::Ctrl('g') => Act::Help, Key::Ctrl('x') => Act::Quit, Key::Ctrl('o') => Act::WriteOut,
             Key::Ctrl('w') => Act::Find, Key::Ctrl('k') => Act::Cut, Key::Ctrl('u') => Act::Paste,
@@ -241,7 +311,7 @@ impl<'a, P: Platform, F: Fs> Editor<'a, P, F> {
             Key::F(2) => Act::Save, Key::F(3) => Act::Next, Key::F(4) => Act::Find, Key::F(5) => Act::Goto,
             Key::F(6) => Act::Cut, Key::F(7) => Act::Paste, Key::F(8) => Act::Nums, Key::F(9) => Act::Undo,
             Key::F(10) | Key::Esc => Act::Quit,
-            Key::Ctrl('s') => Act::Save, Key::Ctrl('q') => Act::Quit, Key::Ctrl('f') => Act::Find, Key::Ctrl('n') => Act::Next,
+            Key::Ctrl('s') => Act::Save, Key::Ctrl('o') => Act::Menu, Key::Ctrl('q') => Act::Quit, Key::Ctrl('f') => Act::Find, Key::Ctrl('n') => Act::Next,
             Key::Ctrl('g') => Act::Goto, Key::Ctrl('k') => Act::Cut, Key::Ctrl('u') => Act::Paste, Key::Ctrl('l') => Act::Nums,
             Key::Ctrl('z') => Act::Undo,
             _ => Act::None,
@@ -282,7 +352,8 @@ impl<'a, P: Platform, F: Fs> Editor<'a, P, F> {
                                                  None => self.msg = "Nothing to undo".to_string() },
             Act::Redo => match self.doc.redo() { Some(c) => { self.cur = c; self.msg = "Redid edit".to_string(); }
                                                  None => self.msg = "Nothing to redo".to_string() },
-            Act::Save => { let n = self.fname.clone(); if self.store_as(&n) { self.msg = "saved".to_string(); } }
+            Act::Save => { self.save_current(); }
+            Act::Menu => return self.file_menu(),
             Act::WriteOut => { self.write_out(); }
             Act::Quit => return self.quit(),
             Act::Find | Act::Next => self.find(act),
@@ -339,7 +410,7 @@ impl<'a, P: Platform, F: Fs> Editor<'a, P, F> {
                 else { "Save changes?  y = save   n = discard   Esc = keep editing" };
         match self.yesno(q, false) {
             Some('n') => true,
-            Some('y') => if self.nano { self.write_out() } else { let n = self.fname.clone(); self.store_as(&n) },
+            Some('y') => if self.nano || self.fname.is_empty() { self.write_out() } else { let n = self.fname.clone(); self.store_as(&n) },
             _ => false,
         }
     }

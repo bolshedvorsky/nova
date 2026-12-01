@@ -171,7 +171,7 @@ fn line_commands() {
 #[test]
 fn clicking_the_text_moves_the_cursor() {
     let mut r = rig("f.rs", Some("first\nsecond\nthird\n"), fake());
-    r.gui.click(r.win, 100, 32 + 26 + 5 + 13 + 6);     // the second text line, inside it
+    r.gui.click(r.win, 100, 24 + 32 + 26 + 5 + 13 + 6);     // the second text line, inside it
     r.gui.push(r.win, nova_gui::Event::Close);
     r.go();
     assert_eq!(r.app.cursor_line_col().0, 2);
@@ -183,7 +183,7 @@ fn closing_a_modified_window_asks_and_the_buttons_work() {
     let mut r = rig("g.rs", Some("q\n"), fake());
     r.text("z");
     r.gui.push(r.win, nova_gui::Event::Close);
-    r.gui.click(r.win, 500, 79);                       // the Save button of the confirm box (440 px wide, top right of the text)
+    r.gui.click(r.win, 500, 79 + 24);                       // the Save button of the confirm box (440 px wide, top right of the text)
     r.go();
     assert_eq!(r.read("g.rs"), "zq\n");
     fs::remove_dir_all(&r.dir).ok();
@@ -217,8 +217,8 @@ fn find_and_goto_use_the_input_box() {
     fs::remove_dir_all(&r2.dir).ok();
 }
 
-/// Window pixel at the left edge of text column `col` on text line `line` (the gutter is 40 px wide, the text starts at y = 58).
-fn at(col: i32, line: i32) -> (i32, i32) { (44 + col * 6, 58 + 5 + line * 13 + 6) }
+/// Window pixel at the left edge of text column `col` on text line `line` (the gutter is 40 px wide, the text starts at y = 82).
+fn at(col: i32, line: i32) -> (i32, i32) { (44 + col * 6, 82 + 5 + line * 13 + 6) }
 
 #[test]
 fn dragging_selects_and_typing_replaces_the_selection() {
@@ -382,5 +382,102 @@ fn menu_select_all_then_cut() {
     r.go();
     assert_eq!(r.gui.clipboard, "ab\ncd\n");
     assert_eq!(r.app.text(), b"");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+/// Click a File/Edit/Run bar title, then a row of its drop-down (rows 22 px, separators 7 px, 4 px frame; the menu hangs under the title).
+fn bar_click(r: &mut Rig, title_x: i32, seps_before: i32, row: i32) {
+    r.gui.click(r.win, title_x, 10);
+    r.gui.click(r.win, title_x + 20, 24 + 4 + row * 22 + seps_before * 7 + 11);
+}
+const FILE_X: i32 = 20;
+
+#[test]
+fn file_new_clears_the_buffer_and_save_as_writes_a_new_file() {
+    let mut r = rig("old.rs", Some("old text\n"), fake());
+    bar_click(&mut r, FILE_X, 0, 0);                    // File > New (nothing unsaved)
+    r.text("fn main() {}");
+    bar_click(&mut r, FILE_X, 1 + 1, 3);                // File > Save As... (rows: New, Open, sep, Save, Save As)
+    r.text("fresh.rs\r");
+    r.gui.push(r.win, nova_gui::Event::Close);
+    r.go();
+    assert_eq!(r.read("fresh.rs"), "fn main() {}");
+    assert_eq!(r.read("old.rs"), "old text\n", "the old file is untouched");
+    assert_eq!(r.app.file_name(), "fresh.rs");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn file_new_asks_to_save_a_modified_buffer_first() {
+    let mut r = rig("a.rs", Some("a\n"), fake());
+    r.text("X");
+    bar_click(&mut r, FILE_X, 0, 0);                    // New: the question appears
+    r.text("y");                                        // Save, then the buffer is new and empty
+    r.go();
+    assert_eq!(r.read("a.rs"), "Xa\n");
+    assert_eq!(r.app.text(), b"");
+    assert_eq!(r.app.file_name(), "");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn file_open_loads_another_file_and_reports_a_missing_one() {
+    let mut r = rig("a.rs", Some("aaa\n"), fake());
+    fs::write(r.dir.join("b.rs"), "bbb\n").unwrap();
+    bar_click(&mut r, FILE_X, 0, 1);                    // Open...
+    r.text("nope.rs\r");
+    bar_click(&mut r, FILE_X, 0, 1);
+    r.text("b.rs\r");
+    r.go();
+    assert_eq!(r.app.text(), b"bbb\n");
+    assert_eq!(r.app.file_name(), "b.rs");
+    fs::remove_dir_all(&r.dir).ok();
+}
+
+#[test]
+fn ctrl_o_opens_and_save_as_will_not_overwrite_another_file() {
+    let mut r = rig("a.rs", Some("aaa\n"), fake());
+    fs::write(r.dir.join("b.rs"), "bbb\n").unwrap();
+    bar_click(&mut r, FILE_X, 2, 3);                    // Save As... (rows: New, Open, sep, Save, Save As)
+    for _ in 0..4 { r.gui.key(r.win, '\u{8}'); }       // the box starts with the current name "a.rs"
+    r.text("b.rs\r");
+    r.go();
+    assert_eq!(r.read("b.rs"), "bbb\n", "an existing file is not replaced by Save As");
+    fs::remove_dir_all(&r.dir).ok();
+    let mut r2 = rig("a.rs", Some("aaa\n"), fake());
+    r2.ctrl('o'); r2.text("a.rs\r");
+    r2.go();
+    assert_eq!(r2.app.file_name(), "a.rs");
+    fs::remove_dir_all(&r2.dir).ok();
+}
+
+#[test]
+fn the_menu_bar_switches_menus_and_edit_menu_acts() {
+    let mut r = rig("a.rs", Some("abc\n"), fake());
+    r.gui.click(r.win, FILE_X, 10);                     // open File
+    r.gui.mv(r.win, 64, 10, 0);                         // over Edit: it replaces File
+    r.go();
+    let m = r.app.bar_menu_rect().expect("a menu is open");
+    assert!(m.x > 40, "the Edit menu hangs under its own title: {:?}", m);
+    let mut r2 = rig("a.rs", Some("abc\n"), fake());
+    r2.gui.click(r2.win, 64, 10);                       // Edit
+    r2.gui.click(r2.win, 80, 24 + 4 + 5 * 22 + 2 * 7 + 11);   // rows: Undo Redo | Cut Copy Paste | Select All
+    r2.gui.click(r2.win, 64, 10);
+    r2.gui.click(r2.win, 80, 24 + 4 + 2 * 22 + 1 * 7 + 11);   // Cut
+    r2.go();
+    assert_eq!(r2.app.text(), b"");
+    fs::remove_dir_all(&r.dir).ok(); fs::remove_dir_all(&r2.dir).ok();
+}
+
+#[test]
+fn the_window_menu_resizes_the_code_window() {
+    let mut r = rig("a.rs", Some("a\n"), fake());
+    r.gui.screen = (960, 570);
+    // Window is the 4th title; rows: Small, Medium, Large | Fill Screen
+    let (tx, row_y) = (170, |row: i32, seps: i32| 24 + 4 + row * 22 + seps * 7 + 11);
+    r.gui.click(r.win, tx, 10);
+    r.gui.click(r.win, tx + 10, row_y(0, 0));            // Small
+    r.go();
+    assert_eq!(r.app.window_size(), (480, 300));
     fs::remove_dir_all(&r.dir).ok();
 }

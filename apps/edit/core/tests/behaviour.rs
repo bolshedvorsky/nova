@@ -47,15 +47,56 @@ fn a_screen_that_is_too_small_is_refused_politely() {
     finish(&r);
 }
 
+/// Run the editor with no file name (an untitled buffer) on a fresh directory holding the fixtures.
+fn untitled(keys: &str, style: edit_core::Style) -> Run {
+    let dir = temp_dir();
+    fixtures(&dir);
+    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1200, 540).with_script(keys), 2);
+    let mut vfs = nova_fs::std_fs::StdFs::new(&dir, "/");
+    let name = if style == Nano { "nano" } else { "edit" };
+    let exit = edit_core::run(&mut con, &mut vfs, &[name.to_string()], style);
+    con.close();
+    let mut out = con.platform().out.clone();
+    if !exit.message.is_empty() { out.push_str(&exit.message); out.push('\n'); }
+    Run { out, exit, dir, rescans: vfs.rescans, restored: con.platform().restored }
+}
+
 #[test]
-fn usage_without_a_file_name() {
-    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1200, 540), 2);
-    let mut vfs = nova_fs::std_fs::StdFs::new(&temp_dir(), "/");
-    let e = edit_core::run(&mut con, &mut vfs, &["edit".to_string()], Edit);
-    assert_eq!(e.status, 1);
-    assert!(e.message.starts_with("usage: edit <file>"));
-    let e = edit_core::run(&mut con, &mut vfs, &["nano".to_string()], Nano);
-    assert!(e.message.starts_with("usage: nano <file>"));
+fn no_file_name_opens_an_untitled_buffer_that_save_names() {
+    // Ctrl-S on an untitled buffer asks for a name (nano's write-out prompt), then the file exists
+    let r = untitled("hi there<^s>made.txt<enter><^q>", Edit);
+    assert_eq!(r.exit.status, 0);
+    assert_eq!(std::fs::read_to_string(r.dir.join("made.txt")).unwrap(), "hi there");
+    finish(&r);
+    let r = untitled("<dump><^x>", Nano);
+    assert!(dumps(&r.out)[0][0].contains("New Buffer"), "{:?}", dumps(&r.out)[0][0]);
+    finish(&r);
+}
+
+#[test]
+fn the_file_menu_new_open_save_as_and_exit() {
+    // Ctrl-O opens the menu in the blue editor: Down Down Enter = Save (the untitled buffer asks for a name)
+    let r = untitled("abc<^o><down><down><enter>one.txt<enter><^o>n<^o><down><enter>one.txt<enter><dump><^q>", Edit);
+    assert_eq!(std::fs::read_to_string(r.dir.join("one.txt")).unwrap(), "abc");
+    let d = &dumps(&r.out)[0];
+    assert!(d[0].starts_with(" one.txt"), "Open... loaded the file again: {:?}", d[0]);
+    assert!(d[1].starts_with("abc"), "{:?}", d[1]);
+    finish(&r);
+    // New with unsaved changes asks; n discards; Save As writes a second file; Exit leaves
+    let r = untitled("xyz<^o>nn<^o>ak.txt<enter><^o>x", Edit);
+    assert_eq!(std::fs::read_to_string(r.dir.join("k.txt")).unwrap(), "", "New discarded xyz; Save As wrote the empty buffer");
+    assert_eq!(r.exit.status, 0);
+    finish(&r);
+    // the menu is drawn over the text
+    let r = untitled("<^o><dump><esc><^q>", Edit);
+    let d = &dumps(&r.out)[0];
+    assert!(d[1].starts_with(" File"), "{:?}", d[1]);
+    assert!(d[2].starts_with(" New") && d[3].starts_with(" Open...") && d[6].starts_with(" Exit"), "{:?}", &d[1..8]);
+    finish(&r);
+    // nano: F4
+    let r = untitled("x<f4>a<bs>nano_saved.txt<enter><^x>", Nano);
+    assert_eq!(std::fs::read_to_string(r.dir.join("nano_saved.txt")).unwrap(), "x");
+    finish(&r);
 }
 
 #[test]

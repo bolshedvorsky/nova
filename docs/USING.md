@@ -92,6 +92,10 @@ Start menu; the Nova menu does that job. The desktop is as large as the screen a
     Files       the file manager: Up button, address, Name / Size / Type columns (click a header to sort), folders first.
                 Double click or Enter opens a folder, `.efi` programs run, other files open in the editor, Backspace = up,
                 Up/Down/PgUp/PgDn/Home/End select, a letter jumps to the next name, F5 refreshes; right click a row: Open, Copy Path, Copy Name
+                File menu: New File (Ctrl-N), New Folder, Open, Rename (F2), Delete (Del, asks first; folders must be empty);
+                Edit menu / Ctrl-X, Ctrl-C, Ctrl-V cut, copy and paste files (a copy in the same folder gets "name copy.ext";
+                folders can be moved, not copied yet); View: sort, Up, Refresh; Window: Small / Medium / Large / Fill Screen
+    Code        File: New, Open... (Ctrl-O), Save, Save As..., Close; Edit; Run; Window sizes. `edit` / `nano`: Ctrl-O / F4 = File menu
     Calculator  buttons or keys 0-9 . + - * / = Enter, c / Esc clear, Del clear entry, Backspace, q sqrt, r 1/x, n +/-, %
     Terminal    type any shell command (output is captured into the window), Up/Down history, Left/Right/Home/End/Del/Backspace
                 line editing, PgUp/PgDn scrollback, Esc clears the line, `cd`, `cls`, `exit`; editors, `nc`, games and the

@@ -135,6 +135,13 @@ impl MenuItem {
 const MENU_ROW: i32 = 22;
 const MENU_SEP: i32 = 7;
 
+/// The "Window" menu every resizable client offers: preset sizes (ids for [`crate::api::apply_window_size`]).
+pub const WINDOW_SIZE_IDS: [u8; 4] = [90, 91, 92, 93];
+pub fn window_size_items() -> alloc::vec::Vec<MenuItem> {
+    alloc::vec![MenuItem::new(90, "Small", "", true), MenuItem::new(91, "Medium", "", true), MenuItem::new(92, "Large", "", true),
+                MenuItem::SEP, MenuItem::new(93, "Fill Screen", "", true)]
+}
+
 /// What became of an event given to an open [`PopupMenu`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuOutcome { Open, Closed, Chosen(u8) }
@@ -227,5 +234,97 @@ impl PopupMenu {
             s.ui_text(rr.x + 10, ty, it.label, c);
             if !it.hint.is_empty() { s.ui_text(rr.right() - 10 - ui_text_w(it.hint), ty, it.hint, if it.enabled { pal::MUTED } else { 0xA8A8A8 }); }
         }
+    }
+}
+
+// ---------------------------------------------------------------- menu bar
+
+/// A row of menu titles (File, Edit...) across the top of a window. Clicking a title drops its menu (a [`PopupMenu`]); while
+/// one is open the pointer moving over another title switches to it, Left/Right switch with the keyboard. The application owns
+/// the item lists: it passes a function that makes the items of menu `i` (so enabled flags are current when it opens) and
+/// acts on the [`MenuOutcome::Chosen`] id.
+#[derive(Clone, Debug)]
+pub struct MenuBar { titles: alloc::vec::Vec<&'static str>, open: Option<(usize, PopupMenu)>, hover: Option<usize> }
+
+/// Height of the bar.
+pub const MENUBAR_H: i32 = 24;
+
+impl MenuBar {
+    pub fn new(titles: &[&'static str]) -> MenuBar { MenuBar { titles: titles.to_vec(), open: None, hover: None } }
+    pub fn is_open(&self) -> bool { self.open.is_some() }
+    /// The open menu's rectangle (tests click its rows).
+    pub fn menu_rect(&self) -> Option<Rect> { self.open.as_ref().map(|(_, m)| m.rect()) }
+    pub fn close(&mut self) { self.open = None; }
+    /// Rectangle of title `i` in a bar occupying `bar`.
+    pub fn title_rect(&self, bar: Rect, i: usize) -> Rect {
+        let x = bar.x + 4 + self.titles[..i].iter().map(|t| ui_text_w(t) + 20).sum::<i32>();
+        Rect::new(x, bar.y, ui_text_w(self.titles[i]) + 20, bar.h)
+    }
+    fn title_at(&self, bar: Rect, px: i32, py: i32) -> Option<usize> { (0..self.titles.len()).find(|&i| self.title_rect(bar, i).contains(px, py)) }
+    fn open_menu(&mut self, i: usize, bar: Rect, bounds: (i32, i32), items_of: &dyn Fn(usize) -> alloc::vec::Vec<MenuItem>) {
+        let t = self.title_rect(bar, i);
+        self.open = Some((i, PopupMenu::open(&items_of(i), t.x, bar.bottom(), bounds.0, bounds.1)));
+    }
+    /// Open menu `i` from the keyboard (an accelerator such as Alt-F).
+    pub fn open_at(&mut self, i: usize, bar: Rect, bounds: (i32, i32), items_of: &dyn Fn(usize) -> alloc::vec::Vec<MenuItem>) {
+        if i < self.titles.len() { self.open_menu(i, bar, bounds, items_of); }
+    }
+    /// Feed one window event. `None`: not for the bar, handle it as usual; otherwise the bar consumed it.
+    pub fn event(&mut self, ev: &crate::api::Event, bar: Rect, bounds: (i32, i32), items_of: &dyn Fn(usize) -> alloc::vec::Vec<MenuItem>) -> Option<MenuOutcome> {
+        use crate::api::Event;
+        let n = self.titles.len();
+        match *ev {
+            Event::Mouse { x, y, .. } => {
+                let t = self.title_at(bar, x, y);
+                self.hover = t;
+                match (&mut self.open, t) {
+                    (Some((cur, _)), Some(j)) if *cur != j => { self.open_menu(j, bar, bounds, items_of); Some(MenuOutcome::Open) }
+                    (Some((_, m)), _) => { m.hover_at(x, y); Some(MenuOutcome::Open) }
+                    (None, _) => None,
+                }
+            }
+            Event::Button { x, y, buttons, changed } if changed & 3 != 0 && buttons & 3 != 0 => {
+                if let Some(j) = self.title_at(bar, x, y) {
+                    if matches!(&self.open, Some((cur, _)) if *cur == j) { self.open = None; return Some(MenuOutcome::Closed); }
+                    self.open_menu(j, bar, bounds, items_of);
+                    return Some(MenuOutcome::Open);
+                }
+                let (_, m) = self.open.as_ref()?;
+                let out = match m.pick(x, y) {
+                    Some(id) if buttons & 1 != 0 => MenuOutcome::Chosen(id),
+                    _ if m.contains(x, y) => return Some(MenuOutcome::Open),
+                    _ => MenuOutcome::Closed,
+                };
+                self.open = None;
+                Some(out)
+            }
+            Event::Button { .. } | Event::Wheel { .. } if self.open.is_some() => Some(MenuOutcome::Open),
+            Event::Key { scan, ch } if self.open.is_some() => {
+                let cur = self.open.as_ref().map_or(0, |(i, _)| *i);
+                match (scan, ch) {
+                    (0x17, _) => { self.open = None; Some(MenuOutcome::Closed) }
+                    (3, _) if n > 0 => { self.open_menu((cur + 1) % n, bar, bounds, items_of); Some(MenuOutcome::Open) }
+                    (4, _) if n > 0 => { self.open_menu((cur + n - 1) % n, bar, bounds, items_of); Some(MenuOutcome::Open) }
+                    _ => {
+                        let out = self.open.as_mut().and_then(|(_, m)| m.event(ev));
+                        if let Some(MenuOutcome::Chosen(_) | MenuOutcome::Closed) = out { self.open = None; }
+                        out
+                    }
+                }
+            }
+            _ => None,
+        }
+    }
+    pub fn paint(&self, s: &mut dyn Surface, bar: Rect) {
+        s.rect(bar.x, bar.y, bar.w, bar.h, pal::BG_BAR);
+        s.rect(bar.x, bar.bottom() - 1, bar.w, 1, pal::BORDER);
+        for (i, t) in self.titles.iter().enumerate() {
+            let r = self.title_rect(bar, i);
+            let open = matches!(&self.open, Some((c, _)) if *c == i);
+            if open { s.rect(r.x, r.y + 2, r.w, r.h - 3, pal::PRESSED); }
+            else if self.hover == Some(i) { s.rect(r.x, r.y + 2, r.w, r.h - 3, pal::HOVER); }
+            s.ui_text(r.x + 10, r.y + (r.h - 9) / 2 + 1, t, pal::TEXT);
+        }
+        if let Some((_, m)) = &self.open { m.paint(s); }
     }
 }

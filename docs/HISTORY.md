@@ -99,6 +99,13 @@ Verified on the VM with the extended compiler: `nrc` compiled itself again on No
 
 ![tuples and slices compiled on Nova](screenshots/v0.6.109-nrc-tuples-slices-on-nova.png)
 
+### 0.6.122: file menus, file management, window sizes (prompts 120-121)
+Files has a menu bar (File, Edit, View, Window) and manages the disk: new file and folder, rename, delete, cut/copy/paste. Code has File >
+New / Open / Save As, `edit` and `nano` a File menu of their own. Verified on the VM: New File made `todo.txt` on the disk, Window > Large
+resized the window, Del + y removed the file again.
+
+![files file menu](screenshots/v0.6.122-files-file-menu.png)
+
 ### 0.6.119: a system clipboard and context menus (prompt 119)
 The GUI service gained a text clipboard shared by all programs (`clip_set` / `clip_get` at the end of the `NovaGui` table), and
 `nova-gui::ui::PopupMenu` is the one right-click menu. Verified on the VM: Copy Path in Files, then Paste from Code's menu and from

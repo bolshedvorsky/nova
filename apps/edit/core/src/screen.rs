@@ -38,6 +38,18 @@ const NK1: [(&str, &str); 6] = [("^G", "Help"), ("^O", "Write Out"), ("^W", "Whe
 const NK2: [(&str, &str); 6] = [("^X", "Exit"), ("^R", "Read File"), ("^\\", "Replace"), ("^U", "Paste"), ("^_", "Go To Line"), ("^V", "Next Page")];
 const EDIT_BAR: [&str; 10] = ["Help", "Save", "FindNxt", "Find", "Goto", "CutLine", "Paste", "Numbers", "Undo", "Quit"];
 
+pub const FILE_MENU: [&str; 5] = [" New", " Open...", " Save", " Save As...", " Exit"];
+
+/// The File menu drawn over the top left of the text, `sel` highlighted.
+pub fn draw_menu<P: Platform, F: Fs>(ed: &mut Editor<'_, P, F>, items: &[&str], sel: usize) {
+    let w = 16.min(ed.cols);
+    put(ed.con, 0, 1, w, C_HEAD, b" File", 5);
+    for (i, it) in items.iter().enumerate() {
+        put(ed.con, 0, 2 + i, w, if i == sel { C_HEAD } else { C_ASK }, it.as_bytes(), it.len());
+    }
+    put(ed.con, 0, 2 + items.len(), w, C_ASK, b" Up/Down Enter Esc", 18);
+}
+
 /// Draw the whole editor: scrolls `top` so the cursor line is visible, then header, text, bars, and place the cursor.
 pub fn draw<P: Platform, F: Fs>(ed: &mut Editor<'_, P, F>) {
     let (cols, nano) = (ed.cols, ed.nano);
@@ -57,11 +69,11 @@ pub fn draw<P: Platform, F: Fs>(ed: &mut Editor<'_, P, F>) {
 
     // header
     if nano {
-        let c = if ed.doc.is_empty() && ed.disklen == 0 && !modified { "New Buffer" } else { ed.fname.as_str() };
+        let c = if (ed.doc.is_empty() && ed.disklen == 0 && !modified) || ed.fname.is_empty() { "New Buffer" } else { ed.fname.as_str() };
         let h = fill3(cols, "  Nova nano 1.0", c, if modified { "Modified  " } else { "" });
         put(ed.con, 0, 0, cols, C_INV, h.as_bytes(), cols);
     } else {
-        let mut h = format!(" {}", crate::files::clip(&ed.fname, 60));
+        let mut h = format!(" {}", if ed.fname.is_empty() { String::from("(untitled)") } else { crate::files::clip(&ed.fname, 60) });
         if modified { h.push_str(" [modified]"); }
         h.push_str(&format!("   Ln {}/{}  Col {}", ln + 1, total, col + 1));
         put(ed.con, 0, 0, cols, C_HEAD, h.as_bytes(), h.len());
@@ -153,7 +165,7 @@ const HELP_NANO: [&str; 12] = [
     "  ^K  cut line (repeat to collect several lines)             ^U  paste the cut lines",
     "  ^C  show cursor position    ^_  go to line (Ctrl-/ on some keyboards)",
     "  ^Z  undo                    F12 redo                       ^A / ^E  start / end of line",
-    "  ^Y / ^V  page up / down     ^D  delete char                ^B ^F ^P ^N  move like the arrows",
+    "  ^Y / ^V  page up / down     ^D  delete char                ^B ^F ^P ^N  move like the arrows   F4  file menu",
     "  Enter keeps indentation; Tab inserts 4 spaces. F1 = help, F2 = exit, F3 = write out, F5 = read file,",
     "  F6 = where is, F7 / F8 = page up / down, F9 = cut, F10 = paste, F11 = cursor position.", "",
     "  Press any key to return." ];
@@ -164,7 +176,7 @@ const HELP_EDIT: [&str; 12] = [
     "  Ctrl-G / F5   go to line          Ctrl-L / F8          toggle line numbers",
     "  Ctrl-K / F6   cut line            Ctrl-U / F7          paste the cut line(s)",
     "  Ctrl-Z / F9   undo                F12                  redo",
-    "  Ctrl-A / Ctrl-E   start / end of line",
+    "  Ctrl-A / Ctrl-E   start / end of line     Ctrl-O   File menu: New, Open, Save, Save As, Exit",
     "  arrows, Home, End, PgUp, PgDn, Delete, Backspace",
     "  Enter keeps the indentation of the line; Tab inserts 4 spaces.", "",
     "  Press any key to return." ];
