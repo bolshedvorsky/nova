@@ -122,7 +122,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 ### Tooling and process
 | Idea | Status |
 |---|---|
-| Run the whole suite in CI (host tests + build) | maybe |
+| Run the whole suite in CI (host tests + build) | dropped (prompt 131: GitHub Actions removed; `make test` is run by hand) |
 | Automated VM smoke test script (boot, run the checklist, compare screenshots) | later |
 | Screenshot-based GUI regression (already for host snapshots) on the VM | maybe |
 

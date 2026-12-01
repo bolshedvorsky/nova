@@ -1,7 +1,5 @@
 # Nova
 
-[![build](https://github.com/bolshedvorsky/nova/actions/workflows/build.yml/badge.svg)](https://github.com/bolshedvorsky/nova/actions/workflows/build.yml) [![test](https://github.com/bolshedvorsky/nova/actions/workflows/test.yml/badge.svg)](https://github.com/bolshedvorsky/nova/actions/workflows/test.yml)
-
 A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a DOS-flavoured
 shell, an indigo Windows 2000 style desktop, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
 Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
@@ -11,7 +9,7 @@ Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rus
 ## Quick start
     brew install lld          # one-time (needs llvm too; Rust: rustup + target aarch64-unknown-uefi)
     make run                  # build and boot the VM "Nova" (macOS, VirtualBox 7, Apple Silicon)
-    make test                 # host-side tests (also run on every push by GitHub Actions)
+    make test                 # host-side tests
 
 Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A prebuilt snapshot is on the
 [releases page](https://github.com/bolshedvorsky/nova/releases) (`v1` = the last all-C state).
