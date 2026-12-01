@@ -11,6 +11,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
 
+pub mod field;
 pub mod font;
 mod font_table;
 pub mod keys;
@@ -20,6 +21,7 @@ pub mod testing;
 #[cfg(target_os = "uefi")]
 pub mod uefi;
 
+pub use field::{FieldEvent, TextField};
 pub use keys::{Key, RawKey};
 pub use platform::Platform;
 

@@ -6,7 +6,7 @@ use crate::app::Client;
 use crate::logmodel::{level_name, LogModel, LEVELS};
 use alloc::format;
 use nova_gui::ui::{self, pal, BtnState};
-use nova_gui::{ic, wf, Event, Gui, LogSource, Surface, WinEvent};
+use nova_gui::{ic, wf, Event, Gui, Key, LogSource, ScrollBar, Surface, WinEvent};
 
 pub const CW: i32 = 560;
 pub const CH: i32 = 300;
@@ -33,6 +33,7 @@ pub struct LogWin<L: LogSource> {
     win: i32,
     pub follow: bool,
     pub top: i32,
+    sb: ScrollBar,
     w: i32,
     h: i32,
     dirty: bool,
@@ -52,7 +53,7 @@ impl<L: LogSource> LogWin<L> {
     }
     pub fn new(win: i32, mut src: L) -> LogWin<L> {
         let model = LogModel::new(&mut src);
-        LogWin { src, model, win, follow: true, top: 0, w: CW, h: CH, dirty: true, quit: false }
+        LogWin { src, model, win, follow: true, top: 0, sb: ScrollBar::new(), w: CW, h: CH, dirty: true, quit: false }
     }
 
     fn rows_visible(&self) -> i32 { ((self.h - BAR_H - STAT_H - 4) / ROW_H).max(1) }
@@ -87,7 +88,7 @@ impl<L: LogSource> LogWin<L> {
         Self::button(s, B_FAC, &format!("Facility: {}", if self.model.fac < 0 { "all" } else { self.model.fac_name(self.model.fac) }));
         Self::button(s, B_FOLLOW, if self.follow { "[x] Follow" } else { "[ ] Follow" });
         Self::button(s, B_CLEAR, "Clear");
-        let (ly, lh, lw) = (BAR_H, h - BAR_H - STAT_H, w - SB_W - 4);
+        let (ly, lw) = (BAR_H, w - SB_W - 4);
         let r = self.rows_visible();
         for i in 0..r {
             let idx = self.top + i;
@@ -99,9 +100,7 @@ impl<L: LogSource> LogWin<L> {
             s.text_clip(5, y, lw - 6, &t, level_fg(e.level));
         }
         // scroll bar: track, thumb
-        let (tx, tl) = (w - SB_W - 2, lh);
-        let track = ui::Rect::new(tx, ly, SB_W, tl);
-        ui::vscroll(s, track, self.nvis().max(0) as usize, r as usize, self.top.max(0) as usize, false);
+        self.sb.paint(s, self.track(), self.nvis().max(0) as usize, r as usize, self.top.max(0) as usize, false);
         let t = format!("{} of {} entries{}{}", self.nvis(), self.model.entries.len(), if self.model.lost != 0 { "  (some lost)" } else { "" },
                         if self.follow { "  - following" } else { "" });
         s.rect(0, h - STAT_H, w, STAT_H, pal::ACCENT);
@@ -112,21 +111,23 @@ impl<L: LogSource> LogWin<L> {
     fn scroll_by(&mut self, d: i32) { self.follow = false; self.top += d; self.clamp_top(); self.dirty = true; }
     fn clear(&mut self) { self.model.clear(&mut self.src); self.top = 0; self.dirty = true; }
 
-    pub fn on_key(&mut self, sc: u16, c: u16) {
+    /// The scroll bar's track.
+    fn track(&self) -> ui::Rect { ui::Rect::new(self.w - SB_W - 2, BAR_H, SB_W, self.h - BAR_H - STAT_H) }
+
+    pub fn on_key(&mut self, k: Key) {
         let r = self.rows_visible();
-        let ch = c as u8;
-        match (sc, ch) {
-            (1, _) => self.scroll_by(-1),
-            (2, _) => self.scroll_by(1),
-            (9, _) => self.scroll_by(-(r - 1)),
-            (10, _) => self.scroll_by(r - 1),
-            (5, _) => { self.follow = false; self.top = 0; self.dirty = true; }
-            (6, _) => { self.follow = true; self.dirty = true; }
-            (_, b' ') if c < 128 => { self.follow = !self.follow; self.dirty = true; }
-            (_, b'1'..=b'6') if c < 128 => { self.model.maxlvl = (ch - b'1') as i32; self.filters_changed(); }
-            (_, b'f') if c < 128 => { let n = self.model.nfac(); self.model.fac = if self.model.fac + 1 >= n { -1 } else { self.model.fac + 1 }; self.filters_changed(); }
-            (_, b'F') if c < 128 => { let n = self.model.nfac(); self.model.fac = if self.model.fac < 0 { n - 1 } else { self.model.fac - 1 }; self.filters_changed(); }
-            (_, b'c') | (_, b'C') if c < 128 => self.clear(),
+        match k {
+            Key::Up => self.scroll_by(-1),
+            Key::Down => self.scroll_by(1),
+            Key::PgUp => self.scroll_by(-(r - 1)),
+            Key::PgDn => self.scroll_by(r - 1),
+            Key::Home => { self.follow = false; self.top = 0; self.dirty = true; }
+            Key::End => { self.follow = true; self.dirty = true; }
+            Key::Char(' ') => { self.follow = !self.follow; self.dirty = true; }
+            Key::Char(c @ '1'..='6') => { self.model.maxlvl = c as i32 - '1' as i32; self.filters_changed(); }
+            Key::Char('f') => { let n = self.model.nfac(); self.model.fac = if self.model.fac + 1 >= n { -1 } else { self.model.fac + 1 }; self.filters_changed(); }
+            Key::Char('F') => { let n = self.model.nfac(); self.model.fac = if self.model.fac < 0 { n - 1 } else { self.model.fac - 1 }; self.filters_changed(); }
+            Key::Char('c' | 'C') => self.clear(),
             _ => {}
         }
     }
@@ -143,13 +144,8 @@ impl<L: LogSource> LogWin<L> {
         }
         else if inside(B_FOLLOW, x, y) { self.follow = !self.follow; self.dirty = true; }
         else if inside(B_CLEAR, x, y) { self.clear(); }
-        else if x >= self.w - SB_W - 2 && y >= BAR_H && y < self.h - STAT_H {            // the scroll bar: page towards the click
-            let r = self.rows_visible();
-            let lh = self.h - BAR_H - STAT_H;
-            let th = if self.nvis() > r { lh * r / self.nvis() } else { lh }.max(8);
-            let max = if self.nvis() > r { self.nvis() - r } else { 0 };
-            let ty = BAR_H + if max != 0 { (lh - th) * self.top / max } else { 0 };
-            if y < ty { self.scroll_by(-(r - 1)); } else if y >= ty + th { self.scroll_by(r - 1); }
+        else if let Some(t) = self.sb.press(self.track(), self.nvis().max(0) as usize, r_visible(self), self.top.max(0) as usize, x, y) {
+            if t as i32 != self.top { self.follow = false; self.top = t as i32; self.clamp_top(); self.dirty = true; }
         }
     }
 }
@@ -157,8 +153,12 @@ impl<L: LogSource> LogWin<L> {
 impl<L: LogSource> Client for LogWin<L> {
     fn event(&mut self, _gui: &mut dyn Gui, e: &WinEvent) {
         match e.ev {
-            Event::Close | Event::Key { scan: 0x17, .. } => self.quit = true,
-            Event::Key { scan, ch } => self.on_key(scan, ch),
+            Event::Close => self.quit = true,
+            Event::Key { .. } => match e.ev.key() { Some(Key::Esc) => self.quit = true, Some(k) => self.on_key(k), None => {} },
+            Event::Mouse { y, .. } if self.sb.dragging() => {
+                if let Some(t) = self.sb.drag(self.track(), self.nvis().max(0) as usize, self.rows_visible() as usize, y) { if t as i32 != self.top { self.follow = false; self.top = t as i32; self.clamp_top(); self.dirty = true; } }
+            }
+            Event::Button { buttons: 0, changed: 1, .. } => self.sb.release(),
             Event::Button { x, y, buttons, changed } if buttons & changed & 1 != 0 => self.on_click(x, y, false),
             Event::Button { x, y, buttons, changed } if buttons & changed & 2 != 0 => self.on_click(x, y, true),
             Event::Wheel { delta, .. } => self.scroll_by(delta * 3),
@@ -178,3 +178,5 @@ impl<L: LogSource> Client for LogWin<L> {
     fn timeout(&self) -> i32 { 200 }
     fn win(&self) -> i32 { self.win }
 }
+
+fn r_visible<L: LogSource>(w: &LogWin<L>) -> usize { w.rows_visible().max(1) as usize }

@@ -199,8 +199,8 @@ fn new_file_and_new_folder_are_created_on_the_disk() {
     assert_eq!(h.app.status(), "Created notes.txt");
     h.key('\u{e}'); h.text("notes.txt\r");
     assert!(h.app.status().contains("already exists"), "{}", h.app.status());
-    h.key('\u{e}'); h.text("a/b\r");
-    assert!(h.app.status().contains("not a valid name"), "{}", h.app.status());
+    h.key('\u{e}'); h.text("a/b\r");                   // a name box does not let a separator be typed
+    assert!(root.join("ab").is_file(), "the slash was dropped while typing");
     let (x, y) = row(0);
     ctx(&mut h, x, y, 4, 9);                           // context menu > New Folder (9 rows and 4 separators before it)
     h.text("proj\r");

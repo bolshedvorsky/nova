@@ -227,16 +227,15 @@ impl<'a, P: Platform, F: Fs, S: Spawn> Nc<'a, P, F, S> {
     /// Prompt on the status line; `buf` is the prefilled text. false = cancelled (Esc).
     fn prompt(&mut self, label: &str, buf: &mut String, max: usize) -> bool {
         let rows = self.rows;
+        let mut f = nova_tui::TextField::with_text(max - 1, buf).allow(|c| c > ' ' && c <= '~' && !"/\\:*?\"<>|".contains(c));
         loop {
-            let t = format!("{}{}_", clip(label, 59), buf);
+            let t = format!("{}{}_", clip(label, 59), f.text());
             let w = self.cols - 1;
             self.line(0, rows - 2, w, A_PROMPT, &t);
-            match self.con.read_key() {
-                Key::Esc => return false,
-                Key::Enter => { if !buf.is_empty() { return true; } }
-                Key::Backspace => { buf.pop(); }
-                Key::Char(c) if c > ' ' && (c as u32) < 127 && buf.len() < max - 1 && !"/\\:*?\"<>|".contains(c) => buf.push(c),
-                _ => {}
+            match f.key(&self.con.read_key()) {
+                nova_tui::FieldEvent::Cancel => return false,
+                nova_tui::FieldEvent::Accept => { if !f.is_empty() { *buf = String::from(f.text()); return true; } }
+                nova_tui::FieldEvent::Pending => {}
             }
         }
     }

@@ -14,6 +14,78 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## 0.6.125: the GUI as a layer, a dead code audit (prompts 122-125)
+The apps no longer carry their own widget logic: `nova-gui::widgets` is the layer that exposes the key concepts, and Code, Files, Terminal,
+Log Console and Minesweeper call it (`TextField` for typed text, `Prompt` and `Confirm` for the inline name box and question, `ScrollBar`,
+`MenuSystem` for the menu bar plus right-click popup, `ClickTracker` for double clicks, `Event::key()` instead of scan codes); `edit` and `nc`
+share `TextField` too. Typing a name no longer accepts a `/`. A dead code audit removed 10 unreferenced public functions (the build has no
+warnings); the C that is left is `libs/libc` and the Doom glue (see `docs/IDEAS.md`). This file is now sorted newest first.
+
+![Files: Ctrl-N opens the shared Prompt, the scroll bar is the shared one](screenshots/v0.6.125-files-prompt-shared-widgets.png)
+
+## 0.6.122: file menus, file management, window sizes (prompts 120-121)
+Files has a menu bar (File, Edit, View, Window) and manages the disk: new file and folder, rename, delete, cut/copy/paste. Code has File >
+New / Open / Save As, `edit` and `nano` a File menu of their own. Verified on the VM: New File made `todo.txt` on the disk, Window > Large
+resized the window, Del + y removed the file again.
+
+![files file menu](screenshots/v0.6.122-files-file-menu.png)
+
+## 0.6.119: a system clipboard and context menus (prompt 119)
+The GUI service gained a text clipboard shared by all programs (`clip_set` / `clip_get` at the end of the `NovaGui` table), and
+`nova-gui::ui::PopupMenu` is the one right-click menu. Verified on the VM: Copy Path in Files, then Paste from Code's menu and from
+the Terminal's menu inserts `/hello.rs`.
+
+| | |
+|---|---|
+| ![files menu](screenshots/v0.6.119-files-context-menu.png) **Files: right click selects the row; Open, Copy Path, Copy Name, Refresh** | ![code menu](screenshots/v0.6.119-code-context-menu.png) **Code: Cut, Copy, Paste, Select All/Line, Undo, Toggle Comment** |
+| ![terminal menu](screenshots/v0.6.119-terminal-context-menu.png) **Terminal: Paste, Copy All, Clear** | |
+
+## 0.6.118: the Code editor, Minesweeper as a window, one light application look, mouse wheel (prompts 112-118)
+`code` is a desktop client (toolbar with Run/Build, tab, syntax colours, output panel, selection and clipboard); Run saves, builds
+with `nrc` and runs the program on Nova. Minesweeper is a window on the same widget toolkit (`nova-gui::ui`), and Files, Calculator,
+Clock, Terminal, Log Console and Activity Monitor share its light look inside the Windows 2000 frames (a dark first version was
+made lighter on request, prompt 118). The USB tablet's wheel scrolls Files, Terminal, the Log Console and Code. The disk no longer
+carries any C sample files: the seeded programs are Rust, built with `nrc`. Captured on the VM with `scripts/mouse.sh` and `scripts/capture.sh`.
+
+| | |
+|---|---|
+| ![code editor](screenshots/v0.6.120-code-editor-gui-run-select.png) **Code: Run built and ran `/demo.rs`; a dragged selection; the output panel with the exit status** | ![nova menu](screenshots/v0.6.118-nova-menu-code-editor.png) **The Nova menu now lists Code Editor** |
+| ![minesweeper](screenshots/v0.6.120-minesweeper-gui-lost.png) **Minesweeper (Expert) after hitting a mine: mines shown, the exploded one red, the dead face** | ![files, calculator, clock](screenshots/v0.6.120-light-files-calc-clock.png) **Files, Calculator and Clock** |
+| ![activity monitor](screenshots/v0.6.120-light-activity-monitor.png) **Activity Monitor** | ![log console](screenshots/v0.6.120-light-log-console.png) **Log Console** |
+
+## nrc grows: enums with data, tuples, slices (prompts 105-107)
+Verified on the VM with the extended compiler: `nrc` compiled itself again on Nova (`fc` shows `/nrc2.efi` identical to
+`/apps/nrc.efi`) and compiled the `variants` and `tuples_slices` tests, which print the same numbers as in the emulator.
+
+![tuples and slices compiled on Nova](screenshots/v0.6.109-nrc-tuples-slices-on-nova.png)
+
+## nrc: a Rust compiler that compiles itself on Nova (prompt 103)
+Verified on the VM: `nrc /nrc/demo/hello.rs -o /hello.efi`, then `nrc /nrc/src/main.rs -o /nrc2.efi`; after a reset `fc` reports no
+differences against `/apps/nrc.efi` (the self-hosting fixed point) and the compiled `hello` runs (`[exit 0x7]`).
+
+![nrc on Nova](screenshots/v0.6.105-nrc-on-nova.png)
+
+## 0.6: the indigo Windows 2000 desktop (prompts 93-102)
+A taskbar with the Nova menu instead of Program Manager, a Files icon on the desktop, the Files file manager, the hinted UI
+font, indigo as the primary colour. Captured with `scripts/mouse.sh` and `scripts/capture.sh` on the VM.
+
+| | |
+|---|---|
+| ![desktop](screenshots/v0.6.104-tour-1-desktop.png) **The bare desktop: taskbar, Nova button, Files icon** | ![files](screenshots/v0.6.104-tour-2-files.png) **Files opened from the desktop icon** |
+| ![folder](screenshots/v0.6.104-tour-3-folder.png) **Browsing `/apps`** | ![windows](screenshots/v0.6.104-tour-4-windows.png) **Files, Calculator, Clock and Terminal, each with a taskbar button** |
+| ![nova menu](screenshots/v0.6.104-tour-5-nova-menu.png) **The Nova menu** | |
+
+## Windows 2000 theme and top taskbar (prompts 93-95)
+
+| | |
+|---|---|
+| ![nova menu](screenshots/v0.5.94-win2k-nova-menu.png) **Nova menu on the top taskbar** | ![calculator](screenshots/v0.5.94-win2k-calc-from-menu.png) **Calculator launched from it, with its taskbar button** |
+
+## Kernel threads (prompt 80)
+Cooperative kernel threads, semaphore, lock and condition variable (`kernel/src/thread.rs`, host tests only so far); the VM still boots to the desktop.
+
+![desktop after kernel threads](screenshots/v0.5.82-boot-prompt.png)
+
 ## v0.5.76 - all Rust
 
 ![all-rust desktop](screenshots/v0.5.76-18-all-rust-desktop.png) **The final build: Rust kernel, Rust programs; only Doom and Quine stay C**
@@ -65,66 +137,3 @@ as clients; Nova Realms runs; shell finds programs through `PATH`. Known gap: th
 | ![libc](screenshots/v0.5.50-07-libc-selftest.png) **C library self-test, 212/212** | ![realms menu](screenshots/v0.5.50-08-realms-menu.png) **Nova Realms menu** |
 | ![realms](screenshots/v0.5.50-09-realms-game.png) **Nova Realms in game** | ![desktop](screenshots/v0.5.50-10-desktop.png) **Desktop (Program Manager client)** |
 | ![clock](screenshots/v0.5.50-11-desktop-clock.png) **Clock client window** | ![calc](screenshots/v0.5.50-12-desktop-calculator.png) **Calculator client, 7*6 = 42** |
-
-### Kernel threads (prompt 80)
-Cooperative kernel threads, semaphore, lock and condition variable (`kernel/src/thread.rs`, host tests only so far); the VM still boots to the desktop.
-
-![desktop after kernel threads](screenshots/v0.5.82-boot-prompt.png)
-
-### Windows 2000 theme and top taskbar (prompts 93-95)
-
-| | |
-|---|---|
-| ![nova menu](screenshots/v0.5.94-win2k-nova-menu.png) **Nova menu on the top taskbar** | ![calculator](screenshots/v0.5.94-win2k-calc-from-menu.png) **Calculator launched from it, with its taskbar button** |
-
-### 0.6: the indigo Windows 2000 desktop (prompts 93-102)
-A taskbar with the Nova menu instead of Program Manager, a Files icon on the desktop, the Files file manager, the hinted UI
-font, indigo as the primary colour. Captured with `scripts/mouse.sh` and `scripts/capture.sh` on the VM.
-
-| | |
-|---|---|
-| ![desktop](screenshots/v0.6.104-tour-1-desktop.png) **The bare desktop: taskbar, Nova button, Files icon** | ![files](screenshots/v0.6.104-tour-2-files.png) **Files opened from the desktop icon** |
-| ![folder](screenshots/v0.6.104-tour-3-folder.png) **Browsing `/apps`** | ![windows](screenshots/v0.6.104-tour-4-windows.png) **Files, Calculator, Clock and Terminal, each with a taskbar button** |
-| ![nova menu](screenshots/v0.6.104-tour-5-nova-menu.png) **The Nova menu** | |
-
-### nrc: a Rust compiler that compiles itself on Nova (prompt 103)
-Verified on the VM: `nrc /nrc/demo/hello.rs -o /hello.efi`, then `nrc /nrc/src/main.rs -o /nrc2.efi`; after a reset `fc` reports no
-differences against `/apps/nrc.efi` (the self-hosting fixed point) and the compiled `hello` runs (`[exit 0x7]`).
-
-![nrc on Nova](screenshots/v0.6.105-nrc-on-nova.png)
-
-### nrc grows: enums with data, tuples, slices (prompts 105-107)
-Verified on the VM with the extended compiler: `nrc` compiled itself again on Nova (`fc` shows `/nrc2.efi` identical to
-`/apps/nrc.efi`) and compiled the `variants` and `tuples_slices` tests, which print the same numbers as in the emulator.
-
-![tuples and slices compiled on Nova](screenshots/v0.6.109-nrc-tuples-slices-on-nova.png)
-
-### 0.6.122: file menus, file management, window sizes (prompts 120-121)
-Files has a menu bar (File, Edit, View, Window) and manages the disk: new file and folder, rename, delete, cut/copy/paste. Code has File >
-New / Open / Save As, `edit` and `nano` a File menu of their own. Verified on the VM: New File made `todo.txt` on the disk, Window > Large
-resized the window, Del + y removed the file again.
-
-![files file menu](screenshots/v0.6.122-files-file-menu.png)
-
-### 0.6.119: a system clipboard and context menus (prompt 119)
-The GUI service gained a text clipboard shared by all programs (`clip_set` / `clip_get` at the end of the `NovaGui` table), and
-`nova-gui::ui::PopupMenu` is the one right-click menu. Verified on the VM: Copy Path in Files, then Paste from Code's menu and from
-the Terminal's menu inserts `/hello.rs`.
-
-| | |
-|---|---|
-| ![files menu](screenshots/v0.6.119-files-context-menu.png) **Files: right click selects the row; Open, Copy Path, Copy Name, Refresh** | ![code menu](screenshots/v0.6.119-code-context-menu.png) **Code: Cut, Copy, Paste, Select All/Line, Undo, Toggle Comment** |
-| ![terminal menu](screenshots/v0.6.119-terminal-context-menu.png) **Terminal: Paste, Copy All, Clear** | |
-
-### 0.6.118: the Code editor, Minesweeper as a window, one light application look, mouse wheel (prompts 112-118)
-`code` is a desktop client (toolbar with Run/Build, tab, syntax colours, output panel, selection and clipboard); Run saves, builds
-with `nrc` and runs the program on Nova. Minesweeper is a window on the same widget toolkit (`nova-gui::ui`), and Files, Calculator,
-Clock, Terminal, Log Console and Activity Monitor share its light look inside the Windows 2000 frames (a dark first version was
-made lighter on request, prompt 118). The USB tablet's wheel scrolls Files, Terminal, the Log Console and Code. The disk no longer
-carries any C sample files: the seeded programs are Rust, built with `nrc`. Captured on the VM with `scripts/mouse.sh` and `scripts/capture.sh`.
-
-| | |
-|---|---|
-| ![code editor](screenshots/v0.6.120-code-editor-gui-run-select.png) **Code: Run built and ran `/demo.rs`; a dragged selection; the output panel with the exit status** | ![nova menu](screenshots/v0.6.118-nova-menu-code-editor.png) **The Nova menu now lists Code Editor** |
-| ![minesweeper](screenshots/v0.6.120-minesweeper-gui-lost.png) **Minesweeper (Expert) after hitting a mine: mines shown, the exploded one red, the dead face** | ![files, calculator, clock](screenshots/v0.6.120-light-files-calc-clock.png) **Files, Calculator and Clock** |
-| ![activity monitor](screenshots/v0.6.120-light-activity-monitor.png) **Activity Monitor** | ![log console](screenshots/v0.6.120-light-log-console.png) **Log Console** |

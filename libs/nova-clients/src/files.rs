@@ -11,7 +11,7 @@ use nova_fs::{path, Fs, FsError};
 use nova_gui::surface::ui_text_w;
 use nova_gui::api::launch_program;
 use nova_gui::ui::{self, pal, BtnState, Rect};
-use nova_gui::{ic, wf, Event, Gui, Surface, WinEvent};
+use nova_gui::{ic, wf, ClickTracker, Confirm, ConfirmOutcome, Event, Gui, Key, MenuSystem, Prompt, PromptOutcome, ScrollBar, Surface, WinEvent};
 
 pub const ROW_H: i32 = 16;
 const MB: i32 = ui::MENUBAR_H;
@@ -22,7 +22,6 @@ const STATUS_H: i32 = 20;
 const SB_W: i32 = 16;
 const SIZE_W: i32 = 84;
 const KIND_W: i32 = 104;
-const DOUBLE_MS: u32 = 400;
 const MAX_ENTRIES: usize = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -62,20 +61,19 @@ pub struct Files<F: Fs> {
     status: String,
     dirty: bool,
     quit: bool,
-    last_click: (i32, u32),
+    clicks: ClickTracker,
+    sb: ScrollBar,
     up_down: bool,
-    /// the right-click menu while it is open
-    menu: Option<ui::PopupMenu>,
-    /// the File / Edit / View menu bar
-    bar: ui::MenuBar,
-    /// a name being typed (New File, New Folder, Rename) or a question being asked (Delete)
-    ask: Ask,
+    /// the File / Edit / View / Window bar and the right-click popup
+    menus: MenuSystem,
+    /// a name being typed (New File, New Folder, Rename)
+    prompt: Option<(Prompt, NameKind)>,
+    /// the Delete question and the name it is about
+    confirm: Option<(Confirm, String)>,
     /// copied or cut file: (full path, is a folder, cut = move on paste)
     file_clip: Option<(String, bool, bool)>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Ask { None, Name { label: &'static str, buf: String, kind: NameKind }, Delete(String) }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NameKind { NewFile, NewFolder, Rename }
 
@@ -110,17 +108,17 @@ impl<F: Fs> Files<F> {
     /// A file manager without a window (tests), listing `dir`.
     pub fn new(win: i32, fs: F, dir: String) -> Files<F> {
         let mut f = Files { fs, win, dir, entries: Vec::new(), sel: -1, top: 0, sort: Sort::Name, w: 560, h: 340, status: String::new(),
-                            dirty: true, quit: false, last_click: (-1, 0), up_down: false, menu: None,
-                            bar: ui::MenuBar::new(&["File", "Edit", "View", "Window"]), ask: Ask::None, file_clip: None };
+                            dirty: true, quit: false, clicks: ClickTracker::new(), sb: ScrollBar::new(), up_down: false,
+                            menus: MenuSystem::with_bar(&["File", "Edit", "View", "Window"]), prompt: None, confirm: None, file_clip: None };
         f.load(None);
         f
     }
 
     pub fn dir(&self) -> &str { &self.dir }
     /// The right-click menu's rectangle while it is open.
-    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
+    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menus.popup_rect() }
     /// The menu bar's open drop-down.
-    pub fn bar_menu_rect(&self) -> Option<ui::Rect> { self.bar.menu_rect() }
+    pub fn bar_menu_rect(&self) -> Option<ui::Rect> { self.menus.bar_menu_rect() }
     pub fn entries(&self) -> &[Entry] { &self.entries }
     pub fn selected(&self) -> Option<&Entry> { if self.sel >= 0 { self.entries.get(self.sel as usize) } else { None } }
     pub fn sort(&self) -> Sort { self.sort }
@@ -272,17 +270,7 @@ impl<F: Fs> Files<F> {
             if !e.is_dir { let t = format_size(e.size); s.ui_text(kx - 8 - ui_text_w(&t), y + 4, &t, if on { pal::WHITE } else { pal::MUTED }); }
             s.ui_text_clip(kx + 6, y + 4, lw - kx - 10, &e.kind(), if on { pal::WHITE } else { pal::MUTED });
         }
-        // scroll bar: flat, with the two arrow ends the mouse code still uses
-        let sbx = lw;
-        s.rect(sbx, ly, SB_W, lh, pal::BG_ALT);
-        for k in 0..3 { s.hline(sbx + 5 + k, ly + 8 - k, 6 - 2 * k, pal::MUTED); s.hline(sbx + 5 + k, ly + lh - 9 + k, 6 - 2 * k, pal::MUTED); }
-        let (ty, th) = (ly + SB_W, lh - 2 * SB_W);
-        if self.max_top() > 0 && th > 8 {
-            let n = self.entries.len() as i32;
-            let thumb = (th * rows / n).clamp(10, th);
-            let pos = ty + (th - thumb) * self.top / self.max_top();
-            s.rrect(sbx + 2, pos, SB_W - 4, thumb, 2, pal::SB_THUMB, 15);
-        }
+        self.sb.paint(s, Rect::new(lw, ly, SB_W, lh), self.entries.len(), rows as usize, self.top.max(0) as usize, false);
         // status bar
         let left = if !self.status.is_empty() { self.status.clone() } else {
             match self.selected() {
@@ -291,23 +279,9 @@ impl<F: Fs> Files<F> {
             }
         };
         ui::status_bar(s, Rect::new(0, h - STATUS_H, w, STATUS_H), &left, "", false);
-        match &self.ask {
-            Ask::None => {}
-            Ask::Name { label, buf, .. } => ui::input_box(s, self.ask_rect(), label, buf),
-            Ask::Delete(name) => {
-                let r = self.ask_rect();
-                s.rect(r.x, r.y, r.w, r.h, pal::BG_ALT);
-                s.frame_box(r.x, r.y, r.w, r.h, pal::ACCENT);
-                s.ui_text_clip(r.x + 10, r.y + 10, r.w - 170, &format!("Delete \"{}\"?", name), pal::TEXT);
-                let (d, c) = self.ask_buttons();
-                for (b, l) in [(d, "Delete"), (c, "Cancel")] {
-                    ui::flat_button(s, b, "", false, BtnState::default());
-                    s.ui_text(b.x + (b.w - ui_text_w(l)) / 2, b.y + 7, l, pal::TEXT);
-                }
-            }
-        }
-        if let Some(m) = &self.menu { m.paint(s); }
-        self.bar.paint(s, Rect::new(0, 0, w, MB));
+        if let Some((p, _)) = &self.prompt { p.paint(s, self.ask_rect()); }
+        if let Some((c, _)) = &self.confirm { c.paint(s, self.ask_rect()); }
+        self.menus.paint(s, Rect::new(0, 0, w, MB));
     }
 
     // ---- input
@@ -316,66 +290,35 @@ impl<F: Fs> Files<F> {
         self.sel = to.clamp(0, self.entries.len() as i32 - 1);
         self.ensure_visible(); self.dirty = true;
     }
-    /// Keys while a name is being typed or Delete is being confirmed. True when the key was used.
-    fn ask_key(&mut self, scan: u16, ch: u16) -> bool {
-        match &mut self.ask {
-            Ask::None => return false,
-            Ask::Name { buf, .. } => match (scan, ch) {
-                (0x17, _) => self.answer_ask(false),
-                (_, 13 | 10) => self.answer_ask(true),
-                (_, 8) => { buf.pop(); }
-                (0, c) if (32..127).contains(&c) && buf.len() < 200 => buf.push(c as u8 as char),
-                _ => {}
-            },
-            Ask::Delete(_) => match (scan, ch) {
-                (0x17, _) => self.answer_ask(false),
-                (_, 13 | 10) => self.answer_ask(true),
-                (0, c) if c == 'y' as u16 || c == 'Y' as u16 => self.answer_ask(true),
-                (0, c) if c == 'n' as u16 || c == 'N' as u16 => self.answer_ask(false),
-                _ => {}
-            },
-        }
-        self.dirty = true;
-        true
-    }
-    fn key(&mut self, gui: &mut dyn Gui, scan: u16, ch: u16) {
-        if self.ask_key(scan, ch) { return; }
-        match scan {
-            8 => self.start_delete(),                      // Del
-            12 => self.start_name(NameKind::Rename),       // F2
-            1 => self.move_sel(self.sel - 1),
-            2 => self.move_sel(self.sel + 1),
-            5 => self.move_sel(0),
-            6 => self.move_sel(i32::MAX / 2),
-            9 => self.move_sel(self.sel - self.rows()),
-            10 => self.move_sel(self.sel + self.rows()),
-            15 => self.refresh(),                          // F5
-            _ => match ch {
-                13 | 10 => self.activate(gui),
-                14 => self.start_name(NameKind::NewFile),   // Ctrl-N
-                3 => self.copy_selected(false),             // Ctrl-C
-                24 => self.copy_selected(true),             // Ctrl-X
-                22 => self.paste_files(),                   // Ctrl-V
-                8 => { self.up(); gui.set_title(self.win, &self.title()); }
-                c if c > 32 && c < 127 => {                // type a letter: jump to the next entry that starts with it
-                    let c = (c as u8 as char).to_ascii_lowercase();
-                    let n = self.entries.len() as i32;
-                    for k in 1..=n {
-                        let i = (self.sel + k).rem_euclid(n.max(1));
-                        if self.entries.get(i as usize).is_some_and(|e| e.name.to_ascii_lowercase().starts_with(c)) { self.move_sel(i); break; }
-                    }
+    fn key(&mut self, gui: &mut dyn Gui, k: Key) {
+        match k {
+            Key::Delete => self.start_delete(),
+            Key::F(2) => self.start_name(NameKind::Rename),
+            Key::F(5) => self.refresh(),
+            Key::Up => self.move_sel(self.sel - 1),
+            Key::Down => self.move_sel(self.sel + 1),
+            Key::Home => self.move_sel(0),
+            Key::End => self.move_sel(i32::MAX / 2),
+            Key::PgUp => self.move_sel(self.sel - self.rows()),
+            Key::PgDn => self.move_sel(self.sel + self.rows()),
+            Key::Enter => self.activate(gui),
+            Key::Ctrl('n') => self.start_name(NameKind::NewFile),
+            Key::Ctrl('c') => self.copy_selected(false),
+            Key::Ctrl('x') => self.copy_selected(true),
+            Key::Ctrl('v') => self.paste_files(),
+            Key::Backspace => { self.up(); gui.set_title(self.win, &self.title()); }
+            Key::Char(c) if c > ' ' => {                   // type a letter: jump to the next entry that starts with it
+                let c = c.to_ascii_lowercase();
+                let n = self.entries.len() as i32;
+                for k in 1..=n {
+                    let i = (self.sel + k).rem_euclid(n.max(1));
+                    if self.entries.get(i as usize).is_some_and(|e| e.name.to_ascii_lowercase().starts_with(c)) { self.move_sel(i); break; }
                 }
-                _ => {}
-            },
+            }
+            _ => {}
         }
     }
     fn press(&mut self, gui: &mut dyn Gui, x: i32, y: i32, ms: u32) {
-        if let Ask::Delete(_) = self.ask {
-            let (d, c) = self.ask_buttons();
-            if d.contains(x, y) { self.answer_ask(true); } else if c.contains(x, y) { self.answer_ask(false); }
-            return;
-        }
-        if self.ask != Ask::None { if !self.ask_rect().contains(x, y) { self.ask = Ask::None; self.dirty = true; } return; }
         let (lw, ly, lh) = (self.list_w(), self.list_y(), self.list_h());
         if y < MB { return; }
         if y < MB + TOOL_H {
@@ -384,22 +327,14 @@ impl<F: Fs> Files<F> {
             let (sx, kx) = self.col_x();
             if x < lw { self.set_sort(if x < sx { Sort::Name } else if x < kx { Sort::Size } else { Sort::Kind }); }
         } else if x >= lw && y >= ly && y < ly + lh {
-            let (ty, th) = (ly + SB_W, lh - 2 * SB_W);
-            if y < ly + SB_W { self.top = (self.top - 1).max(0); }
-            else if y >= ly + lh - SB_W { self.top = (self.top + 1).min(self.max_top()); }
-            else {
-                let n = self.entries.len().max(1) as i32;
-                let thumb = (th * self.rows() / n).clamp(10, th.max(10));
-                let pos = ty + (th - thumb).max(0) * self.top / self.max_top().max(1);
-                if y < pos { self.top = (self.top - self.rows()).max(0); } else if y >= pos + thumb { self.top = (self.top + self.rows()).min(self.max_top()); }
-            }
+            let (total, vis) = (self.entries.len(), self.rows() as usize);
+            if let Some(t) = self.sb.press(Rect::new(lw, ly, SB_W, lh), total, vis, self.top.max(0) as usize, x, y) { self.top = t as i32; }
             self.dirty = true;
         } else if x < lw && y >= ly && y < ly + lh {
             let row = self.top + (y - ly - 2) / ROW_H;
             if row >= 0 && (row as usize) < self.entries.len() {
-                let double = self.last_click.0 == row && ms.wrapping_sub(self.last_click.1) < DOUBLE_MS;
+                let double = self.clicks.click(row as i64, ms);
                 self.sel = row; self.dirty = true;
-                self.last_click = if double { (-1, 0) } else { (row, ms) };
                 if double { self.activate(gui); }
             }
         }
@@ -496,7 +431,7 @@ impl<F: Fs> Files<F> {
         }
     }
     fn start_name(&mut self, kind: NameKind) {
-        let (label, buf) = match kind {
+        let (label, init) = match kind {
             NameKind::NewFile => ("New file:", String::new()),
             NameKind::NewFolder => ("New folder:", String::new()),
             NameKind::Rename => {
@@ -504,29 +439,24 @@ impl<F: Fs> Files<F> {
                 ("Rename to:", e.name.clone())
             }
         };
-        self.ask = Ask::Name { label, buf, kind };
+        self.prompt = Some((Prompt::name(label, &init), kind));
         self.dirty = true;
     }
     fn start_delete(&mut self) {
-        if let Some(e) = self.selected() { self.ask = Ask::Delete(e.name.clone()); self.dirty = true; }
-    }
-    /// The prompt row below the toolbar (name box or the Delete question).
-    fn ask_rect(&self) -> Rect { Rect::new(8, MB + TOOL_H + HEAD_H + 4, (self.w - SB_W - 16).max(100), 28) }
-    fn ask_buttons(&self) -> (Rect, Rect) {
-        let r = self.ask_rect();
-        (Rect::new(r.right() - 66 - 84, r.y + 4, 78, r.h - 8), Rect::new(r.right() - 66, r.y + 4, 60, r.h - 8))
-    }
-    fn answer_ask(&mut self, accept: bool) {
-        match core::mem::replace(&mut self.ask, Ask::None) {
-            Ask::Name { buf, kind, .. } if accept => match kind {
-                NameKind::NewFile => self.new_file(&buf),
-                NameKind::NewFolder => self.new_folder(&buf),
-                NameKind::Rename => self.rename_selected(&buf),
-            },
-            Ask::Delete(_) if accept => self.delete_selected(),
-            _ => {}
-        }
+        let Some(e) = self.selected() else { return };
+        let name = e.name.clone();
+        let c = Confirm::new(&format!("Delete \"{}\"?", name), &[("Delete", 'y'), ("Cancel", 'n')], 0);
+        self.confirm = Some((c, name));
         self.dirty = true;
+    }
+    /// The row below the toolbar where the name box or the Delete question appears.
+    fn ask_rect(&self) -> Rect { Rect::new(8, MB + TOOL_H + HEAD_H + 4, (self.w - SB_W - 16).max(100), 28) }
+    fn name_entered(&mut self, kind: NameKind, name: &str) {
+        match kind {
+            NameKind::NewFile => self.new_file(name),
+            NameKind::NewFolder => self.new_folder(name),
+            NameKind::Rename => self.rename_selected(name),
+        }
     }
 
     // ---- menus
@@ -560,11 +490,10 @@ impl<F: Fs> Files<F> {
             M::new(M_COPY_PATH, "Copy Path", "", on), M::new(M_COPY_NAME, "Copy Name", "", on), M::SEP,
             M::new(M_NEW_FILE, "New File", "Ctrl+N", true), M::new(M_NEW_FOLDER, "New Folder", "", true),
         ];
-        self.menu = Some(ui::PopupMenu::open(&items, x, y, self.w, self.h));
+        self.menus.open_popup(&items, x, y, (self.w, self.h));
         self.dirty = true;
     }
     fn menu_action(&mut self, gui: &mut dyn Gui, id: u8) {
-        self.menu = None;
         match id {
             M_OPEN => self.activate(gui),
             M_COPY_PATH | M_COPY_NAME => if let Some(e) = self.selected().cloned() {
@@ -600,24 +529,53 @@ impl<F: Fs> Files<F> {
 
 impl<F: Fs> Client for Files<F> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
-        if let Some(out) = self.menu.as_mut().and_then(|m| m.event(&e.ev)) {
-            match out { ui::MenuOutcome::Open => {} ui::MenuOutcome::Closed => self.menu = None, ui::MenuOutcome::Chosen(id) => self.menu_action(gui, id) }
-            self.dirty = true;
-            return;
+        let area = self.ask_rect();
+        // the Delete question and the name box are modal
+        if let Some((c, name)) = self.confirm.as_mut() {
+            let _ = name;
+            if let Some(out) = c.event(&e.ev, area) {
+                match out {
+                    ConfirmOutcome::Open => {}
+                    ConfirmOutcome::Picked(0) => { self.confirm = None; self.delete_selected(); }
+                    _ => self.confirm = None,
+                }
+                self.dirty = true;
+                return;
+            }
+        }
+        if let Some((p, kind)) = self.prompt.as_mut() {
+            let kind = *kind;
+            if let Event::Button { x, y, buttons, .. } = e.ev { if buttons != 0 && !area.contains(x, y) { self.prompt = None; self.dirty = true; return; } }
+            if let Some(out) = p.event(&e.ev) {
+                match out {
+                    PromptOutcome::Editing => {}
+                    PromptOutcome::Cancelled => self.prompt = None,
+                    PromptOutcome::Accepted(t) => { self.prompt = None; self.name_entered(kind, &t); }
+                }
+                self.dirty = true;
+                return;
+            }
         }
         let items = [self.bar_items(0), self.bar_items(1), self.bar_items(2), self.bar_items(3)];
-        if let Some(out) = self.bar.event(&e.ev, Rect::new(0, 0, self.w, MB), (self.w, self.h), &|i| items[i].clone()) {
-            if self.bar.is_open() { self.menu = None; }
+        if let Some(out) = self.menus.event(&e.ev, Rect::new(0, 0, self.w, MB), (self.w, self.h), &|i| items[i].clone()) {
             if let ui::MenuOutcome::Chosen(id) = out { self.menu_action(gui, id); }
             self.dirty = true;
             return;
         }
         match e.ev {
-            Event::Button { x, y, buttons, changed } if changed & 2 != 0 && buttons & 2 != 0 && self.ask == Ask::None && y >= MB => self.open_menu(x, y),
+            Event::Button { x, y, buttons, changed } if changed & 2 != 0 && buttons & 2 != 0 && y >= MB => self.open_menu(x, y),
             Event::Close => self.quit = true,
-            Event::Key { scan, ch } => self.key(gui, scan, ch),
-            Event::Button { x, y, buttons, changed } if changed & 1 != 0 => { if buttons & 1 != 0 { self.press(gui, x, y, e.ms); } else { self.release(gui, x, y); } }
-            Event::Wheel { delta, .. } => { self.top = (self.top + delta * 3).clamp(0, self.max_top()); self.dirty = true; }
+            Event::Key { .. } => if let Some(k) = e.ev.key() { self.key(gui, k) },
+            Event::Mouse { y, .. } => {
+                if self.sb.dragging() {
+                    let (lw, ly, lh) = (self.list_w(), self.list_y(), self.list_h());
+                    if let Some(t) = self.sb.drag(Rect::new(lw, ly, SB_W, lh), self.entries.len(), self.rows() as usize, y) { self.top = t as i32; self.dirty = true; }
+                }
+            }
+            Event::Button { x, y, buttons, changed } if changed & 1 != 0 => {
+                if buttons & 1 != 0 { self.press(gui, x, y, e.ms); } else { self.sb.release(); self.release(gui, x, y); }
+            }
+            Event::Wheel { delta, .. } => { self.top = ScrollBar::wheel(self.top.max(0) as usize, delta, self.entries.len(), self.rows() as usize) as i32; self.dirty = true; }
             Event::Resize { w, h } => { self.w = w; self.h = h; self.ensure_visible(); self.dirty = true; }
             Event::Focus(_) => self.dirty = true,
             _ => {}

@@ -17,6 +17,7 @@ pub mod surface;
 pub mod theme;
 pub mod ui;
 pub mod uifont;
+pub mod widgets;
 #[cfg(feature = "std")]
 pub mod fake;
 #[cfg(target_os = "uefi")]
@@ -24,6 +25,8 @@ pub mod uefi;
 
 pub use api::{next_events, Event, Gui, Host, LogRecord, LogSource, WallClock, WinEvent};
 pub use look::{ic, Look};
+pub use nova_tui::{FieldEvent, Key, TextField};
+pub use widgets::{ClickTracker, Confirm, ConfirmOutcome, MenuSystem, Prompt, PromptOutcome, ScrollBar};
 pub use nova_sys::gui::{wf, LAUNCH_SINGLE};
 pub use surface::{Buffer, Surface, C_BLACK, C_BLUE, C_CYAN, C_DGRAY, C_DGREEN, C_DRED, C_GRAY, C_GREEN, C_NAVY, C_PURPLE, C_RED, C_TEAL, C_WHITE, C_YELLOW};
 

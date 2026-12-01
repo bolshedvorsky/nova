@@ -148,15 +148,14 @@ impl<'a, P: Platform, F: Fs> Editor<'a, P, F> {
 
     /// One-line input on the prompt row. Enter accepts, Esc / Ctrl-C cancels (false).
     fn ask(&mut self, label: &str, buf: &mut String, max: usize) -> bool {
+        let mut f = nova_tui::TextField::with_text(max - 1, buf);
         loop {
-            let t = format!("{}{}_", clip(label, 70), clip(buf, 120));
+            let t = format!("{}{}_", clip(label, 70), clip(f.text(), 120));
             screen::put(self.con, 0, self.ask_row(), self.cols, self.prompt_attr(), t.as_bytes(), t.len());
-            match self.con.read_key() {
-                Key::Esc | Key::Ctrl('c') => return false,
-                Key::Enter => return true,
-                Key::Backspace => { buf.pop(); }
-                Key::Char(c) if (' '..'\u{7f}').contains(&c) && buf.len() < max - 1 => buf.push(c),
-                _ => {}
+            match f.key(&self.con.read_key()) {
+                nova_tui::FieldEvent::Cancel => return false,
+                nova_tui::FieldEvent::Accept => { *buf = String::from(f.text()); return true; }
+                nova_tui::FieldEvent::Pending => {}
             }
         }
     }

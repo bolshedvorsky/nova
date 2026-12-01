@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use nova_fs::path;
 use nova_gui::api::{program_kind, ProgKind};
 use nova_gui::console::HOST_WINDOW;
-use nova_gui::{ic, wf, Event, Gui, Host, Surface, WinEvent, LAUNCH_SINGLE};
+use nova_gui::{ic, wf, Event, Gui, Host, Key, MenuSystem, Surface, TextField, WinEvent, LAUNCH_SINGLE};
 use nova_gui::ui::{self, pal};
 const C_BLACK: u32 = pal::BG;
 const C_GRAY: u32 = pal::TEXT;
@@ -34,15 +34,15 @@ pub struct Terminal<H: Host> {
     rows: i32,
     /// lines the view is above the bottom
     scroll: i32,
-    inp: String,
-    incur: usize,
+    /// the command line being typed
+    line: TextField,
     hist: Vec<String>,
     /// how many history entries were dropped from the front (absolute numbering like the C ring)
     hist_base: usize,
     hpos: usize,
     cwd: String,
-    /// the right-click menu while it is open
-    menu: Option<ui::PopupMenu>,
+    /// the right-click popup
+    menus: MenuSystem,
     dirty: bool,
     quit: bool,
 }
@@ -65,8 +65,8 @@ impl<H: Host> Terminal<H> {
     }
     /// A terminal without a window (tests).
     pub fn new(win: i32, host: H, cwd: String) -> Terminal<H> {
-        Terminal { host, win, lines: VecDeque::new(), cur: String::new(), cols: 76, rows: 23, scroll: 0, inp: String::new(), incur: 0,
-                   hist: Vec::new(), hist_base: 0, hpos: 0, cwd, menu: None, dirty: true, quit: false }
+        Terminal { host, win, lines: VecDeque::new(), cur: String::new(), cols: 76, rows: 23, scroll: 0, line: TextField::new(LINEMAX),
+                   hist: Vec::new(), hist_base: 0, hpos: 0, cwd, menus: MenuSystem::popup_only(), dirty: true, quit: false }
     }
 
     pub fn fit_grid(&mut self, w: i32, h: i32) {
@@ -76,14 +76,13 @@ impl<H: Host> Terminal<H> {
     pub fn grid(&self) -> (i32, i32) { (self.cols, self.rows) }
     pub fn cwd(&self) -> &str { &self.cwd }
     /// The right-click menu's rectangle while it is open.
-    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
+    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menus.popup_rect() }
     /// Run `line` as if it had been typed (a Terminal started to execute a program: `terminal hello`).
     pub fn start_command(&mut self, gui: &mut dyn Gui, line: &str) {
-        self.inp = line.chars().take(LINEMAX).collect();
-        self.incur = self.inp.len();
+        self.line.set_text(line);
         self.submit(gui);
     }
-    pub fn input(&self) -> (&str, usize) { (&self.inp, self.incur) }
+    pub fn input(&self) -> (&str, usize) { (self.line.text(), self.line.cursor()) }
     pub fn scroll(&self) -> i32 { self.scroll }
 
     // ---- scrollback ----
@@ -136,8 +135,8 @@ impl<H: Host> Terminal<H> {
             else if k == nl && !self.cur.is_empty() { Self::draw_row(s, self.cols, row, &self.cur, C_GRAY); }
             else {
                 // the input line: prompt + text, the tail stays visible
-                let full = format!("{}{}", pr, self.inp);
-                let pos = plen + self.incur as i32;
+                let full = format!("{}{}", pr, self.line.text());
+                let pos = plen + self.line.cursor() as i32;
                 let off = if pos >= self.cols { pos - self.cols + 1 } else { 0 };
                 Self::draw_row(s, self.cols, row, &full[off as usize..], C_GRAY);
                 if plen > off { Self::draw_row(s, self.cols, row, &pr[off as usize..], C_GREEN); }     // the prompt part again, in green
@@ -151,7 +150,7 @@ impl<H: Host> Terminal<H> {
         }
         self.paint_menu(s);
     }
-    fn paint_menu(&self, s: &mut dyn Surface) { if let Some(m) = &self.menu { m.paint(s); } }
+    fn paint_menu(&self, s: &mut dyn Surface) { self.menus.paint(s, ui::Rect::default()); }
     /// The visible grid as text, one "|line" per row (what the C host tests print).
     pub fn dump(&self) -> String {
         let pr = self.prompt();
@@ -161,7 +160,7 @@ impl<H: Host> Terminal<H> {
         let top = (bottom - self.rows).max(0);
         let mut out = String::new();
         for k in top..bottom.min(total) {
-            let l = if k < nl { self.lines[k as usize].clone() } else if k == nl && !self.cur.is_empty() { self.cur.clone() } else { format!("{}{}", pr, self.inp) };
+            let l = if k < nl { self.lines[k as usize].clone() } else if k == nl && !self.cur.is_empty() { self.cur.clone() } else { format!("{}{}", pr, self.line.text()) };
             out.push('|'); out.push_str(&l); out.push('\n');
         }
         out
@@ -217,23 +216,24 @@ impl<H: Host> Terminal<H> {
     }
     fn submit(&mut self, gui: &mut dyn Gui) {
         let pr = self.prompt();
-        let echoed = format!("{}{}", pr, self.inp);
+        let echoed = format!("{}{}", pr, self.line.text());
         self.put_str(&echoed);
         self.end_line();
-        if !self.inp.is_empty() && self.hist.last().map(|h| *h != self.inp).unwrap_or(true) {
-            self.hist.push(self.inp.clone());
+        let typed = String::from(self.line.text());
+        if !typed.is_empty() && self.hist.last().map(|h| *h != typed).unwrap_or(true) {
+            self.hist.push(typed.clone());
             if self.hist.len() > HIST * 4 { self.hist.drain(..HIST * 2); self.hist_base += HIST * 2; }
         }
         self.hpos = self.hist_base + self.hist.len();
-        let cmd = core::mem::take(&mut self.inp);
-        self.incur = 0;
+        let cmd = typed;
+        self.line.clear();
         self.scroll = 0;
         self.run_line(gui, &cmd);
         self.dirty = true;
     }
 
     // ---- keyboard ----
-    fn set_input(&mut self, s: &str) { self.inp = s.chars().take(LINEMAX).collect(); self.incur = self.inp.len(); }
+    fn set_input(&mut self, s: &str) { self.line.set_text(s); }
     fn history(&mut self, dir: i32) {
         let n = self.hist_base + self.hist.len();
         let lo = n.saturating_sub(HIST).max(self.hist_base) as i64;
@@ -245,10 +245,7 @@ impl<H: Host> Terminal<H> {
     /// Insert the system clipboard at the cursor: line breaks become spaces, unprintable characters are dropped.
     fn paste_clip(&mut self, gui: &mut dyn Gui) {
         let t = gui.clip_get();
-        for c in t.chars() {
-            let c = if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c };
-            if (' '..='~').contains(&c) && self.inp.len() < LINEMAX { self.inp.insert(self.incur, c); self.incur += 1; }
-        }
+        self.line.insert_str(&t);
         self.scroll = 0;
     }
     fn open_menu(&mut self, gui: &mut dyn Gui, x: i32, y: i32) {
@@ -260,10 +257,9 @@ impl<H: Host> Terminal<H> {
             ui::MenuItem::new(M_CLEAR, "Clear", "", true),
         ];
         let (w, h) = gui.surface(self.win).map_or((self.cols * CELL_W, self.rows * CELL_H), |s| (s.width(), s.height()));
-        self.menu = Some(ui::PopupMenu::open(&items, x, y, w, h));
+        self.menus.open_popup(&items, x, y, (w, h));
     }
     fn menu_action(&mut self, gui: &mut dyn Gui, id: u8) {
-        self.menu = None;
         match id {
             M_PASTE => self.paste_clip(gui),
             M_COPY_ALL => {
@@ -275,36 +271,19 @@ impl<H: Host> Terminal<H> {
             _ => {}
         }
     }
-    /// Route an event to the open menu; true when it consumed it.
-    fn menu_event(&mut self, gui: &mut dyn Gui, e: &WinEvent) -> bool {
-        let Some(out) = self.menu.as_mut().and_then(|m| m.event(&e.ev)) else { return false };
-        match out { ui::MenuOutcome::Open => {} ui::MenuOutcome::Closed => self.menu = None, ui::MenuOutcome::Chosen(id) => self.menu_action(gui, id) }
-        true
-    }
-    pub fn key(&mut self, gui: &mut dyn Gui, scan: u16, ch: u16) {
+    pub fn key(&mut self, gui: &mut dyn Gui, k: Key) {
         self.dirty = true;
-        if scan == 0 {
-            match ch {
-                13 | 10 => self.submit(gui),
-                22 => self.paste_clip(gui),                    // Ctrl-V
-                8 => { if self.incur > 0 { self.inp.remove(self.incur - 1); self.incur -= 1; } self.scroll = 0; }
-                32..=126 if self.inp.len() < LINEMAX => { self.inp.insert(self.incur, ch as u8 as char); self.incur += 1; self.scroll = 0; }
-                _ => {}
-            }
-            return;
-        }
         let maxscroll = self.lines.len() as i32 + (!self.cur.is_empty()) as i32;
-        match scan {
-            1 => self.history(-1),
-            2 => self.history(1),
-            3 => { if self.incur < self.inp.len() { self.incur += 1; } }
-            4 => { if self.incur > 0 { self.incur -= 1; } }
-            5 => self.incur = 0,
-            6 => self.incur = self.inp.len(),
-            8 => { if self.incur < self.inp.len() { self.inp.remove(self.incur); } }
-            9 => self.scroll = (self.scroll + self.rows - 1).min(maxscroll),
-            10 => self.scroll = (self.scroll - (self.rows - 1)).max(0),
-            0x17 => self.set_input(""),                      // Esc clears the line
+        match k {
+            Key::Enter => self.submit(gui),
+            Key::Ctrl('v') => self.paste_clip(gui),
+            Key::Up => self.history(-1),
+            Key::Down => self.history(1),
+            Key::PgUp => self.scroll = (self.scroll + self.rows - 1).min(maxscroll),
+            Key::PgDn => self.scroll = (self.scroll - (self.rows - 1)).max(0),
+            Key::Esc => self.set_input(""),                  // Esc clears the line
+            Key::Char(_) | Key::Backspace => { self.line.key(&k); self.scroll = 0; }
+            Key::Left | Key::Right | Key::Home | Key::End | Key::Delete => { self.line.key(&k); }
             _ => {}
         }
     }
@@ -312,11 +291,15 @@ impl<H: Host> Terminal<H> {
 
 impl<H: Host> Client for Terminal<H> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
-        if self.menu.is_some() && self.menu_event(gui, e) { self.dirty = true; return; }
+        if let Some(out) = self.menus.event(&e.ev, ui::Rect::default(), (0, 0), &|_| Vec::new()) {
+            if let ui::MenuOutcome::Chosen(id) = out { self.menu_action(gui, id); }
+            self.dirty = true;
+            return;
+        }
         match e.ev {
             Event::Button { x, y, buttons, changed } if changed & 2 != 0 && buttons & 2 != 0 => { self.open_menu(gui, x, y); self.dirty = true; }
             Event::Close => self.quit = true,
-            Event::Key { scan, ch } => self.key(gui, scan, ch),
+            Event::Key { .. } => if let Some(k) = e.ev.key() { self.key(gui, k) },
             Event::Resize { .. } => {
                 if let Some(s) = gui.surface(self.win) { let (w, h) = (s.width(), s.height()); self.fit_grid(w, h); }
                 self.dirty = true;

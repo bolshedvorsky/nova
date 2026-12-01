@@ -9,8 +9,7 @@ use nova_clients::Client;
 use nova_fs::Fs;
 use nova_gui::surface::ui_text_w;
 use nova_gui::ui::{self, pal, BtnState, Rect};
-use nova_gui::{ic, Event, Gui, Surface, WinEvent};
-use nova_tui::keys::{Key, RawKey};
+use nova_gui::{ic, Event, FieldEvent, Gui, Key, Prompt, Surface, WinEvent};
 
 pub const CELL: i32 = 24;
 const TOOL_H: i32 = 32;
@@ -24,7 +23,7 @@ pub enum Target { New, Beginner, Intermediate, Expert, Marks, Best, Face, BestCl
 
 const TOOLBAR: [(Target, &str); 5] = [(Target::New, "New"), (Target::Beginner, "Beginner"), (Target::Intermediate, "Intermediate"), (Target::Expert, "Expert"), (Target::Best, "Best Times")];
 
-enum Mode { Play, Best, Name(String) }
+enum Mode { Play, Best, Name(Prompt) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hit { Nothing, Cell(i32, i32), Button(Target) }
@@ -130,7 +129,7 @@ impl<F: Fs> Mines<F> {
                 self.msg = format!("You win!  {} seconds", self.secs);
                 if !self.won_handled {
                     self.won_handled = true;
-                    if self.best.qualifies(self.level, self.secs) { self.mode = Mode::Name(self.best.name[self.level as usize].clone()); }
+                    if self.best.qualifies(self.level, self.secs) { self.mode = Mode::Name(Prompt::new("New record! Your name:", &self.best.name[self.level as usize], 23)); }
                 }
             }
             GS_LOST => self.msg = "Boom! Press the face or New to try again".to_string(),
@@ -239,18 +238,16 @@ impl<F: Fs> Mines<F> {
     fn key(&mut self, gui: &mut dyn Gui, k: Key) {
         let now = gui.ms();
         match &mut self.mode {
-            Mode::Name(buf) => {
-                match k {
-                    Key::Enter => {
-                        let name = core::mem::take(buf);
+            Mode::Name(p) => {
+                match p.field.key(&k) {
+                    FieldEvent::Accept => {
+                        let name = String::from(p.field.text());
                         self.best.set(self.level, self.secs, &name);
                         self.save_best();
                         self.mode = Mode::Best;
                     }
-                    Key::Esc => { self.best.set(self.level, self.secs, ""); self.save_best(); self.mode = Mode::Best; }
-                    Key::Backspace => { buf.pop(); }
-                    Key::Char(c) if (' '..'\u{7f}').contains(&c) && buf.len() < 23 => buf.push(c),
-                    _ => {}
+                    FieldEvent::Cancel => { self.best.set(self.level, self.secs, ""); self.save_best(); self.mode = Mode::Best; }
+                    FieldEvent::Pending => {}
                 }
                 self.dirty = true;
                 return;
@@ -382,10 +379,7 @@ impl<F: Fs> Mines<F> {
         ui::status_bar(s, Rect::new(0, self.win_h - STATUS_H, self.win_w, STATUS_H), &self.msg, &format!("{}   best {} s", LEVEL_NAMES[self.level as usize], self.best.time[self.level as usize]), false);
         match &self.mode {
             Mode::Play => {}
-            Mode::Name(buf) => {
-                let r = Rect::new(self.win_w / 2 - 190, TOOL_H + HEAD_H + 12, 380, 30);
-                ui::input_box(s, r, "New record! Your name:", buf);
-            }
+            Mode::Name(p) => p.paint(s, Rect::new(self.win_w / 2 - 190, TOOL_H + HEAD_H + 12, 380, 30)),
             Mode::Best => self.paint_best(s),
         }
     }
@@ -414,7 +408,7 @@ impl<F: Fs> Client for Mines<F> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
         match e.ev {
             Event::Close => { self.quit = true; }
-            Event::Key { scan, ch } => { let k = Key::from_raw(RawKey { scan, unicode: ch }); self.key(gui, k); }
+            Event::Key { .. } => { if let Some(k) = e.ev.key() { self.key(gui, k); } }
             Event::Mouse { x, y, .. } => {
                 let h = self.hit(x, y);
                 if h != self.hover { self.hover = h; self.dirty = true; }

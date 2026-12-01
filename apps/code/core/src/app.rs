@@ -10,8 +10,8 @@ use nova_clients::Client;
 use nova_fs::Fs;
 use nova_gui::surface::ui_text_w;
 use nova_gui::ui::{self, pal, BtnState, Rect};
-use nova_gui::{ic, wf, Event, Gui, Surface, WinEvent};
-use nova_tui::keys::{Key, RawKey};
+use nova_gui::{ic, wf, ClickTracker, Confirm, ConfirmOutcome, Event, Gui, MenuSystem, Prompt, PromptOutcome, ScrollBar, Surface, WinEvent};
+use nova_tui::keys::Key;
 
 /// Initial client size (the desktop is 960x600 logical pixels).
 pub const CW: i32 = 720;
@@ -30,7 +30,7 @@ const PAD: i32 = 5;
 
 /// Things on the window that react to the mouse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target { Run, Build, Save, Find, Output, PanelClose, CfSave, CfDiscard, CfCancel }
+pub enum Target { Run, Build, Save, Find, Output, PanelClose }
 
 const TOOLBAR: [(Target, &str); 5] = [(Target::Run, "Run"), (Target::Build, "Build"), (Target::Save, "Save"), (Target::Find, "Find"), (Target::Output, "Output")];
 
@@ -40,19 +40,19 @@ enum Panel { Hidden, Small, Large }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum After { Nothing, Build, Run, Quit, New, Open }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum AskKind { Find, Goto, SaveAs(After), Open }
 
 enum Mode {
     Edit,
-    /// the inline input box: label, what was typed
-    Ask { label: &'static str, buf: String, kind: AskKind },
+    /// the inline input box (find, go to, a name)
+    Ask(Prompt, AskKind),
     /// "Save changes?" with three buttons
-    Confirm,
+    Confirm(Confirm),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Hit { Nothing, Button(Target), Text, Thumb, Track, PanelLine(usize) }
+enum Hit { Nothing, Button(Target), Text, Scroll, PanelLine(usize) }
 
 pub struct CodeApp<F: Fs, R: Runner> {
     fs: F,
@@ -70,7 +70,7 @@ pub struct CodeApp<F: Fs, R: Runner> {
     /// the left button is down in the text: moving extends the selection
     drag: bool,
     /// time and position of the last click in the text, for double clicks
-    last_click: (u32, usize),
+    clicks: ClickTracker,
     /// lines the output panel is scrolled back from its end
     out_up: usize,
     clip_line: bool,
@@ -79,10 +79,8 @@ pub struct CodeApp<F: Fs, R: Runner> {
     busy: bool,
     find_str: String,
     clip: Vec<u8>,
-    /// the right-click menu while it is open
-    menu: Option<ui::PopupMenu>,
-    /// the File / Edit / Run menu bar
-    bar: ui::MenuBar,
+    /// the File / Edit / Run / Window bar and the right-click popup
+    menus: MenuSystem,
     /// what to do once the "Save changes?" question is answered
     then: After,
     panel: Panel,
@@ -92,7 +90,7 @@ pub struct CodeApp<F: Fs, R: Runner> {
     hover: Hit,
     pressed: Option<Target>,
     /// dragging the scroll thumb: pixels between the pointer and the thumb's top
-    grab: Option<i32>,
+    sb: ScrollBar,
     title: String,
     dirty: bool,
     quit: bool,
@@ -159,9 +157,9 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     /// An editor without a window (what the host tests start from).
     pub fn new(win: i32, fs: F, runner: R, name: &str, text: Vec<u8>) -> CodeApp<F, R> {
         CodeApp {
-            fs, runner, win, w: CW, h: CH, fname: clip(name, 259), doc: Doc::new(text), cur: 0, top: 0, hs: 0, anchor: None, drag: false, last_click: (0, usize::MAX), out_up: 0, clip_line: false, mode: Mode::Edit,
-            msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), menu: None, bar: ui::MenuBar::new(&["File", "Edit", "Run", "Window"]), then: After::Quit, panel: Panel::Hidden, out_title: String::new(),
-            out: Vec::new(), err_line: None, hover: Hit::Nothing, pressed: None, grab: None, title: String::new(), dirty: true, quit: false,
+            fs, runner, win, w: CW, h: CH, fname: clip(name, 259), doc: Doc::new(text), cur: 0, top: 0, hs: 0, anchor: None, drag: false, clicks: ClickTracker::new(), out_up: 0, clip_line: false, mode: Mode::Edit,
+            msg: String::new(), busy: false, find_str: String::new(), clip: Vec::new(), menus: MenuSystem::with_bar(&["File", "Edit", "Run", "Window"]), then: After::Quit, panel: Panel::Hidden, out_title: String::new(),
+            out: Vec::new(), err_line: None, hover: Hit::Nothing, pressed: None, sb: ScrollBar::new(), title: String::new(), dirty: true, quit: false,
         }
     }
 
@@ -171,9 +169,9 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     /// The first line shown (0-based).
     pub fn top_line(&self) -> usize { self.top }
     /// The right-click menu's rectangle while it is open (tests click its rows).
-    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menu.as_ref().map(|m| m.rect()) }
+    pub fn menu_rect(&self) -> Option<ui::Rect> { self.menus.popup_rect() }
     /// The menu bar's open drop-down (tests).
-    pub fn bar_menu_rect(&self) -> Option<ui::Rect> { self.bar.menu_rect() }
+    pub fn bar_menu_rect(&self) -> Option<ui::Rect> { self.menus.bar_menu_rect() }
     /// The client size the editor lays out for (follows `Resize` events).
     pub fn window_size(&self) -> (i32, i32) { (self.w, self.h) }
     pub fn selection(&self) -> Option<(usize, usize)> { self.sel_range() }
@@ -208,35 +206,29 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
             if tt == t { return Rect::new(x, MENU_H + 4, bw, TOOL_H - 8); }
             x += bw + 4 + if tt == Target::Save { 8 } else { 0 };
         }
-        let ov = self.overlay(&l);
         match t {
             Target::PanelClose => Rect::new(l.panel.right() - 24, l.panel.y + 3, 18, 18),
-            Target::CfCancel => Rect::new(ov.right() - 66, ov.y + 4, 60, ov.h - 8),
-            Target::CfDiscard => Rect::new(ov.right() - 66 - 98, ov.y + 4, 92, ov.h - 8),
-            Target::CfSave => Rect::new(ov.right() - 66 - 98 - 64, ov.y + 4, 58, ov.h - 8),
             _ => Rect::default(),
         }
     }
 
     /// The find / name / confirm box at the top right of the text area.
     fn overlay(&self, l: &Lay) -> Rect {
-        let w = (l.edit.w - 24).min(if matches!(self.mode, Mode::Confirm) { 440 } else { 360 });
+        let w = (l.edit.w - 24).min(if matches!(self.mode, Mode::Confirm(_)) { 440 } else { 360 });
         Rect::new(l.edit.right() - w - 8, l.edit.y + 6, w, 30)
     }
 
     fn visible_buttons(&self) -> Vec<Target> {
-        match self.mode {
-            Mode::Confirm => alloc::vec![Target::CfSave, Target::CfDiscard, Target::CfCancel],
-            _ => { let mut v: Vec<Target> = TOOLBAR.iter().map(|(t, _)| *t).collect(); if self.panel != Panel::Hidden { v.push(Target::PanelClose); } v }
-        }
+        let mut v: Vec<Target> = TOOLBAR.iter().map(|(t, _)| *t).collect();
+        if self.panel != Panel::Hidden { v.push(Target::PanelClose); }
+        v
     }
 
     fn hit(&self, x: i32, y: i32) -> Hit {
         let l = self.lay();
         for t in self.visible_buttons() { if self.target_rect(t).contains(x, y) { return Hit::Button(t); } }
         if l.sb.contains(x, y) {
-            let (ty, th) = ui::vscroll_thumb(l.sb, self.line_count(), self.rows(&l), self.top);
-            return if y >= ty && y < ty + th { Hit::Thumb } else { Hit::Track };
+            return Hit::Scroll;
         }
         if l.edit.contains(x, y) { return Hit::Text; }
         if l.panel.h > 0 && y >= l.panel.y + PANEL_HEAD && l.panel.contains(x, y) {
@@ -324,7 +316,7 @@ impl<F: Fs, R: Runner> CodeApp<F, R> {
     /// Save under the current name. False when it needs a name first (the name box opens) or the write failed.
     fn save(&mut self, after: After) -> bool {
         if self.fname.is_empty() {
-            self.mode = Mode::Ask { label: "Save as:", buf: String::new(), kind: AskKind::SaveAs(after) };
+            self.ask("Save as:", "", AskKind::SaveAs(after));
             return false;
         }
         if !store(&mut self.fs, &self.fname, &self.doc.b) { self.msg = "DISK WRITE FAILED".to_string(); return false; }
@@ -403,9 +395,6 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Target::Find => self.start_find(),
             Target::Output => self.cycle_panel(),
             Target::PanelClose => self.panel = Panel::Hidden,
-            Target::CfSave => { self.mode = Mode::Edit; let a = self.then; if self.save(a) { self.finish(a); } }
-            Target::CfDiscard => { self.mode = Mode::Edit; let a = self.then; self.finish(a); }
-            Target::CfCancel => self.mode = Mode::Edit,
         }
     }
 
@@ -413,7 +402,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
 
     /// Leave, or start over, once unsaved changes are dealt with.
     fn request(&mut self, then: After) {
-        if self.doc.modified() { self.then = then; self.mode = Mode::Confirm; } else { self.finish(then); }
+        if self.doc.modified() { self.then = then; self.mode = Mode::Confirm(Confirm::new("Save changes?", &[("Save", 'y'), ("Don't Save", 'n'), ("Cancel", '\0')], 0)); } else { self.finish(then); }
     }
     fn request_quit(&mut self) { self.request(After::Quit); }
 
@@ -421,7 +410,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         match then {
             After::Quit => self.quit = true,
             After::New => self.new_doc(),
-            After::Open => self.mode = Mode::Ask { label: "Open file:", buf: String::new(), kind: AskKind::Open },
+            After::Open => self.ask("Open file:", "", AskKind::Open),
             _ => {}
         }
     }
@@ -446,34 +435,38 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
 
     // ---------------------------------------------------------------- keys
     fn key(&mut self, gui: &mut dyn Gui, key: Key) {
-        match &mut self.mode {
-            Mode::Confirm => {
-                match key {
-                    Key::Char('y' | 'Y') | Key::Enter => self.activate(gui, Target::CfSave),
-                    Key::Char('n' | 'N') => self.activate(gui, Target::CfDiscard),
-                    Key::Esc | Key::Ctrl('c') => self.mode = Mode::Edit,
-                    _ => {}
-                }
-                return;
-            }
-            Mode::Ask { buf, .. } => {
-                match key {
-                    Key::Esc | Key::Ctrl('c') => { self.mode = Mode::Edit; self.msg = "Cancelled".to_string(); }
-                    Key::Enter => self.accept_ask(gui),
-                    Key::Backspace => { buf.pop(); }
-                    Key::Char(c) if (' '..'\u{7f}').contains(&c) && buf.len() < 200 => buf.push(c),
-                    _ => {}
-                }
-                return;
-            }
-            Mode::Edit => {}
-        }
         self.edit_key(gui, key);
         self.ensure_visible();
     }
 
-    fn accept_ask(&mut self, gui: &mut dyn Gui) {
-        let Mode::Ask { buf, kind, .. } = core::mem::replace(&mut self.mode, Mode::Edit) else { return };
+    /// Open the inline input box.
+    fn ask(&mut self, label: &'static str, initial: &str, kind: AskKind) { self.mode = Mode::Ask(Prompt::new(label, initial, 200), kind); }
+
+    /// The input box or the question has the event. True when it consumed it.
+    fn overlay_event(&mut self, gui: &mut dyn Gui, e: &WinEvent) -> bool {
+        let ov = self.overlay(&self.lay());
+        match &mut self.mode {
+            Mode::Edit => false,
+            Mode::Ask(p, kind) => {
+                let kind = *kind;
+                match p.event(&e.ev) {
+                    None => false,
+                    Some(PromptOutcome::Editing) => true,
+                    Some(PromptOutcome::Cancelled) => { self.mode = Mode::Edit; self.msg = "Cancelled".to_string(); true }
+                    Some(PromptOutcome::Accepted(t)) => { self.mode = Mode::Edit; self.accept_ask(gui, kind, t); true }
+                }
+            }
+            Mode::Confirm(c) => match c.event(&e.ev, ov) {
+                None => false,
+                Some(ConfirmOutcome::Open) => true,
+                Some(ConfirmOutcome::Picked(0)) => { self.mode = Mode::Edit; let a = self.then; if self.save(a) { self.finish(a); } true }
+                Some(ConfirmOutcome::Picked(1)) => { self.mode = Mode::Edit; let a = self.then; self.finish(a); true }
+                Some(_) => { self.mode = Mode::Edit; true }
+            },
+        }
+    }
+
+    fn accept_ask(&mut self, gui: &mut dyn Gui, kind: AskKind, buf: String) {
         match kind {
             AskKind::Find => { if !buf.is_empty() { self.find_str = buf; } self.find_next(); }
             AskKind::Goto => {
@@ -533,7 +526,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Key::F(12) | Key::Ctrl('y') => match self.doc.redo() { Some(c) => { self.cur = c; self.msg = "Redid edit".to_string(); } None => self.msg = "Nothing to redo".to_string() },
             Key::F(10) | Key::Ctrl('q') => self.request_quit(),
             Key::Ctrl('o') => self.request(After::Open),
-            Key::Ctrl('g') => self.mode = Mode::Ask { label: "Go to line:", buf: String::new(), kind: AskKind::Goto },
+            Key::Ctrl('g') => self.ask("Go to line:", "", AskKind::Goto),
             Key::Ctrl('k') => self.cut(gui, ls, le),
             Key::Ctrl('d') => self.duplicate(ls, le),
             Key::Ctrl('t') => self.toggle_comment(ls, le),
@@ -598,18 +591,10 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             ui::MenuItem::new(MENU_UNDO, "Undo", "Ctrl+Z", true),
             ui::MenuItem::new(MENU_COMMENT, "Toggle Comment", "Ctrl+T", true),
         ];
-        self.menu = Some(ui::PopupMenu::open(&items, x, y, self.w, self.h));
-    }
-
-    /// Route an event to the open menu; true when it consumed it.
-    fn menu_event(&mut self, gui: &mut dyn Gui, e: &WinEvent) -> bool {
-        let Some(out) = self.menu.as_mut().and_then(|m| m.event(&e.ev)) else { return false };
-        match out { ui::MenuOutcome::Open => {} ui::MenuOutcome::Closed => self.menu = None, ui::MenuOutcome::Chosen(id) => self.menu_action(gui, id) }
-        true
+        self.menus.open_popup(&items, x, y, (self.w, self.h));
     }
 
     fn menu_action(&mut self, gui: &mut dyn Gui, id: u8) {
-        self.menu = None;
         let (ls, le) = self.line_bounds(self.cur);
         match id {
             MENU_CUT => self.cut_selection(gui, ls, le),
@@ -622,10 +607,10 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             MENU_NEW => self.request(After::New),
             MENU_OPEN => self.request(After::Open),
             MENU_SAVE => self.activate(gui, Target::Save),
-            MENU_SAVE_AS => self.mode = Mode::Ask { label: "Save as:", buf: self.fname.clone(), kind: AskKind::SaveAs(After::Nothing) },
+            MENU_SAVE_AS => { let n = self.fname.clone(); self.ask("Save as:", &n, AskKind::SaveAs(After::Nothing)) }
             MENU_CLOSE => self.request_quit(),
             MENU_FIND => self.start_find(),
-            MENU_GOTO => self.mode = Mode::Ask { label: "Go to line:", buf: String::new(), kind: AskKind::Goto },
+            MENU_GOTO => self.ask("Go to line:", "", AskKind::Goto),
             MENU_RUN => self.activate(gui, Target::Run),
             MENU_BUILD => self.activate(gui, Target::Build),
             MENU_OUTPUT => self.cycle_panel(),
@@ -638,7 +623,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
 
     fn start_find(&mut self) {
         let t = clip(&self.find_str, 63);
-        self.mode = Mode::Ask { label: "Find:", buf: t, kind: AskKind::Find };
+        self.ask("Find:", &t, AskKind::Find);
     }
 
     fn insert(&mut self, pos: usize, t: &[u8], cb: usize, merge: bool) -> bool {
@@ -752,7 +737,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
     // ---------------------------------------------------------------- mouse
     fn drag_thumb(&mut self, y: i32) {
         let l = self.lay();
-        if let Some(g) = self.grab { self.top = ui::vscroll_top(l.sb, self.line_count(), self.rows(&l), g, y); }
+        if let Some(t) = self.sb.drag(l.sb, self.line_count(), self.rows(&l), y) { self.top = t; }
     }
 
     fn mouse_press(&mut self, x: i32, y: i32, ms: u32) {
@@ -761,19 +746,12 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             Hit::Button(t) => self.pressed = Some(t),
             Hit::Text if matches!(self.mode, Mode::Edit) => {
                 let pos = self.pos_at(x, y);
-                if self.last_click.1 == pos && ms.wrapping_sub(self.last_click.0) < 400 { self.select_word(pos); self.last_click = (0, usize::MAX); }
-                else { self.cur = pos; self.anchor = Some(pos); self.drag = true; self.last_click = (ms, pos); }
+                if self.clicks.click(pos as i64, ms) { self.select_word(pos); }
+                else { self.cur = pos; self.anchor = Some(pos); self.drag = true; }
             }
-            Hit::Thumb => {
+            Hit::Scroll => {
                 let l = self.lay();
-                let (ty, _) = ui::vscroll_thumb(l.sb, self.line_count(), self.rows(&l), self.top);
-                self.grab = Some(y - ty);
-            }
-            Hit::Track => {
-                let l = self.lay();
-                let (ty, _) = ui::vscroll_thumb(l.sb, self.line_count(), self.rows(&l), self.top);
-                let rows = self.rows(&l);
-                if y < ty { self.top = self.top.saturating_sub(rows); } else { self.top = (self.top + rows).min(self.line_count().saturating_sub(1)); }
+                if let Some(t) = self.sb.press(l.sb, self.line_count(), self.rows(&l), self.top, x, y) { self.top = t; }
             }
             Hit::PanelLine(i) => {
                 let l = self.lay();
@@ -803,14 +781,13 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         self.paint_toolbar(s, &l);
         ui::tab_strip(s, l.tab, if self.fname.is_empty() { "untitled" } else { &self.fname }, self.doc.modified());
         self.paint_text(s, &l);
-        ui::vscroll(s, l.sb, self.line_count(), self.rows(&l), self.top, matches!(self.hover, Hit::Thumb) || self.grab.is_some());
+        self.sb.paint(s, l.sb, self.line_count(), self.rows(&l), self.top, matches!(self.hover, Hit::Scroll));
         if l.panel.h > 0 { self.paint_panel(s, &l); }
         let (ln, col) = self.cursor_line_col();
         let left = if self.msg.is_empty() { "Ready" } else { self.msg.as_str() };
         ui::status_bar(s, l.status, left, &format!("Ln {}, Col {}     Spaces: 4     Rust", ln, col), self.busy);
         self.paint_overlay(s, &l);
-        if let Some(m) = &self.menu { m.paint(s); }
-        self.bar.paint(s, l.menu);
+        self.menus.paint(s, l.menu);
     }
 
     fn paint_toolbar(&self, s: &mut dyn Surface, l: &Lay) {
@@ -909,40 +886,28 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
         let ov = self.overlay(l);
         match &self.mode {
             Mode::Edit => {}
-            Mode::Ask { label, buf, .. } => ui::input_box(s, ov, label, buf),
-            Mode::Confirm => {
-                s.rect(ov.x, ov.y, ov.w, ov.h, pal::BG_ALT);
-                s.frame_box(ov.x, ov.y, ov.w, ov.h, pal::ACCENT);
-                s.ui_text(ov.x + 10, ov.y + 11, "Save changes?", pal::TEXT);
-                for (t, label) in [(Target::CfSave, "Save"), (Target::CfDiscard, "Don't Save"), (Target::CfCancel, "Cancel")] {
-                    let r = self.target_rect(t);
-                    let st = BtnState { hover: self.hover == Hit::Button(t), down: self.pressed == Some(t), primary: t == Target::CfSave };
-                    let tx = r.x + (r.w - ui_text_w(label)) / 2;
-                    ui::flat_button(s, r, "", false, st);
-                    s.ui_text(tx, r.y + 7, label, if t == Target::CfSave { pal::WHITE } else { pal::TEXT });
-                }
-            }
+            Mode::Ask(p, _) => p.paint(s, ov),
+            Mode::Confirm(c) => c.paint(s, ov),
         }
     }
 }
 
 impl<F: Fs, R: Runner> Client for CodeApp<F, R> {
     fn event(&mut self, gui: &mut dyn Gui, e: &WinEvent) {
-        if self.menu.is_some() && self.menu_event(gui, e) { self.dirty = true; return; }
+        if self.overlay_event(gui, e) { self.dirty = true; return; }
         let (bar, bounds) = (self.lay().menu, (self.w, self.h));
-        if let Some(out) = self.bar.event(&e.ev, bar, bounds, &bar_items) {
-            if self.bar.is_open() { self.menu = None; }
+        if let Some(out) = self.menus.event(&e.ev, bar, bounds, &bar_items) {
             if let ui::MenuOutcome::Chosen(id) = out { self.menu_action(gui, id); }
             self.dirty = true;
             return;
         }
         match e.ev {
             Event::Close => self.request_quit(),
-            Event::Key { scan, ch } => { let k = Key::from_raw(RawKey { scan, unicode: ch }); self.key(gui, k); }
+            Event::Key { .. } => { if let Some(k) = e.ev.key() { self.key(gui, k); } }
             Event::Mouse { x, y, .. } => {
                 let h = self.hit(x, y);
                 if h != self.hover { self.hover = h; self.dirty = true; }
-                if self.grab.is_some() { self.drag_thumb(y); self.dirty = true; }
+                if self.sb.dragging() { self.drag_thumb(y); self.dirty = true; }
                 if self.drag { self.cur = self.pos_at(x, y); self.ensure_visible(); self.dirty = true; }
                 return;
             }
@@ -962,7 +927,7 @@ impl<F: Fs, R: Runner> Client for CodeApp<F, R> {
             Event::Button { x, y, buttons, changed } if changed & 1 != 0 => {
                 if buttons & 1 != 0 { self.mouse_press(x, y, e.ms); }
                 else {
-                    self.grab = None;
+                    self.sb.release();
                     if self.drag { self.drag = false; if self.sel_range().is_none() { self.anchor = None; } }
                     if let Some(t) = self.pressed.take() { if self.hit(x, y) == Hit::Button(t) { self.activate(gui, t); } }
                 }
