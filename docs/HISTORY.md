@@ -99,14 +99,15 @@ Verified on the VM with the extended compiler: `nrc` compiled itself again on No
 
 ![tuples and slices compiled on Nova](screenshots/v0.6.109-nrc-tuples-slices-on-nova.png)
 
-### 0.6.118: the Code editor, Minesweeper as a window, one dark application look, mouse wheel (prompts 112-117)
+### 0.6.118: the Code editor, Minesweeper as a window, one light application look, mouse wheel (prompts 112-118)
 `code` is a desktop client (toolbar with Run/Build, tab, syntax colours, output panel, selection and clipboard); Run saves, builds
 with `nrc` and runs the program on Nova. Minesweeper is a window on the same widget toolkit (`nova-gui::ui`), and Files, Calculator,
-Clock, Terminal, Log Console and Activity Monitor share its dark look inside the Windows 2000 frames. The USB tablet's wheel
-scrolls Files, Terminal, the Log Console and Code. Captured on the VM with `scripts/mouse.sh` and `scripts/capture.sh`.
+Clock, Terminal, Log Console and Activity Monitor share its light look inside the Windows 2000 frames (a dark first version was
+made lighter on request, prompt 118). The USB tablet's wheel scrolls Files, Terminal, the Log Console and Code. The disk no longer
+carries any C sample files: the seeded programs are Rust, built with `nrc`. Captured on the VM with `scripts/mouse.sh` and `scripts/capture.sh`.
 
 | | |
 |---|---|
-| ![code editor](screenshots/v0.6.118-code-editor-gui-run-select.png) **Code: Run built and ran `/demo.rs`; a dragged selection; the output panel with the exit status** | ![nova menu](screenshots/v0.6.118-nova-menu-code-editor.png) **The Nova menu now lists Code Editor** |
-| ![minesweeper](screenshots/v0.6.118-minesweeper-gui-lost.png) **Minesweeper (Expert) after hitting a mine: mines shown, the exploded one red, the dead face** | ![files, calculator, clock](screenshots/v0.6.118-dark-files-calc-clock.png) **Files, Calculator and Clock in the shared dark look** |
-| ![activity monitor](screenshots/v0.6.118-dark-activity-monitor.png) **Activity Monitor** | ![log console](screenshots/v0.6.118-dark-log-console.png) **Log Console** |
+| ![code editor](screenshots/v0.6.120-code-editor-gui-run-select.png) **Code: Run built and ran `/demo.rs`; a dragged selection; the output panel with the exit status** | ![nova menu](screenshots/v0.6.118-nova-menu-code-editor.png) **The Nova menu now lists Code Editor** |
+| ![minesweeper](screenshots/v0.6.120-minesweeper-gui-lost.png) **Minesweeper (Expert) after hitting a mine: mines shown, the exploded one red, the dead face** | ![files, calculator, clock](screenshots/v0.6.120-light-files-calc-clock.png) **Files, Calculator and Clock** |
+| ![activity monitor](screenshots/v0.6.120-light-activity-monitor.png) **Activity Monitor** | ![log console](screenshots/v0.6.120-light-log-console.png) **Log Console** |

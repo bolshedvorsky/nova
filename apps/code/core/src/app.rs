@@ -645,8 +645,8 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
     // ---------------------------------------------------------------- painting
     fn class_color(class: u8) -> u32 {
         match class {
-            syntax::KEYWORD => 0xC586C0, syntax::TYPE => 0x4EC9B0, syntax::STRING => 0xCE9178, syntax::NUMBER => 0xB5CEA8,
-            syntax::COMMENT => 0x6A9955, syntax::FUNC => 0xDCDCAA, syntax::MACRO => 0x569CD6, syntax::ATTR => 0x9CDCFE,
+            syntax::KEYWORD => 0xAF00DB, syntax::TYPE => 0x267F99, syntax::STRING => 0xA31515, syntax::NUMBER => 0x098658,
+            syntax::COMMENT => 0x008000, syntax::FUNC => 0x795E26, syntax::MACRO => 0x0451A5, syntax::ATTR => 0x001080,
             _ => pal::TEXT,
         }
     }
@@ -710,11 +710,11 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
                     let c0 = a - p;
                     let c1 = (z - p).min(n + 1);
                     let (x0, x1) = (c0.max(self.hs), c1.min(self.hs + cols + 1));
-                    if x1 > x0 { s.rect(tx + (x0 - self.hs) as i32 * CELL_W, y - 2, (x1 - x0) as i32 * CELL_W, LINE_H, 0x264F78); }
+                    if x1 > x0 { s.rect(tx + (x0 - self.hs) as i32 * CELL_W, y - 2, (x1 - x0) as i32 * CELL_W, LINE_H, pal::TEXT_SEL); }
                 }
             }
             let numtxt = format!("{}", num + 1);
-            s.text(l.gut - 12 - numtxt.len() as i32 * CELL_W, y, &numtxt, if num == cur_line { 0xC6C6C6 } else { pal::MUTED });
+            s.text(l.gut - 12 - numtxt.len() as i32 * CELL_W, y, &numtxt, if num == cur_line { pal::TEXT } else { pal::MUTED });
             let mut cls = alloc::vec![0u8; n];
             syntax::scan(&b[p..p + n], &mut st, &mut cls);
             let mut i = self.hs;
@@ -728,7 +728,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             }
             if num == cur_line && matches!(self.mode, Mode::Edit) {
                 let col = self.cur - p;
-                if col >= self.hs && col <= self.hs + cols { s.rect(tx + (col - self.hs) as i32 * CELL_W - 1, y - 2, 2, LINE_H, pal::WHITE); }
+                if col >= self.hs && col <= self.hs + cols { s.rect(tx + (col - self.hs) as i32 * CELL_W - 1, y - 2, 2, LINE_H, pal::TEXT); }
             }
             p += n + 1;
         }
@@ -772,7 +772,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
                     let st = BtnState { hover: self.hover == Hit::Button(t), down: self.pressed == Some(t), primary: t == Target::CfSave };
                     let tx = r.x + (r.w - ui_text_w(label)) / 2;
                     ui::flat_button(s, r, "", false, st);
-                    s.ui_text(tx, r.y + 7, label, pal::WHITE);
+                    s.ui_text(tx, r.y + 7, label, if t == Target::CfSave { pal::WHITE } else { pal::TEXT });
                 }
             }
         }

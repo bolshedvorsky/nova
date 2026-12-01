@@ -186,9 +186,9 @@ impl Calc {
             let c = code(k);
             let digit = c.is_ascii_digit() || c == b'.' || c == b'n';
             let equals = c == b'=';
-            let bg = if down { pal::PRESSED } else if equals { pal::ACCENT } else if digit { 0x3C3C3F } else { pal::BG_BAR };
+            let bg = if down { pal::PRESSED } else if equals { pal::ACCENT } else if digit { pal::BG } else { pal::BG_BAR };
             s.rrect(bx, by, bw, bh, 3, bg, 15);
-            let col = if equals { pal::WHITE } else if digit { pal::TEXT } else { 0xF0A050 };
+            let col = if equals { pal::WHITE } else if digit { pal::TEXT } else { 0xB85C00 };
             let d = down as i32;
             s.ui_text_bold(bx + (bw - ui_text_w(lbl)) / 2 + d, by + (bh - 9) / 2 + d, lbl, col);
         }

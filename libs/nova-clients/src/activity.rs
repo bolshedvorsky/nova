@@ -229,7 +229,7 @@ impl Monitor {
         };
         s.ui_text(6, y + 2, &title, pal::TEXT);
         let (gx, gy, gw, gh) = (6, y + 18, self.w - 12, GRAPH_H - 22);
-        s.rect(gx - 2, gy - 2, gw + 4, gh + 4, 0x141414);
+        s.rect(gx - 2, gy - 2, gw + 4, gh + 4, pal::BG_ALT);
         s.frame_box(gx - 2, gy - 2, gw + 4, gh + 4, pal::BORDER);
         let n = data.len() as i32;
         for (k, v) in data.iter().enumerate() {
@@ -266,7 +266,7 @@ impl Monitor {
             let y = ly + 2 + i as i32 * ROW_H;
             if y + ROW_H > ly + lh { break; }
             let on = self.sel == Some(r.id);
-            if on { s.rect(2, y, w - 4, ROW_H, pal::PRESSED); }
+            if on { s.rect(2, y, w - 4, ROW_H, pal::SELECT); }
             let fg = if on { pal::WHITE } else if r.kernel { pal::MUTED } else { pal::TEXT };
             for c in 0..cols.len() {
                 let t = self.cell(r, c);

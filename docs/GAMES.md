@@ -55,7 +55,7 @@ The code is split into pure logic (`game.rs`, `ai.rs`), drawing (`render.rs`) an
 ## Minesweeper (games/winmine/core, games/winmine)
 
 Minesweeper is a **desktop window** (`/apps/winmine.efi`, a client of the GUI service like Files or Code; Nova menu > Minesweeper),
-drawn with the standard `nova-gui::ui` widgets in the dark application style: a toolbar (New, Beginner, Intermediate, Expert, Best Times,
+drawn with the standard `nova-gui::ui` widgets in the light application style: a toolbar (New, Beginner, Intermediate, Expert, Best Times,
 Marks), red counters for mines left and seconds, a face button (normal, surprised, dead, cool), flat squares with flags, `?` marks and
 mines, and a status bar. The window resizes to the level: Beginner 9x9/10, Intermediate 16x16/40, Expert 30x16/99. Flags, optional `?`
 marks, chord (both buttons), first click always safe, best times in `winmine.ini` (disk root; a record asks for a name).

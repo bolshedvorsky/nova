@@ -83,9 +83,9 @@ fn the_window_opens_with_a_title_and_paints_the_ide() {
     let b = r.shot();
     assert!(has_color(&b, 0x007ACC), "status bar");
     assert!(has_color(&b, 0x2EA043), "the green Run button");
-    assert!(has_color(&b, 0xC586C0), "keyword colour");
-    assert!(has_color(&b, 0xB5CEA8), "number colour");
-    assert!(has_color(&b, 0x6A9955), "comment colour");
+    assert!(has_color(&b, 0xAF00DB), "keyword colour");
+    assert!(has_color(&b, 0x098658), "number colour");
+    assert!(has_color(&b, 0x008000), "comment colour");
     fs::remove_dir_all(&r.dir).ok();
 }
 
@@ -131,7 +131,7 @@ fn build_error_jumps_to_the_line_and_stops() {
     assert_eq!(r.app.cursor_line_col(), (3, 1));
     assert!(r.app.output_lines().join("\n").contains("expected ';'"));
     let b = r.shot();
-    assert!(has_color(&b, 0xF48771), "the error line is red in the panel");
+    assert!(has_color(&b, 0xC42B1C), "the error line is red in the panel");
     fs::remove_dir_all(&r.dir).ok();
 }
 
@@ -265,7 +265,7 @@ fn the_selection_is_painted() {
     // drive one event round by hand so the app is still alive for the screenshot
     while let Some(e) = r.gui.poll_event() { nova_clients::Client::event(&mut r.app, &mut r.gui, &e); }
     assert!(r.app.selection().is_some());
-    assert!(has_color(&r.shot(), 0x264F78), "selected text has the selection colour behind it");
+    assert!(has_color(&r.shot(), 0xADD6FF), "selected text has the selection colour behind it");
     fs::remove_dir_all(&r.dir).ok();
 }
 

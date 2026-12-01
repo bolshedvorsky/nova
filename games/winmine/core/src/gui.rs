@@ -281,7 +281,7 @@ impl<F: Fs> Mines<F> {
 
     // ---------------------------------------------------------------- painting
     fn number_color(n: i32) -> u32 {
-        [0, 0x4FA3FF, 0x4EC94E, 0xFF6B6B, 0x9A9AFF, 0xE08A5A, 0x4EC9B0, 0xD4D4D4, 0x9D9D9D][n.clamp(0, 8) as usize]
+        [0, 0x1F4FD8, 0x0B7A0B, 0xD32020, 0x14148C, 0x8C1414, 0x0B7A7A, 0x101010, 0x6B6B6B][n.clamp(0, 8) as usize]
     }
 
     fn paint_cell(&self, s: &mut dyn Surface, x: i32, y: i32, px: i32, py: i32) {
@@ -292,40 +292,40 @@ impl<F: Fs> Mines<F> {
         let mine = self.bd.mine[i] != 0;
         let hot = self.down && self.hover == Hit::Cell(x, y) && st == CS_HIDDEN;
         if st == CS_OPEN {
-            s.rect(px, py, CELL, CELL, if mine { 0x8B1A1A } else { 0x2B2B2E });
-            s.frame_box(px, py, CELL, CELL, 0x1E1E1E);
+            s.rect(px, py, CELL, CELL, if mine { 0xFF8A80 } else { 0xF4F5F7 });
+            s.frame_box(px, py, CELL, CELL, 0xC4C8CE);
             if mine { Self::draw_mine(s, px, py); }
             else {
                 let n = self.bd.adj(x, y);
                 if n > 0 { let t = format!("{}", n); s.ui_text_bold(px + (CELL - ui_text_w(&t)) / 2, py + 7, &t, Self::number_color(n)); }
             }
         } else if lost && mine && st != CS_FLAG {
-            s.rect(px, py, CELL, CELL, 0x2B2B2E);
-            s.frame_box(px, py, CELL, CELL, 0x1E1E1E);
+            s.rect(px, py, CELL, CELL, 0xF4F5F7);
+            s.frame_box(px, py, CELL, CELL, 0xC4C8CE);
             Self::draw_mine(s, px, py);
         } else {
-            let face = if hot { 0x333337 } else { 0x4A4A50 };
+            let face = if hot { 0xBEC2C8 } else { 0xD5D8DD };
             s.rect(px, py, CELL, CELL, face);
-            if !hot { s.hline(px, py, CELL, 0x6C6C74); s.vline(px, py, CELL, 0x6C6C74); s.hline(px, py + CELL - 1, CELL, 0x303034); s.vline(px + CELL - 1, py, CELL, 0x303034); }
-            else { s.frame_box(px, py, CELL, CELL, 0x1E1E1E); }
+            if !hot { s.hline(px, py, CELL, 0xFFFFFF); s.vline(px, py, CELL, 0xFFFFFF); s.hline(px, py + CELL - 1, CELL, 0x8C9099); s.vline(px + CELL - 1, py, CELL, 0x8C9099); }
+            else { s.frame_box(px, py, CELL, CELL, 0x8C9099); }
             if st == CS_FLAG {
                 Self::draw_flag(s, px, py);
                 if lost && !mine { s.line(px + 4, py + 4, px + CELL - 5, py + CELL - 5, 0xFF4040); s.line(px + CELL - 5, py + 4, px + 4, py + CELL - 5, 0xFF4040); }
-            } else if st == CS_QUESTION { s.ui_text_bold(px + (CELL - 6) / 2, py + 7, "?", 0xE0C060); }
+            } else if st == CS_QUESTION { s.ui_text_bold(px + (CELL - 6) / 2, py + 7, "?", 0x8A6D00); }
         }
         if self.kb && self.cx == x && self.cy == y && matches!(self.mode, Mode::Play) { s.frame_box(rect.x + 1, rect.y + 1, CELL - 2, CELL - 2, pal::ACCENT); s.frame_box(rect.x + 2, rect.y + 2, CELL - 4, CELL - 4, pal::ACCENT); }
     }
 
     fn draw_flag(s: &mut dyn Surface, px: i32, py: i32) {
-        s.rect(px + 12, py + 4, 2, 15, 0xD4D4D4);               // pole
-        s.rect(px + 7, py + 18, 11, 2, 0xD4D4D4);               // base
+        s.rect(px + 12, py + 4, 2, 15, 0x303030);               // pole
+        s.rect(px + 7, py + 18, 11, 2, 0x303030);               // base
         for r in 0..9i32 { let w = 8 - (r - 4).abs() * 2; s.rect(px + 12 - w, py + 5 + r, w.max(1), 1, 0xE5483C); }   // pennant, tip to the left
     }
 
     fn draw_mine(s: &mut dyn Surface, px: i32, py: i32) {
         let (cx, cy) = (px + CELL / 2, py + CELL / 2);
-        s.line(cx - 8, cy, cx + 8, cy, 0xE0E0E0); s.line(cx, cy - 8, cx, cy + 8, 0xE0E0E0);
-        s.line(cx - 6, cy - 6, cx + 6, cy + 6, 0xE0E0E0); s.line(cx - 6, cy + 6, cx + 6, cy - 6, 0xE0E0E0);
+        s.line(cx - 8, cy, cx + 8, cy, 0x303030); s.line(cx, cy - 8, cx, cy + 8, 0x303030);
+        s.line(cx - 6, cy - 6, cx + 6, cy + 6, 0x303030); s.line(cx - 6, cy + 6, cx + 6, cy - 6, 0x303030);
         s.disc(cx, cy, 5, 0x101010);
         s.rect(cx - 2, cy - 3, 2, 2, 0xFFFFFF);
     }
@@ -376,7 +376,7 @@ impl<F: Fs> Mines<F> {
         self.draw_face(s, fr, play && self.hover == Hit::Button(Target::Face), self.pressed == Some(Target::Face));
         // board
         let br = self.board_rect();
-        s.rect(br.x - 3, br.y - 3, br.w + 6, br.h + 6, 0x151517);
+        s.rect(br.x - 3, br.y - 3, br.w + 6, br.h + 6, 0x9AA0A8);
         for y in 0..self.bd.h { for x in 0..self.bd.w { self.paint_cell(s, x, y, br.x + x * CELL, br.y + y * CELL); } }
         // status bar
         ui::status_bar(s, Rect::new(0, self.win_h - STATUS_H, self.win_w, STATUS_H), &self.msg, &format!("{}   best {} s", LEVEL_NAMES[self.level as usize], self.best.time[self.level as usize]), false);
@@ -405,7 +405,7 @@ impl<F: Fs> Mines<F> {
             let br = self.target_rect(t);
             let st = BtnState { hover: self.hover == Hit::Button(t), down: self.pressed == Some(t), primary: t == Target::BestClose };
             ui::flat_button(s, br, "", false, st);
-            s.ui_text(br.x + (br.w - ui_text_w(label)) / 2, br.y + 8, label, pal::WHITE);
+            s.ui_text(br.x + (br.w - ui_text_w(label)) / 2, br.y + 8, label, if t == Target::BestClose { pal::WHITE } else { pal::TEXT });
         }
     }
 }

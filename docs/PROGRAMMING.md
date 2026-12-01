@@ -27,7 +27,7 @@ Every windowed program is built the same way, so they look and behave alike:
 - **`nova_clients::Client`** (`libs/nova-clients/src/app.rs`): `event`, `tick`, `draw`, `dirty`, `done`, `timeout`, `win`; `run` is the one event loop.
   The program's whole `main` is `nova_clients::start(UefiGui::connect(), "name", |gui| MyApp::open(gui, ...))`, which connects, opens, runs and
   reports "no service" / "no desktop session" the same way for everyone (see `apps/code`, `games/winmine`).
-- **`nova_gui::ui`** (`libs/nova-gui/src/ui.rs`): the one application palette (`pal::*`) and pure-drawing widgets: `flat_button`, `status_bar`,
+- **`nova_gui::ui`** (`libs/nova-gui/src/ui.rs`): the one (light, flat) application palette (`pal::*`) and pure-drawing widgets: `flat_button`, `status_bar`,
   `tab_strip`, `vscroll` (+ thumb geometry), `input_box`, `Rect::contains` for hit tests. The application keeps the state (hover, pressed,
   scroll) and draws and hit-tests the same rectangles. The window frame, title bar and taskbar are the desktop's, never the application's.
 - **Registering:** `nova_gui::api::program_kind` (windowed programs are launched as desktop tasks, from the Terminal, Files and the Nova menu `wm::NOVA_ITEMS`).

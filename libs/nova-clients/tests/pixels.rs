@@ -1,4 +1,4 @@
-//! Pixel golden files: FNV hashes of the window surface for fixed states of each client (the dark application look of
+//! Pixel golden files: FNV hashes of the window surface for fixed states of each client (the light application look of
 //! committed in tests/reference/pixel_hashes.txt).
 mod common;
 use common::*;

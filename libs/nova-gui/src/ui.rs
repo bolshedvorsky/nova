@@ -4,26 +4,28 @@
 //! scroll position) and passes it in, and uses [`Rect::contains`] to hit-test the same rectangles it drew.
 use crate::surface::{ui_text_w, Surface};
 
-/// The application palette (a dark, flat look; the window frame around it is the desktop's).
+/// The application palette (a light, flat look; the window frame around it is the desktop's).
 pub mod pal {
-    pub const BG: u32 = 0x1E1E1E;          // editing / content area
-    pub const BG_ALT: u32 = 0x252526;      // tab strip, panels, input boxes
-    pub const BG_BAR: u32 = 0x2D2D30;      // toolbars
-    pub const BG_LINE: u32 = 0x2A2D2E;     // the current line
-    pub const BORDER: u32 = 0x3C3C3C;
-    pub const HOVER: u32 = 0x3E3E42;
-    pub const PRESSED: u32 = 0x094771;
-    pub const TEXT: u32 = 0xD4D4D4;
-    pub const MUTED: u32 = 0x858585;
+    pub const BG: u32 = 0xFAFAFA;          // editing / content area
+    pub const BG_ALT: u32 = 0xEFEFEF;      // tab strip, panels, input boxes
+    pub const BG_BAR: u32 = 0xE4E4E4;      // toolbars
+    pub const BG_LINE: u32 = 0xE9EFF8;     // the current line
+    pub const BORDER: u32 = 0xCCCCCC;
+    pub const HOVER: u32 = 0xD4D4D4;
+    pub const PRESSED: u32 = 0xC9DFF5;     // a pressed or selected button
+    pub const SELECT: u32 = 0x1F6FB5;      // a selected list row (text on it is white)
+    pub const TEXT_SEL: u32 = 0xADD6FF;    // selected text in an editor
+    pub const TEXT: u32 = 0x1E1E1E;
+    pub const MUTED: u32 = 0x6B6B6B;
     pub const ACCENT: u32 = 0x007ACC;      // status bar, active tab line, focus
     pub const BUSY: u32 = 0xCA5100;        // status bar while a long job runs
     pub const GOOD: u32 = 0x2EA043;        // the primary action (Run)
     pub const GOOD_HOVER: u32 = 0x3FB950;
-    pub const ERROR: u32 = 0xF48771;
-    pub const OK: u32 = 0x89D185;
+    pub const ERROR: u32 = 0xC42B1C;
+    pub const OK: u32 = 0x1A7F37;
     pub const WHITE: u32 = 0xFFFFFF;
-    pub const SB_THUMB: u32 = 0x424242;
-    pub const SB_THUMB_HOVER: u32 = 0x5A5A5A;
+    pub const SB_THUMB: u32 = 0xC4C4C4;
+    pub const SB_THUMB_HOVER: u32 = 0xA0A0A0;
 }
 
 /// A rectangle in client pixels.

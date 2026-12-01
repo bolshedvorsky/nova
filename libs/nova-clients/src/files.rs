@@ -183,14 +183,14 @@ impl<F: Fs> Files<F> {
     // ---- painting
     fn icon(s: &mut dyn Surface, x: i32, y: i32, e: &Entry) {
         if e.is_dir {
-            s.rect(x, y + 3, 14, 10, 0xE8B84A); s.frame_box(x, y + 3, 14, 10, 0x9A7A20);
-            s.rect(x, y + 1, 6, 3, 0xE8B84A); s.frame_box(x, y + 1, 6, 3, 0x9A7A20);
-            s.hline(x + 1, y + 5, 12, 0xFFE9A8);
+            s.rect(x, y + 3, 14, 10, 0xF2C14E); s.frame_box(x, y + 3, 14, 10, 0xA67C00);
+            s.rect(x, y + 1, 6, 3, 0xF2C14E); s.frame_box(x, y + 1, 6, 3, 0xA67C00);
+            s.hline(x + 1, y + 5, 12, 0xFFF1C2);
         } else {
             let exe = e.ext() == "efi";
-            s.rect(x + 2, y + 1, 10, 13, if exe { 0x4A4A50 } else { 0xCFCFCF }); s.frame_box(x + 2, y + 1, 10, 13, 0x1E1E1E);
+            s.rect(x + 2, y + 1, 10, 13, if exe { 0x6B7280 } else { 0xFAFAFA }); s.frame_box(x + 2, y + 1, 10, 13, 0x707070);
             if exe { s.rect(x + 4, y + 3, 6, 3, pal::ACCENT); }
-            else { for i in 0..3 { s.hline(x + 4, y + 4 + i * 3, 6, 0x707070); } }
+            else { for i in 0..3 { s.hline(x + 4, y + 4 + i * 3, 6, 0x9A9A9A); } }
         }
     }
     pub fn paint(&self, s: &mut dyn Surface) {
@@ -228,7 +228,7 @@ impl<F: Fs> Files<F> {
             let y = ly + 2 + r * ROW_H;
             if y + ROW_H > ly + lh { break; }
             let on = i == self.sel;
-            if on { s.rect(2, y, lw - 4, ROW_H, pal::PRESSED); }
+            if on { s.rect(2, y, lw - 4, ROW_H, pal::SELECT); }
             let fg = if on { pal::WHITE } else { pal::TEXT };
             Self::icon(s, 4, y, e);
             s.ui_text_clip(24, y + 4, sx - 28, &e.name, fg);

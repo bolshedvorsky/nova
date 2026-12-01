@@ -24,7 +24,7 @@ const B_CLEAR: Rect = (330, 3, 48, 16);
 fn inside(r: Rect, x: i32, y: i32) -> bool { x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3 }
 
 fn level_fg(l: u8) -> u32 {
-    match l { 0 => pal::WHITE, 1 => pal::ERROR, 2 => 0xE0C060, 3 => pal::TEXT, 4 => 0x4EC9B0, _ => pal::MUTED }
+    match l { 0 => pal::WHITE, 1 => pal::ERROR, 2 => 0x9A6700, 3 => pal::TEXT, 4 => 0x00796B, _ => pal::MUTED }
 }
 
 pub struct LogWin<L: LogSource> {

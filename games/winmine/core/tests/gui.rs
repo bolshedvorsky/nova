@@ -51,7 +51,7 @@ fn the_window_fits_the_board_and_paints_it() {
     assert_eq!(r.gui.first().title, "Minesweeper");
     let b = r.shot();
     assert!(has(&b, 0x007ACC), "status bar");
-    assert!(has(&b, 0x4A4A50), "hidden squares");
+    assert!(has(&b, 0xD5D8DD), "hidden squares");
     assert!(has(&b, 0xFF3B30), "red counters");
     assert!(has(&b, 0xF7D038), "the face");
     fs::remove_dir_all(&r.dir).ok();
@@ -77,7 +77,7 @@ fn clicking_a_mine_loses_and_the_face_starts_over() {
     r.go();
     assert_eq!(r.app.bd.state, GS_LOST);
     assert!(r.app.status().contains("Boom"));
-    assert!(has(&r.shot(), 0x8B1A1A), "the exploded mine is red");
+    assert!(has(&r.shot(), 0xFF8A80), "the exploded mine is red");
     let mut r2 = rig();
     r2.mines_at(&[(0, 0)]);
     r2.lclick(0, 0);
