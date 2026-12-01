@@ -453,7 +453,9 @@ impl Wm {
     pub fn compose(&mut self) {
         if let Some(fs) = self.fullscreen_win() { self.draw_window(fs, true); return; }
         let a = self.active_win();
-        self.frame.clear(nova_gui::theme::W_DESKTOP);
+        {
+            for y in 0..self.gh { let c = nova_gui::theme::desktop_at(y, self.gh); self.frame.hline(0, y, self.gw, c); }
+        }
         self.draw_desktop_icons();
         for j in 0..self.zord.len() {
             let i = self.zord[j];
@@ -525,27 +527,28 @@ impl Wm {
         None
     }
     fn draw_taskbar(&mut self) {
-        use nova_gui::theme::{W_DARK, W_FACE, W_HILIGHT, W_SHADOW, W_TITLE_L};
+        use nova_gui::theme::{W_FACE, W_HILIGHT, W_TITLE_L};
         use nova_gui::surface::ui_text_w;
         let (gw, th) = (self.gw, TB_H);
         let a = self.active_win();
         self.frame.rect(0, 0, gw, th, W_FACE);
-        self.frame.hline(0, th - 2, gw, W_SHADOW); self.frame.hline(0, th - 1, gw, W_DARK);
+        self.frame.hline(0, th - 1, gw, nova_gui::theme::W_BORDER);
         // the Nova button: a blue disc with an N, and the name
         let (bx, by, bw) = NOVA_BTN;
         let bh = th - 5;
-        self.frame.rect(bx, by, bw, bh, W_FACE);
+        self.frame.rect(bx, by, bw, bh, if self.nova_open { 0xDCDCDC } else { W_FACE });
         self.frame.w2k_edge(bx, by, bw, bh, !self.nova_open);
         let o = self.nova_open as i32;
         self.frame.disc(bx + 11 + o, by + bh / 2 + o, 6, W_TITLE_L);
         self.frame.text_bold(bx + 8 + o, by + bh / 2 - 3 + o, "N", 0xFFFFFF);
         self.frame.ui_text_bold(bx + 22 + o, by + bh / 2 - 3 + o, "Nova", 0x000000);
-        self.frame.vline(bx + bw + 3, by, bh, W_SHADOW); self.frame.vline(bx + bw + 4, by, bh, W_HILIGHT);
+        self.frame.vline(bx + bw + 3, by + 2, bh - 4, nova_gui::theme::W_BORDER);
         // one button per window
         for (i, x, w) in self.taskbar_buttons() {
             let on = a == Some(i) && self.wins[i].state != MINIMIZED;
-            self.frame.rect(x, by, w, bh, W_FACE);
+            self.frame.rect(x, by, w, bh, if on { W_HILIGHT } else { W_FACE });
             self.frame.w2k_edge(x, by, w, bh, !on);
+            if on { self.frame.rect(x + 1, by + bh - 3, w - 2, 2, W_TITLE_L); }
             let d = on as i32;
             let mut t = String::from(self.wins[i].title.as_str());
             while !t.is_empty() && ui_text_w(&t) > w - 10 { t.pop(); }
@@ -562,8 +565,7 @@ impl Wm {
         let mut iy = my + 3;
         for (k, (label, _)) in NOVA_ITEMS.iter().enumerate() {
             if *label == "-" {
-                self.frame.hline(mx + NM_BANNER + 6, iy + 2, mw - NM_BANNER - 12, 0x808080);
-                self.frame.hline(mx + NM_BANNER + 6, iy + 3, mw - NM_BANNER - 12, 0xFFFFFF);
+                self.frame.hline(mx + NM_BANNER + 6, iy + 2, mw - NM_BANNER - 12, nova_gui::theme::W_BORDER);
                 iy += NM_SEP; continue;
             }
             let sel = self.nova_sel == Some(k);

@@ -171,7 +171,7 @@ fn full_screen_window_is_exclusive() {
     w.api_destroy(g);
     assert_eq!(w.api_get_info(a).unwrap().focused, 1);
     w.compose();
-    assert_eq!(w.frame.get(300, 380), nova_gui::theme::W_DESKTOP, "desktop background is back");
+    assert_eq!(w.frame.get(300, 380), nova_gui::theme::desktop_at(380, w.gh), "desktop background is back");
 }
 
 #[test]
@@ -184,9 +184,9 @@ fn frame_pixels_show_active_and_inactive_titles() {
     w.compose();
     let (inactive, active) = (w.frame.get(10 + 4 + 40, 40 + 4 + 15), w.frame.get(300 + 4 + 40, 40 + 4 + 15));
     let (ir, ig, ib) = ((inactive >> 16) & 255, (inactive >> 8) & 255, inactive & 255);
-    assert!(ir == ig && ig == ib, "inactive title bar is grey: {:06x}", inactive);
-    assert!(active & 255 > (active >> 16) & 255 + 0x20, "active title bar is blue: {:06x}", active);
-    assert_eq!(w.frame.get(10 + 1, 40 + 1), nova_gui::theme::W_HILIGHT, "white inner highlight of the 3D frame");
+    assert!(ir > 0xD0 && ig > 0xD0 && ib > 0xD0, "inactive title bar is light: {:06x}", inactive);
+    assert_eq!(active, nova_gui::theme::W_TITLE_L, "active title bar is the accent colour");
+    assert_eq!(w.frame.get(10 + 1, 40 + 1), nova_gui::theme::W_FACE, "face margin inside the 1 px border");
 }
 
 #[test]
@@ -236,12 +236,11 @@ fn win2k_compose_recolours_the_desktop_and_draws_a_gradient_title_bar() {
     w.compose();
     let f = &w.frame;
     let (fx, fy) = { let m = w.win(a).unwrap(); (m.x, m.y) };
-    assert_eq!(f.get(5, 100), nova_gui::theme::W_DESKTOP, "desktop colour");
+    assert_eq!(f.get(5, 100), nova_gui::theme::desktop_at(100, w.gh), "desktop gradient");
     assert_eq!(f.get(fx + 20, fy + 40), nova_gui::theme::W_FACE, "client area: classic gray recoloured to the 2000 face");
     let (left, right) = (f.get(fx + 4 + 22, fy + 4 + 15), f.get(fx + 4 + 200 - 60, fy + 4 + 15));
-    assert_eq!(left & 0xFF0000, left & 0xFF0000);
-    assert!(((right >> 16) & 255) > ((left >> 16) & 255), "the active title bar fades from navy to light blue: {:06x} -> {:06x}", left, right);
-    assert_eq!(f.get(fx + 4 + 200 - 18 + 3, fy + 4 + 4), nova_gui::theme::W_FACE, "close button face");
+    assert_eq!((left, right), (nova_gui::theme::W_TITLE_L, nova_gui::theme::W_TITLE_L), "the active title bar is a solid accent");
+    assert_eq!(f.get(fx + 4 + 200 - 18 + 3, fy + 4 + 4), nova_gui::theme::W_TITLE_L, "flat close button");
     if let Ok(path) = std::env::var("NOVA_DUMP_PPM") {
         let mut v = std::format!("P6\n{} {}\n255\n", f.width(), f.height()).into_bytes();
         for p in f.data() { v.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]); }
@@ -338,7 +337,7 @@ fn taskbar_and_menu_are_drawn_on_top_of_windows() {
     click(&mut w, NOVA_BTN.0 + 5, NOVA_BTN.1 + 5);
     w.compose();
     let (mx, my, _, _) = w.nova_menu_rect();
-    assert_eq!(w.frame.get(mx + 100, my + 1), nova_gui::theme::W_HILIGHT, "menu edge");
+    assert_eq!(w.frame.get(mx + 100, my + 1), nova_gui::theme::W_FACE, "menu face inside the border");
     assert_eq!(w.frame.get(mx + 4, my + 5).max(1) > 1, true, "banner drawn");
 }
 

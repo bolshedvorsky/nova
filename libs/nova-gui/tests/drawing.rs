@@ -2,7 +2,7 @@
 use nova_gui::fake::FakeGui;
 use nova_gui::look::{FR_ACTIVE, FR_MAX, FR_MIN};
 use nova_gui::surface::text_w;
-use nova_gui::theme::{W_DARK, W_FACE, W_HILIGHT, W_SHADOW, W_TITLE_L};
+use nova_gui::theme::{W_BORDER, W_BORDER_IN, W_FACE, W_HILIGHT, W_TITLE_L};
 use nova_gui::*;
 
 #[test]
@@ -48,35 +48,32 @@ fn button_and_sunken_field_look() {
     let mut b = Buffer::new(12, 8);
     b.clear(C_BLUE);
     b.button(0, 0, 12, 8, false);
-    // raised, two layers: face and dark outside, white and shadow inside
-    assert_eq!((b.get(0, 0), b.get(11, 7), b.get(1, 1), b.get(10, 6), b.get(5, 4)), (W_FACE, W_DARK, W_HILIGHT, W_SHADOW, W_FACE));
+    // raised: flat, a light 1 px border round a white face
+    assert_eq!((b.get(0, 0), b.get(11, 7), b.get(1, 1), b.get(5, 4)), (W_BORDER, W_BORDER, W_HILIGHT, W_HILIGHT));
     let mut p = Buffer::new(12, 8);
     p.button(0, 0, 12, 8, true);
     assert_ne!(p.hash(), b.hash(), "pressed looks different");
-    assert_eq!((p.get(0, 0), p.get(11, 7), p.get(1, 1)), (W_SHADOW, W_HILIGHT, W_DARK), "pressed is sunken");
+    assert_eq!((p.get(0, 0), p.get(11, 7), p.get(5, 4)), (W_BORDER_IN, W_BORDER_IN, 0xDCDCDC), "pressed is darker with a darker border");
     let mut s = Buffer::new(8, 6);
     s.sunken(0, 0, 8, 6, C_WHITE);
-    assert_eq!((s.get(0, 0), s.get(7, 5), s.get(1, 1), s.get(3, 3)), (W_SHADOW, W_HILIGHT, W_DARK, C_WHITE));
+    assert_eq!((s.get(0, 0), s.get(7, 5), s.get(1, 1), s.get(3, 3)), (W_BORDER_IN, W_BORDER_IN, C_WHITE, C_WHITE));
 }
 
 #[test]
-fn frame_has_gradient_title_bar_and_title_buttons() {
+fn frame_has_flat_title_bar_and_title_buttons() {
     let mut b = Buffer::new(100, 60);
     b.frame(0, 0, 100, 60, "Hi", FR_ACTIVE | FR_MIN | FR_MAX);
-    let (l, r) = (b.get(46, 19), b.get(70, 19));       // title row below the glyphs: navy fading to light blue
-    assert!(((r >> 16) & 255) > ((l >> 16) & 255), "{:06x} -> {:06x}", l, r);
-    assert_eq!(b.get(0, 0), W_FACE);
-    assert_eq!(b.get(1, 1), W_HILIGHT);
-    assert_eq!(b.get(99, 59), W_DARK);
-    assert_eq!(b.get(4, 4), W_TITLE_L, "the gradient starts navy at the left of the bar");
+    assert_eq!(b.get(0, 0), W_TITLE_L, "the active frame has an accent border");
+    assert_eq!(b.get(4, 4), W_TITLE_L, "the title bar is a solid accent");
+    assert_eq!(b.get(46, 19), W_TITLE_L);
     let mut i = Buffer::new(100, 60);
     i.frame(0, 0, 100, 60, "Hi", FR_MIN | FR_MAX);
     let g = i.get(46, 19);
-    assert!(g & 255 == (g >> 8) & 255 && g & 255 == (g >> 16) & 255, "inactive title bar is grey: {:06x}", g);
-    assert_eq!(b.get(10, 30), W_FACE, "the client area (x+4, y+22) is the 3D face colour");
-    let (a, c) = (b.get(100 - 4 - 18 + 4, 4 + 5), b.get(100 - 4 - 18 + 8, 4 + 8));
-    assert_eq!(a, W_FACE, "the close button face");
-    assert_eq!(c, C_BLACK, "the close glyph");
+    assert!(g > W_FACE - 0x101010 && g < W_FACE, "inactive title bar is light: {:06x}", g);
+    assert_eq!(b.get(10, 30), W_FACE, "the client area (x+4, y+22) is the face colour");
+    let (a, c) = (b.get(100 - 4 - 18 + 4, 4 + 5), b.get(100 - 4 - 18 + 5, 4 + 4));
+    assert_eq!(a, W_TITLE_L, "the close button is flat on the bar");
+    assert_eq!(c, C_WHITE, "the close glyph");
 }
 
 #[test]

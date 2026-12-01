@@ -12,10 +12,10 @@ all: $(B)/nrc2.efi $(B)/emu
 
 $(B)/nrc0: $(SRC)
 	@mkdir -p $(B)
-	. "$$HOME/.cargo/env" 2>/dev/null; $(RUSTC) --edition 2021 -O -C overflow-checks=off src/main.rs -o $@
+	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; $(RUSTC) --edition 2021 -O -C overflow-checks=off src/main.rs -o $@
 $(B)/emu: tests/emu.rs
 	@mkdir -p $(B)
-	. "$$HOME/.cargo/env" 2>/dev/null; $(RUSTC) --edition 2021 -O tests/emu.rs -o $@
+	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; $(RUSTC) --edition 2021 -O tests/emu.rs -o $@
 $(B)/nrc1.efi: $(B)/nrc0
 	$(B)/nrc0 src/main.rs -o $@
 $(B)/nrc2.efi: $(B)/nrc1.efi $(B)/emu

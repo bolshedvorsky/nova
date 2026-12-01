@@ -14,6 +14,12 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## 0.6.128: a modern flat look, CI fixed (prompts 126-127)
+
+The Windows 2000 bevels are gone: soft grey faces, 1 px borders, a solid indigo title bar with flat white caption buttons, light inactive windows, a vertical gradient desktop and a flat taskbar. Only `nova-gui::{theme,look}` and the taskbar drawing in `nova-wm` changed; window geometry did not, so no client needed edits. GitHub Actions had been cancelled on every push because the `macos-14` runner label was retired; both workflows now use `macos-15`.
+
+![Files in the flat look](screenshots/v0.6.128-modern-flat-look.png)
+
 ## 0.6.125: the GUI as a layer, a dead code audit (prompts 122-125)
 The apps no longer carry their own widget logic: `nova-gui::widgets` is the layer that exposes the key concepts, and Code, Files, Terminal,
 Log Console and Minesweeper call it (`TextField` for typed text, `Prompt` and `Confirm` for the inline name box and question, `ScrollBar`,
