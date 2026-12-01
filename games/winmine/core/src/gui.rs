@@ -319,7 +319,7 @@ impl<F: Fs> Mines<F> {
     fn draw_flag(s: &mut dyn Surface, px: i32, py: i32) {
         s.rect(px + 12, py + 4, 2, 15, 0xD4D4D4);               // pole
         s.rect(px + 7, py + 18, 11, 2, 0xD4D4D4);               // base
-        for r in 0..9 { let w = 8 - (r - 4).abs() * 2; s.rect(px + 12 - w, py + 5 + r, w.max(1), 1, 0xE5483C); }   // pennant, tip to the left
+        for r in 0..9i32 { let w = 8 - (r - 4).abs() * 2; s.rect(px + 12 - w, py + 5 + r, w.max(1), 1, 0xE5483C); }   // pennant, tip to the left
     }
 
     fn draw_mine(s: &mut dyn Surface, px: i32, py: i32) {
