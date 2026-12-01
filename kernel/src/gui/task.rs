@@ -15,7 +15,7 @@ pub const STACK_SIZE: usize = 2 * 1024 * 1024;
 /// Saved callee-saved state of the AArch64 procedure call standard: x19-x30, sp, d8-d15. Offsets are used by the assembly.
 #[repr(C)]
 #[derive(Default)]
-struct Ctx { r: [u64; 12], sp: u64, d: [u64; 8] }
+pub(crate) struct Ctx { pub(crate) r: [u64; 12], pub(crate) sp: u64, d: [u64; 8] }
 
 /// Where `yield_now` returns to: the scheduler's own context.
 struct Sched(UnsafeCell<Ctx>);
@@ -28,7 +28,7 @@ static CURRENT: AtomicPtr<Co> = AtomicPtr::new(core::ptr::null_mut());
 /// coroutine, into `co_entry` through the prepared link register). x18 is the platform register and is never touched.
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
-unsafe extern "C" fn co_switch(from: *mut Ctx, to: *const Ctx) {
+pub(crate) unsafe extern "C" fn co_switch(from: *mut Ctx, to: *const Ctx) {
     core::arch::naked_asm!(
         "stp x19, x20, [x0, #0]", "stp x21, x22, [x0, #16]", "stp x23, x24, [x0, #32]",
         "stp x25, x26, [x0, #48]", "stp x27, x28, [x0, #64]", "stp x29, x30, [x0, #80]",
@@ -43,7 +43,7 @@ unsafe extern "C" fn co_switch(from: *mut Ctx, to: *const Ctx) {
 }
 
 #[cfg(not(target_arch = "aarch64"))]
-unsafe extern "C" fn co_switch(_from: *mut Ctx, _to: *const Ctx) { panic!("cooperative tasks need AArch64"); }
+pub(crate) unsafe extern "C" fn co_switch(_from: *mut Ctx, _to: *const Ctx) { panic!("cooperative tasks need AArch64"); }
 
 /// True where `co_switch` is real (the host tests of the service run clients only there).
 pub const SUPPORTED: bool = cfg!(target_arch = "aarch64");

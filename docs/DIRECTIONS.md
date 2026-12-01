@@ -39,7 +39,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | Layer | Today | Target |
 |---|---|---|
 | Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
-| Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol v4, display/mode, USB tablet | + threads, more services |
+| Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol v4, display/mode, USB tablet | + more services; **cooperative threads, semaphore/lock/condvar done** (`thread.rs`), next: use them for GUI event waits, pipes, `select/poll` |
 | File store (`nova-kernel::store`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
 | Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |

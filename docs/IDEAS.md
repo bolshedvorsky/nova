@@ -34,8 +34,8 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 ### Architecture
 | Idea | Status | Source | Depends on |
 |---|---|---|---|
-| Cooperative threads (control block + own stack, switch only at block/yield/exit, faked first frame, stack canary) | next | Pintos appendix A | setjmp register layout |
-| Semaphore / lock / condition variable on threads | next | Pintos | threads |
+| Cooperative threads (control block + own stack, switch only at block/yield/exit, faked first frame, stack canary) | done (kernel/src/thread.rs, host tests; not yet used by a service) | Pintos appendix A | setjmp register layout |
+| Semaphore / lock / condition variable on threads | done (kernel/src/thread.rs, host tests) | Pintos | threads |
 | GUI service with clients, exclusive full-screen surface, windowed Terminal | in progress (agent) | user prompts 31, 45 | event waits (threads help) |
 | Own software text console (scalable at any resolution, installed as ConOut) | later | resolution prompt | GUI font code |
 | Timer-driven preemption via a UEFI timer event | maybe | Pintos | threads |

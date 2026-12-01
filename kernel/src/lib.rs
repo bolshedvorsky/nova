@@ -33,6 +33,7 @@ pub mod platform;
 pub mod dos;
 pub mod store;
 pub mod gui;
+pub mod thread;
 pub mod display;
 // ---- firmware-only modules
 #[cfg(target_os = "uefi")]
