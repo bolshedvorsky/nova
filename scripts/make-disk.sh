@@ -45,22 +45,24 @@ RUST_OUT=target/aarch64-unknown-uefi/release
 [ -f "$RUST_OUT/nova-kernel.efi" ] || { echo "error: $RUST_OUT/nova-kernel.efi missing: run 'make' first" >&2; exit 1; }
 cp "$RUST_OUT/nova-kernel.efi" "$MNT/EFI/BOOT/BOOTAA64.EFI"
 rm -f "$MNT/EFI/BOOT/NOVAC.EFI"
-# /apps: the Rust programs (nc edit nano cc run probe gopmodes hello systest logview clock calc terminal files logwin realms winmine),
+# /apps: the Rust programs (nc edit nano probe gopmodes hello systest logview clock calc terminal files logwin realms winmine),
 # copied fresh on every update. Programs earlier builds shipped under other names are removed (ONLY these known names; nothing else
 # in /apps and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
 mkdir -p "$MNT/apps"
-for n in rnc redit rnano rcc rrun rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest; do
+for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest; do
   rm -f "$MNT/apps/$n.efi"
 done
 for e in "$RUST_OUT"/*.efi; do [ -f "$e" ] && [ "$(basename "$e")" != nova-kernel.efi ] && cp "$e" "$MNT/apps/"; done
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
-# Quine: programs compiled by Quine on Nova, and the compiler sources (make quine)
-# Demo sources for the on-Nova compiler, plus the compiler's own source tree (for the self-hosting test)
-for c in tools/quine/demo/qdemo.c; do [ -f "$c" ] && cp "$c" "$MNT/"; done
-if [ -d tools/quine/src ]; then rm -rf "$MNT/quine"; mkdir -p "$MNT/quine" && cp -R tools/quine/src "$MNT/quine/src"; fi
-mkdir -p "$MNT/apps/q"          # own folder: the samples share names (hello, ...) with the C-library examples
-for e in build/quine/*.efi; do [ -f "$e" ] && cp "$e" "$MNT/apps/q/"; done
+# nrc, the Rust compiler (make nrc): the self-built compiler image goes to /apps, its sources and demos to /nrc (so it can compile
+# itself on Nova: nrc /nrc/src/main.rs -o /nrc2.efi). Quine, the old C compiler, is gone: remove its leftovers.
+rm -rf "$MNT/quine" "$MNT/apps/q" "$MNT/qdemo.c"
+if [ -f build/nrc/nrc2.efi ]; then
+  cp build/nrc/nrc2.efi "$MNT/apps/nrc.efi"
+  rm -rf "$MNT/nrc"; mkdir -p "$MNT/nrc"
+  cp -R tools/nrc/src tools/nrc/rt tools/nrc/demo "$MNT/nrc/"; mkdir -p "$MNT/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/nrc/tests/"
+fi
 if [ -f ports/doom/assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
   cp ports/doom/assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi

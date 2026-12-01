@@ -20,8 +20,6 @@ type t.txt | find /c o
 del t.txt
 type t.txt
 loop X
-hello
-fib
 date
 chkdsk
 type joined.c | more
@@ -48,7 +46,6 @@ cd src
 cd..
 rd src\lib
 cd
-fib
 cd /src
 cd \
 xcopy src src/lib/inside
@@ -65,9 +62,6 @@ cd proj
 cd
 cd ..
 md src
-echo int main() { prints("in subdir\n"); return 0; } > src/hi.c
-src/hi
-src\hi
 dir/w src
 echo ---- big files ----
 wc big.txt

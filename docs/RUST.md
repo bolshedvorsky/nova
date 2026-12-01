@@ -1,7 +1,7 @@
 # Rewriting Nova in Rust: plan
 
 Status: **DONE: phase 6 (the swap) is complete.** The Rust kernel (`kernel`) is the boot kernel and every program in
-`/apps` is Rust except Doom and the Quine programs. The C kernel, shell, store, GUI service, apps, games, test programs and their
+`/apps` is Rust except Doom. The C kernel, shell, store, GUI service, apps, games, test programs and their
 host harnesses are deleted (details in "Phase 6: the swap" below); the last all-C state is the `v1` GitHub release.
 Everything was verified on the owner's VM before the swap (verification logs at the end of this file). The history of the
 phases follows; program names in those sections are the final names (the temporary `r` prefix is gone). Build with `make`,
@@ -64,8 +64,7 @@ check it took the final name and the C source was deleted.
   (the C library and POSIX layer, with its host tests `libs/libc/tests/host_libc.c`, `check_libc_obj.sh`); the Rust OS runs it unchanged.
   `libs/libc/include/nova/{services,gui,log,pointer,uefi}.h` are also the C definition of the services protocol that
   `nova-sys` is checked against by tests (`nova-sys/tests/services_h.rs`, `nova-gui/tests/abi.rs`, `nova-kernel` services tests).
-- **Quine** (`tools/quine/`): our own self-hosting C compiler. It stays in C on purpose: it compiles itself (a byte-identical
-  fixed point), and that property is its test. Rust programs and Quine-compiled programs run side by side.
+- **Quine** (the self-hosting C compiler) is gone: `nrc` (`tools/nrc/`, [NRC.md](NRC.md)) replaced it. It is written in a Rust subset and compiles itself (a byte-identical fixed point), so the Rust migration reached the compiler too.
 - **Windows-ABI stack probe stub** and a few lines of assembly (coroutine switch, setjmp layout) stay as `global_asm!`.
 
 ## Risks and answers
@@ -263,10 +262,9 @@ Still to verify on the Rust kernel: both games from the desktop (C and Rust vers
   (`rust/*/tests/oracle/*.c`, `libs/nova-clients/tests/reference/ref_*.c` + `gen.sh`, `kernel/tests/reference/gen_frames.sh`)
   compiled the deleted C sources and can no longer run; they were removed and live in git history (before the swap commit) and
   in the `v1` release sources.
-- **Stays C, on purpose**: `libs/libc` (+ its host tests; Doom is built against it), `ports/doom`, `tools/quine/` (self-hosting C
-  compiler, its own Makefile), `tools/quine/demo/qdemo.c` (demo source copied to the disk root).
-- **Makefile**: `make` = Rust kernel + programs; `make everything` = also libc, Doom (when fetched) and Quine; `make rust` is an
-  alias; `make test` = Rust host tests (`RUST_TEST_THREADS=1`) + libc host tests + Quine tests. No C-kernel build is left.
+- **Stays C, on purpose**: `libs/libc` (+ its host tests; Doom is built against it), `ports/doom`.
+- **Makefile**: `make` = Rust kernel + programs; `make everything` = also libc, Doom (when fetched) and nrc; `make rust` is an
+  alias; `make test` = Rust host tests (`RUST_TEST_THREADS=1`) + libc host tests + nrc tests. No C-kernel build is left.
 - Tests before/after: `make test` ran the C host harnesses plus 291 Rust tests; after the swap the same 291 Rust tests plus libc
   and Quine (the C-only harnesses are gone: their cases live on as the Rust golden tests).
 
@@ -285,3 +283,5 @@ Verified on the owner's VM (disk updated with `./scripts/make-disk.sh`, 1920x120
 | Desktop, games, files, reboot | verified earlier on the same kernel (see the sections above); binaries unchanged by the swap except for their names |
 Not re-run after the swap: `FRESH=1 make disk` (fresh disk), Realms full game, `nc` tree copy.
 
+
+> Note (prompt 104): the MiniC compiler (`cc`/`run`, `cc-core`) described in the phase 3B sections was removed; `nrc` is the only compiler now.

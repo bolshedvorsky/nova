@@ -86,3 +86,15 @@ font, indigo as the primary colour. Captured with `scripts/mouse.sh` and `script
 | ![desktop](screenshots/v0.6.104-tour-1-desktop.png) **The bare desktop: taskbar, Nova button, Files icon** | ![files](screenshots/v0.6.104-tour-2-files.png) **Files opened from the desktop icon** |
 | ![folder](screenshots/v0.6.104-tour-3-folder.png) **Browsing `/apps`** | ![windows](screenshots/v0.6.104-tour-4-windows.png) **Files, Calculator, Clock and Terminal, each with a taskbar button** |
 | ![nova menu](screenshots/v0.6.104-tour-5-nova-menu.png) **The Nova menu** | |
+
+### nrc: a Rust compiler that compiles itself on Nova (prompt 103)
+Verified on the VM: `nrc /nrc/demo/hello.rs -o /hello.efi`, then `nrc /nrc/src/main.rs -o /nrc2.efi`; after a reset `fc` reports no
+differences against `/apps/nrc.efi` (the self-hosting fixed point) and the compiled `hello` runs (`[exit 0x7]`).
+
+![nrc on Nova](screenshots/v0.6.105-nrc-on-nova.png)
+
+### nrc grows: enums with data, tuples, slices (prompts 105-107)
+Verified on the VM with the extended compiler: `nrc` compiled itself again on Nova (`fc` shows `/nrc2.efi` identical to
+`/apps/nrc.efi`) and compiled the `variants` and `tuples_slices` tests, which print the same numbers as in the emulator.
+
+![tuples and slices compiled on Nova](screenshots/v0.6.109-nrc-tuples-slices-on-nova.png)

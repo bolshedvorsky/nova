@@ -1,0 +1,33 @@
+# Builds the kernel and all programs (make) on every push to main and on pull requests. The VM checks in docs/TESTING.md stay manual.
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Apple Silicon runner: the Makefile expects Homebrew LLVM at /opt/homebrew and the emulator tests run natively
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain (Rust + UEFI target, LLVM, lld)
+        run: |
+          brew install llvm lld
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-unknown-uefi
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: make
+        run: make

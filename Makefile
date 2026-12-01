@@ -1,9 +1,9 @@
 # Nova: a Rust kernel and Rust programs (kernel/, libs/, apps/, games/), plus the parts that stay C by design: libs/libc + Doom (ports/doom) and
-# Quine (tools/quine/, the self-hosting C compiler). See docs/DEVELOPMENT.md.
+# nrc (tools/nrc/, the self-hosting Rust compiler). See docs/DEVELOPMENT.md.
 #
 #   make              build the Rust kernel and all Rust programs (cargo, target aarch64-unknown-uefi)
-#   make everything   also libc, Doom (after ports/doom/fetch.sh) and Quine
-#   make test         Rust host tests + libc host tests + Quine tests; must exit 0
+#   make everything   also libc, Doom (after ports/doom/fetch.sh) and the nrc Rust compiler
+#   make test         Rust host tests + libc host tests + nrc tests (self-hosting compiler); must exit 0
 #   make disk / run   update disk/nova.vdi / boot it in VirtualBox
 CLANG ?= /opt/homebrew/opt/llvm/bin/clang
 LLD   ?= lld-link
@@ -14,12 +14,12 @@ LDFLAGS := /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /fil
 .PHONY: all rust disk run clean test everything
 all: rust
 
-# Everything the Nova disk can hold: the Rust system, the C library, Doom (if fetched) and the Quine compiler.
+# Everything the Nova disk can hold: the Rust system, the C library, Doom (if fetched) and the nrc compiler.
 # Typical use:   make everything && make run
-everything: all libc quine
+everything: all libc nrc
 	@if [ -d $(DG) ]; then $(MAKE) doom; else echo "doom: skipped (run ports/doom/fetch.sh first)"; fi
 
-disk: all
+disk: all nrc
 	./scripts/make-disk.sh
 
 run: disk
@@ -102,14 +102,14 @@ $(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c $(LIBC_HDRS)
 $(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)
 	$(LLD) /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$@ $(DOOM_OBJS) $(LIBC)
 
-# ---- Quine: our self-hosting C compiler with a native Nova backend (tools/quine/) ------------------------------------
-# builds build/quine/qcc (host compiler: `qcc prog.c -o prog.efi`), sample programs hello/fib/... .efi, runs its tests
-.PHONY: quine test-quine
-quine:
-	$(MAKE) -C tools/quine B=$(abspath $(BUILD))/quine all efi test
-test: test-quine
-test-quine:
-	$(MAKE) -C tools/quine B=$(abspath $(BUILD))/quine all test
+# ---- nrc: our self-hosting Rust compiler (tools/nrc/, docs/NRC.md) ------------------------------------------------------
+# builds build/nrc/{nrc0,nrc1.efi,nrc2.efi} (stage 0 by rustc, stages 1 and 2 by nrc itself in the emulator) and checks the fixed point
+.PHONY: nrc test-nrc
+nrc:
+	$(MAKE) -C tools/nrc B=../../$(BUILD)/nrc all
+test: test-nrc
+test-nrc:
+	$(MAKE) -C tools/nrc B=../../$(BUILD)/nrc test
 
 # ---- Rust (docs/RUST.md): `make rust` builds the cargo workspace at the repo root for aarch64-unknown-uefi ----
 # cargo is not on the default PATH: source ~/.cargo/env first. Skipped with a note when Rust is not installed.
@@ -131,7 +131,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (RUST_TEST_THREADS=1 cargo test -p nova-sys -p nova-fs -p nova-tui -p nc-core -p edit-core -p logview-core -p cc-core -p diag-core -p systest-core -p nova-kbase -p nova-wm -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
-	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, nc, edit, logview, cc MiniC goldens, systest, nova-gui + desktop clients, nova-kernel (shell, store, disk, log, GUI service, services layout), Realms and Minesweeper; golden files and pixel hashes): OK"; \
+	  if (RUST_TEST_THREADS=1 cargo test -p nova-sys -p nova-fs -p nova-tui -p nc-core -p edit-core -p logview-core -p diag-core -p systest-core -p nova-kbase -p nova-wm -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
+	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, nc, edit, logview, systest, nova-gui + desktop clients, nova-kernel (shell, store, disk, log, GUI service, services layout), Realms and Minesweeper; golden files and pixel hashes): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi

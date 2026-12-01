@@ -1,5 +1,5 @@
 //! The command-line engine (port of the dispatch half of src/shell/dos.c): `%VAR%` / `%1` expansion, pipes, `>` / `>>`,
-//! command lookup (registered command, `.bat`, `.c` through `run`, native program on cwd/PATH), batch files, output
+//! command lookup (registered command, `.bat`, native program on cwd/PATH), batch files, output
 //! capture, stdin for filters, and the boot hooks (`autoexec.bat`, `startup=`).
 //!
 //! Capture: a captured command runs with a `CaptureIo` in its `Cx`; everything it prints (and the `[exit ..]` marker)
@@ -210,7 +210,7 @@ fn command_word(s: &str) -> (String, &str) {
     (w, "")
 }
 
-/// Run one command (no pipes): command, batch file, `.c` program, native program.
+/// Run one command (no pipes): command, batch file, native program.
 pub fn exec_cmd(cx: &mut Cx, cmdline: &str) {
     cx.status = 0;
     dos::set_status(0);
@@ -228,13 +228,8 @@ fn run_cmd(cx: &mut Cx, cmdline: &str) {
     if word.len() > 2 && word.starts_with("cd") && matches!(word.as_bytes()[2], b'.' | b'\\') { args = String::from(&word[2..]); word.truncate(2); }   // cd.. cd\
     if let Some(c) = cmd::find(&word) { (c.run)(cx, &args); return; }
     if let Some(b) = find_with_ext(cx.fs, &word, ".bat") { run_batch(cx, &b, &args); return; }
-    let (mut prog, mut pargs) = (word.clone(), args.clone());
-    if let Some(c) = find_with_ext(cx.fs, &word, ".c") {          // the MiniC runner is a program like any other: `run /name.c args`
-        prog = String::from("run");
-        pargs = if args.is_empty() { c } else { alloc::format!("{} {}", c, args) };
-    }
-    match find_native(cx.fs, &prog) {
-        Some(abs) => run_native(cx, &abs, &pargs),
+    match find_native(cx.fs, &word) {
+        Some(abs) => run_native(cx, &abs, &args),
         None => {
             cx.status = 127;
             klog_info!(Fac::Shell, "command not found: {}", word);

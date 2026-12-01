@@ -10,7 +10,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 |---|---|---|
 | UEFI app, not a classic kernel | `BOOTAA64.EFI` runs on firmware boot services; memory, console, disk, pointer come from UEFI protocols; no own MMU/interrupts yet | `kernel/src/boot.rs` |
 | Command registry | commands register `{name, help, fn}` in `cmd.rs`; modules group registrations (`mods` lists them) | `kernel/src/cmd.rs`, `builtins.rs` |
-| Apps are separate programs | nc, edit/nano, cc/run, Doom, Quine, Realms, Minesweeper, Clock, Calculator, Program Manager, Terminal are `/apps/*.efi`; no kernel-module exceptions | `docs/DIRECTIONS.md` principle 1 |
+| Apps are separate programs | nc, edit/nano, Doom, nrc, Realms, Minesweeper, Clock, Calculator, Program Manager, Terminal are `/apps/*.efi`; no kernel-module exceptions | `docs/DIRECTIONS.md` principle 1 |
 | GUI = system service | display, windows, pointer, focus, event routing live close to the kernel; apps are clients | principle 2, GUI-service design |
 | Single-process model | programs run synchronously via `LoadImage/StartImage`; POSIX is emulated on top (vfork emulation, posix_spawn, no real fork) | `libs/libc` (C programs), `kernel/src/exec.rs` |
 | Services protocol | a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`) the kernel installs so programs can call back: run command, capture output, fs rescan, GUI | `kernel/src/services.rs`, `libs/libc/include/nova/services.h` |
@@ -19,10 +19,9 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 | UEFI directory handle semantics | a directory handle keeps its read position; only a fresh `Open` or `SetPosition(0)` restarts. Forgetting this emptied the file store once. Host fakes must model it. | Rust: `kernel/src/store/tests.rs` (`reusing_an_exhausted_handle_misses_new_files`) |
 | libc (`libs/libc`) | freestanding C library for the target; tested against the host libc (renamed `nova_`) plus an object check forbidding unintended self-calls (compilers turn `sqrt`, `memcpy` loops into recursion) | `tests/check_libc_obj.sh` |
 | nova-tui | software text console for the text apps (own font, any resolution, key queue); replaced the C `libs/tui` | `libs/nova-tui`, [TUI.md](TUI.md) |
-| LLP64 ABI | C programs (Doom, libc, Quine output) target `aarch64-unknown-windows-msvc`: `long` is 32 bits, PE/COFF output, `__chkstk` stub; Rust uses `aarch64-unknown-uefi` | `Makefile` |
+| LLP64 ABI | C programs (Doom, libc) target `aarch64-unknown-windows-msvc`: `long` is 32 bits, PE/COFF output, `__chkstk` stub; Rust uses `aarch64-unknown-uefi` | `Makefile` |
 | Display | GOP framebuffer; text console is bound to the firmware grid, so `mode` changes GOP resolution and Nova blanks the rest; `nova.ini resolution=WxH` applied at boot | `kernel/src/display{.rs,/gfx.rs}` (`Gfx` trait lets the GUI run on a fake screen) |
-| MiniC | tiny C subset compiled to a VM, with a library in MiniC; separate from the native toolchain | `apps/cc/core` |
-| Quine | our self-hosting C compiler, running natively on Nova and compiling itself to a byte-identical fixed point | `tools/quine/` |
+| nrc | our self-hosting Rust-subset compiler (replaced Quine, the C one): arm64 machine code and PE written directly, runs on Nova and compiles itself to a byte-identical fixed point | `tools/nrc/`, [NRC.md](NRC.md) |
 | Versioning | `Nova 0.5.<prompts>`: the count is the number of rows in `docs/PROMPTS.md`; every user request gets a row | `VERSION`, `docs/PROMPTS.md` |
 | Logging | one kernel log: structured entries {ms, facility, level, text} in a 128 KiB RAM ring; levels critical..verbose; facilities are a one-line table; sinks are the `log` command, `logview`, `logwin` and a batched `/nova.log`; programs write through services v4 / `syslog` | `docs/LOGGING.md`, `kernel/src/klog.rs` |
 | Verification rule | run on the real VM and check exit codes, not greps; host tests with fake console/disk/screen are the regression oracle; agents never touch the VM | `docs/TESTING.md` |
@@ -83,7 +82,6 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Phase 3C: `nova-gui` + `nova-clients`, programs `clock calc terminal logwin progman` (pixel-identical to the former C clients, host-tested) | done (VM-verified; C clients deleted in phase 6) |
 | GUI follow-ups: Terminal as one `Gui` window per tab, scrollback search; Program Manager `[Launch]` table also for non-`@` names; cursor blink from the service clock | idea |
 | Step 3B: `cc`/`run` MiniC (C goldens reproduced), `probe`, `gopmodes`, `systest` | done (VM-verified; the C sources and `posixtest`/`libctest` deleted in phase 6) |
-| MiniC ideas: a compile-to-`.efi` backend sharing `cc-core`'s parser; function pointers; real `char` arrays (packed bytes) | idea |
 | Phase 6: swap the boot kernel to Rust, delete the C kernel, apps, games, libs/tui/gui/logmodel and C host harnesses (`libs/libc` stays for Doom, Quine stays C) | done (see docs/RUST.md) |
 
 ### Known issues
@@ -102,7 +100,6 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Tier 1: services, fds, pipes, dirent/stat, setjmp, vfork emulation, spawn, popen/system, signals on raise | done (VM-verified) |
 | PATH lookup in the shell | done |
 | Rust kernel shell: `%ERRORLEVEL%`, pipes into native programs via `RunRequest::input` (UEFI programs cannot read it yet: a stdin protocol for programs is an idea) | done (VM-verified) |
-| MiniC `cc`/`run` as /apps programs | done (VM: cc, run, by-name, compile error verified) |
 | Tier 2: cooperative pthreads, signals delivered at yield points, `alarm` via timer, blocking `select/poll` | next |
 | Tier 3: POSIX `sh` and core utilities (`ls cat cp mv grep sed awk make`) as programs | later |
 | Real `fork` | maybe (needs own MMU) |
@@ -113,7 +110,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Nova Realms: mouse and gameplay verification, more maps/units, save games | next | menu/keyboard verified on VM |
 | Real Warcraft I via War1gus/Stratagus | maybe | needs the user's own game data, C++ runtime and an SDL shim: a feasibility spike first |
 | Doom: sound, saves | later | |
-| Quine growth: floats, getenv, qsort, function pointers | later | |
+| nrc growth: enums, slices, tuples, `impl` blocks, generics; then building Nova's own programs on Nova | later | |
 | Package/installer program, `/apps` manifest | maybe | |
 | Networking (UEFI SNP/TCP4), `nc`-style tools | maybe | |
 

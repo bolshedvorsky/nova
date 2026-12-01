@@ -12,23 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cc"
-version = "0.1.0"
-dependencies = [
- "cc-core",
- "nova-rt",
- "nova-tui",
-]
-
-[[package]]
-name = "cc-core"
-version = "0.1.0"
-dependencies = [
- "nova-fs",
- "nova-tui",
-]
-
-[[package]]
 name = "clock"
 version = "0.1.0"
 dependencies = [
@@ -166,7 +149,6 @@ version = "0.1.0"
 name = "nova-kernel"
 version = "0.1.0"
 dependencies = [
- "cc-core",
  "nova-clients",
  "nova-fs",
  "nova-gui",

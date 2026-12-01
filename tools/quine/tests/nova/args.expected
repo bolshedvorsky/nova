@@ -1,6 +1,0 @@
-Hello from Quine on Nova!
-argv[0] = args
-argv[1] = one
-argv[2] = two
-argv[3] = words
-rc=42

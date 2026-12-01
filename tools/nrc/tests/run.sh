@@ -1,0 +1,39 @@
+#!/bin/bash
+# Usage: tests/run.sh   (from tools/nrc, after ./build.sh)
+# Compiles every tests/cases/*.rs with nrc0 (built by rustc) and with the self-built compiler, runs both images in the
+# ARM64/UEFI emulator and compares stdout + exit status with the same program built by rustc and run natively.
+cd "$(dirname "$0")/.." || exit 1
+. "$HOME/.cargo/env"
+B=${B:-build}
+O=$B/tests
+rm -rf "$O"; mkdir -p "$O"
+[ -x $B/emu ] || rustc --edition 2021 -O tests/emu.rs -o $B/emu || exit 1
+pass=0; fail=0
+for f in tests/cases/*.rs; do
+  n=$(basename "$f" .rs)
+  [ "$n" = common ] && continue
+  d=$O/$n; mkdir -p "$d"
+  if ! $B/nrc0 "$f" -o "$d/$n.efi" > "$d/compile.log" 2>&1; then
+    echo "FAIL $n (nrc0: $(head -1 $d/compile.log))"; fail=$((fail+1)); continue
+  fi
+  if [ -f "$B/nrc1.efi" ]; then
+    if ! $B/emu -C . $B/nrc1.efi "$f" -o "$d/$n.stage1.efi" > "$d/compile1.log" 2>&1 || ! cmp -s "$d/$n.efi" "$d/$n.stage1.efi"; then
+      echo "FAIL $n (self-built compiler differs)"; fail=$((fail+1)); continue
+    fi
+  fi
+  exp=${f%.rs}.expected
+  if [ -f "$exp" ]; then
+    cp "$exp" "$d/expected.txt"
+  else
+    rustc --edition 2021 -O -C overflow-checks=off -o "$d/ref" "$f" 2> "$d/ref.log" || { echo "FAIL $n (rustc reference)"; head -5 "$d/ref.log"; fail=$((fail+1)); continue; }
+    ( cd "$d" && ./ref > expected.txt; echo "rc=$?" >> expected.txt )
+  fi
+  ( cd "$d" && ../../emu "$n.efi" one "two words" > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
+  if cmp -s "$d/expected.txt" "$d/out.txt"; then
+    echo "PASS $n  ($(grep -o '[0-9]* instructions' "$d/err.txt"))"; pass=$((pass+1))
+  else
+    echo "FAIL $n"; diff "$d/expected.txt" "$d/out.txt" | head -10; fail=$((fail+1))
+  fi
+done
+echo "$pass passed, $fail failed  (artifacts: $O/)"
+[ $fail -eq 0 ]

@@ -1,15 +1,17 @@
 # Nova
 
+[![build](https://github.com/bolshedvorsky/nova/actions/workflows/build.yml/badge.svg)](https://github.com/bolshedvorsky/nova/actions/workflows/build.yml) [![test](https://github.com/bolshedvorsky/nova/actions/workflows/test.yml/badge.svg)](https://github.com/bolshedvorsky/nova/actions/workflows/test.yml)
+
 A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a DOS-flavoured
-shell, a Windows 3.1 style desktop, a file manager, editors, compilers and games. The kernel and all programs are written in
-Rust ([story](docs/RUST.md)); Doom (a port) and Quine (our self-hosting C compiler) stay C.
+shell, an indigo Windows 2000 style desktop, a file manager, editors, a self-hosting Rust compiler and games. The kernel and all programs are written in
+Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 
 ![The Nova desktop](docs/screenshots/v0.5.50-10-desktop.png)
 
 ## Quick start
     brew install lld          # one-time (needs llvm too; Rust: rustup + target aarch64-unknown-uefi)
     make run                  # build and boot the VM "Nova" (macOS, VirtualBox 7, Apple Silicon)
-    make test                 # host-side tests
+    make test                 # host-side tests (also run on every push by GitHub Actions)
 
 Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A prebuilt snapshot is on the
 [releases page](https://github.com/bolshedvorsky/nova/releases) (`v1` = the last all-C state).
@@ -17,9 +19,8 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 ## What is in it
 - **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
-- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, MiniC (`cc`, `run`), Nova Realms
-  (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom and Quine (`apps/q`), our self-hosting C
-  compiler, in C.
+- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, Nova Realms
+  (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (it compiles itself on Nova).
 - **Desktop**: an indigo, Windows 2000 style desktop (the GUI is a system service: windows, mouse, keyboard, a taskbar along the top
   with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal and the
   Log Console are its clients.
@@ -31,12 +32,13 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 | Read | For |
 |---|---|
 | [docs/USING.md](docs/USING.md) | shell, files, keyboard, desktop, file manager, editors |
-| [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | Rust programs, the C library and POSIX layer (Doom), MiniC, Quine |
+| [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | Rust programs, the C library and POSIX layer (Doom), nrc |
 | [docs/GAMES.md](docs/GAMES.md) | Doom, Nova Realms, Minesweeper |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | source layout, build and test, versioning, adding a module |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | diagrams: layers, boot, program execution, files, GUI, Rust crates |
 | [docs/DIRECTIONS.md](docs/DIRECTIONS.md) | principles, roadmap, what is verified where |
 | [docs/LOGGING.md](docs/LOGGING.md) | log levels, facilities, the `log` command, log console |
+| [docs/NRC.md](docs/NRC.md) | nrc: the self-hosting Rust-subset compiler that ships in Nova |
 | [docs/RUST.md](docs/RUST.md) | the Rust migration: plan, phases, what was deleted and what stays C |
 | [docs/IDEAS.md](docs/IDEAS.md) | key concepts and the idea backlog |
 | [docs/TESTING.md](docs/TESTING.md) | boot it and check everything (VM checklist) |

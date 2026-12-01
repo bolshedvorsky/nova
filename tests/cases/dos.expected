@@ -78,12 +78,6 @@ File not found - t.txt
 N is a
 N is aa
 finished X
-> hello
-Hello!
-[exit 0x7]
-> fib
-55
-[exit 0x0]
 > date
 Current date is Sat 2026-11-28
 > chkdsk
@@ -187,9 +181,6 @@ All files matching src/*.c will be deleted! Are you sure (Y/N)? y
 > rd src\lib
 > cd
 /
-> fib
-55
-[exit 0x0]
 > cd /src
 > cd \
 > xcopy src src/lib/inside
@@ -230,19 +221,12 @@ joined.c                       158
 > cd ..
 > md src
 Cannot create directory (exists, bad path or disk full) - src
-> echo int main() { prints("in subdir\n"); return 0; } > src/hi.c
-> src/hi
-in subdir
-[exit 0x0]
-> src\hi
-in subdir
-[exit 0x0]
 > dir/w src
  Volume in drive A is NOVA
  Directory of /src
 
-hi.c                      notes.txt                 
-        2 file(s)        71 bytes
+notes.txt                 
+        1 file(s)        22 bytes
         0 dir(s)
 > echo ---- big files ----
 ---- big files ----

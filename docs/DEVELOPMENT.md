@@ -9,12 +9,12 @@ shown by the boot banner, `ver` and `about`. A plain `cargo build` shows `0.5.0`
 files do not change.
 
 ## Build and test
-    brew install lld          # one-time (needs llvm too, for libc/Doom/Quine); Rust: rustup, then `rustup target add aarch64-unknown-uefi`
+    brew install lld          # one-time (needs llvm too, for libc/Doom); Rust: rustup, then `rustup target add aarch64-unknown-uefi`
     make                      # Rust kernel + all programs (cargo, `. "$HOME/.cargo/env"` is sourced by the Makefile)
-    make everything           # also libc, Doom (after ports/doom/fetch.sh) and Quine
+    make everything           # also libc, Doom (after ports/doom/fetch.sh) and nrc
     make run                  # build, update disk/nova.vdi (keeps your files), create the VM "Nova", boot it
-    make test                 # Rust host tests (RUST_TEST_THREADS=1) + libc host tests + Quine tests; must exit 0
-`make rust` is an alias of `make`; `make test-rust`, `make test-libc`, `make test-quine` run one group. Testing on the VM: [TESTING.md](TESTING.md).
+    make test                 # Rust host tests (RUST_TEST_THREADS=1) + libc host tests + nrc tests; must exit 0
+`make rust` is an alias of `make`; `make test-rust`, `make test-libc`, `make test-nrc` run one group. Testing on the VM: [TESTING.md](TESTING.md).
 
 ## Source layout
 
@@ -26,19 +26,17 @@ files do not change.
     libs/nova-kbase, nova-wm                 kernel foundations (Global, coroutines, threads); the window system
     libs/nova-gui, nova-clients, nova-game   GUI client library; the desktop clients as libraries; game platform
     libs/libc/             the C library + POSIX layer, used by Doom; include/nova/*.h is also the C definition of the services protocol
-    apps/<name>/           one thin crate per program: nc edit nano cc run logview probe gopmodes hello systest
+    apps/<name>/           one thin crate per program: nc edit nano logview probe gopmodes hello systest
                            files clock calc terminal logwin -> /apps/<name>.efi; program logic in apps/<name>/core
     games/<name>/          realms, winmine (same layout, with core/)
     ports/doom/            the Doom port; fetch.sh downloads doomgeneric/ and assets/ (both gitignored)
-    tools/quine/           the self-hosting C compiler (own Makefile, own tests; to be deprecated)
+    tools/nrc/             nrc, the self-hosting Rust-subset compiler (own Makefile and tests, emulator; see NRC.md)
     tests/                 shared golden files (tests/cases, used by the Rust tests); libc host tests are in libs/libc/tests
     scripts/               VirtualBox disk + VM helpers
 
 **Adding a program**: a crate under `apps/<name>` (copy `hello`), logic in a `<name>-core` crate if it should be host-tested,
 add both to `members` in `Cargo.toml`. **Adding a shell command**: register it in a module of `nova-kernel` (see `builtins.rs`;
-`help` and `mods` pick it up). Typing the name of a `.bat` file runs it, and typing the name of a `.c` file runs
-`/apps/run.efi` on it (the shell finds `run` through its PATH lookup), so MiniC programs and batch files are user-level
-extensions that need no rebuild.
+`help` and `mods` pick it up). Typing the name of a `.bat` file runs it, so batch files are user-level extensions that need no rebuild.
 
 ## Disk update
 `scripts/make-disk.sh` (run by `make disk`/`make run`) keeps the disk file and the owner's files, installs

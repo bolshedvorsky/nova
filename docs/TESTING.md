@@ -3,12 +3,12 @@
 ## 1. Build and boot
     cd ~/Repositories/os
     ports/doom/fetch.sh        # once: Doom engine source + Freedoom data (not stored in git)
-    make everything              # the Rust kernel and programs, the C library, Doom, the Quine compiler
+    make everything              # the Rust kernel and programs, the C library, Doom, the nrc compiler
     make run                     # builds the disk image (keeps your saved files) and starts the "Nova" VM
 
 If the VM is already running, power it off first (`VBoxManage controlvm Nova poweroff`). `FRESH=1 make disk` wipes
 the disk and starts clean. Click inside the VM window to give it the keyboard (right Command releases it).
-Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host tests, libc host tests, Quine tests; `make test-rust`, `make test-libc` and `make test-quine` run one group). The disk update installs the Rust kernel as the boot kernel (`EFI/BOOT/BOOTAA64.EFI`) and removes programs earlier builds shipped under other names.
+Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host tests, libc host tests, nrc tests; `make test-rust`, `make test-libc` and `make test-quine` run one group). The disk update installs the Rust kernel as the boot kernel (`EFI/BOOT/BOOTAA64.EFI`) and removes programs earlier builds shipped under other names.
 
 ## 2. Checklist inside the VM (type at the `nova:/>` prompt)
 | What | Command | Expect |
@@ -16,7 +16,6 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 | Shell / DOS tools | `help`, `dir`, `tree`, `type hello.c \| find main`, `echo hi > a.txt`, `copy a.txt b.txt`, `md x`, `cd x` | commands work, prompt shows the directory |
 | Editors (programs `/apps/nano.efi`, `/apps/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
 | File manager (program `/apps/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
-| MiniC (programs `/apps/cc.efi`, `/apps/run.efi`) | `run fib.c`, `run structs.c`, `strings.c` (by name), `hello.c`, `cc fib.c` (`ok: N instructions`), a file with a syntax error (`error: line N: ...`); from nc (Enter on a `.c`, F9) and from the desktop (C Hello, Fibonacci icons); Ctrl-C stops `while(1){}` | printed output, then `[exit 0x..]` (the program's `main` result in hex) |
 | Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |
 | Clock, Calculator | in Program Manager: Accessories > Clock, Calculator (double click or Enter) | each opens its own window; both can be open at once; drag them, click to raise/focus (title bar goes navy), calculator buttons by mouse and keys, Esc closes the Clock, minimise shows an icon at the bottom right |
 | Terminal | Main > Command Prompt | a black window; type `ver`, `dir`, `echo hi`, `cd apps`, `dir`, Up arrow recalls, PgUp scrolls, drag its border to resize, `exit` closes it; `nc` or `edit x.txt` inside it switches to the console and comes back after a key |
@@ -27,9 +26,8 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 | Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` (Rust `hello`) |
 | Doom | `apps/doom` (arrows, `z` fire, Space use, Esc menu) | game runs, quitting returns to Nova |
 | Strategy game | `apps/realms` (mouse: select, drag box, right-click orders) | title screen, playable skirmish |
-| Quine samples | `apps/q/hello`, `apps/q/fib`, `apps/q/args a b c` | printed output |
-| Compiler ON Nova | `apps/q/qcc qdemo.c -o qdemo.efi`, then `reset` the VM (Nova sees new files at boot), then `qdemo` | `squared` table, `[exit 7]` |
-| Self-hosting | `apps/q/qcc quine/src/qcc.c -o qcc2.efi`, reboot, `fc qcc2.efi apps/q/qcc.efi` | `FC: no differences encountered` |
+| Compiler ON Nova | `nrc /nrc/demo/hello.rs -o /hello.efi`, then `reset` the VM (Nova sees new files at boot), then `hello` | `squared` table, `[exit 0x7]` |
+| Self-hosting | `nrc /nrc/src/main.rs -o /nrc2.efi`, reset, `fc nrc2.efi apps/nrc.efi` | `FC: no differences encountered` |
 
 Notes: the mouse needs the USB tablet (configured by `scripts/run-vbox.sh`); the C compiler and some programs only
 appear after a reboot because Nova rescans the disk at boot (the services layer in POSIX Tier 1 will remove that).
@@ -162,17 +160,10 @@ firmware file protocol. `scripts/make-disk.sh` copies the programs to `/apps` (p
    desktop without "Press any key".
 7. Mouse works in every window; typing goes to the focused window only; after leaving the desktop (`Exit Nova`) the shell
    prompt is clean.
-## Rust MiniC and system programs on the VM (`cc`, `run`, `probe`, `gopmodes`, `systest`)
-Host tests (`make test`) cover the compiler/VM against the C golden files and the conformance logic against a temp directory;
+## System programs on the VM (`probe`, `gopmodes`, `systest`)
+Host tests (`make test`) cover the conformance logic against a temp directory;
 only the firmware side is checked here. Power the VM off, `./scripts/make-disk.sh`, boot.
-1. `run hello` (write it with `edit hello.c`: `int main() { prints("Hello!\n"); return 7; }`) prints `Hello!`, the shell shows
-   `[exit 0x7]`; `cc hello` prints `ok: N instructions` ; `run fib` with `fib(10)` prints 55.
-2. A syntax error prints `error: line N: ...` in **light red**, the prompt is back in the normal colour; same for a runtime
-   error (`return 5 / z;` -> `runtime error: division by zero`, exit 0xff).
-3. Keyboard input: a program with `readline` / `getchar` echoes what you type, Backspace edits, Enter ends the line.
-4. Ctrl-C and Esc stop `int main() { while (1) { } return 0; }` with `runtime error: interrupted`, and typed keys are not lost.
-5. `run` on the compiler cases (`tests/cases/a.c` .. `e.c`, copy to the disk) prints what the golden files `tests/cases/*.expected` say.
-6. `systest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
+1. `systest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
    directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (file `systest-core/src/*.rs`); send it with
    `log -n 40`. Groups that depend on the firmware (files: rename/remove_dir semantics, case-only rename) may need adjusting, not the kernel.
 7. `gopmodes` lists the modes with the current one marked ; `gopmodes 2` switches (then `cls`, and
@@ -246,13 +237,13 @@ On the VM (then at the prompt):
 
 ## Checklist after the swap (phase 6): the Rust kernel is the only kernel
 Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts/make-disk.sh` (VM powered off) on the old disk and boot:
-1. The disk keeps your files; `dir apps` lists `nc edit nano cc run probe gopmodes hello systest logview clock calc terminal logwin
+1. The disk keeps your files; `dir apps` lists `nc edit nano probe gopmodes hello systest logview clock calc terminal logwin
    progman realms winmine doom` and `q`, and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
 2. Boot straight onto the desktop (`startup=gui`); Program Manager groups; Clock, Calculator, Terminal, Log Console; the
    `[Launch]` aliases `@clock`, `@calc`, `@terminal`, `@logwin`; games from the desktop (Minesweeper, Realms, Doom).
-3. At the prompt: `nc`, `edit`, `nano`, `cc`/`run` (`run fib`), `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
+3. At the prompt: `nc`, `edit`, `nano`, `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
 4. `mode 1280x800`, `reboot`: resolution kept; files made before the reboot are still there; `shutdown` powers off.
-5. Doom (`apps/doom`) starts, plays, quits. Quine: `apps/q/qcc qdemo.c -o qdemo.efi`, reboot, `qdemo` (`[exit 7]`); self-hosting `fc` check as in section 2.
+5. Doom (`apps/doom`) starts, plays, quits. nrc: `nrc /nrc/demo/hello.rs -o /hello.efi`, reboot, `hello` (`[exit 0x7]`); self-hosting `fc` check as in section 2.
 
 ## Windows 2000 desktop, taskbar and Files (0.6) on the VM
 1. `gui` (or boot with `startup=gui`): an indigo desktop and a grey taskbar along the top with a **Nova** button; no Program Manager.

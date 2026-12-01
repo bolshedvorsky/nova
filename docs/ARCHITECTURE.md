@@ -30,10 +30,10 @@ flowchart TB
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]
   end
   subgraph APPS["Programs in /apps (separate .efi files)"]
-    A1["Rust: nc, edit, nano, cc, run, logview"]
+    A1["Rust: nc, edit, nano, logview"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
     A3["Rust: realms, winmine, hello, probe, gopmodes, systest<br/>C: doom (ports/doom)"]
-    A4["C: Quine qcc and its programs (apps/q)"]
+    A4["nrc: the Rust-subset compiler (apps/nrc.efi) and the programs it builds"]
   end
   HW --> FW --> K
   K --> SVC
@@ -46,7 +46,7 @@ flowchart TB
 ```
 
 **Built:** all boxes above. **Rule:** apps are never kernel modules; the GUI is the one service close to the kernel.
-Everything except Doom (third-party C) and Quine (the self-hosting C compiler) is Rust; since phase 6 there is no C kernel.
+Everything except Doom (third-party C) is Rust, including nrc (the self-hosting compiler for a Rust subset); since phase 6 there is no C kernel.
 
 ## 2. Boot sequence
 
@@ -173,13 +173,13 @@ flowchart LR
   subgraph rust["Rust cargo workspace (repo root)"]
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
     base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game"]
-    cores["nc-core, edit-core, cc-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/ and games/: nc edit nano cc run logview probe gopmodes hello systest progman clock calc terminal logwin realms winmine"]
+    cores["nc-core, edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
+    apps["apps/ and games/: nc edit nano logview probe gopmodes hello systest progman clock calc terminal logwin realms winmine"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]
     ports["ports/doom"]
-    quinedir["tools/quine/: self-hosting C compiler"]
+    nrcdir["tools/nrc/: self-hosting Rust-subset compiler"]
   end
   tests["tests/cases: shared golden files; libs/libc/tests: libc host tests"]
   base --> cores --> apps
@@ -269,7 +269,7 @@ flowchart TB
     disp["display (modes, mode cmd, saved resolution) + display::gfx (scale, present, pointer) + tablet (USB IO)"]
   end
   fw["UEFI firmware"]
-  progs["programs in /apps (Rust, Doom and Quine in C)"]
+  progs["programs in /apps (Rust, Doom in C)"]
   boot --> shell & svc & klog & store & disp
   shell --> dos & exec & klog
   exec --> con

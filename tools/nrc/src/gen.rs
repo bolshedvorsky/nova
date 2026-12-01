@@ -1,0 +1,1681 @@
+// gen.rs - AST to arm64 machine code in one pass (types are computed while generating).
+// Stack machine: every expression leaves its value in x0 (aggregates: their address). Locals live at x29 + offset.
+
+static mut DATA: *mut u8 = 0 as *mut u8;
+static mut DATA_LEN: i64 = 0;
+static mut BSS_LEN: i64 = 0;
+
+struct Fixup {
+    at: i64,
+    off: i64,
+    bss: i32,
+    next: *mut Fixup,
+}
+static mut FIXUPS: *mut Fixup = 0 as *mut Fixup;
+
+static mut LOCALS: *mut Local = 0 as *mut Local;
+static mut NLOCALS: i64 = 0;
+static mut FRAME_OFF: i64 = 0;
+static mut FRAME_MAX: i64 = 0;
+static mut RET_PATCHES: *mut Patch = 0 as *mut Patch;
+static mut CUR_FN: *mut Sym = 0 as *mut Sym;
+static mut LOOP_BRK: [*mut Patch; 32] = [0 as *mut Patch; 32];
+static mut LOOP_CONT: [*mut Patch; 32] = [0 as *mut Patch; 32];
+static mut NLOOP: i64 = 0;
+static mut EXPECT: *mut Type = 0 as *mut Type; // the declared type of the value being generated (array literals take their element type from it)
+static mut LAST_TMP: *mut Local = 0 as *mut Local; // the temporary an aggregate literal was built in
+
+unsafe fn add_patch(list: *mut Patch, at: i64) -> *mut Patch {
+    let p = zalloc(core::mem::size_of::<Patch>()) as *mut Patch;
+    (*p).at = at;
+    (*p).next = list;
+    p
+}
+unsafe fn patch_all(list: *mut Patch, target: i64) {
+    let mut p = list;
+    while p as usize != 0 {
+        patch_br((*p).at, target);
+        p = (*p).next;
+    }
+}
+
+// ---- data section ----
+unsafe fn data_alloc(n: i64, align: i64) -> i64 {
+    let off = (DATA_LEN + align - 1) / align * align;
+    if off + n > 4 * 1024 * 1024 {
+        fail(b"data section too large\0".as_ptr(), 0);
+    }
+    DATA_LEN = off + n;
+    off
+}
+
+// address of data (init data offset, or bss offset) into x0
+unsafe fn data_addr(off: i64, bss: i32) {
+    let f = zalloc(core::mem::size_of::<Fixup>()) as *mut Fixup;
+    (*f).at = CODE_LEN;
+    (*f).off = off;
+    (*f).bss = bss;
+    (*f).next = FIXUPS;
+    FIXUPS = f;
+    e(0x90000000); // adrp x0
+    e(0x91000000); // add x0, x0, #lo
+}
+
+// ---- locals ----
+unsafe fn alloc_local(name: *const u8, t: *mut Type) -> *mut Local {
+    if NLOCALS >= 4096 {
+        fail(b"too many locals\0".as_ptr(), 0);
+    }
+    let a = (*t).align;
+    let mut al = a;
+    if al < 8 {
+        al = 8;
+    }
+    FRAME_OFF = (FRAME_OFF + al - 1) / al * al;
+    let l = LOCALS.add(NLOCALS as usize);
+    NLOCALS += 1;
+    (*l).name = name as *mut u8;
+    (*l).ty = t;
+    (*l).off = FRAME_OFF;
+    FRAME_OFF += (*t).size;
+    if FRAME_OFF > FRAME_MAX {
+        FRAME_MAX = FRAME_OFF;
+    }
+    l
+}
+
+unsafe fn find_local(name: *const u8) -> *mut Local {
+    let mut i = NLOCALS - 1;
+    while i >= 0 {
+        let l = LOCALS.add(i as usize);
+        if streq((*l).name, name) {
+            return l;
+        }
+        i -= 1;
+    }
+    0 as *mut Local
+}
+
+// copies size bytes from [x0] to [x1]
+unsafe fn copy_agg(size: i64) {
+    mov_imm(2, size);
+    let top = CODE_LEN;
+    let done = cbz(2);
+    e(0x38401403); // ldrb w3, [x0], #1
+    e(0x38001423); // strb w3, [x1], #1
+    e(0xD1000442); // sub x2, x2, #1
+    br_to(top);
+    patch_br(done, CODE_LEN);
+}
+
+// ---- expressions ----
+unsafe fn arith_type(a: *mut Type, b: *mut Type) -> *mut Type {
+    if (*a).kind == K_LIT {
+        return b;
+    }
+    if (*b).kind == K_LIT {
+        return a;
+    }
+    if (*b).size > (*a).size && (*a).kind == K_INT && (*b).kind == K_INT {
+        return b;
+    }
+    a
+}
+
+unsafe fn is_unsigned(t: *mut Type) -> bool {
+    (*t).kind == K_PTR || (*t).kind == K_BOOL || ((*t).kind == K_INT && (*t).signed == 0)
+}
+
+unsafe fn cond_for(o: i32, uns: bool) -> u32 {
+    if o == O_EQ {
+        return C_EQ;
+    }
+    if o == O_NE {
+        return C_NE;
+    }
+    if o == O_LT {
+        return if uns { C_LO } else { C_LT };
+    }
+    if o == O_LE {
+        return if uns { C_LS } else { C_LE };
+    }
+    if o == O_GT {
+        return if uns { C_HI } else { C_GT };
+    }
+    if uns { C_HS } else { C_GE }
+}
+
+unsafe fn gen_bin_op(o: i32, ta: *mut Type, tb: *mut Type) -> *mut Type {
+    // operands: x0 = a, x1 = b; result in x0
+    if o >= O_EQ && o <= O_GE {
+        let uns = (is_unsigned(ta) && (*tb).kind != K_LIT) || (is_unsigned(tb) && (*ta).kind != K_LIT) || (is_unsigned(ta) && is_unsigned(tb));
+        cmp_reg(0, 1);
+        cset(0, cond_for(o, uns));
+        return TY_BOOL;
+    }
+    if o == O_SHL || o == O_SHR {
+        let t = if (*ta).kind == K_LIT { TY_I64 } else { ta };
+        if o == O_SHL {
+            alu(A_LSL, 0, 0, 1);
+        } else if is_unsigned(t) {
+            alu(A_LSR, 0, 0, 1);
+        } else {
+            alu(A_ASR, 0, 0, 1);
+        }
+        extend(t);
+        return t;
+    }
+    let mut t = arith_type(ta, tb);
+    if (*t).kind == K_LIT {
+        t = TY_I64;
+    }
+    if o == O_ADD {
+        alu(A_ADD, 0, 0, 1);
+    } else if o == O_SUB {
+        alu(A_SUB, 0, 0, 1);
+    } else if o == O_MUL {
+        alu(A_MUL, 0, 0, 1);
+    } else if o == O_DIV {
+        alu(if is_unsigned(t) { A_UDIV } else { A_SDIV }, 0, 0, 1);
+    } else if o == O_REM {
+        alu(if is_unsigned(t) { A_UDIV } else { A_SDIV }, 2, 0, 1);
+        e(0x9B008000 | (1 << 16) | (0 << 10) | (2 << 5)); // msub x0, x2, x1, x0 : x0 = x0 - x2*x1
+    } else if o == O_AND {
+        alu(A_AND, 0, 0, 1);
+    } else if o == O_OR {
+        alu(A_ORR, 0, 0, 1);
+    } else if o == O_XOR {
+        alu(A_EOR, 0, 0, 1);
+    } else {
+        fail(b"bad operator\0".as_ptr(), 0);
+    }
+    extend(t);
+    t
+}
+
+unsafe fn need_scalar(t: *mut Type, line: i32) {
+    if is_aggr(t) {
+        fail(b"struct and array values cannot be used here\0".as_ptr(), line);
+    }
+}
+
+unsafe fn gen_expr(n: *mut Node) -> *mut Type {
+    let k = (*n).kind;
+    let ex = EXPECT;
+    EXPECT = 0 as *mut Type;
+    if k == N_REPEAT {
+        return gen_repeat(n, ex);
+    }
+    if k == N_ALIT {
+        return gen_alit(n, ex);
+    }
+    if k == N_TUPLE {
+        return gen_tuple(n, ex);
+    }
+    if ex as usize != 0 && is_slice(ex) {
+        // coercions to a slice: &array, &mut array, b"bytes"
+        if k == N_STR {
+            return gen_str_slice(n, ex);
+        }
+        if k == N_UN && (*n).op == O_ADDR && !((*(*n).a).kind == N_INDEX && (*(*(*n).a).b).kind == N_RANGE) {
+            return gen_slice_coerce(n, ex);
+        }
+    }
+    if k == N_INT {
+        mov_imm(0, (*n).val);
+        if (*n).ty as usize != 0 {
+            return (*n).ty;
+        }
+        return TY_LIT;
+    }
+    if k == N_UNIT {
+        return TY_VOID;
+    }
+    if k == N_STR {
+        let off = data_alloc((*n).val + 1, 1);
+        memcpy(DATA.add(off as usize), (*n).name, (*n).val as usize);
+        data_addr(off, 0);
+        return TY_BYTEP;
+    }
+    if k == N_ID {
+        let l = find_local((*n).name);
+        if l as usize != 0 {
+            if is_aggr((*l).ty) {
+                add_imm(0, 29, (*l).off);
+            } else {
+                load_ty((*l).ty, 0, 29, (*l).off);
+            }
+            return (*l).ty;
+        }
+        let s = sym_find((*n).name);
+        if s as usize != 0 && (*s).kind == G_CONST {
+            mov_imm(0, (*s).val);
+            return (*s).ty;
+        }
+        if s as usize != 0 && (*s).kind == G_VARIANT {
+            let tmp = variant_begin(s);
+            return variant_end(tmp, s);
+        }
+        if s as usize != 0 && (*s).kind == G_STATIC {
+            let t = gen_addr(n);
+            if !is_aggr(t) {
+                load_ty(t, 0, 0, 0);
+            }
+            return t;
+        }
+        fail2(b"unknown name\0".as_ptr(), (*n).name, (*n).line);
+    }
+    if k == N_FIELD || k == N_INDEX {
+        let t = gen_addr(n);
+        if !is_aggr(t) {
+            load_ty(t, 0, 0, 0);
+        }
+        return t;
+    }
+    if k == N_UN {
+        return gen_unary(n);
+    }
+    if k == N_BIN {
+        let ta = gen_expr((*n).a);
+        need_scalar(ta, (*n).line);
+        push0();
+        let tb = gen_expr((*n).b);
+        need_scalar(tb, (*n).line);
+        mov_reg(1, 0);
+        pop_to(0);
+        return gen_bin_op((*n).op, ta, tb);
+    }
+    if k == N_AND || k == N_OR {
+        gen_expr((*n).a);
+        let skip = if k == N_AND { cbz(0) } else { cbnz(0) };
+        gen_expr((*n).b);
+        patch_br(skip, CODE_LEN);
+        // normalise to 0/1
+        e(0xF100001F); // cmp x0, #0
+        cset(0, C_NE);
+        return TY_BOOL;
+    }
+    if k == N_ASSIGN {
+        return gen_assign(n);
+    }
+    if k == N_CAST {
+        let t = gen_expr((*n).a);
+        need_scalar(t, (*n).line);
+        extend((*n).ty);
+        return (*n).ty;
+    }
+    if k == N_SIZEOF {
+        mov_imm(0, (*(*n).ty).size);
+        return TY_U64;
+    }
+    if k == N_CALL {
+        return gen_call(n);
+    }
+    if k == N_MCALL {
+        return gen_mcall(n);
+    }
+    if k == N_BLOCK {
+        return gen_block(n);
+    }
+    if k == N_IF {
+        return gen_if(n);
+    }
+    if k == N_WHILE {
+        gen_while(n);
+        return TY_VOID;
+    }
+    if k == N_LOOP {
+        gen_loop(n);
+        return TY_VOID;
+    }
+    if k == N_FOR {
+        gen_for(n);
+        return TY_VOID;
+    }
+    if k == N_MATCH {
+        return gen_match(n);
+    }
+    if k == N_RETURN {
+        if (*n).a as usize != 0 {
+            let t = gen_expr((*n).a);
+            if is_aggr((*CUR_FN).ret) {
+                ret_copy((*CUR_FN).ret);
+            } else {
+                need_scalar(t, (*n).line);
+            }
+        }
+        RET_PATCHES = add_patch(RET_PATCHES, br());
+        return TY_VOID;
+    }
+    if k == N_BREAK {
+        if NLOOP == 0 {
+            fail(b"break outside a loop\0".as_ptr(), (*n).line);
+        }
+        let i = (NLOOP - 1) as usize;
+        LOOP_BRK[i] = add_patch(LOOP_BRK[i], br());
+        return TY_VOID;
+    }
+    if k == N_CONT {
+        if NLOOP == 0 {
+            fail(b"continue outside a loop\0".as_ptr(), (*n).line);
+        }
+        let i = (NLOOP - 1) as usize;
+        LOOP_CONT[i] = add_patch(LOOP_CONT[i], br());
+        return TY_VOID;
+    }
+    if k == N_SLIT {
+        return gen_struct_lit(n);
+    }
+    if k == N_EXPR {
+        return gen_expr((*n).a);
+    }
+    fail(b"unsupported expression\0".as_ptr(), (*n).line);
+    TY_VOID
+}
+
+// zeroes size bytes at x29 + off
+unsafe fn zero_mem(off: i64, size: i64) {
+    add_imm(1, 29, off);
+    mov_imm(2, (size + 7) / 8);
+    let top = CODE_LEN;
+    let done = cbz(2);
+    e(0xF800843F); // str xzr, [x1], #8
+    e(0xD1000442); // sub x2, x2, #1
+    br_to(top);
+    patch_br(done, CODE_LEN);
+}
+
+// [value; N]: a temporary array filled with the value
+unsafe fn gen_repeat(n: *mut Node, ex: *mut Type) -> *mut Type {
+    let count = (*n).val;
+    if ex as usize != 0 && (*ex).kind == K_ARRAY {
+        EXPECT = (*ex).elem;
+    }
+    let tv = gen_expr((*n).a);
+    let mut et = tv;
+    if ex as usize != 0 && (*ex).kind == K_ARRAY {
+        et = (*ex).elem;
+    }
+    if (*et).kind == K_LIT {
+        et = TY_I64;
+    }
+    let at = array_of(et, count);
+    let tmp = alloc_local(b"\0".as_ptr(), at);
+    if is_aggr(et) {
+        zero_mem((*tmp).off, (*at).size);
+    } else {
+        add_imm(1, 29, (*tmp).off);
+        mov_imm(2, count);
+        let top = CODE_LEN;
+        let done = cbz(2);
+        let sz = log2_size((*et).size);
+        e(0x38000400 | (sz << 30) | (((*et).size as u32) << 12) | (1 << 5)); // str x0, [x1], #size
+        e(0xD1000442); // sub x2, x2, #1
+        br_to(top);
+        patch_br(done, CODE_LEN);
+    }
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    at
+}
+
+// [a, b, c]
+unsafe fn gen_alit(n: *mut Node, ex: *mut Type) -> *mut Type {
+    let count = (*n).val;
+    let mut et = 0 as *mut Type;
+    if ex as usize != 0 && (*ex).kind == K_ARRAY {
+        et = (*ex).elem;
+    }
+    // element type: declared, or taken from the first element (generated into a probe-free pass: literals only)
+    if et as usize == 0 {
+        let first = (*n).a;
+        if (*first).kind == N_INT && (*first).ty as usize != 0 {
+            et = (*first).ty;
+        } else {
+            et = TY_I64;
+        }
+    }
+    let at = array_of(et, count);
+    let tmp = alloc_local(b"\0".as_ptr(), at);
+    let mut p = (*n).a;
+    let mut i: i64 = 0;
+    while p as usize != 0 {
+        EXPECT = et;
+        let t = gen_expr(p);
+        need_scalar(t, (*n).line);
+        store_ty(et, 0, 29, (*tmp).off + i * (*et).size);
+        i += 1;
+        p = (*p).next;
+    }
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    at
+}
+
+// (a, b, c): a temporary struct with fields 0, 1, 2
+unsafe fn gen_tuple(n: *mut Node, ex: *mut Type) -> *mut Type {
+    let cnt = (*n).val;
+    let ts = zalloc(8 * cnt as usize) as *mut *mut Type;
+    let mut want = 0 as *mut Field;
+    if ex as usize != 0 && is_tuple(ex) {
+        want = (*ex).fields;
+    }
+    let mut p = (*n).a;
+    let mut i: i64 = 0;
+    while p as usize != 0 {
+        if want as usize != 0 {
+            EXPECT = (*want).ty;
+            want = (*want).next;
+        }
+        let mut t = gen_expr(p);
+        if (*t).kind == K_LIT {
+            t = TY_I64;
+        }
+        *ts.add(i as usize) = t;
+        push0();
+        i += 1;
+        p = (*p).next;
+    }
+    let mut tt = tuple_type(ts, cnt);
+    if ex as usize != 0 && is_tuple(ex) {
+        tt = ex; // keeps the declared field types (a literal 5 in (u8, i64) is a byte)
+    }
+    let tmp = alloc_local(b"\0".as_ptr(), tt);
+    let mut k = cnt - 1;
+    while k >= 0 {
+        let mut f = (*tt).fields;
+        let mut j: i64 = 0;
+        while j < k {
+            f = (*f).next;
+            j += 1;
+        }
+        pop_to(0);
+        if is_aggr((*f).ty) {
+            add_imm(1, 29, (*tmp).off + (*f).off);
+            copy_agg((*(*f).ty).size);
+        } else {
+            store_ty((*f).ty, 0, 29, (*tmp).off + (*f).off);
+        }
+        k -= 1;
+    }
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    tt
+}
+
+// let (a, b) = e;
+unsafe fn gen_lett(s: *mut Node) {
+    if (*s).ty as usize != 0 {
+        EXPECT = (*s).ty;
+    }
+    let t = gen_expr((*s).c);
+    if !is_tuple(t) {
+        fail(b"destructuring needs a tuple\0".as_ptr(), (*s).line);
+    }
+    let src = alloc_local(b"\0".as_ptr(), TY_U64);
+    store_ty(TY_U64, 0, 29, (*src).off);
+    let mut f = (*t).fields;
+    let mut nm = (*s).a;
+    while nm as usize != 0 {
+        if f as usize == 0 {
+            fail(b"more names than tuple fields\0".as_ptr(), (*s).line);
+        }
+        if !streq((*nm).name, b"_\0".as_ptr()) {
+            let l = alloc_local((*nm).name, (*f).ty);
+            ldst(3, 1, 1, 29, (*src).off);
+            if is_aggr((*f).ty) {
+                add_imm(0, 1, (*f).off);
+                add_imm(1, 29, (*l).off);
+                copy_agg((*(*f).ty).size);
+            } else {
+                load_ty((*f).ty, 0, 1, (*f).off);
+                store_ty((*f).ty, 0, 29, (*l).off);
+            }
+        }
+        f = (*f).next;
+        nm = (*nm).next;
+    }
+}
+
+// &array / &mut array / &slice where a slice is expected
+unsafe fn gen_slice_coerce(n: *mut Node, ex: *mut Type) -> *mut Type {
+    let t = gen_addr((*n).a);
+    if is_slice(t) {
+        return t;
+    }
+    if (*t).kind != K_ARRAY {
+        fail(b"cannot make a slice from this\0".as_ptr(), (*n).line);
+    }
+    let tmp = alloc_local(b"\0".as_ptr(), ex);
+    store_ty(TY_U64, 0, 29, (*tmp).off);
+    mov_imm(0, (*t).len);
+    store_ty(TY_U64, 0, 29, (*tmp).off + 8);
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    ex
+}
+
+unsafe fn gen_str_slice(n: *mut Node, ex: *mut Type) -> *mut Type {
+    let off = data_alloc((*n).val + 1, 1);
+    memcpy(DATA.add(off as usize), (*n).name, (*n).val as usize);
+    data_addr(off, 0);
+    let tmp = alloc_local(b"\0".as_ptr(), ex);
+    store_ty(TY_U64, 0, 29, (*tmp).off);
+    mov_imm(0, (*n).val);
+    store_ty(TY_U64, 0, 29, (*tmp).off + 8);
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    ex
+}
+
+// &a[lo..hi] on an array, a slice or a pointer: a new slice {a + lo, hi - lo}
+unsafe fn gen_slice_range(ix: *mut Node) -> *mut Type {
+    let r = (*ix).b;
+    let tb = gen_expr((*ix).a);
+    let et = (*tb).elem;
+    let mut have_len = true;
+    if is_slice(tb) {
+        // x0 = address of the fat pointer
+    } else if (*tb).kind != K_ARRAY && (*tb).kind != K_PTR {
+        fail(b"cannot slice this\0".as_ptr(), (*ix).line);
+    }
+    let st = slice_of(et);
+    let tmp = alloc_local(b"\0".as_ptr(), st);
+    if is_slice(tb) {
+        ldst(3, 1, 1, 0, 0);
+        store_ty(TY_U64, 1, 29, (*tmp).off);
+        ldst(3, 1, 1, 0, 8);
+        store_ty(TY_U64, 1, 29, (*tmp).off + 8);
+    } else if (*tb).kind == K_ARRAY {
+        store_ty(TY_U64, 0, 29, (*tmp).off);
+        mov_imm(0, (*tb).len);
+        store_ty(TY_U64, 0, 29, (*tmp).off + 8);
+    } else {
+        store_ty(TY_U64, 0, 29, (*tmp).off);
+        have_len = false;
+        if (*r).b as usize == 0 {
+            fail(b"slicing a raw pointer needs an end: &p[a..b]\0".as_ptr(), (*ix).line);
+        }
+    }
+    let lo = alloc_local(b"\0".as_ptr(), TY_U64);
+    if (*r).a as usize != 0 {
+        gen_expr((*r).a);
+    } else {
+        mov_imm(0, 0);
+    }
+    store_ty(TY_U64, 0, 29, (*lo).off);
+    if (*r).b as usize != 0 {
+        gen_expr((*r).b);
+        if (*r).val == 1 {
+            add_imm(0, 0, 1);
+        }
+    } else {
+        load_ty(TY_U64, 0, 29, (*tmp).off + 8);
+    }
+    load_ty(TY_U64, 1, 29, (*lo).off);
+    alu(A_SUB, 0, 0, 1);
+    store_ty(TY_U64, 0, 29, (*tmp).off + 8);
+    load_ty(TY_U64, 0, 29, (*tmp).off);
+    mov_imm(2, (*et).size);
+    alu(A_MUL, 1, 1, 2);
+    alu(A_ADD, 0, 0, 1);
+    store_ty(TY_U64, 0, 29, (*tmp).off);
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    st
+}
+
+unsafe fn gen_unary(n: *mut Node) -> *mut Type {
+    let o = (*n).op;
+    if o == O_ADDR {
+        if (*(*n).a).kind == N_INDEX && (*(*(*n).a).b).kind == N_RANGE {
+            return gen_slice_range((*n).a);
+        }
+        let t = gen_addr((*n).a);
+        return ptr_to(t);
+    }
+    if o == O_DEREF {
+        let t = gen_addr(n);
+        if !is_aggr(t) {
+            load_ty(t, 0, 0, 0);
+        }
+        return t;
+    }
+    let t = gen_expr((*n).a);
+    need_scalar(t, (*n).line);
+    let mut r = t;
+    if (*r).kind == K_LIT {
+        r = TY_I64;
+    }
+    if o == O_NEG {
+        neg(0, 0);
+        extend(r);
+        return r;
+    }
+    // logical or bitwise not
+    if (*t).kind == K_BOOL {
+        mov_imm(1, 1);
+        alu(A_EOR, 0, 0, 1);
+        return t;
+    }
+    mvn(0, 0);
+    extend(r);
+    r
+}
+
+// address of an lvalue into x0; returns the type of the object
+unsafe fn gen_addr(n: *mut Node) -> *mut Type {
+    let k = (*n).kind;
+    if k == N_ID {
+        let l = find_local((*n).name);
+        if l as usize != 0 {
+            add_imm(0, 29, (*l).off);
+            return (*l).ty;
+        }
+        let s = sym_find((*n).name);
+        if s as usize != 0 && (*s).kind == G_STATIC {
+            data_addr((*s).val & 0xffffffffff, ((*s).val >> 40) as i32);
+            return (*s).ty;
+        }
+        fail2(b"not an lvalue\0".as_ptr(), (*n).name, (*n).line);
+    }
+    if k == N_UN && (*n).op == O_DEREF {
+        let t = gen_expr((*n).a);
+        if (*t).kind != K_PTR {
+            fail(b"dereference of a non-pointer\0".as_ptr(), (*n).line);
+        }
+        if (*(*t).elem).kind == K_VOID {
+            fail(b"dereference of a void pointer\0".as_ptr(), (*n).line);
+        }
+        return (*t).elem;
+    }
+    if k == N_FIELD {
+        let mut t = gen_expr((*n).a);
+        if (*t).kind == K_PTR {
+            t = (*t).elem;
+        }
+        if (*t).kind != K_STRUCT {
+            fail(b"field access on a non-struct\0".as_ptr(), (*n).line);
+        }
+        let f = find_field(t, (*n).name);
+        if f as usize == 0 {
+            fail2(b"no such field\0".as_ptr(), (*n).name, (*n).line);
+        }
+        if (*f).off != 0 {
+            add_imm(0, 0, (*f).off);
+        }
+        return (*f).ty;
+    }
+    if k == N_INDEX {
+        let t = gen_expr((*n).a);
+        if (*(*n).b).kind == N_RANGE {
+            fail(b"a range index needs & in front: &a[1..3]\0".as_ptr(), (*n).line);
+        }
+        if is_slice(t) {
+            ldst(3, 1, 0, 0, 0); // the data pointer of the slice
+        } else if (*t).kind != K_ARRAY && (*t).kind != K_PTR {
+            fail(b"indexing a non-array\0".as_ptr(), (*n).line);
+        }
+        push0();
+        let ti = gen_expr((*n).b);
+        need_scalar(ti, (*n).line);
+        let es = (*(*t).elem).size;
+        if es != 1 {
+            mov_imm(1, es);
+            alu(A_MUL, 0, 0, 1);
+        }
+        pop_to(1);
+        alu(A_ADD, 0, 1, 0);
+        return (*t).elem;
+    }
+    if k == N_SLIT || k == N_CALL || k == N_BLOCK || k == N_IF {
+        let t = gen_expr(n);
+        if is_aggr(t) {
+            return t;
+        }
+    }
+    fail(b"not an lvalue\0".as_ptr(), (*n).line);
+    TY_VOID
+}
+
+unsafe fn gen_assign(n: *mut Node) -> *mut Type {
+    let o = (*n).op;
+    let t = gen_addr((*n).a);
+    push0();
+    if o != 0 {
+        // compound: load the current value, apply op with the right side
+        load_ty(t, 0, 0, 0);
+        push0();
+        let tb = gen_expr((*n).b);
+        need_scalar(tb, (*n).line);
+        mov_reg(1, 0);
+        pop_to(0);
+        gen_bin_op(o, t, tb);
+        pop_to(1);
+        store_ty(t, 0, 1, 0);
+        return TY_VOID;
+    }
+    let tb = gen_expr((*n).b);
+    pop_to(1);
+    if is_aggr(t) {
+        copy_agg((*t).size);
+        return TY_VOID;
+    }
+    need_scalar(tb, (*n).line);
+    store_ty(t, 0, 1, 0);
+    TY_VOID
+}
+
+// ---- enums that carry data: { tag: u32, payload at (*ty).len } ----
+unsafe fn variant_begin(s: *mut Sym) -> *mut Local {
+    let tmp = alloc_local(b"\0".as_ptr(), (*s).ty);
+    mov_imm(0, (*s).val);
+    store_ty(TY_U32, 0, 29, (*tmp).off);
+    tmp
+}
+
+// stores the value of expression a into field f of the variant being built
+unsafe fn variant_store(tmp: *mut Local, s: *mut Sym, f: *mut Field, a: *mut Node) {
+    EXPECT = (*f).ty;
+    let t = gen_expr(a);
+    let off = (*tmp).off + (*(*s).ty).len + (*f).off;
+    if is_aggr((*f).ty) {
+        add_imm(1, 29, off);
+        copy_agg((*(*f).ty).size);
+    } else {
+        need_scalar(t, (*a).line);
+        store_ty((*f).ty, 0, 29, off);
+    }
+}
+
+unsafe fn variant_end(tmp: *mut Local, s: *mut Sym) -> *mut Type {
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    (*s).ty
+}
+
+unsafe fn gen_variant_lit(n: *mut Node, s: *mut Sym) -> *mut Type {
+    let tmp = variant_begin(s);
+    let mut f = (*n).a;
+    while f as usize != 0 {
+        let mut fd = (*s).fields;
+        while fd as usize != 0 && !streq((*fd).name, (*f).name) {
+            fd = (*fd).next;
+        }
+        if fd as usize == 0 {
+            fail2(b"no such field in variant\0".as_ptr(), (*f).name, (*f).line);
+        }
+        variant_store(tmp, s, fd, (*f).a);
+        f = (*f).next;
+    }
+    variant_end(tmp, s)
+}
+
+unsafe fn gen_struct_lit(n: *mut Node) -> *mut Type {
+    if (*n).name as usize != 0 {
+        return gen_variant_lit(n, sym_find((*n).name));
+    }
+    let st = (*n).ty;
+    let tmp = alloc_local(b"\0".as_ptr(), st);
+    let mut f = (*n).a;
+    while f as usize != 0 {
+        let fd = find_field(st, (*f).name);
+        if fd as usize == 0 {
+            fail2(b"no such field\0".as_ptr(), (*f).name, (*f).line);
+        }
+        EXPECT = (*fd).ty;
+        let t = gen_expr((*f).a);
+        if is_aggr((*fd).ty) {
+            add_imm(1, 29, (*tmp).off + (*fd).off);
+            copy_agg((*(*fd).ty).size);
+        } else {
+            need_scalar(t, (*f).line);
+            store_ty((*fd).ty, 0, 29, (*tmp).off + (*fd).off);
+        }
+        f = (*f).next;
+    }
+    add_imm(0, 29, (*tmp).off);
+    LAST_TMP = tmp;
+    st
+}
+
+unsafe fn count_args(a: *mut Node) -> i64 {
+    let mut n: i64 = 0;
+    let mut p = a;
+    while p as usize != 0 {
+        n += 1;
+        p = (*p).next;
+    }
+    n
+}
+
+// evaluates the argument list left to right and pops it into x0..x(n-1)
+unsafe fn gen_args(a: *mut Node, params: *mut Node, line: i32) -> i64 {
+    let n = count_args(a);
+    if n > 8 {
+        fail(b"too many arguments\0".as_ptr(), line);
+    }
+    let mut p = a;
+    let mut pp = params;
+    while p as usize != 0 {
+        if pp as usize != 0 {
+            EXPECT = (*pp).ty;
+            pp = (*pp).next;
+        }
+        gen_expr(p);
+        push0();
+        p = (*p).next;
+    }
+    let mut i = n - 1;
+    while i >= 0 {
+        pop_to(i as u32);
+        i -= 1;
+    }
+    n
+}
+
+unsafe fn gen_call(n: *mut Node) -> *mut Type {
+    let name = (*n).name;
+    if streq(name, b"null_mut\0".as_ptr()) || streq(name, b"null\0".as_ptr()) {
+        mov_imm(0, 0);
+        return TY_BYTEP;
+    }
+    if streq(name, b"__call\0".as_ptr()) {
+        // __call(fn, a0, ...): indirect call through x16
+        let cnt = gen_args((*n).a, 0 as *mut Node, (*n).line);
+        // the function address was the first argument, now in x0: shift down
+        mov_reg(16, 0);
+        let mut i: i64 = 1;
+        while i < cnt {
+            mov_reg((i - 1) as u32, i as u32);
+            i += 1;
+        }
+        e(0xD63F0200); // blr x16
+        return TY_U64;
+    }
+    let s = sym_find(name);
+    if s as usize == 0 {
+        let tt = find_type_name(name);
+        if tt as usize != 0 && (*tt).kind == K_STRUCT && (*tt).is_enum == 3 {
+            // a tuple struct: P(a, b)
+            let tmp = alloc_local(b"\0".as_ptr(), tt);
+            let mut f = (*tt).fields;
+            let mut a = (*n).a;
+            while f as usize != 0 && a as usize != 0 {
+                EXPECT = (*f).ty;
+                let t = gen_expr(a);
+                if is_aggr((*f).ty) {
+                    add_imm(1, 29, (*tmp).off + (*f).off);
+                    copy_agg((*(*f).ty).size);
+                } else {
+                    need_scalar(t, (*a).line);
+                    store_ty((*f).ty, 0, 29, (*tmp).off + (*f).off);
+                }
+                f = (*f).next;
+                a = (*a).next;
+            }
+            if f as usize != 0 || a as usize != 0 {
+                fail2(b"wrong number of values for\0".as_ptr(), name, (*n).line);
+            }
+            add_imm(0, 29, (*tmp).off);
+            LAST_TMP = tmp;
+            return tt;
+        }
+    }
+    if s as usize != 0 && (*s).kind == G_VARIANT {
+        let tmp = variant_begin(s);
+        let mut f = (*s).fields;
+        let mut a = (*n).a;
+        while f as usize != 0 && a as usize != 0 {
+            variant_store(tmp, s, f, a);
+            f = (*f).next;
+            a = (*a).next;
+        }
+        if f as usize != 0 || a as usize != 0 {
+            fail2(b"wrong number of values for variant\0".as_ptr(), name, (*n).line);
+        }
+        return variant_end(tmp, s);
+    }
+    if s as usize == 0 || (*s).kind != G_FUNC {
+        fail2(b"unknown function\0".as_ptr(), name, (*n).line);
+    }
+    let cnt = gen_args((*n).a, (*s).params, (*n).line);
+    return emit_call(s, cnt, (*n).line);
+}
+
+// evaluates and pushes the arguments (left to right); returns how many
+unsafe fn gen_args_pushed(a: *mut Node, params: *mut Node, line: i32) -> i64 {
+    let mut cnt: i64 = 0;
+    let mut p = a;
+    let mut pp = params;
+    while p as usize != 0 {
+        if pp as usize != 0 {
+            EXPECT = (*pp).ty;
+            pp = (*pp).next;
+        }
+        gen_expr(p);
+        push0();
+        cnt += 1;
+        p = (*p).next;
+    }
+    cnt
+}
+
+// x0..x(cnt-1) are loaded; call s
+unsafe fn emit_call(s: *mut Sym, cnt0: i64, line: i32) -> *mut Type {
+    let name = (*s).name;
+    let mut cnt = cnt0;
+    let mut np: i64 = 0;
+    let mut p = (*s).params;
+    while p as usize != 0 {
+        np += 1;
+        p = (*p).next;
+    }
+    if np != cnt {
+        fail2(b"wrong number of arguments to\0".as_ptr(), name, line);
+    }
+    let mut rtmp = 0 as *mut Local;
+    if is_aggr((*s).ret) {
+        rtmp = alloc_local(b"\0".as_ptr(), (*s).ret);
+        add_imm(8, 29, (*rtmp).off); // x8: where the callee puts the struct it returns
+    }
+    let at = bl();
+    if (*s).code_off >= 0 {
+        patch_br(at, (*s).code_off);
+    } else {
+        (*s).patches = add_patch((*s).patches, at);
+    }
+    if rtmp as usize != 0 {
+        add_imm(0, 29, (*rtmp).off);
+        return (*s).ret;
+    }
+    extend((*s).ret);
+    (*s).ret
+}
+
+unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
+    let m = (*n).name;
+    let recv = (*n).a;
+    if (*recv).kind == N_STR && streq(m, b"len\0".as_ptr()) {
+        mov_imm(0, (*recv).val);
+        return TY_U64;
+    }
+    let t = gen_expr(recv);
+    if streq(m, b"len\0".as_ptr()) || streq(m, b"is_empty\0".as_ptr()) {
+        if (*t).kind == K_ARRAY {
+            mov_imm(0, (*t).len);
+        } else if is_slice(t) {
+            ldst(3, 1, 0, 0, 8);
+        } else {
+            fail(b"len() needs an array or a slice\0".as_ptr(), (*n).line);
+        }
+        if streq(m, b"is_empty\0".as_ptr()) {
+            e(0xF100001F);
+            cset(0, C_EQ);
+            return TY_BOOL;
+        }
+        return TY_U64;
+    }
+    if is_slice(t) && (streq(m, b"as_ptr\0".as_ptr()) || streq(m, b"as_mut_ptr\0".as_ptr())) {
+        ldst(3, 1, 0, 0, 0);
+        return ptr_to((*t).elem);
+    }
+    if streq(m, b"as_ptr\0".as_ptr()) || streq(m, b"as_mut_ptr\0".as_ptr()) {
+        if (*t).kind == K_ARRAY {
+            return ptr_to((*t).elem);
+        }
+        return t;
+    }
+    if streq(m, b"is_null\0".as_ptr()) {
+        e(0xF100001F); // cmp x0, #0
+        cset(0, C_EQ);
+        return TY_BOOL;
+    }
+    if streq(m, b"cast\0".as_ptr()) {
+        return ptr_to((*n).ty);
+    }
+    if (*t).kind == K_PTR && (streq(m, b"add\0".as_ptr()) || streq(m, b"sub\0".as_ptr()) || streq(m, b"offset\0".as_ptr())) {
+        push0();
+        let ti = gen_expr((*n).b);
+        need_scalar(ti, (*n).line);
+        let es = (*(*t).elem).size;
+        if es != 1 {
+            mov_imm(1, es);
+            alu(A_MUL, 0, 0, 1);
+        }
+        pop_to(1);
+        if streq(m, b"sub\0".as_ptr()) {
+            alu(A_SUB, 0, 1, 0);
+        } else {
+            alu(A_ADD, 0, 1, 0);
+        }
+        return t;
+    }
+    if is_int(t) && (streq(m, b"wrapping_add\0".as_ptr()) || streq(m, b"wrapping_sub\0".as_ptr()) || streq(m, b"wrapping_mul\0".as_ptr())) {
+        push0();
+        let tb = gen_expr((*n).b);
+        mov_reg(1, 0);
+        pop_to(0);
+        let o = if streq(m, b"wrapping_add\0".as_ptr()) { O_ADD } else if streq(m, b"wrapping_sub\0".as_ptr()) { O_SUB } else { O_MUL };
+        return gen_bin_op(o, t, tb);
+    }
+    // a method of an impl block: Type::method(&receiver, args...)
+    let mut st = t;
+    if (*t).kind == K_PTR {
+        st = (*t).elem;
+    }
+    if ((*st).kind == K_STRUCT || (*st).is_enum != 0) && (*st).name as usize != 0 {
+        let s = sym_find(str_cat(str_cat((*st).name, b"::\0".as_ptr()), m));
+        if s as usize != 0 && (*s).kind == G_FUNC {
+            if (*t).kind != K_PTR && (*t).is_enum == 1 {
+                // an enum is a plain integer: give the method a copy to point at
+                let tmp = alloc_local(b"\0".as_ptr(), t);
+                store_ty(t, 0, 29, (*tmp).off);
+                add_imm(0, 29, (*tmp).off);
+            }
+            push0(); // the receiver: its address (a struct value is its address; a pointer is the value)
+            let cnt = gen_args_pushed((*n).b, (*(*s).params).next, (*n).line) + 1;
+            if cnt > 8 {
+                fail(b"too many arguments\0".as_ptr(), (*n).line);
+            }
+            let mut i = cnt - 1;
+            while i >= 0 {
+                pop_to(i as u32);
+                i -= 1;
+            }
+            return emit_call(s, cnt, (*n).line);
+        }
+    }
+    fail2(b"unknown method\0".as_ptr(), m, (*n).line);
+    TY_VOID
+}
+
+unsafe fn gen_block(b: *mut Node) -> *mut Type {
+    let save_locals = NLOCALS;
+    let save_off = FRAME_OFF;
+    let mut t = TY_VOID;
+    let mut s = (*b).a;
+    while s as usize != 0 {
+        t = TY_VOID;
+        let k = (*s).kind;
+        if k == N_LET {
+            gen_let(s);
+        } else if k == N_LETT {
+            gen_lett(s);
+        } else if k == N_EXPR {
+            let tt = gen_expr((*s).a);
+            if (*s).val == 1 {
+                t = tt;
+            }
+        } else {
+            fail(b"bad statement\0".as_ptr(), (*s).line);
+        }
+        s = (*s).next;
+    }
+    NLOCALS = save_locals;
+    FRAME_OFF = save_off;
+    t
+}
+
+unsafe fn gen_let(s: *mut Node) {
+    let init = (*s).a;
+    let mut ty = (*s).ty;
+    if init as usize == 0 {
+        if ty as usize == 0 {
+            fail(b"let needs a type or a value\0".as_ptr(), (*s).line);
+        }
+        alloc_local((*s).name, ty);
+        return;
+    }
+    if ty as usize != 0 {
+        EXPECT = ty;
+    }
+    let ti = gen_expr(init);
+    if (*init).kind == N_REPEAT || (*init).kind == N_ALIT || (*init).kind == N_SLIT || (*init).kind == N_TUPLE {
+        // the literal was built in a temporary: that temporary becomes the variable
+        (*LAST_TMP).name = (*s).name;
+        return;
+    }
+    if ty as usize == 0 {
+        ty = ti;
+        if (*ty).kind == K_LIT {
+            ty = TY_I64;
+        }
+        if (*ty).kind == K_VOID {
+            fail(b"cannot bind a value of type ()\0".as_ptr(), (*s).line);
+        }
+    }
+    if is_aggr(ty) {
+        // x0 = source address; the new local is created after (the initialiser may mention an older binding)
+        push0();
+        let l = alloc_local((*s).name, ty);
+        pop_to(0);
+        add_imm(1, 29, (*l).off);
+        copy_agg((*ty).size);
+        return;
+    }
+    let l = alloc_local((*s).name, ty);
+    store_ty(ty, 0, 29, (*l).off);
+}
+
+unsafe fn gen_if(n: *mut Node) -> *mut Type {
+    gen_expr((*n).a);
+    let to_else = cbz(0);
+    let t = gen_expr((*n).b);
+    if (*n).c as usize == 0 {
+        patch_br(to_else, CODE_LEN);
+        return TY_VOID;
+    }
+    let to_end = br();
+    patch_br(to_else, CODE_LEN);
+    let t2 = gen_expr((*n).c);
+    patch_br(to_end, CODE_LEN);
+    if (*t).kind == K_LIT {
+        return t2;
+    }
+    t
+}
+
+unsafe fn loop_begin() {
+    if NLOOP >= 32 {
+        fail(b"loops nested too deeply\0".as_ptr(), 0);
+    }
+    LOOP_BRK[NLOOP as usize] = 0 as *mut Patch;
+    LOOP_CONT[NLOOP as usize] = 0 as *mut Patch;
+    NLOOP += 1;
+}
+
+unsafe fn gen_while(n: *mut Node) {
+    loop_begin();
+    let top = CODE_LEN;
+    gen_expr((*n).a);
+    let out = cbz(0);
+    gen_expr((*n).b);
+    let i = (NLOOP - 1) as usize;
+    patch_all(LOOP_CONT[i], top);
+    br_to(top);
+    patch_br(out, CODE_LEN);
+    patch_all(LOOP_BRK[i], CODE_LEN);
+    NLOOP -= 1;
+}
+
+unsafe fn gen_loop(n: *mut Node) {
+    loop_begin();
+    let top = CODE_LEN;
+    gen_expr((*n).b);
+    let i = (NLOOP - 1) as usize;
+    patch_all(LOOP_CONT[i], top);
+    br_to(top);
+    patch_all(LOOP_BRK[i], CODE_LEN);
+    NLOOP -= 1;
+}
+
+unsafe fn gen_for(n: *mut Node) {
+    let save_locals = NLOCALS;
+    let save_off = FRAME_OFF;
+    let t1 = gen_expr((*n).a);
+    push0();
+    let t2 = gen_expr((*n).c);
+    let mut ty = t1;
+    if (*ty).kind == K_LIT {
+        ty = t2;
+    }
+    if (*ty).kind == K_LIT {
+        ty = TY_I64;
+    }
+    let lim = alloc_local(b"\0".as_ptr(), ty);
+    store_ty(ty, 0, 29, (*lim).off);
+    pop_to(0);
+    let var = alloc_local((*n).name, ty);
+    store_ty(ty, 0, 29, (*var).off);
+    loop_begin();
+    let top = CODE_LEN;
+    load_ty(ty, 0, 29, (*var).off);
+    load_ty(ty, 1, 29, (*lim).off);
+    cmp_reg(0, 1);
+    let uns = is_unsigned(ty);
+    let out = if (*n).val == 1 { bcond(if uns { C_HI } else { C_GT }) } else { bcond(if uns { C_HS } else { C_GE }) };
+    gen_expr((*n).b);
+    let i = (NLOOP - 1) as usize;
+    patch_all(LOOP_CONT[i], CODE_LEN);
+    load_ty(ty, 0, 29, (*var).off);
+    add_imm(0, 0, 1);
+    store_ty(ty, 0, 29, (*var).off);
+    br_to(top);
+    patch_br(out, CODE_LEN);
+    patch_all(LOOP_BRK[i], CODE_LEN);
+    NLOOP -= 1;
+    NLOCALS = save_locals;
+    FRAME_OFF = save_off;
+}
+
+// the nth field of a variant, or the field named like the (struct-style) sub-pattern
+unsafe fn pat_field(vs: *mut Sym, sp: *mut Node, idx: i64) -> *mut Field {
+    let mut f = (*vs).fields;
+    if (*sp).c as usize != 0 {
+        while f as usize != 0 && !streq((*f).name, (*(*sp).c).name) {
+            f = (*f).next;
+        }
+    } else {
+        let mut i: i64 = 0;
+        while f as usize != 0 && i < idx {
+            f = (*f).next;
+            i += 1;
+        }
+    }
+    if f as usize == 0 {
+        fail(b"pattern does not match the variant's fields\0".as_ptr(), (*sp).line);
+    }
+    f
+}
+
+// match on an enum that carries data (the scrutinee value in x0 is the address of the enum)
+unsafe fn gen_match_data(n: *mut Node, dt: *mut Type) -> *mut Type {
+    let scrut = alloc_local(b"\0".as_ptr(), TY_U64);
+    store_ty(TY_U64, 0, 29, (*scrut).off);
+    let poff = (*dt).len;
+    let mut ends = 0 as *mut Patch;
+    let mut rt = TY_VOID;
+    let mut first = true;
+    let mut arm = (*n).b;
+    while arm as usize != 0 {
+        let sl = NLOCALS;
+        let so = FRAME_OFF;
+        let mut hits = 0 as *mut Patch;
+        let mut p = (*arm).a;
+        while p as usize != 0 {
+            let mut fails = 0 as *mut Patch;
+            let mut vs = 0 as *mut Sym;
+            if (*p).op == P_VARIANT || (*p).op == P_NAME {
+                vs = sym_find((*p).name);
+            }
+            if (*p).op == P_WILD {
+                hits = add_patch(hits, br());
+            } else if vs as usize != 0 && (*vs).kind == G_VARIANT {
+                ldst(3, 1, 1, 29, (*scrut).off);
+                ldst(2, 1, 0, 1, 0); // the tag
+                mov_imm(1, (*vs).val);
+                cmp_reg(0, 1);
+                fails = add_patch(fails, bcond(C_NE));
+                // tests on literal sub-patterns
+                let mut sp = (*p).a;
+                let mut idx: i64 = 0;
+                while sp as usize != 0 {
+                    let f = pat_field(vs, sp, idx);
+                    let mut is_val = (*sp).op == P_VAL || (*sp).op == P_RANGE;
+                    let mut v = (*sp).val;
+                    if (*sp).op == P_NAME {
+                        let cs = sym_find((*sp).name);
+                        if cs as usize != 0 && (*cs).kind == G_CONST {
+                            is_val = true;
+                            v = (*cs).val;
+                        }
+                    }
+                    if is_val {
+                        ldst(3, 1, 1, 29, (*scrut).off);
+                        load_ty((*f).ty, 0, 1, poff + (*f).off);
+                        mov_imm(1, v);
+                        cmp_reg(0, 1);
+                        if (*sp).op == P_RANGE {
+                            fails = add_patch(fails, bcond(C_LT));
+                            ldst(3, 1, 1, 29, (*scrut).off);
+                            load_ty((*f).ty, 0, 1, poff + (*f).off);
+                            mov_imm(1, (*sp).val2);
+                            cmp_reg(0, 1);
+                            fails = add_patch(fails, bcond(C_GT));
+                        } else {
+                            fails = add_patch(fails, bcond(C_NE));
+                        }
+                    } else if (*sp).op == P_VARIANT {
+                        fail(b"nested enum patterns are not supported\0".as_ptr(), (*sp).line);
+                    }
+                    sp = (*sp).next;
+                    idx += 1;
+                }
+                // bindings
+                sp = (*p).a;
+                idx = 0;
+                while sp as usize != 0 {
+                    if (*sp).op == P_NAME {
+                        let cs = sym_find((*sp).name);
+                        if !(cs as usize != 0 && (*cs).kind == G_CONST) {
+                            let f = pat_field(vs, sp, idx);
+                            let mut l = 0 as *mut Local;
+                            let mut k = NLOCALS - 1;
+                            while k >= sl && l as usize == 0 {
+                                if streq((*LOCALS.add(k as usize)).name, (*sp).name) {
+                                    l = LOCALS.add(k as usize);
+                                }
+                                k -= 1;
+                            }
+                            if l as usize == 0 {
+                                l = alloc_local((*sp).name, (*f).ty);
+                            }
+                            ldst(3, 1, 1, 29, (*scrut).off);
+                            if is_aggr((*f).ty) {
+                                add_imm(0, 1, poff + (*f).off);
+                                add_imm(1, 29, (*l).off);
+                                copy_agg((*(*f).ty).size);
+                            } else {
+                                load_ty((*f).ty, 0, 1, poff + (*f).off);
+                                store_ty((*f).ty, 0, 29, (*l).off);
+                            }
+                        }
+                    }
+                    sp = (*sp).next;
+                    idx += 1;
+                }
+                hits = add_patch(hits, br());
+            } else if (*p).op == P_NAME {
+                // a plain name binds the whole value
+                let l = alloc_local((*p).name, dt);
+                ldst(3, 1, 0, 29, (*scrut).off);
+                add_imm(1, 29, (*l).off);
+                copy_agg((*dt).size);
+                hits = add_patch(hits, br());
+            } else {
+                fail(b"this pattern cannot match an enum\0".as_ptr(), (*p).line);
+            }
+            patch_all(fails, CODE_LEN);
+            p = (*p).next;
+        }
+        let next_arm = br();
+        patch_all(hits, CODE_LEN);
+        let t = gen_expr((*arm).b);
+        NLOCALS = sl;
+        FRAME_OFF = so;
+        if first {
+            rt = t;
+            first = false;
+        } else if (*rt).kind == K_LIT || (*rt).kind == K_VOID {
+            rt = t;
+        }
+        ends = add_patch(ends, br());
+        patch_br(next_arm, CODE_LEN);
+        arm = (*arm).next;
+    }
+    patch_all(ends, CODE_LEN);
+    rt
+}
+
+unsafe fn gen_match(n: *mut Node) -> *mut Type {
+    let save_locals = NLOCALS;
+    let save_off = FRAME_OFF;
+    let ts = gen_expr((*n).a);
+    let mut dt = ts;
+    if (*dt).kind == K_PTR {
+        dt = (*dt).elem;
+    }
+    if (*dt).is_enum != 2 {
+        need_scalar(ts, (*n).line);
+    }
+    let mut ty = ts;
+    if (*ty).kind == K_LIT {
+        ty = TY_I64;
+    }
+    if (*dt).is_enum == 2 {
+        let r = gen_match_data(n, dt);
+        NLOCALS = save_locals;
+        FRAME_OFF = save_off;
+        return r;
+    }
+    let scrut = alloc_local(b"\0".as_ptr(), ty);
+    store_ty(ty, 0, 29, (*scrut).off);
+    let mut ends = 0 as *mut Patch;
+    let mut rt = TY_VOID;
+    let mut first = true;
+    let uns = is_unsigned(ty);
+    let mut arm = (*n).b;
+    while arm as usize != 0 {
+        // test each alternative; a hit jumps to the body
+        let mut hits = 0 as *mut Patch;
+        let mut p = (*arm).a;
+        let mut bind = 0 as *mut Node;
+        while p as usize != 0 {
+            load_ty(ty, 0, 29, (*scrut).off);
+            let op = (*p).op;
+            let mut pk = op;
+            let mut pv = (*p).val;
+            if op == P_NAME {
+                let cs = sym_find((*p).name);
+                if cs as usize != 0 && (*cs).kind == G_CONST {
+                    pk = P_VAL;
+                    pv = (*cs).val;
+                } else {
+                    pk = P_WILD;
+                    bind = p;
+                }
+            }
+            if pk == P_WILD {
+                hits = add_patch(hits, br());
+            } else if pk == P_VAL {
+                mov_imm(1, pv);
+                cmp_reg(0, 1);
+                hits = add_patch(hits, bcond(C_EQ));
+            } else {
+                // lo <= x <= hi
+                mov_imm(1, pv);
+                cmp_reg(0, 1);
+                let skip = bcond(if uns { C_LO } else { C_LT });
+                mov_imm(1, (*p).val2);
+                cmp_reg(0, 1);
+                hits = add_patch(hits, bcond(if uns { C_LS } else { C_LE }));
+                patch_br(skip, CODE_LEN);
+            }
+            p = (*p).next;
+        }
+        let next_arm = br();
+        patch_all(hits, CODE_LEN);
+        let sl = NLOCALS;
+        let so = FRAME_OFF;
+        if bind as usize != 0 {
+            let l = alloc_local((*bind).name, ty);
+            load_ty(ty, 0, 29, (*scrut).off);
+            store_ty(ty, 0, 29, (*l).off);
+        }
+        let t = gen_expr((*arm).b);
+        NLOCALS = sl;
+        FRAME_OFF = so;
+        if first {
+            rt = t;
+            first = false;
+        } else if (*rt).kind == K_LIT || (*rt).kind == K_VOID {
+            rt = t;
+        }
+        ends = add_patch(ends, br());
+        patch_br(next_arm, CODE_LEN);
+        arm = (*arm).next;
+    }
+    patch_all(ends, CODE_LEN);
+    NLOCALS = save_locals;
+    FRAME_OFF = save_off;
+    rt
+}
+
+static mut RET_SLOT: i64 = 0; // frame offset of the saved hidden result pointer (struct-returning functions)
+
+// x0 = address of the struct to return: copy it to where the caller asked (the saved x8)
+unsafe fn ret_copy(t: *mut Type) {
+    ldst(3, 1, 1, 29, RET_SLOT);
+    copy_agg((*t).size);
+    ldst(3, 1, 0, 29, RET_SLOT);
+}
+
+// ---- functions and the whole program ----
+unsafe fn gen_func(s: *mut Sym) {
+    CUR_FN = s;
+    (*s).code_off = CODE_LEN;
+    patch_all((*s).patches, CODE_LEN);
+    NLOCALS = 0;
+    FRAME_OFF = 0;
+    FRAME_MAX = 0;
+    RET_PATCHES = 0 as *mut Patch;
+    NLOOP = 0;
+    e(0xA9BF7BFD); // stp x29, x30, [sp, #-16]!
+    let frame_at = CODE_LEN;
+    e(0xD2800010); // movz x16, #lo   (patched)
+    e(0xF2A00010); // movk x16, #hi, lsl 16
+    e(0xCB3063FF); // sub sp, sp, x16
+    e(0x910003FD); // mov x29, sp
+    if is_aggr((*s).ret) {
+        let rl = alloc_local(b"\0".as_ptr(), TY_U64);
+        RET_SLOT = (*rl).off;
+        store_ty(TY_U64, 8, 29, (*rl).off);
+    }
+    // pass 1: store the argument registers (a struct argument arrives as the address of the caller's value)
+    let mut i: u32 = 0;
+    let mut p = (*s).params;
+    while p as usize != 0 {
+        if i >= 8 {
+            fail(b"too many parameters\0".as_ptr(), (*p).line);
+        }
+        let pt = if is_aggr((*p).ty) { TY_U64 } else { (*p).ty };
+        let l = alloc_local(if is_aggr((*p).ty) { b"\0".as_ptr() } else { (*p).name as *const u8 }, pt);
+        store_ty(pt, i, 29, (*l).off);
+        (*p).val = (*l).off;
+        i += 1;
+        p = (*p).next;
+    }
+    // pass 2: copy struct arguments into locals of their own (by-value semantics)
+    p = (*s).params;
+    while p as usize != 0 {
+        if is_aggr((*p).ty) {
+            let l = alloc_local((*p).name, (*p).ty);
+            ldst(3, 1, 0, 29, (*p).val);
+            add_imm(1, 29, (*l).off);
+            copy_agg((*(*p).ty).size);
+        }
+        p = (*p).next;
+    }
+    let t = gen_expr((*s).node);
+    if is_aggr((*s).ret) {
+        if is_aggr(t) {
+            ret_copy((*s).ret);
+        }
+    } else if (*t).kind != K_VOID && (*(*s).ret).kind != K_VOID {
+        extend((*s).ret);
+    }
+    patch_all(RET_PATCHES, CODE_LEN);
+    let frame = (FRAME_MAX + 15) / 16 * 16;
+    put32(frame_at, 0xD2800010 | (((frame & 0xffff) as u32) << 5));
+    put32(frame_at + 4, 0xF2A00010 | ((((frame >> 16) & 0xffff) as u32) << 5));
+    e(0xD2800010 | (((frame & 0xffff) as u32) << 5));
+    e(0xF2A00010 | ((((frame >> 16) & 0xffff) as u32) << 5));
+    e(0x8B3063BF); // add sp, x29, x16
+    e(0xA8C17BFD); // ldp x29, x30, [sp], #16
+    e(0xD65F03C0); // ret
+}
+
+unsafe fn is_zero_init(n: *mut Node) -> bool {
+    if (*n).kind == N_REPEAT {
+        return is_zero_init((*n).a);
+    }
+    if (*n).kind == N_ALIT {
+        let mut p = (*n).a;
+        while p as usize != 0 {
+            if !is_zero_init(p) {
+                return false;
+            }
+            p = (*p).next;
+        }
+        return true;
+    }
+    const_eval(n) == 0
+}
+
+// lays out statics: initialised ones into DATA, zero ones into BSS
+unsafe fn layout_statics() {
+    let mut i: i64 = 0;
+    while i < NSTATICS {
+        let s = *STATICS.add(i as usize);
+        let t = (*s).ty;
+        let init = (*s).init;
+        let mut zero = true;
+        if init as usize != 0 && !is_zero_init(init) {
+            zero = false;
+        }
+        if zero {
+            let al = (*t).align;
+            BSS_LEN = (BSS_LEN + al - 1) / al * al;
+            (*s).val = BSS_LEN | (1i64 << 40);
+            BSS_LEN += (*t).size;
+        } else {
+            let off = data_alloc((*t).size, (*t).align);
+            (*s).val = off;
+            if (*init).kind == N_ALIT || (*init).kind == N_REPEAT {
+                if is_aggr((*t).elem) {
+                    fail2(b"initialised nested arrays are not supported\0".as_ptr(), (*s).name, 0);
+                }
+                let et = (*t).elem;
+                let mut j: i64 = 0;
+                let mut e0 = (*init).a;
+                while j < (*t).len {
+                    let v = const_eval(e0);
+                    let at = DATA.add((off + j * (*et).size) as usize);
+                    memcpy(at, &v as *const i64 as *const u8, (*et).size as usize);
+                    if (*init).kind == N_ALIT {
+                        e0 = (*e0).next;
+                    }
+                    j += 1;
+                }
+            } else {
+                let v = const_eval(init);
+                memcpy(DATA.add(off as usize), &v as *const i64 as *const u8, (*t).size as usize);
+            }
+        }
+        i += 1;
+    }
+}
+
+static mut TEXT_RVA: i64 = 0x1000;
+static mut DATA_RVA: i64 = 0;
+
+unsafe fn align_up(v: i64, a: i64) -> i64 {
+    (v + a - 1) / a * a
+}
+
+// resolves the adrp/add pairs once the section addresses are known
+unsafe fn link_data() {
+    DATA_RVA = align_up(TEXT_RVA + CODE_LEN, 4096);
+    let mut f = FIXUPS;
+    let init_end = align_up(DATA_LEN, 16);
+    while f as usize != 0 {
+        let mut target = DATA_RVA + (*f).off;
+        if (*f).bss != 0 {
+            target = DATA_RVA + init_end + (*f).off;
+        }
+        let pc = TEXT_RVA + (*f).at;
+        let pages = (target >> 12) - (pc >> 12);
+        let w = get32((*f).at);
+        let lo = (pages & 3) as u32;
+        let hi = ((pages >> 2) & 0x7ffff) as u32;
+        put32((*f).at, (w & 0x9F00001F) | (lo << 29) | (hi << 5));
+        let w2 = get32((*f).at + 4);
+        put32((*f).at + 4, w2 | (((target & 0xfff) as u32) << 10));
+        f = (*f).next;
+    }
+}
+
+unsafe fn gen_program() {
+    CODE = zalloc(8 * 1024 * 1024);
+    DATA = zalloc(4 * 1024 * 1024);
+    LOCALS = zalloc(core::mem::size_of::<Local>() * 4096) as *mut Local;
+    layout_statics();
+    let mut i: i64 = 0;
+    while i < NFUNCS {
+        let s = *FUNCS.add(i as usize);
+        if (*s).defined != 0 {
+            gen_func(s);
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < NFUNCS {
+        let s = *FUNCS.add(i as usize);
+        if (*s).defined == 0 && (*s).patches as usize != 0 {
+            fail2(b"undefined function\0".as_ptr(), (*s).name, 0);
+        }
+        i += 1;
+    }
+    link_data();
+}

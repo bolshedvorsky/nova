@@ -9,7 +9,7 @@ about *direction*. Keep it short and update it when a decision changes.
 A small hand-built operating system for **ARM64 UEFI**, developed and run as a VirtualBox VM on Apple Silicon. It
 boots straight from the firmware into a DOS-flavoured command-line shell, has its own file system layer on top of a
 FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 3.1-style
-desktop, a MiniC compiler, a self-hosting C compiler, Doom, an original strategy game). The kernel and the programs are written in Rust; Doom and the Quine compiler stay C (see [RUST.md](RUST.md)). It is a learning/hobby system: clarity and
+desktop, a self-hosting Rust-subset compiler (nrc), Doom, an original strategy game). The kernel and the programs are written in Rust; only Doom stays C (see [RUST.md](RUST.md)). It is a learning/hobby system: clarity and
 verifiability matter more than completeness.
 
 ## Principles
@@ -34,7 +34,7 @@ verifiability matter more than completeness.
    worktrees and is merged only after build + tests pass.
 
 ## Architecture: today and target
-Since phase 6 of the Rust migration the whole system is Rust except Doom and Quine; there is no C kernel.
+Since phase 6 of the Rust migration the whole system is Rust except Doom; there is no C kernel.
 
 | Layer | Today | Target |
 |---|---|---|
@@ -44,14 +44,14 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 | Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal, Log Console are clients | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/apps`:** Rust `files`, `clock`, `calc`, `terminal`, `logwin`, `edit`, `nano`, `nc`, `cc`, `run`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/apps`:** Rust `files`, `clock`, `calc`, `terminal`, `logwin`, `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 **Now**
 - POSIX Tier 1 (done, verified on the VM): kernel services protocol, file descriptors, pipes, stat/dirent, cwd/env, time, `errno`,
   `popen`/`system`, `posix_spawn`, `vfork`+`exec` emulation via `setjmp`/`longjmp`, minimal signals, a conformance
   self-test program.
-- Rust migration (phase 6, the swap): **done**; verify on the VM after the swap: Doom on the shared C library and the Quine
+- Rust migration (phase 6, the swap): **done**; verify on the VM after the swap: Doom on the shared C library and nrc
   compiler running *on* Nova (checklist in [TESTING.md](TESTING.md)).
 
 **Next**
@@ -65,8 +65,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 - **GUI service, next steps:** port Realms/Minesweeper to exclusive full-screen surfaces (the API exists: `NGUI_WF_FULLSCREEN`;
   today they still draw through the GOP directly and Program Manager starts them with `run_console`), native-resolution
   surfaces, keyboard system menu for client windows, a software console installed as ConOut.
-- Quine: stage B is done (self-hosting fixed point reached on Nova). Next: grow the language/runtime (floating point,
-  `getenv`, `qsort`, function pointers) and use it to build Nova's own small programs on Nova.
+- nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. Next: grow the subset (enums, slices, tuples, `impl`, generics) and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
 - Add Nova Realms (and other apps) to the desktop's groups.
 
 **Later**
@@ -86,11 +85,10 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom and Qui
 |---|---|---|
 | Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
 | Editors (`edit`, `nano`) and file manager (`nc`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
-| MiniC compiler (struct, printf, pointers) | yes | yes |
 | C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
 | Native programs (`exec`), Doom | yes | Doom: re-check on the Rust kernel after the swap; Rust programs: yes |
 | GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
-| Quine compiler | yes (emulator, fixed point) | **yes: compiles and runs programs on Nova, and compiles itself there: the result is byte-identical (self-hosting fixed point)** |
+| nrc compiler (Rust subset, replaced Quine) | yes (tests against rustc, emulator, fixed point) | yes: compiles and runs programs on Nova and compiles itself there (`fc` shows the result is byte-identical) |
 | Nova Realms, Minesweeper (Rust) | yes (sims, UI, frame hashes) | yes (Realms: Start Game, mouse; Minesweeper: play, exit) |
 | Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
 | Logging (`klog` ring buffer, levels, facilities, `/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/nova.log` and `/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from C apps, `log save-config` still to try** |

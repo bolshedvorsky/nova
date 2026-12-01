@@ -1,0 +1,445 @@
+// Runtime for nrc programs on Nova (UEFI, aarch64). It is compiled together with every program, in the same Rust subset.
+// UEFI services are reached with the intrinsic __call(fn, a0..a5), an indirect AAPCS64 call.
+//
+//   efi_main(image, systab)  entry point: builds argc/argv from the load options and calls main
+//   console                  putchar puts getchar
+//   memory                   malloc free calloc (bump allocator over UEFI pool chunks)
+//   strings                  strlen mem* (memcpy memmove memset memcmp)
+//   files                    fopen fread fwrite fseek ftell fclose
+//   process                  exit
+//
+// UEFI layouts: SystemTable ConIn@0x30 ConOut@0x40 BootServices@0x60; BootServices slots start at byte 24 (AllocatePool 5,
+// FreePool 6, HandleProtocol 16, Exit 24, LocateProtocol 37); file protocol Open@8 Close@16 Delete@24 Read@32 Write@40
+// GetPosition@48 SetPosition@56.
+
+static mut RT_IMAGE: usize = 0;
+static mut RT_ST: usize = 0;
+static mut RT_BS: usize = 0;
+static mut RT_CON: usize = 0;
+static mut RT_CIN: usize = 0;
+static mut RT_ROOT: usize = 0;
+static mut HEAP_CUR: usize = 0;
+static mut HEAP_END: usize = 0;
+
+unsafe fn ld64(a: usize) -> usize {
+    *(a as *const usize)
+}
+unsafe fn ld32(a: usize) -> usize {
+    *(a as *const u32) as usize
+}
+unsafe fn st64(a: usize, v: usize) {
+    *(a as *mut usize) = v;
+}
+unsafe fn bs_fn(slot: usize) -> usize {
+    ld64(RT_BS + 24 + 8 * slot)
+}
+
+pub unsafe fn strlen(s: *const u8) -> usize {
+    let mut n: usize = 0;
+    while *s.add(n) != 0 {
+        n += 1;
+    }
+    n
+}
+
+pub unsafe fn memcpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
+    let mut i: usize = 0;
+    if (d as usize) & 7 == 0 && (s as usize) & 7 == 0 {
+        while i + 8 <= n {
+            *(d.add(i) as *mut usize) = *(s.add(i) as *const usize);
+            i += 8;
+        }
+    }
+    while i < n {
+        *d.add(i) = *s.add(i);
+        i += 1;
+    }
+    d
+}
+
+pub unsafe fn memmove(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
+    if (d as usize) < (s as usize) {
+        let mut i: usize = 0;
+        while i < n {
+            *d.add(i) = *s.add(i);
+            i += 1;
+        }
+    } else {
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            *d.add(i) = *s.add(i);
+        }
+    }
+    d
+}
+
+pub unsafe fn memset(d: *mut u8, c: i32, n: usize) -> *mut u8 {
+    let mut i: usize = 0;
+    if c == 0 && (d as usize) & 7 == 0 {
+        while i + 8 <= n {
+            *(d.add(i) as *mut usize) = 0;
+            i += 8;
+        }
+    }
+    while i < n {
+        *d.add(i) = c as u8;
+        i += 1;
+    }
+    d
+}
+
+pub unsafe fn memcmp(x: *const u8, y: *const u8, n: usize) -> i32 {
+    let mut i: usize = 0;
+    while i < n {
+        if *x.add(i) != *y.add(i) {
+            return *x.add(i) as i32 - *y.add(i) as i32;
+        }
+        i += 1;
+    }
+    0
+}
+
+// ---- heap: bump allocation from 4 MB UEFI pool chunks; big blocks come straight from the pool; free only returns big blocks ----
+pub unsafe fn malloc(n0: usize) -> *mut u8 {
+    let mut n = n0;
+    if n < 1 {
+        n = 1;
+    }
+    let mut got: usize = 0;
+    if n > 1048576 {
+        if __call(bs_fn(5), 2, n + 16, &mut got as *mut usize as usize) != 0 || got == 0 {
+            return 0 as *mut u8;
+        }
+        st64(got, n);
+        st64(got + 8, 1);
+        return (got + 16) as *mut u8;
+    }
+    let sz = (n + 15) / 16 * 16;
+    if HEAP_CUR + sz + 16 > HEAP_END {
+        let mut chunk: usize = 0;
+        if __call(bs_fn(5), 2, 4194304 + 16, &mut chunk as *mut usize as usize) != 0 || chunk == 0 {
+            return 0 as *mut u8;
+        }
+        HEAP_CUR = (chunk + 15) / 16 * 16;
+        HEAP_END = chunk + 4194304 + 16;
+    }
+    let blk = HEAP_CUR;
+    HEAP_CUR += sz + 16;
+    st64(blk, sz);
+    st64(blk + 8, 0);
+    (blk + 16) as *mut u8
+}
+
+pub unsafe fn free(p: *mut u8) {
+    if p as usize == 0 {
+        return;
+    }
+    let blk = p as usize - 16;
+    if ld64(blk + 8) == 1 {
+        __call(bs_fn(6), blk);
+    }
+}
+
+pub unsafe fn calloc(n: usize, m: usize) -> *mut u8 {
+    let p = malloc(n * m);
+    if p as usize != 0 {
+        memset(p, 0, n * m);
+    }
+    p
+}
+
+// ---- console ----
+unsafe fn con_write(s: *const u8, n: usize) {
+    let mut b = [0u8; 512];
+    let mut i: usize = 0;
+    let mut k: usize = 0;
+    while i < n {
+        let c = *s.add(i);
+        if c == 10 {
+            b[k] = 13;
+            b[k + 1] = 0;
+            k += 2;
+        }
+        b[k] = c;
+        b[k + 1] = 0;
+        k += 2;
+        i += 1;
+        if k >= 500 {
+            b[k] = 0;
+            b[k + 1] = 0;
+            __call(ld64(RT_CON + 8), RT_CON, b.as_ptr() as usize);
+            k = 0;
+        }
+    }
+    if k > 0 {
+        b[k] = 0;
+        b[k + 1] = 0;
+        __call(ld64(RT_CON + 8), RT_CON, b.as_ptr() as usize);
+    }
+}
+
+pub unsafe fn putchar(c: i32) -> i32 {
+    let mut ch = [0u8; 8];
+    ch[0] = c as u8;
+    con_write(ch.as_ptr(), 1);
+    c
+}
+
+pub unsafe fn getchar() -> i32 {
+    let mut key = [0usize; 2];
+    loop {
+        let st = __call(ld64(RT_CIN + 8), RT_CIN, key.as_ptr() as usize);
+        if st == 0 {
+            let mut ch = ((key[0] >> 16) & 65535) as i32;
+            if ch == 13 {
+                ch = 10;
+            }
+            if ch != 0 {
+                return ch;
+            }
+        }
+    }
+    0
+}
+
+// ---- files (UEFI simple file system / file protocol) ----
+struct File {
+    h: usize,
+    size: usize,
+    mode: usize,
+}
+
+unsafe fn open_root() -> usize {
+    if RT_ROOT != 0 {
+        return RT_ROOT;
+    }
+    let mut g = [0usize; 2];
+    g[0] = 0x11D26459964E5B22;
+    g[1] = 0x3B7269C9A000398E;
+    let mut sfs: usize = 0;
+    let mut root: usize = 0;
+    if __call(bs_fn(37), g.as_ptr() as usize, 0, &mut sfs as *mut usize as usize) != 0 || sfs == 0 {
+        return 0;
+    }
+    if __call(ld64(sfs + 8), sfs, &mut root as *mut usize as usize) != 0 {
+        return 0;
+    }
+    RT_ROOT = root;
+    root
+}
+
+// opens a path (UTF-8 -> UCS-2, '/' -> '\') with the given UEFI mode; returns the handle or 0
+unsafe fn efi_open(path0: *const u8, mode: usize) -> usize {
+    let root = open_root();
+    if root == 0 {
+        return 0;
+    }
+    let mut path = path0;
+    while *path == 46 && *path.add(1) == 47 {
+        path = path.add(2);
+    }
+    while *path == 47 {
+        path = path.add(1);
+    }
+    let mut w = [0u8; 512];
+    let mut i: usize = 0;
+    while *path.add(i) != 0 && i < 250 {
+        let mut c = *path.add(i);
+        if c == 47 {
+            c = 92;
+        }
+        w[2 * i] = c;
+        w[2 * i + 1] = 0;
+        i += 1;
+    }
+    w[2 * i] = 0;
+    w[2 * i + 1] = 0;
+    let mut h: usize = 0;
+    if __call(ld64(root + 8), root, &mut h as *mut usize as usize, w.as_ptr() as usize, mode, 0) != 0 {
+        return 0;
+    }
+    h
+}
+
+unsafe fn file_pos(h: usize) -> usize {
+    let mut pos: usize = 0;
+    __call(ld64(h + 48), h, &mut pos as *mut usize as usize);
+    pos
+}
+
+pub unsafe fn fopen(path: *const u8, mode: *const u8) -> *mut u8 {
+    let mut h: usize = 0;
+    let m0 = *mode;
+    if m0 == 114 {
+        if *mode.add(1) == 43 {
+            h = efi_open(path, 3);
+        } else {
+            h = efi_open(path, 1);
+        }
+    } else if m0 == 119 {
+        h = efi_open(path, 3);
+        if h != 0 {
+            __call(ld64(h + 24), h); // Delete: UEFI cannot truncate, so remove and recreate
+        }
+        h = efi_open(path, 0x8000000000000003);
+    } else if m0 == 97 {
+        h = efi_open(path, 0x8000000000000003);
+    } else {
+        return 0 as *mut u8;
+    }
+    if h == 0 {
+        return 0 as *mut u8;
+    }
+    __call(ld64(h + 56), h, 0 - 1); // seek to the end to learn the size
+    let size = file_pos(h);
+    if m0 != 97 {
+        __call(ld64(h + 56), h, 0);
+    }
+    let f = calloc(1, core::mem::size_of::<File>()) as *mut File;
+    (*f).h = h;
+    (*f).size = size;
+    (*f).mode = m0 as usize;
+    f as *mut u8
+}
+
+pub unsafe fn fclose(fp: *mut u8) -> i32 {
+    let f = fp as *mut File;
+    if (fp as usize) < 4 {
+        return 0;
+    }
+    __call(ld64((*f).h + 16), (*f).h);
+    free(fp);
+    0
+}
+
+pub unsafe fn fread(p: *mut u8, size: usize, n: usize, fp: *mut u8) -> usize {
+    let f = fp as *mut File;
+    let mut want = size * n;
+    if (fp as usize) < 4 || size == 0 {
+        return 0;
+    }
+    if __call(ld64((*f).h + 32), (*f).h, &mut want as *mut usize as usize, p as usize) != 0 {
+        return 0;
+    }
+    want / size
+}
+
+pub unsafe fn fwrite(p: *const u8, size: usize, n: usize, fp: *mut u8) -> usize {
+    let f = fp as *mut File;
+    let mut want = size * n;
+    if (fp as usize) < 4 {
+        con_write(p, want);
+        return n;
+    }
+    if __call(ld64((*f).h + 40), (*f).h, &mut want as *mut usize as usize, p as usize) != 0 {
+        return 0;
+    }
+    let pos = file_pos((*f).h);
+    if pos > (*f).size {
+        (*f).size = pos;
+    }
+    if size == 0 {
+        return 0;
+    }
+    want / size
+}
+
+pub unsafe fn fseek(fp: *mut u8, off: i64, whence: i32) -> i32 {
+    let f = fp as *mut File;
+    if (fp as usize) < 4 {
+        return 0 - 1;
+    }
+    let mut pos = off;
+    if whence == 1 {
+        pos = file_pos((*f).h) as i64 + off;
+    } else if whence == 2 {
+        pos = (*f).size as i64 + off;
+    }
+    if pos < 0 {
+        return 0 - 1;
+    }
+    if __call(ld64((*f).h + 56), (*f).h, pos as usize) != 0 {
+        return 0 - 1;
+    }
+    0
+}
+
+pub unsafe fn ftell(fp: *mut u8) -> i64 {
+    let f = fp as *mut File;
+    if (fp as usize) < 4 {
+        return 0 - 1;
+    }
+    file_pos((*f).h) as i64
+}
+
+// ---- process ----
+pub unsafe fn exit(code: i32) {
+    __call(bs_fn(24), RT_IMAGE, code as usize, 0, 0);
+}
+
+// UTF-16 load options -> argc/argv (words split on spaces, "double quotes" group)
+pub unsafe fn efi_main(image: usize, st: usize) -> usize {
+    RT_IMAGE = image;
+    RT_ST = st;
+    RT_CIN = ld64(st + 0x30);
+    RT_CON = ld64(st + 0x40);
+    RT_BS = ld64(st + 0x60);
+    let mut g = [0usize; 2];
+    g[0] = 0x11D295625B1B31A1;
+    g[1] = 0x3B7269C9A0003F8E;
+    let argv = calloc(66, 8) as *mut *mut u8;
+    let cmd = calloc(1, 1024);
+    let mut li: usize = 0;
+    let mut n: usize = 0;
+    if __call(bs_fn(16), image, g.as_ptr() as usize, &mut li as *mut usize as usize) == 0 && li != 0 {
+        let opts = ld64(li + 56);
+        let optsize = ld32(li + 48);
+        if opts != 0 {
+            let mut i: usize = 0;
+            while i < optsize / 2 && i < 1000 {
+                let mut ch = (*((opts + 2 * i) as *const u8) as usize) | ((*((opts + 2 * i + 1) as *const u8) as usize) << 8);
+                if ch == 0 {
+                    break;
+                }
+                if ch > 255 {
+                    ch = 63;
+                }
+                *cmd.add(n) = ch as u8;
+                n += 1;
+                i += 1;
+            }
+        }
+    }
+    *cmd.add(n) = 0;
+    let mut argc: i32 = 0;
+    let mut i: usize = 0;
+    while *cmd.add(i) != 0 && argc < 64 {
+        while *cmd.add(i) == 32 {
+            i += 1;
+        }
+        if *cmd.add(i) == 0 {
+            break;
+        }
+        if *cmd.add(i) == 34 {
+            i += 1;
+            *argv.add(argc as usize) = cmd.add(i);
+            while *cmd.add(i) != 0 && *cmd.add(i) != 34 {
+                i += 1;
+            }
+        } else {
+            *argv.add(argc as usize) = cmd.add(i);
+            while *cmd.add(i) != 0 && *cmd.add(i) != 32 {
+                i += 1;
+            }
+        }
+        argc += 1;
+        if *cmd.add(i) != 0 {
+            *cmd.add(i) = 0;
+            i += 1;
+        }
+    }
+    let rc = main(argc, argv);
+    exit(rc);
+    rc as usize
+}

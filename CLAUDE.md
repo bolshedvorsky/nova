@@ -1,11 +1,11 @@
 # Nova: instructions for Claude Code
 
-Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine compiler stay C), run in VirtualBox on macOS (VM named `Nova`, disk
+Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; `nrc`, our self-hosting Rust-subset compiler, replaced the Quine C compiler), run in VirtualBox on macOS (VM named `Nova`, disk
 `disk/nova.vdi`). Read `docs/DIRECTIONS.md` (principles, roadmap, status), `docs/ARCHITECTURE.md` (diagrams) and
 `docs/IDEAS.md` (key concepts, idea backlog) before larger work.
 
 ## Standing rules (from the owner)
-1. **Every application is a separate program** in `/apps` (nc, editors, cc, Doom, Quine, Realms, Clock...). No
+1. **Every application is a separate program** in `/apps` (nc, editors, Doom, nrc, Realms, Clock...). No
    application as a kernel module. The one exception by design: the **GUI is a system service** (code in the `nova-wm` crate, hosted by the kernel today; the goal is a standalone resident image, kernel providing only hooks);
    apps (Files, Clock, Calculator...) are its clients; the desktop itself is the window manager (taskbar + Nova menu), there is no Program Manager.
 2. **Log every user prompt** as the next numbered row in `docs/PROMPTS.md` (`| # | Prompt | Delivered |`), never
@@ -23,9 +23,9 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
 
 ## Build, test, run
 - Rust: `. "$HOME/.cargo/env"` first when running cargo by hand (the Makefile does it). Target `aarch64-unknown-uefi` is installed.
-- `make` builds the Rust kernel and all programs (cargo workspace at the repo root); `make everything` also libc, Doom (after `ports/doom/fetch.sh`) and Quine.
+- `make` builds the Rust kernel and all programs (cargo workspace at the repo root); `make everything` also libc, Doom (after `ports/doom/fetch.sh`) and nrc (`tools/nrc`).
 - `make test` runs the Rust host tests (`RUST_TEST_THREADS=1`: the kernel crate's globals are single-threaded), the libc host
-  tests against the host libc + object checks, and the Quine tests. It must exit 0.
+  tests against the host libc + object checks, and the nrc tests (test programs against rustc, bootstrap fixed point). It must exit 0.
 - `./scripts/make-disk.sh` updates the OS (`nova-kernel.efi` as `EFI/BOOT/BOOTAA64.EFI`) and `/apps` on the persistent disk (user
   files are kept; known stale programs are removed); `./scripts/run-vbox.sh` boots the VM (about 55 s to the prompt). The VM must
   be powered off before updating the disk: `VBoxManage controlvm Nova poweroff`.
@@ -36,7 +36,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (Doom and the Quine 
 ## Toolchain facts that bite
 - Rust programs and the kernel: `aarch64-unknown-uefi`, `no_std` + our own allocator, `panic = "abort"`; no third-party crates.
   Unsafe only at firmware/ABI seams (`nova-sys`, `nova-rt`, `nova-tui::uefi`, `nova-gui::uefi`, `nova-game::uefi`, kernel firmware halves).
-- C (Doom, libc, Quine output): target `aarch64-unknown-windows-msvc` (LLP64: `long` is 32 bits), PE/COFF, `-ffreestanding
+- C (Doom, libc): target `aarch64-unknown-windows-msvc` (LLP64: `long` is 32 bits), PE/COFF, `-ffreestanding
   -fno-builtin`, `lld-link`. UEFI has no libc: use `libs/libc`.
 - The C compiler may turn loops into self-calls (`sqrt`, `memcpy`): `libs/libc/tests/check_libc_obj.sh` forbids unintended
   recursion in libc objects (whitelist: `fm`, `strftime`, `strptime`, `intro`).
@@ -76,10 +76,10 @@ Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/
 ## Repository map
 The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
 disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game}`, `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
-`libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano, cc/run,
+`libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano,
 logview, probe, gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
-`games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/quine/` the
-Quine compiler (C, own Makefile, demo source in `demo/`); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
+`games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/nrc/` the
+nrc compiler (Rust subset, self-hosting, own Makefile, emulator in `tests/emu.rs`, demos in `demo/`; docs/NRC.md); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
 documentation.
 
 ## Releases

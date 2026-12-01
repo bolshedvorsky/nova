@@ -2,8 +2,7 @@
 //! behaviour the Rust kernel adds: pipes into native programs, stdin for `run_command`, batch flow control, `%ERRORLEVEL%`,
 //! `startup=`, PATH resolution, `help`/`mods`.
 //!
-//! The volume is a `MemFs` laid out like host_dos.c's store. The fake firmware starts `run.efi` (the MiniC runner) with the
-//! real compiler core (`cc-core`), and any other program by printing the line the C harness printed. The tests share the
+//! The volume is a `MemFs` laid out like host_dos.c's store. The fake firmware runs programs by printing the line the C harness printed. The tests share the
 //! shell session (a global), so they take `LOCK`.
 use nova_kernel::cmd::Cx;
 use nova_kernel::dos::{self, RunRequest};
@@ -11,7 +10,6 @@ use nova_kernel::io::Io;
 use nova_kernel::keys::Key;
 use nova_kernel::memfs::MemFs;
 use nova_kernel::{builtins, shell};
-use cc_core::host::Host;
 use std::cell::RefCell;
 use std::sync::Mutex;
 
@@ -38,30 +36,10 @@ struct Seen { runs: Vec<(String, Option<Vec<u8>>)> }
 thread_local! {
     static VOL: RefCell<Option<MemFs>> = const { RefCell::new(None) };
     static SEEN: RefCell<Seen> = RefCell::new(Seen::default());
-    static RUN_ON_STORE: std::cell::Cell<Option<&'static nova_kernel::global::Global<nova_kernel::store::Store>>> = const { std::cell::Cell::new(None) };
-}
-
-struct CcHost<'a> { out: &'a mut String }
-impl Host for CcHost<'_> {
-    fn putc(&mut self, c: u8) { self.out.push(c as char); }
-    fn color(&mut self, _: i32) {}
-    fn interrupted(&mut self) -> bool { false }
-    fn getchar(&mut self) -> i64 { b'x' as i64 }
 }
 
 fn fake_runner(io: &mut dyn Io, req: &RunRequest) -> Result<u64, String> {
     SEEN.with(|s| s.borrow_mut().runs.push((req.cmdline.to_string(), req.input.map(|i| i.to_vec()))));
-    if let Some(src) = req.cmdline.strip_prefix("run.efi ") {
-        let args = ["run".to_string(), src.to_string()];
-        let mut text = String::new();
-        let on_store = RUN_ON_STORE.with(|s| s.get());          // the sources live in the RAM store in one test
-        let st = match on_store {
-            Some(store) => cc_core::driver::cc_main(&mut CcHost { out: &mut text }, &mut nova_kernel::store::StoreFs::on(store, "/"), &args, true),
-            None => cc_core::driver::cc_main(&mut CcHost { out: &mut text }, &mut VOL.with(|v| v.borrow().clone().unwrap()), &args, true),
-        };
-        io.write_str(&text);
-        return Ok(st as u64);
-    }
     if req.abs.ends_with("fail.efi") { return Err("not a valid ARM64 UEFI application (firmware status 0x8000000000000003)".into()); }
     if req.abs.ends_with("exit5.efi") { return Ok(5); }
     if req.abs.ends_with("echoin.efi") {                                 // echoes its stdin: a native program on the right of a pipe
@@ -263,8 +241,6 @@ fn batch_flow_control() {
     assert_eq!(run(&mut fs, "echo %UNSET%").1, "%UNSET%\n");                     // at the prompt an unknown name stays
     fs.put("/e.bat", b"echo [%UNSET%]\n");
     assert_eq!(run(&mut fs, "e").1, "[]\n");                                    // in a batch file it vanishes
-    // a .c file runs through `run` with its arguments
-    assert!(run(&mut fs, "hello").1.ends_with("Hello!\n[exit 0x7]\n"));
 }
 
 #[test]
@@ -344,7 +320,6 @@ fn golden_dos_script_on_the_ram_store() {
             else { let i = s.create(rel, false).unwrap(); s.put(i, &String::from_utf8_lossy(&mem.get(&p).unwrap())).unwrap(); }
         }
     });
-    RUN_ON_STORE.with(|s| s.set(Some(store)));
     let mut fs = StoreFs::on(store, "/");
     let mut io = Plain::default();
     let input = include_str!("../../tests/cases/dos.in");
@@ -359,5 +334,4 @@ fn golden_dos_script_on_the_ram_store() {
     let (a, b): (Vec<&str>, Vec<&str>) = (io.out.lines().collect(), expected.lines().collect());
     for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() { if x != y { panic!("first difference at line {}:\n  got:      {:?}\n  expected: {:?}", i + 1, x, y); } }
     assert_eq!(a.len(), b.len());
-    RUN_ON_STORE.with(|s| s.set(None));
 }

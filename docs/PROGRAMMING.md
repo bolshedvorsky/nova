@@ -1,7 +1,7 @@
 # Programming for Nova
 
 Writing programs for Nova: Rust programs on `nova-rt` (the normal way), C programs on the C library and POSIX layer (Doom is one),
-MiniC inside the OS, and the Quine compiler. The kernel interface is `libs/libc/include/nova/services.h` (the C definition of the
+and the nrc compiler. The kernel interface is `libs/libc/include/nova/services.h` (the C definition of the
 protocol, kept in sync with `libs/nova-sys` by tests); the migration story is in [RUST.md](RUST.md).
 
 ## Native programs
@@ -126,37 +126,16 @@ plus 200,000 random patterns), `setenv`/`putenv`/`unsetenv`, the errno message t
 jump out of a clobbering callee). The shell side of the protocol (environment blocks, captured and piped commands, exit statuses, nested captures) is checked by `kernel/tests/dos.rs`; `libs/libc/tests/check_symbols.sh` fails the build if a host-test object
 defines a symbol without the `nova_` prefix. The old on-Nova `posixtest` (282 checks, passed on the VM) was deleted with the C examples; its role is taken by `systest` for the Rust runtime.
 
-## Writing C programs inside Nova
-    edit hello.c       run hello.c       or just:  hello
+## nrc, the Rust-subset compiler (tools/nrc/)
+`nrc` compiles a small, C-like subset of Rust to a Nova program and is written in that subset, so it compiles itself (details:
+[NRC.md](NRC.md)). It writes arm64 machine code and the PE image directly and links a small runtime (`rt/rt.rs`: console, heap, files
+over UEFI) into every program.
 
-MiniC is a C subset compiled to bytecode. `cc` and `run` are separate Rust programs (`/apps/cc.efi`, `/apps/run.efi`, sources
-`apps/cc` and `apps/cc/core`: the compiler core talks to the world only through a `Host` trait (console, keys) and `nova_fs::Fs`; `cc file` compiles and reports errors, `run file` also runs it and returns `main`'s
-result as its exit status, shown by the shell as `[exit 0x..]`; arguments after the file name are ignored because `main`
-takes none). Ctrl-C / Esc stops a running program. Everything is one 64-bit slot (so `char` is just a small `int`). It reproduces the golden outputs of the former C implementation byte for byte; the only language-visible difference is that expressions nested deeper than 150 levels are rejected (`nested too deeply`). See [RUST.md](RUST.md).
+    make nrc                                      # stage 0 by rustc, stages 1 and 2 by nrc itself; checks the fixed point
+    build/nrc/nrc0 prog.rs -o prog.efi            # on the Mac: Rust subset -> Nova/UEFI ARM64 program
+    nrc /nrc/demo/hello.rs -o /hello.efi          # on Nova (/apps/nrc.efi), then `reset` and run `hello`
 
-- **Types**: `int`, `char`, pointers (`*p`, `&x`, `p[i]`; arrays decay to pointers; `p+1` is the next *slot*),
-  `struct` (by value, nested, arrays of structs, self-referential pointers; `s.x`, `p->x`, `a[i].x`, `sizeof`).
-  Structs are passed by pointer, and struct variables cannot be initialised or assigned as a whole.
-- **Statements**: `if/else while for break continue return`, locals anywhere, globals with number/string initialisers.
-- **Operators**: `+ - * / % < > <= >= == != && || !  = += -= *= /= ++ --  * & . ->`.
-- **Output/input**: `printf` (`%d %i %u %x %X %c %s %%`, width, `-` and `0` flags), `print(n)`, `putchar(c)`,
-  `prints(str)`, `getchar()`.
-- **Library** (written in MiniC, overridable): `strlen strcmp strcpy strcat atoi abs min max puts isdigit isalpha
-  toupper tolower readline`.
-- **Limits**: 32768 instructions, 262144 slots of memory (arrays up to 65536 elements), 1024 symbols,
-  256 functions, 8 parameters. Address 0 is NULL: dereferencing it is a runtime error. No `#include`, `typedef`,
-  floats, or function pointers.
-
-## Quine compiler (tools/quine/)
-[Quine](../quine/README.md) is a small self-hosting C compiler (a C subset: char/int/long, pointers, structs, enums, no
-typedef/float/function pointers). `qcc` adds a native Nova backend: Quine's assembly text goes through a built-in
-arm64 assembler and PE32+ writer, with a tiny runtime (`rt/rt.c`: printf, malloc, strings, files over UEFI) compiled in.
-
-    make quine                                   # builds build/quine/qcc + sample .efi files, runs all tests
-    build/quine/qcc prog.c -o prog.efi           # on the Mac: C -> Nova/UEFI ARM64 program   (-S prints the assembly)
-
-Copy `build/quine/{hello,fib,args,primes,fmt,files}.efi` to `/apps` and run e.g. `apps/fib` or `apps/args a b c` (the exit
-status is `main`'s return value). `qcc.efi` itself is the compiler as a Nova program (`qcc prog.c -o prog.efi`).
-`make quine` checks the assembler against clang instruction by instruction, the PE layout against lld-link, runs the
-programs in a host ARM64/UEFI emulator (`tests/emu.c`) and checks that qcc.efi reproduces itself byte for byte.
+The exit status is `main`'s return value. `make test-nrc` builds every test program with rustc and with nrc, runs the nrc image in a
+host ARM64/UEFI emulator (`tests/emu.rs`) and compares output and exit status; it also checks that the compiler built by itself is
+byte-identical to the one built by rustc's output.
 
