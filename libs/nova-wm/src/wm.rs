@@ -207,7 +207,6 @@ impl Wm {
     }
     pub fn win(&self, h: i32) -> Option<&Win> { self.win_of(h).map(|i| &self.wins[i]) }
     pub fn used(&self, slot: usize) -> bool { self.wins[slot].used }
-    pub fn owner_of(&self, slot: usize) -> i32 { self.wins[slot].owner }
 
     // ---- events
     /// Queue an event for a window. Pointer moves are coalesced (only the latest matters); a full queue drops the oldest.
@@ -753,7 +752,6 @@ impl Wm {
         let w = &self.wins[s];
         Some(WinDebug { title: w.title.clone(), x: w.x, y: w.y, w: w.cw, h: w.ch, state: w.state, focused: Some(s) == self.active_win(), owner: w.owner, flags: w.flags })
     }
-    pub fn pointer_pos(&self) -> (i32, i32, i32) { (self.mx, self.my, self.mbtn) }
     pub fn has_sysmenu(&self) -> bool { self.sys_win.is_some() }
 }
 

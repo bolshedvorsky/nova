@@ -57,7 +57,6 @@ impl MemPlatform {
 
     pub fn with_script(mut self, script: &str) -> MemPlatform { self.set_script(script); self }
     pub fn set_script(&mut self, script: &str) { self.script = script.chars().collect(); self.pos = 0; }
-    pub fn push_key(&mut self, k: Key) { self.queue.push_back(k.to_raw()); }
 
     pub fn pixel(&self, x: u32, y: u32) -> u32 { self.fb[(y * self.width + x) as usize] }
 
@@ -108,8 +107,6 @@ impl MemPlatform {
         None
     }
 
-    /// The screen in the golden-file format of the C harness: `%2d text` per row, box characters as | = +.
-    pub fn format_dump(&self, rows: &[String]) -> String { self.format_dump_c(rows, false) }
 
     /// Same, with `colors`: `%2d [%02X] text`, the attribute of the first cell of the row (the C harness's `<dumpc>`).
     pub fn format_dump_c(&self, rows: &[String], colors: bool) -> String {

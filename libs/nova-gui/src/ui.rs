@@ -265,10 +265,6 @@ impl MenuBar {
         let t = self.title_rect(bar, i);
         self.open = Some((i, PopupMenu::open(&items_of(i), t.x, bar.bottom(), bounds.0, bounds.1)));
     }
-    /// Open menu `i` from the keyboard (an accelerator such as Alt-F).
-    pub fn open_at(&mut self, i: usize, bar: Rect, bounds: (i32, i32), items_of: &dyn Fn(usize) -> alloc::vec::Vec<MenuItem>) {
-        if i < self.titles.len() { self.open_menu(i, bar, bounds, items_of); }
-    }
     /// Feed one window event. `None`: not for the bar, handle it as usual; otherwise the bar consumed it.
     pub fn event(&mut self, ev: &crate::api::Event, bar: Rect, bounds: (i32, i32), items_of: &dyn Fn(usize) -> alloc::vec::Vec<MenuItem>) -> Option<MenuOutcome> {
         use crate::api::Event;

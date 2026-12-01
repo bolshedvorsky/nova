@@ -79,7 +79,6 @@ impl Store {
 
     /// Mirror to this disk from now on.
     pub fn set_backend(&mut self, b: Box<dyn Backend>) { self.backend = Some(b); }
-    pub fn has_backend(&self) -> bool { self.backend.is_some() }
     /// Where "now" comes from (stamped on files the kernel writes); default is "unknown".
     pub fn set_clock(&mut self, c: fn() -> Time) { self.clock = Some(c); }
     fn now(&self) -> Time { self.clock.map(|c| c()).unwrap_or_default() }
@@ -227,8 +226,6 @@ impl Store {
     }
 
     // ------------------------------------------------------------ delete
-    /// Forget an entry WITHOUT touching the disk (it is already gone there).
-    pub fn drop_entry(&mut self, i: usize) { self.entries.remove(i); }
     /// Delete a file or an EMPTY directory, on the disk too (only entries that exist on the disk are deleted there).
     pub fn remove(&mut self, i: usize) {
         let e = self.entries.remove(i);

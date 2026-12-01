@@ -33,7 +33,7 @@ pub fn context_and_env<S: Sys>(t: &mut Tester, sys: &mut S) {
     // environment by default on Nova): later shell_setenv calls change the live shell, never this copy
     check!(t, sys.shell_setenv("RTEST_CTX", Some("snapshot")) == 0);
     match sys.context() {
-        Some((cwd, env)) => {
+        Some((cwd, _)) => {
             check!(t, cwd.starts_with('/'));
             check_eq!(t, sys.shell_getcwd().as_deref(), Some(cwd.as_str()));
         }

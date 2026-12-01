@@ -66,9 +66,6 @@ impl GameHw {
     }
 
     pub fn placement(&self) -> Placement { self.place }
-    pub fn mouse_source(&self) -> MouseSource {
-        if tablet_available() { MouseSource::Tablet } else if !self.absp.is_null() { MouseSource::Absolute } else if !self.relp.is_null() { MouseSource::Relative } else { MouseSource::None }
-    }
 
     /// Milliseconds from the ARM generic timer.
     pub fn ms(&self) -> u32 {

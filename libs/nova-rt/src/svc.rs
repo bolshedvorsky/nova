@@ -39,7 +39,6 @@ pub fn parse_env(block: &[u8]) -> Vec<(String, String)> {
 }
 
 pub fn version() -> u32 { services().map(|s| s.version).unwrap_or(0) }
-pub fn struct_size() -> u32 { services().map(|s| s.size).unwrap_or(0) }
 
 /// The context this program was started with: (cwd, environment pairs).
 pub fn context() -> Option<(String, Vec<(String, String)>)> {

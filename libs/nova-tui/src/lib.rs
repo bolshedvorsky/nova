@@ -107,8 +107,6 @@ impl<P: Platform> Console<P> {
 
     /// Text columns and rows.
     pub fn size(&self) -> (usize, usize) { (self.cols, self.rows) }
-    /// Cell size in pixels (0, 0 in text mode).
-    pub fn cell_size(&self) -> (usize, usize) { match self.mode { Mode::Pixels { cw, chh, .. } => (cw, chh), Mode::Text => (0, 0) } }
     pub fn scale(&self) -> usize { match self.mode { Mode::Pixels { scale, .. } => scale, Mode::Text => 0 } }
     pub fn is_text_mode(&self) -> bool { matches!(self.mode, Mode::Text) }
     pub fn platform(&self) -> &P { &self.p }

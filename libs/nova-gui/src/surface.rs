@@ -183,18 +183,6 @@ impl Buffer {
     pub fn hash(&self) -> u64 { hash_pixels(&self.px) }
     /// Resize, keeping nothing (a window resize gives the client a new surface).
     pub fn resize(&mut self, w: i32, h: i32) { *self = Buffer::new(w, h); }
-    /// The pixels as lines of text, one char per pixel from `palette` (anything else '?'): readable region assertions.
-    pub fn ascii(&self, x: i32, y: i32, w: i32, h: i32, palette: &[(u32, char)]) -> alloc::string::String {
-        let mut s = alloc::string::String::new();
-        for j in y..y + h {
-            for i in x..x + w {
-                let p = self.get(i, j);
-                s.push(palette.iter().find(|(c, _)| *c == p).map(|(_, ch)| *ch).unwrap_or('?'));
-            }
-            s.push('\n');
-        }
-        s
-    }
 }
 
 impl Surface for Buffer {
