@@ -2,9 +2,10 @@
 name = "winmine"
 version = "0.1.0"
 edition = "2021"
-description = "Nova Minesweeper in Rust: the Windows 3.1 look game (winmine.efi)"
+description = "Nova Minesweeper: a desktop window (winmine.efi, a client of the GUI service)"
 
 [dependencies]
 nova-rt = { path = "../../libs/nova-rt" }
-nova-game = { path = "../../libs/nova-game" }
+nova-gui = { path = "../../libs/nova-gui" }
+nova-clients = { path = "../../libs/nova-clients" }
 winmine-core = { path = "core" }

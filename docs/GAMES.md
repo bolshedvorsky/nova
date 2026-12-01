@@ -54,14 +54,19 @@ The code is split into pure logic (`game.rs`, `ai.rs`), drawing (`render.rs`) an
 
 ## Minesweeper (games/winmine/core, games/winmine)
 
-A Windows 3.1 "WINMINE" look-alike as its own native program (`/apps/winmine.efi`, also in the desktop's Games group):
-Beginner 9x9/10, Intermediate 16x16/40, Expert 30x16/99, LED mine counter and timer, smiley button (normal, surprised,
-dead, cool), flags, optional `?` marks, chord (both buttons), first click always safe, best times in `winmine.ini`
-(disk root). Colours, bevels, numerals and faces are all drawn in code.
+Minesweeper is a **desktop window** (`/apps/winmine.efi`, a client of the GUI service like Files or Code; Nova menu > Minesweeper),
+drawn with the standard `nova-gui::ui` widgets in the dark application style: a toolbar (New, Beginner, Intermediate, Expert, Best Times,
+Marks), red counters for mines left and seconds, a face button (normal, surprised, dead, cool), flat squares with flags, `?` marks and
+mines, and a status bar. The window resizes to the level: Beginner 9x9/10, Intermediate 16x16/40, Expert 30x16/99. Flags, optional `?`
+marks, chord (both buttons), first click always safe, best times in `winmine.ini` (disk root; a record asks for a name). The original
+full-screen Windows 3.1 rendition (`winmine-core::app` and `render`) is kept only as the pixel-hash oracle of the old tests.
 
     make                      # target/aarch64-unknown-uefi/release/winmine.efi (installed to /apps by make disk)
-    cargo test -p winmine-core # host tests (make test runs them): logic, scripted-input UI, frame hashes; WINMINE_SHOTS=dir writes PNG frames
-    apps/winmine              # in Nova
+    cargo test -p winmine-core # host tests (make test runs them): logic, fake-GUI sessions (clicks, keys, resize, best times, pixels)
+    apps/winmine              # in Nova (or the Nova menu)
+
+Keyboard: arrows move a cursor, Space/Enter reveal, `F` flags, `C` chords, `M` toggles `?` marks, `B` best times, `1`/`2`/`3` levels,
+`F2` new game, Ctrl-Q quits.
 
 Mouse: left reveals, right cycles flag / ? / none, left+right (or middle) on a number chords, click the smiley for a new
 game. Keys: arrows move a cell cursor, Space/Enter reveal (or chord on a number), F flag, M question mark, C chord,

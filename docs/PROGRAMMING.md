@@ -22,6 +22,19 @@ the program crate is a few lines. Look at `apps/hello`, then `apps/nc` + `apps/n
 `members` in `Cargo.toml`; `make` builds it and the disk update copies every `*.efi` to `/apps`.
 `systest` is the conformance test of the Rust runtime on Nova (175 checks; run it twice).
 
+## Desktop applications: the standard shell
+Every windowed program is built the same way, so they look and behave alike:
+- **`nova_clients::Client`** (`libs/nova-clients/src/app.rs`): `event`, `tick`, `draw`, `dirty`, `done`, `timeout`, `win`; `run` is the one event loop.
+  The program's whole `main` is `nova_clients::start(UefiGui::connect(), "name", |gui| MyApp::open(gui, ...))`, which connects, opens, runs and
+  reports "no service" / "no desktop session" the same way for everyone (see `apps/code`, `games/winmine`).
+- **`nova_gui::ui`** (`libs/nova-gui/src/ui.rs`): the one application palette (`pal::*`) and pure-drawing widgets: `flat_button`, `status_bar`,
+  `tab_strip`, `vscroll` (+ thumb geometry), `input_box`, `Rect::contains` for hit tests. The application keeps the state (hover, pressed,
+  scroll) and draws and hit-tests the same rectangles. The window frame, title bar and taskbar are the desktop's, never the application's.
+- **Registering:** `nova_gui::api::program_kind` (windowed programs are launched as desktop tasks, from the Terminal, Files and the Nova menu `wm::NOVA_ITEMS`).
+- **Testing:** the app's logic crate is generic over `Gui`, `Fs` and (for the editor) a command runner; `nova_gui::fake::FakeGui` gives real pixel buffers and a
+  scripted event queue, so clicks, keys, resizes and pixels are tested on the Mac (`apps/code/core/tests`, `games/winmine/core/tests/gui.rs`).
+Text-mode programs (`nc`, `edit`, `nano`, `logview`) still run in a console window (`nova_gui::console::WindowPlatform`); new applications should be desktop clients.
+
 ## C library (libs/libc)
 `libs/libc` is a small freestanding C library for C programs on Nova. Today its user is Doom (`ports/doom`, built by `make doom`); the Rust programs do not use it. It is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,
 so `long` is 32 bits and `long long`/`size_t` are 64). No third-party code. `make libc` builds `build/libc/libc.a` (`make everything` does it); the linker

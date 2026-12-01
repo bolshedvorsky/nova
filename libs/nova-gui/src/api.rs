@@ -144,9 +144,9 @@ pub fn program_kind(path: &str) -> ProgKind {
     if b.len() > n.len() { return ProgKind::Console; }
     for (i, c) in b.iter().enumerate() { n[i] = c.to_ascii_lowercase(); }
     match &n[..b.len()] {
-        b"files" | b"clock" | b"calc" | b"terminal" | b"logwin" | b"progman" | b"activity" => ProgKind::Window { single: true },
+        b"files" | b"clock" | b"calc" | b"terminal" | b"logwin" | b"progman" | b"activity" | b"winmine" => ProgKind::Window { single: true },
         b"edit" | b"nano" | b"nc" | b"logview" | b"code" => ProgKind::Window { single: false },
-        b"doom" | b"realms" | b"winmine" => ProgKind::Game,
+        b"doom" | b"realms" => ProgKind::Game,
         _ => ProgKind::Console,
     }
 }

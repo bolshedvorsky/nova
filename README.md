@@ -22,8 +22,8 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 - **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
   (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (it compiles itself on Nova).
 - **Desktop**: an indigo, Windows 2000 style desktop (the GUI is a system service: windows, mouse, keyboard, a taskbar along the top
-  with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal, the Code Editor and the
-  Log Console are its clients.
+  with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal, the Code Editor, Minesweeper and the
+  Log Console are its clients, all built on one standard shell and widget set (`nova-gui::ui`, [docs/PROGRAMMING.md](docs/PROGRAMMING.md)).
 - **Runtime**: our own Rust crates (UEFI and services bindings, allocator, software text console, GUI library; no third-party
   crates) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
 - **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.

@@ -6,7 +6,7 @@ extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use code_core::{CodeApp, Runner};
-use nova_clients::{no_service, run};
+use nova_clients::start;
 use nova_gui::uefi::UefiGui;
 use nova_rt::fs::UefiFs;
 use nova_rt::{nova_main, println};
@@ -24,14 +24,11 @@ impl Runner for ShellRunner {
 }
 
 fn main(args: &[String]) -> usize {
-    let Some(mut gui) = UefiGui::connect() else { println!("{}", no_service("code")); return 1 };
-    let name = args.get(1).map(String::as_str).unwrap_or("");
-    let mut app = match CodeApp::open(&mut gui, UefiFs::new(), ShellRunner, name) {
-        Ok(a) => a,
-        Err(m) => { println!("code: {}", m); return 1 }
-    };
-    run(&mut gui, &mut app);
-    0
+    let name = args.get(1).cloned().unwrap_or_default();
+    match start(UefiGui::connect(), "code", |gui| CodeApp::open(gui, UefiFs::new(), ShellRunner, &name)) {
+        Ok(()) => 0,
+        Err(m) => { println!("code: {}", m); 1 }
+    }
 }
 
 nova_main!(main);

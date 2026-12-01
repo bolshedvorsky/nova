@@ -22,3 +22,13 @@ pub fn no_service(name: &str) -> alloc::string::String {
 pub fn no_desktop(name: &str) -> alloc::string::String {
     alloc::format!("{}: no desktop session (start it with `gui`)", name)
 }
+
+/// The whole `main` of a desktop application: connect to the GUI service, open the app's window and run its event loop.
+/// `Err` is the message to print (no service, no desktop session, or whatever `open` reports). Every desktop program is
+/// `start(UefiGui::connect(), "name", |gui| MyApp::open(gui, ...))`, so they all start, fail and end the same way.
+pub fn start<G: nova_gui::Gui, A: Client>(gui: Option<G>, name: &str, open: impl FnOnce(&mut G) -> Result<A, alloc::string::String>) -> Result<(), alloc::string::String> {
+    let mut gui = gui.ok_or_else(|| no_service(name))?;
+    let mut app = open(&mut gui)?;
+    run(&mut gui, &mut app);
+    Ok(())
+}

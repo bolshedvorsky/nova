@@ -1,4 +1,5 @@
-//! winmine-core: Minesweeper in Rust (`#![no_std]` + alloc). Board logic (`mine`), the Windows 3.1 look (`render`) and
+//! winmine-core: Minesweeper in Rust (`#![no_std]` + alloc). `gui` is the desktop window (a client of the GUI service, drawn
+//! with `nova_gui::ui`); `app`/`render` are the original full-screen Windows 3.1 rendition (kept as the pixel-hash oracle). Board logic (`mine`), the Windows 3.1 look (`render`) and
 //! the application (`app`: mouse/keyboard state machines, menus, dialogs, best times through `nova_fs::Fs`), driven
 //! through the small `Platform` trait. `winmine` supplies the UEFI platform; the host tests a scripted one.
 #![no_std]
@@ -6,10 +7,12 @@ extern crate alloc;
 
 pub mod app;
 pub mod font;
+pub mod gui;
 pub mod mine;
 pub mod render;
 
 pub use app::{App, Input, APP_QUIT, APP_REDRAW};
+pub use gui::Mines;
 
 /// The seam between the game and the machine.
 pub trait Platform {

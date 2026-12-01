@@ -20,7 +20,7 @@ const NLINES: usize = 400;
 const HIST: usize = 32;
 const LINEMAX: usize = 200;
 /// Programs that need the whole screen (they are not clients of the desktop): run on the text console.
-const INTERACTIVE: [&str; 11] = ["edit", "nano", "nc", "ed", "command", "doom", "realms", "winmine", "apps/doom", "apps/realms", "apps/winmine"];
+const INTERACTIVE: [&str; 9] = ["edit", "nano", "nc", "ed", "command", "doom", "realms", "apps/doom", "apps/realms"];
 
 pub struct Terminal<H: Host> {
     pub host: H,

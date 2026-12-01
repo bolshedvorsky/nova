@@ -271,7 +271,8 @@ dependencies = [
 name = "winmine"
 version = "0.1.0"
 dependencies = [
- "nova-game",
+ "nova-clients",
+ "nova-gui",
  "nova-rt",
  "winmine-core",
 ]
@@ -280,5 +281,8 @@ dependencies = [
 name = "winmine-core"
 version = "0.1.0"
 dependencies = [
+ "nova-clients",
  "nova-fs",
+ "nova-gui",
+ "nova-tui",
 ]
