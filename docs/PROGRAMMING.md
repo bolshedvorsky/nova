@@ -135,7 +135,7 @@ over UEFI) into every program.
     build/nrc/nrc0 prog.rs -o prog.efi            # on the Mac: Rust subset -> Nova/UEFI ARM64 program
     nrc /nrc/demo/hello.rs -o /hello.efi          # on Nova (/apps/nrc.efi), then `reset` and run `hello`
 
-The exit status is `main`'s return value. `make test-nrc` builds every test program with rustc and with nrc, runs the nrc image in a
+The exit status is `main`'s return value. The **Code Editor** (`code`, [USING.md](USING.md)) wraps this: F5 saves, runs `nrc` and runs the result. `make test-nrc` builds every test program with rustc and with nrc, runs the nrc image in a
 host ARM64/UEFI emulator (`tests/emu.rs`) and compares output and exit status; it also checks that the compiler built by itself is
 byte-identical to the one built by rustc's output.
 

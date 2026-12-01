@@ -1,0 +1,14 @@
+[package]
+name = "code-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nova's code editor: a Rust editor with syntax colours, an output panel and one-key build and run (nrc); generic over the screen, the file system and the command runner"
+
+[dependencies]
+nova-fs = { path = "../../../libs/nova-fs" }
+nova-tui = { path = "../../../libs/nova-tui" }
+edit-core = { path = "../../edit/core" }
+
+[dev-dependencies]
+nova-fs = { path = "../../../libs/nova-fs", features = ["std"] }
+nova-tui = { path = "../../../libs/nova-tui", features = ["std"] }

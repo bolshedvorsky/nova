@@ -296,9 +296,9 @@ fn nova_menu_opens_picks_a_command_and_closes_on_outside_clicks() {
     click(&mut w, bx, by);
     assert!(w.nova_open);
     let (mx, my, _, _) = w.nova_menu_rect();
-    w.on_pointer(mx + 40, my + 3 + 22 * 3 + 6, 0);            // hover: Calculator is the 4th item
+    w.on_pointer(mx + 40, my + 3 + 22 * 4 + 6, 0);            // hover: Calculator is the 5th item
     assert_eq!(w.nova_sel.map(|k| NOVA_ITEMS[k].0), Some("Calculator"));
-    click(&mut w, mx + 40, my + 3 + 22 * 3 + 6);
+    click(&mut w, mx + 40, my + 3 + 22 * 4 + 6);
     assert!(!w.nova_open);
     assert_eq!(w.take_nova_command(), Some("@calc"));
     assert_eq!(w.take_nova_command(), None);
@@ -307,7 +307,7 @@ fn nova_menu_opens_picks_a_command_and_closes_on_outside_clicks() {
     assert!(!w.nova_open && w.take_nova_command().is_none());
     click(&mut w, bx, by);
     let (mx, my, mw, _) = w.nova_menu_rect();
-    click(&mut w, mx + mw / 2, my + 3 + 22 * 7 + 3);          // the separator does nothing but close
+    click(&mut w, mx + mw / 2, my + 3 + 22 * 8 + 3);          // the separator does nothing but close
     assert!(w.take_nova_command().is_none());
 }
 

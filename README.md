@@ -3,7 +3,7 @@
 [![build](https://github.com/bolshedvorsky/nova/actions/workflows/build.yml/badge.svg)](https://github.com/bolshedvorsky/nova/actions/workflows/build.yml) [![test](https://github.com/bolshedvorsky/nova/actions/workflows/test.yml/badge.svg)](https://github.com/bolshedvorsky/nova/actions/workflows/test.yml)
 
 A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a DOS-flavoured
-shell, an indigo Windows 2000 style desktop, a file manager, editors, a self-hosting Rust compiler and games. The kernel and all programs are written in
+shell, an indigo Windows 2000 style desktop, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
 Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 
 ![The Nova desktop](docs/screenshots/v0.5.50-10-desktop.png)
@@ -19,10 +19,10 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 ## What is in it
 - **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
-- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, Nova Realms
+- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, **`code`** (the code editor: Rust syntax colours, F5 = build with `nrc` and run, output panel), Nova Realms
   (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (it compiles itself on Nova).
 - **Desktop**: an indigo, Windows 2000 style desktop (the GUI is a system service: windows, mouse, keyboard, a taskbar along the top
-  with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal and the
+  with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal, the Code Editor and the
   Log Console are its clients.
 - **Runtime**: our own Rust crates (UEFI and services bindings, allocator, software text console, GUI library; no third-party
   crates) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
@@ -31,7 +31,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 ## Documentation
 | Read | For |
 |---|---|
-| [docs/USING.md](docs/USING.md) | shell, files, keyboard, desktop, file manager, editors |
+| [docs/USING.md](docs/USING.md) | shell, files, keyboard, desktop, file manager, editors (incl. the code editor) |
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | Rust programs, the C library and POSIX layer (Doom), nrc |
 | [docs/GAMES.md](docs/GAMES.md) | Doom, Nova Realms, Minesweeper |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | source layout, build and test, versioning, adding a module |

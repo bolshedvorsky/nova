@@ -45,6 +45,19 @@ through the services protocol. Names are case-insensitive like the FAT volume. T
 on whole directory trees. `p` previews the selected file in the other panel.
 Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
 
+## Code editor (`code`)
+`code <file.rs>` (or **Nova menu > Code Editor**, an untitled buffer that starts from a small working program) is a Rust editor in the spirit of
+VS Code, a separate program in `/apps` (`apps/code`, logic in `apps/code/core`). It has a toolbar (Run, Build, Save, Output, Help), a tab with the
+file name, line numbers, Rust syntax colours (keywords, types, strings, numbers, comments, macros, attributes), auto-indent (a level deeper after `{`,
+`}` steps back, Enter between `{}` opens a block), and an IDE-style status bar (message, line/column, language). Files up to 256 KB.
+
+- **`F5` / `Ctrl-R`** save, build with `nrc` (`foo.rs` becomes `foo.efi` next to it) and run; the compiler's messages and the program's output
+  appear in the output panel with its exit status. **`F6` / `Ctrl-B`** builds only. A build error jumps to its line (`F8` jumps again).
+- `F7` panel hidden / small / large, `F2` / `Ctrl-S` save (asks for a name when untitled), `F4` / `Ctrl-F` find, `F3` / `Ctrl-N` next, `Ctrl-G` go to line,
+  `Ctrl-K` / `Ctrl-U` cut / paste line, `Ctrl-D` duplicate line, `Ctrl-T` toggle `//` comment, `Ctrl-Z` / `Ctrl-Y` undo / redo, `F1` help, `F10` / `Ctrl-Q` quit.
+- Programs run to the end inside the editor, so they cannot read the keyboard; run interactive ones from the Terminal. The language is the subset
+  nrc compiles ([NRC.md](NRC.md)): `main` is `pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut u8) -> i32` with `#![no_main]`.
+
 ## Text editors
 Two full-screen editors are **separate programs in `/apps`** (`edit.efi`, `nano.efi`, found by the shell's PATH lookup, so
 `nano file.txt` just works; the sources are `apps/edit` and `apps/edit/core`). They are the same code (buffer, undo history, search, clipboard) with

@@ -160,7 +160,7 @@ impl Host for FakeHost {
         else if line == "dir" { out = alloc::format!(" Directory of {}\n\nHELLO   C        28\nNOTES   TXT       0\n        2 file(s)\n", cwd); }
         else if line == "long" { for i in 1..=40 { out.push_str(&alloc::format!("line {}\n", i)); } }
         else if line == "wide" { out.push_str("0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789\n"); }
-        else if ["nc", "edit", "nano", "logview"].contains(&line.split(' ').next().unwrap_or("")) {}   // text programs draw in the window, no output
+        else if ["nc", "edit", "nano", "logview", "code"].contains(&line.split(' ').next().unwrap_or("")) {}   // text programs draw in the window, no output
         else { out.push_str("Bad command or file name\n"); st = 127; }
         Some((st, out.into_bytes()))
     }

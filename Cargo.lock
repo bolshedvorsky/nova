@@ -30,6 +30,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "code"
+version = "0.1.0"
+dependencies = [
+ "code-core",
+ "nova-gui",
+ "nova-rt",
+ "nova-tui",
+]
+
+[[package]]
+name = "code-core"
+version = "0.1.0"
+dependencies = [
+ "edit-core",
+ "nova-fs",
+ "nova-tui",
+]
+
+[[package]]
 name = "diag-core"
 version = "0.1.0"
 
