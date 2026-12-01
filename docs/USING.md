@@ -69,7 +69,7 @@ look: grey 3D windows with gradient title bars and small minimise / maximise / c
 **taskbar along the top** with the **Nova menu** button and one button per open window. There is no Program Manager and no
 Start menu; the Nova menu does that job. The desktop is as large as the screen allows at 2x pixels (960x600 at 1920x1200).
 
-    Nova menu   click the Nova button: Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, Minesweeper, Realms,
+    Nova menu   click the Nova button: Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, Activity Monitor, Minesweeper, Realms,
                 Doom, Exit Nova (ends the session and returns to the prompt). Clients start as windows (one instance);
                 text-mode and full-screen programs take over the screen and come back ("Press any key to return to the desktop...")
     Taskbar     one button per window: click raises it, clicks the active one to minimise it, restores a minimised one

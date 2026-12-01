@@ -4,6 +4,7 @@ use crate::surface::Surface;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nova_sys::gui::{ev, GuiEvent};
+pub use nova_sys::gui::{GuiProc, GuiSys, PROC_KERNEL};
 
 /// What the service tells a client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +77,10 @@ pub trait Gui {
     /// Service milliseconds (the clock events are stamped with).
     fn ms(&mut self) -> u32;
     fn wallclock(&mut self) -> Option<WallClock>;
+    /// Activity Monitor: process row `index` (0 = the kernel, then the client tasks); None past the last or without the call.
+    fn proc_info(&mut self, _index: i32) -> Option<GuiProc> { None }
+    /// Activity Monitor: system-wide numbers; None when the kernel does not offer them.
+    fn sys_info(&mut self) -> Option<GuiSys> { None }
 }
 
 /// Wait for one event, then take every event already queued: the loop shape every client uses. Empty on timeout.
@@ -139,7 +144,7 @@ pub fn program_kind(path: &str) -> ProgKind {
     if b.len() > n.len() { return ProgKind::Console; }
     for (i, c) in b.iter().enumerate() { n[i] = c.to_ascii_lowercase(); }
     match &n[..b.len()] {
-        b"files" | b"clock" | b"calc" | b"terminal" | b"logwin" | b"progman" => ProgKind::Window { single: true },
+        b"files" | b"clock" | b"calc" | b"terminal" | b"logwin" | b"progman" | b"activity" => ProgKind::Window { single: true },
         b"edit" | b"nano" | b"nc" | b"logview" => ProgKind::Window { single: false },
         b"doom" | b"realms" | b"winmine" => ProgKind::Game,
         _ => ProgKind::Console,

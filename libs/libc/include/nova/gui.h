@@ -68,6 +68,19 @@ typedef struct NovaGuiInfo {
     int focused;                         /* 1 if this window has the keyboard focus */
 } NovaGuiInfo;
 
+/* One row of the process list (96 bytes). flags bit 0 = the kernel itself. mem_kb is an estimate (stack + window surfaces). */
+typedef struct NovaGuiProc {
+    unsigned int id, flags, windows, cpu_ms, start_ms, mem_kb;
+    unsigned long long disk_read, disk_write, net_rx, net_tx;
+    char name[40];
+} NovaGuiProc;
+
+/* System-wide numbers (64 bytes). net_present is 0 until there is networking. */
+typedef struct NovaGuiSys {
+    unsigned int uptime_ms, tasks, windows, heap_kb, heap_peak_kb, net_present;
+    unsigned long long disk_read, disk_write, disk_ops, net_rx, net_tx;
+} NovaGuiSys;
+
 typedef struct NovaGui {
     unsigned int version;                /* NOVA_GUI_VERSION */
     unsigned int size;                   /* sizeof(NovaGui) in the kernel that built it */
@@ -103,6 +116,11 @@ typedef struct NovaGui {
      * key and come back. Every client is paused meanwhile. Returns the shell's exit status. */
     int (*run_console)(const char *cmdline);
     unsigned int (*ms)(void);            /* service milliseconds, the clock events are stamped with */
+
+    /* Activity Monitor. proc_info fills row `index` of the process list (0 = the kernel, then the client tasks) and
+     * returns 1, or 0 past the last row. sys_info fills the system-wide numbers. Counters only grow. */
+    int (*proc_info)(int index, NovaGuiProc *p);
+    void (*sys_info)(NovaGuiSys *s);
 } NovaGui;
 
 #endif

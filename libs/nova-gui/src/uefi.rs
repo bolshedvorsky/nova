@@ -84,6 +84,17 @@ impl Gui for UefiGui {
     }
     fn run_console(&mut self, cmdline: &str) -> i32 { let c = cstr(cmdline); unsafe { (self.g.run_console)(c.as_ptr()) } }
     fn ms(&mut self) -> u32 { unsafe { (self.g.ms)() } }
+    fn proc_info(&mut self, index: i32) -> Option<GuiProc> {
+        if (self.g.size as usize) < offset_of!(RawGui, sys_info) + size_of::<usize>() { return None; }
+        let mut p = GuiProc::EMPTY;
+        if unsafe { (self.g.proc_info)(index, &mut p) } == 1 { Some(p) } else { None }
+    }
+    fn sys_info(&mut self) -> Option<GuiSys> {
+        if (self.g.size as usize) < offset_of!(RawGui, sys_info) + size_of::<usize>() { return None; }
+        let mut s = GuiSys::default();
+        unsafe { (self.g.sys_info)(&mut s); }
+        Some(s)
+    }
     fn wallclock(&mut self) -> Option<WallClock> {
         let rt = nova_rt::system_table().runtime_services as *const RuntimeServicesHead;
         if rt.is_null() { return None; }

@@ -241,6 +241,7 @@ impl Fs for UefiFs {
         let mut n = buf.len();
         let s = unsafe { ((*h).read)(h, &mut n, buf.as_mut_ptr()) };
         if s != SUCCESS { return Err(FsError::Io); }
+        crate::svc::acct(0, n as u64);
         Ok(n)
     }
 
@@ -250,6 +251,7 @@ impl Fs for UefiFs {
         let s = unsafe { ((*h).write)(h, &mut n, buf.as_ptr()) };
         if s != SUCCESS { return Err(map_status(s)); }
         if n == 0 && !buf.is_empty() { return Err(FsError::NoSpace); }
+        crate::svc::acct(1, n as u64);
         Ok(n)
     }
 

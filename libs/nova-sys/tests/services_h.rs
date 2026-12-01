@@ -29,15 +29,16 @@ fn function_order_matches_the_header() {
         let rest = &l[i + 2..];
         Some(&rest[..rest.find(')')?])
     }).collect();
-    assert_eq!(names.last(), Some(&"log_clear"));
+    assert_eq!(names.last(), Some(&"acct"));
     let first_log = names.iter().position(|n| *n == "log_write").unwrap();
-    assert_eq!(&names[first_log..], ["log_write", "log_read", "log_get_level", "log_set_level", "log_facility", "log_clear"]);
+    assert_eq!(&names[first_log..], ["log_write", "log_read", "log_get_level", "log_set_level", "log_facility", "log_clear", "acct"]);
     // every function pointer takes 8 bytes after the two u32 header words; `gui` is a pointer too
     let ptr = size_of::<usize>();
     assert_eq!(offset_of!(Services, log_write), 8 + 12 * ptr);
     assert_eq!(offset_of!(Services, log_clear), 8 + 17 * ptr);
-    assert_eq!(size_of::<Services>(), 8 + 18 * ptr);
-    assert_eq!(names.len(), 17, "get_context .. pointer are 11 functions + gui is not a function pointer: 11 + 6");
+    assert_eq!(offset_of!(Services, acct), 8 + 18 * ptr);
+    assert_eq!(size_of::<Services>(), 8 + 19 * ptr);
+    assert_eq!(names.len(), 18, "get_context .. pointer are 11 functions + gui is not a function pointer: 11 + 6");
 }
 
 #[test]

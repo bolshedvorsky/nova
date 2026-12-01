@@ -29,32 +29,32 @@ state: t=190
 state: t=220
   log: level=verbose facility=all follow=1 shown=62 total=62 top=33
   Log Console  app   at 40,30 size 568x326 focused
-state: t=250
+state: t=260
   log: level=verbose facility=all follow=0 shown=62 total=62 top=33
   Log Console  app   at 40,30 size 568x326 focused
-state: t=280
+state: t=290
   log: level=verbose facility=kernel follow=0 shown=6 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
-state: t=310
+state: t=330
   log: level=verbose facility=disk follow=0 shown=6 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
-state: t=340
+state: t=370
   log: level=verbose facility=kernel follow=0 shown=6 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
 [png log_facility]
-state: t=370
+state: t=400
   log: level=critical facility=kernel follow=0 shown=1 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
-state: t=430
+state: t=480
   log: level=debug facility=kernel follow=0 shown=6 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
-state: t=440
+state: t=490
   log: level=debug facility=disk follow=0 shown=6 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
-state: t=450
+state: t=500
   log: level=debug facility=all follow=0 shown=62 total=62 top=0
   Log Console  app   at 40,30 size 568x326 focused
-state: t=480
+state: t=530
   log: level=debug facility=all follow=0 shown=0 total=0 top=0
   Log Console  app   at 40,30 size 568x326 focused
 [png log_cleared]

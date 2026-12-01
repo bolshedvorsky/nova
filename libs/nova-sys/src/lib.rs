@@ -184,7 +184,7 @@ pub struct LoadedImage {
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 4;
+pub const SERVICES_VERSION: u32 = 5;
 
 #[repr(C)]
 pub struct Services {
@@ -212,6 +212,9 @@ pub struct Services {
     /// name of facility number `index` as a NUL-terminated string, null past the last
     pub log_facility: unsafe extern "efiapi" fn(index: u32) -> *const u8,
     pub log_clear: unsafe extern "efiapi" fn(),
+    // ---- version 5: resource accounting ----
+    /// Report `bytes` of traffic for the running task: kind 0 disk read, 1 disk write, 2 network received, 3 network sent.
+    pub acct: unsafe extern "efiapi" fn(kind: u32, bytes: u64),
 }
 
 /// One kernel log record (NovaLogEntry, 128 bytes). Level 0 critical .. 5 verbose.

@@ -42,6 +42,35 @@ pub struct GuiSurface { pub pixels: *mut u32, pub width: i32, pub height: i32, p
 #[derive(Clone, Copy, Default, Debug)]
 pub struct GuiInfo { pub x: i32, pub y: i32, pub width: i32, pub height: i32, pub flags: u32, pub state: i32, pub focused: i32 }
 
+/// NovaGuiProc: one row of the process list (96 bytes). Row 0 is the kernel itself (flags bit 0).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct GuiProc {
+    pub id: u32, pub flags: u32, pub windows: u32,
+    /// total milliseconds the task has run
+    pub cpu_ms: u32,
+    /// service time the task started
+    pub start_ms: u32,
+    /// estimated memory: stack plus window surfaces, KiB
+    pub mem_kb: u32,
+    pub disk_read: u64, pub disk_write: u64, pub net_rx: u64, pub net_tx: u64,
+    pub name: [u8; 40],
+}
+impl GuiProc { pub const EMPTY: GuiProc = GuiProc { id: 0, flags: 0, windows: 0, cpu_ms: 0, start_ms: 0, mem_kb: 0, disk_read: 0, disk_write: 0, net_rx: 0, net_tx: 0, name: [0; 40] }; }
+pub const PROC_KERNEL: u32 = 1;
+
+/// NovaGuiSys: system-wide numbers (64 bytes).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GuiSys {
+    pub uptime_ms: u32, pub tasks: u32, pub windows: u32,
+    /// the kernel's heap, KiB in use / most ever in use
+    pub heap_kb: u32, pub heap_peak_kb: u32,
+    /// 1 when a network interface exists (0 today: no networking yet)
+    pub net_present: u32,
+    pub disk_read: u64, pub disk_write: u64, pub disk_ops: u64, pub net_rx: u64, pub net_tx: u64,
+}
+
 type Cstr = *const u8;
 
 /// NovaGui: the table behind `Services.gui`. Check `offset_of!(Gui, field) < size` before using newer functions.
@@ -68,6 +97,9 @@ pub struct Gui {
     pub launch: unsafe extern "efiapi" fn(path: Cstr, cmdline: Cstr, flags: u32) -> i32,
     pub run_console: unsafe extern "efiapi" fn(cmdline: Cstr) -> i32,
     pub ms: unsafe extern "efiapi" fn() -> u32,
+    /// Activity Monitor: fill `p` with process row `index` (0 = the kernel, then the client tasks); 1, or 0 past the last.
+    pub proc_info: unsafe extern "efiapi" fn(index: i32, p: *mut GuiProc) -> i32,
+    pub sys_info: unsafe extern "efiapi" fn(s: *mut GuiSys),
 }
 
 /// The start of EFI_RUNTIME_SERVICES: the header and GetTime (the only function the clients use).
@@ -80,4 +112,6 @@ pub struct RuntimeServicesHead {
 const _: () = {
     assert!(core::mem::size_of::<GuiEvent>() == 28);
     assert!(core::mem::size_of::<GuiInfo>() == 28);
+    assert!(core::mem::size_of::<GuiProc>() == 96);
+    assert!(core::mem::size_of::<GuiSys>() == 64);
 };

@@ -19,7 +19,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, Ordering};
-use nova_sys::gui::{Gui, GuiEvent, GuiInfo, GuiSurface, GUI_VERSION, LAUNCH_SINGLE};
+use nova_sys::gui::{Gui, GuiEvent, GuiInfo, GuiProc, GuiSurface, GuiSys, GUI_VERSION, LAUNCH_SINGLE, PROC_KERNEL};
 
 pub const MAXTASK: usize = 8;
 
@@ -31,6 +31,8 @@ pub trait Env {
     fn gfx_open(&self) -> bool;
     fn gfx_close(&self);
     /// Size of the desktop in logical pixels once graphics are open (the platform picks it from the screen and the theme).
+    /// The kernel heap in KiB: (in use, most ever in use). 0 when unknown.
+    fn heap_kb(&self) -> (u32, u32) { (0, 0) }
     fn desktop_size(&self) -> (i32, i32) { (crate::wm::GW, crate::wm::GH) }
     /// Show a BGRX frame of `desktop_size()`.
     fn present(&self, frame: &[u32]);
@@ -74,7 +76,9 @@ pub fn with_wm<R>(f: impl FnOnce(&mut Wm) -> R) -> R {
 }
 
 // ---------------------------------------------------------------- tasks
-struct Task { th: JoinHandle, path: String, shell: bool }
+struct Task { th: JoinHandle, path: String, shell: bool, start_ms: u32, pid: u32 }
+/// Process ids: 1, 2, 3... in start order, never reused (0 is the kernel).
+static NEXT_PID: Global<u32> = Global::new(1);
 static TASKS: Global<[Option<Task>; MAXTASK]> = Global::new([const { None }; MAXTASK]);
 
 fn clip(s: &str, max: usize) -> String { s.chars().take(max).collect() }
@@ -92,7 +96,9 @@ fn task_new(path: &str, cmd: &str, shell: bool) -> bool {
     let Some(th) = thread::spawn_parked(&p, slot as i32, TASK_STACK, Box::new(body)) else {
         wm_log!(Warn, "cannot start {}: out of memory", path); return false;
     };
-    TASKS.with(|t| t[slot] = Some(Task { th, path: p, shell }));
+    nova_kbase::acct::reset(slot as i32);
+    let start_ms = env().map_or(0, |e| e.ms());
+    TASKS.with(|t| t[slot] = Some(Task { th, path: p, shell, start_ms, pid: NEXT_PID.with(|n| { let p = *n; *n += 1; p }) }));
     wm_log!(Debug, "client task {} started: {} ({})", slot, path, if shell { "desktop shell" } else { "client" });
     true
 }
@@ -102,13 +108,19 @@ fn task_reap(i: usize) {
     drop(t);
     with_wm(|w| w.free_owned(i as i32));
 }
+/// Milliseconds the clients ran in the current session iteration (what is left of the iteration is the kernel's own time).
+static TASK_MS: Global<u64> = Global::new(0);
 /// Let every client run until it waits again, in slot order (the order the goldens depend on); finished clients are cleaned
 /// up (their windows vanish).
 fn run_tasks() {
     let mut reaped = false;
     for i in 0..MAXTASK {
         let Some(h) = TASKS.with(|t| t[i].as_ref().map(|k| k.th.clone())) else { continue };
+        let t0 = env().map_or(0, |e| e.ms());
         thread::resume(&h);                                // no `with` is open here
+        let dt = env().map_or(0, |e| e.ms().wrapping_sub(t0)) as u64;
+        nova_kbase::acct::add_cpu(i as i32, dt);
+        TASK_MS.with(|t| *t += dt);
         if h.finished() { task_reap(i); reaped = true; }
     }
     if reaped {                                            // focus moved: tell the others now
@@ -181,6 +193,8 @@ fn nova_run(cmd: &str) {
 
 // ---------------------------------------------------------------- the session
 fn iteration(e: &dyn Env) {
+    let t0 = e.ms();
+    TASK_MS.with(|t| *t = 0);
     let drawn = with_wm(|w| {
         if w.dirty { w.dirty = false; w.compose(); e.present(w.frame.data()); true } else { false }
     });
@@ -190,6 +204,8 @@ fn iteration(e: &dyn Env) {
     with_wm(|w| w.sync_focus());
     if let Some(cmd) = with_wm(|w| w.take_nova_command()) { nova_run(cmd); }
     run_tasks();
+    let spent = e.ms().wrapping_sub(t0) as u64;
+    nova_kbase::acct::add_cpu(-1, spent.saturating_sub(TASK_MS.with(|t| *t)));          // the desktop's own work, not the sleep
     if !with_wm(|w| w.dirty) { e.sleep(10); }
 }
 
@@ -265,11 +281,49 @@ unsafe extern "efiapi" fn t_launch(path: *const u8, cmd: *const u8, flags: u32) 
 unsafe extern "efiapi" fn t_console(cmd: *const u8) -> i32 { api_run_console(cstr(cmd)) }
 unsafe extern "efiapi" fn t_ms() -> u32 { env().map_or(0, |e| e.ms()) }
 
+fn base_name(path: &str) -> &str { path.rsplit('/').next().unwrap_or(path).trim_end_matches(".efi") }
+fn put_name(dst: &mut [u8; 40], s: &str) { dst.fill(0); for (d, b) in dst.iter_mut().take(39).zip(s.bytes()) { *d = b; } }
+
+/// Row `index` of the process list: 0 is the kernel (desktop and shell), then the live client tasks in slot order.
+pub fn api_proc_info(index: i32) -> Option<GuiProc> {
+    use nova_kbase::acct;
+    let c2p = |p: &mut GuiProc, c: acct::Counters| {
+        p.cpu_ms = c.cpu_ms as u32; p.disk_read = c.disk_read; p.disk_write = c.disk_write; p.net_rx = c.net_rx; p.net_tx = c.net_tx;
+    };
+    let mut p = GuiProc::EMPTY;
+    if index < 0 { return None; }
+    if index == 0 {
+        p.flags = PROC_KERNEL; put_name(&mut p.name, "nova (kernel, desktop)");
+        p.windows = with_wm(|w| w.count_owned(-1)) as u32;
+        c2p(&mut p, acct::counters(None));
+        return Some(p);
+    }
+    let (slot, path, start, shell, pid) = TASKS.with(|t| t.iter().enumerate().filter_map(|(i, k)| k.as_ref().map(|k| (i, k.path.clone(), k.start_ms, k.shell, k.pid))).nth(index as usize - 1))?;
+    p.id = pid; put_name(&mut p.name, base_name(&path)); p.start_ms = start;
+    if shell { p.flags |= 2; }
+    let (n, px) = with_wm(|w| (w.count_owned(slot as i32), (w.gw * w.gh) as usize));
+    p.windows = n as u32;
+    p.mem_kb = ((TASK_STACK + n * px * 4) / 1024) as u32;
+    c2p(&mut p, acct::counters(Some(slot as i32)));
+    Some(p)
+}
+pub fn api_sys_info() -> GuiSys {
+    let t = nova_kbase::acct::total();
+    let (heap, peak) = env().map_or((0, 0), |e| e.heap_kb());
+    GuiSys { uptime_ms: env().map_or(0, |e| e.ms()), tasks: tasks_alive() as u32, windows: with_wm(|w| w.window_count()) as u32,
+             heap_kb: heap, heap_peak_kb: peak, net_present: 0, disk_read: t.disk_read, disk_write: t.disk_write, disk_ops: t.disk_ops, net_rx: t.net_rx, net_tx: t.net_tx }
+}
+unsafe extern "efiapi" fn t_proc(index: i32, p: *mut GuiProc) -> i32 {
+    if p.is_null() { return -E_INVAL; }
+    match api_proc_info(index) { Some(r) => { *p = r; 1 } None => 0 }
+}
+unsafe extern "efiapi" fn t_sys(s: *mut GuiSys) { if !s.is_null() { *s = api_sys_info(); } }
+
 static TABLE: Gui = Gui {
     version: GUI_VERSION, size: core::mem::size_of::<Gui>() as u32,
     create_window: t_create, destroy_window: t_destroy, get_surface: t_surface, present: t_present, wait_event: t_wait, poll_event: t_poll,
     set_title: t_title, set_icon: t_icon, move_window: t_move, resize_window: t_resize, raise_window: t_raise, focus_window: t_raise,
-    set_state: t_state, get_info: t_info, set_fullscreen: t_fullscreen, screen_size: t_screen, launch: t_launch, run_console: t_console, ms: t_ms,
+    set_state: t_state, get_info: t_info, set_fullscreen: t_fullscreen, screen_size: t_screen, launch: t_launch, run_console: t_console, ms: t_ms, proc_info: t_proc, sys_info: t_sys,
 };
 
 /// The `NovaGui` table for `Services.gui`.

@@ -14,9 +14,9 @@ use nova_sys::gui::{ev, wf, GuiEvent, GuiInfo, MAXIMIZED, MINIMIZED, NORMAL};
 /// Height of the taskbar along the top edge.
 pub const TB_H: i32 = 22;
 /// The Nova menu: (label, command in Program Manager's convention: `@name` = client window, else console; `-` = separator).
-pub const NOVA_ITEMS: [(&str, &str); 12] = [
+pub const NOVA_ITEMS: [(&str, &str); 13] = [
     ("Files", "@files"), ("Command Prompt", "@terminal"), ("Text Editor", "@edit"), ("Calculator", "@calc"), ("Clock", "@clock"),
-    ("Log Console", "@logwin"), ("-", ""), ("Minesweeper", "winmine"), ("Realms", "realms"), ("Doom", "doom"), ("-", ""),
+    ("Log Console", "@logwin"), ("Activity Monitor", "@activity"), ("-", ""), ("Minesweeper", "winmine"), ("Realms", "realms"), ("Doom", "doom"), ("-", ""),
     ("Exit Nova", "@exit"),
 ];
 /// Icons on the desktop background: (label, command in the Nova menu's convention). Double click runs the command.
@@ -238,6 +238,7 @@ impl Wm {
         Some(e)
     }
     /// How many windows does a task own?
+    pub fn window_count(&self) -> usize { self.wins.iter().filter(|w| w.used).count() }
     pub fn count_owned(&self, owner: i32) -> usize { self.wins.iter().filter(|w| w.used && w.owner == owner).count() }
 
     // ---- z-order and focus
@@ -710,7 +711,8 @@ impl Wm {
             if (b ^ old) & 3 != 0 { self.send_button(fs, x, y, b, (b ^ old) & 3); }
             return;
         }
-        self.dirty = true;
+        // only a real change repaints: an idle tablet is polled every iteration and must not keep the desktop busy
+        if moved || b != old || self.press.is_some() { self.dirty = true; }
         if moved || matches!(self.press, Some(p) if p.zone != Zone::None) { self.on_move(x, y); }
         if b & 1 != 0 && old & 1 == 0 { self.on_press(x, y); }
         else if b & 1 == 0 && old & 1 != 0 { self.on_release(x, y); }

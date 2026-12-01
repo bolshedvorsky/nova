@@ -26,7 +26,7 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 4        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions */
+#define NOVA_SERVICES_VERSION 5        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct */
 
 struct NovaGui;
 
@@ -107,6 +107,10 @@ typedef struct NovaServices {
     int (*log_set_level)(const char *facility, int level);
     const char *(*log_facility)(unsigned int index);
     void (*log_clear)(void);
+
+    /* version 5: resource accounting for the Activity Monitor. acct: the calling program reports `bytes` of traffic of one
+     * kind (0 disk read, 1 disk write, 2 network received, 3 network sent); the kernel adds it to the running task. */
+    void (*acct)(unsigned int kind, unsigned long long bytes);
 } NovaServices;
 
 #endif

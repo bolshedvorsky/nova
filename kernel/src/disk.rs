@@ -95,6 +95,7 @@ impl<V: RawVolume> Backend for VolBackend<V> {
     fn read(&mut self, path: &str, size: usize) -> Option<Vec<u8>> {
         let mut h = self.0.open(path, OpenKind::Read)?;
         let d = h.read_all(size)?;
+        nova_kbase::acct::add(nova_kbase::acct::Kind::DiskRead, d.len() as u64);
         Some(d)
     }
 }
@@ -167,11 +168,13 @@ impl Drop for FwFile { fn drop(&mut self) { unsafe { ((*self.0).close)(self.0); 
 impl VolFile for FwFile {
     fn read(&mut self, buf: &mut [u8]) -> Option<usize> {
         let mut n = buf.len();
-        if unsafe { ((*self.0).read)(self.0, &mut n, buf.as_mut_ptr()) } == SUCCESS { Some(n) } else { None }
+        if unsafe { ((*self.0).read)(self.0, &mut n, buf.as_mut_ptr()) } == SUCCESS { nova_kbase::acct::add(nova_kbase::acct::Kind::DiskRead, n as u64); Some(n) } else { None }
     }
     fn write(&mut self, data: &[u8]) -> bool {
         let mut n = data.len();
-        unsafe { ((*self.0).write)(self.0, &mut n, data.as_ptr()) == SUCCESS && n == data.len() }
+        let ok = unsafe { ((*self.0).write)(self.0, &mut n, data.as_ptr()) == SUCCESS && n == data.len() };
+        nova_kbase::acct::add(nova_kbase::acct::Kind::DiskWrite, n as u64);
+        ok
     }
     fn seek_end(&mut self) { unsafe { ((*self.0).set_position)(self.0, u64::MAX); } }
     fn delete(self: Box<Self>) {

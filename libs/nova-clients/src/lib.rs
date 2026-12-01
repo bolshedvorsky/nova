@@ -4,6 +4,7 @@
 #![no_std]
 extern crate alloc;
 
+pub mod activity;
 pub mod app;
 pub mod calc;
 pub mod clock;

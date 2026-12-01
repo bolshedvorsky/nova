@@ -9,6 +9,8 @@ pub static KERNEL_ENV: KernelEnv = KernelEnv;
 
 impl Env for KernelEnv {
     fn ms(&self) -> u32 { platform::ms64() as u32 }
+    #[cfg(target_os = "uefi")]
+    fn heap_kb(&self) -> (u32, u32) { let (u, p) = nova_rt::heap_stats(); ((u / 1024) as u32, (p / 1024) as u32) }
     fn sleep(&self, ms: u32) { console::sleep_ms(ms); }
     fn gfx_open(&self) -> bool { gfx::open().is_some() }
     fn gfx_close(&self) { gfx::close(); }

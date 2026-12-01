@@ -33,6 +33,9 @@ pub struct FakeGui {
     pub console: Vec<String>,
     /// no desktop session: create_window fails with -ENODEV
     pub no_desktop: bool,
+    /// what proc_info / sys_info report (the Activity Monitor)
+    pub procs: Vec<GuiProc>,
+    pub sys: Option<GuiSys>,
     /// consecutive empty waits after which wait_event gives up with an error (ends a client's loop in tests)
     pub idle_limit: u32,
     idle: u32,
@@ -46,7 +49,7 @@ impl FakeGui {
         FakeGui {
             wins: Vec::new(), queue: VecDeque::new(), now: 0,
             clock: WallClock { year: 2026, month: 11, day: 28, hour: 10, min: 9, sec: 30 },
-            screen: (640, 400), launched: Vec::new(), launch_result: 0, console: Vec::new(), no_desktop: false,
+            screen: (640, 400), procs: Vec::new(), sys: None, launched: Vec::new(), launch_result: 0, console: Vec::new(), no_desktop: false,
             idle_limit: 50, idle: 0, next_id: 1,
         }
     }
@@ -116,6 +119,8 @@ impl Gui for FakeGui {
     fn run_console(&mut self, cmdline: &str) -> i32 { self.console.push(cmdline.to_string()); 0 }
     fn ms(&mut self) -> u32 { self.now }
     fn wallclock(&mut self) -> Option<WallClock> { Some(self.clock) }
+    fn proc_info(&mut self, index: i32) -> Option<GuiProc> { self.procs.get(index as usize).copied() }
+    fn sys_info(&mut self) -> Option<GuiSys> { self.sys }
 }
 
 /// The shell services in memory: a few directories, canned command output, files.

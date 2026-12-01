@@ -13,6 +13,13 @@ pub const ENOSYS: i32 = -38;
 fn cstr(s: &str) -> Vec<u8> { let mut v = Vec::from(s.as_bytes()); v.push(0); v }
 fn text(b: &[u8]) -> String { let n = b.iter().position(|&c| c == 0).unwrap_or(b.len()); String::from_utf8_lossy(&b[..n]).into_owned() }
 /// Is the call at `offset` inside the kernel's struct (functions are only ever appended)?
+/// Tell the kernel this program moved `bytes` of data (kind: 0 disk read, 1 disk write, 2 network received, 3 network sent)
+/// so the Activity Monitor can show it per task. Silent on kernels without version 5.
+pub fn acct(kind: u32, bytes: u64) {
+    if bytes == 0 { return; }
+    if let Some(s) = services() { if has(s, offset_of!(Services, acct)) { unsafe { (s.acct)(kind, bytes) } } }
+}
+
 fn has(s: &Services, offset: usize) -> bool { offset < s.size as usize }
 
 /// "A=1\0B=2\0\0" for `run_command` / `spawn` contexts.

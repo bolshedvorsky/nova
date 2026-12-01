@@ -307,7 +307,7 @@ fn nova_menu_opens_picks_a_command_and_closes_on_outside_clicks() {
     assert!(!w.nova_open && w.take_nova_command().is_none());
     click(&mut w, bx, by);
     let (mx, my, mw, _) = w.nova_menu_rect();
-    click(&mut w, mx + mw / 2, my + 3 + 22 * 6 + 3);          // the separator does nothing but close
+    click(&mut w, mx + mw / 2, my + 3 + 22 * 7 + 3);          // the separator does nothing but close
     assert!(w.take_nova_command().is_none());
 }
 

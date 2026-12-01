@@ -344,3 +344,83 @@ fn log_console_model_line_format_and_lost_entries() {
     let none = LogWin::<FakeLog>::open(&mut FakeGui::new(), { let mut x = FakeLog::new(); x.present = false; x });
     assert_eq!(none.err(), Some("logwin: this kernel has no log service"));
 }
+
+// ---------------------------------------------------------------- Activity Monitor
+mod activity {
+    use super::*;
+    use nova_clients::activity::{bytes, percent, rate, Monitor, Tab};
+    use nova_gui::api::{GuiProc, GuiSys, PROC_KERNEL};
+    use nova_gui::{Gui, Surface};
+
+    fn proc(id: u32, name: &str, cpu_ms: u32, dr: u64, dw: u64) -> GuiProc {
+        let mut p = GuiProc::EMPTY;
+        p.id = id; p.cpu_ms = cpu_ms; p.disk_read = dr; p.disk_write = dw; p.windows = 1; p.mem_kb = 2048 + 1000 * id;
+        for (d, b) in p.name.iter_mut().zip(name.bytes()) { *d = b; }
+        p
+    }
+    fn kernel(cpu_ms: u32) -> GuiProc { let mut p = proc(0, "nova (kernel, desktop)", cpu_ms, 0, 0); p.flags = PROC_KERNEL; p.windows = 0; p }
+
+    #[test]
+    fn formats() {
+        assert_eq!(bytes(512), "512 B");
+        assert_eq!(bytes(1536), "1.5 KB");
+        assert_eq!(bytes(3 * 1024 * 1024 + 512 * 1024), "3.5 MB");
+        assert_eq!(rate(2048), "2.0 KB/s");
+        assert_eq!(percent(123), "12.3 %");
+    }
+
+    #[test]
+    fn rates_come_from_two_samples_and_rows_sort_by_the_active_column() {
+        let mut h = H::new(|g| {
+            g.procs = vec![kernel(100), proc(1, "files", 50, 0, 0), proc(2, "terminal", 10, 1000, 0)];
+            g.sys = Some(GuiSys { uptime_ms: 5000, tasks: 2, windows: 3, heap_kb: 900, heap_peak_kb: 1200, ..GuiSys::default() });
+            Monitor::open(g).unwrap()
+        });
+        assert_eq!(h.app.rows().len(), 3);
+        assert!(h.app.rows().iter().all(|r| r.cpu_tenths == 0), "no rates from a single sample");
+        // one second later: files used 300 ms of CPU, terminal read 4000 bytes and wrote 2000
+        h.gui.now += 1000;
+        h.gui.procs = vec![kernel(150), proc(1, "files", 350, 0, 0), proc(2, "terminal", 20, 5000, 2000)];
+        h.gui.sys = Some(GuiSys { uptime_ms: 6000, disk_read: 4000, disk_write: 2000, disk_ops: 3, ..h.gui.sys.unwrap() });
+        h.app.tick(&mut h.gui);
+        let top = &h.app.rows()[0];
+        assert_eq!((top.name.as_str(), top.cpu_tenths), ("files", 300), "30.0 % and sorted first by % CPU");
+        let term = h.app.rows().iter().find(|r| r.name == "terminal").unwrap();
+        assert_eq!((term.read_rate, term.write_rate), (4000, 2000));
+        h.app.set_sort(1);
+        assert_eq!(h.app.rows().iter().map(|r| r.id).collect::<Vec<_>>(), [0, 1, 2], "the PID column sorts ascending");
+        h.app.set_sort(2);
+        h.app.set_tab(Tab::Disk);
+        assert_eq!(h.app.rows()[0].name, "terminal", "the Disk tab sorts by bytes read");
+        let (cpu, disk) = h.app.history();
+        assert_eq!(cpu.last().copied(), Some(300 + 50 + 10), "total load: kernel 5 % + files 30 % + terminal 1 %");
+        assert_eq!(disk.last().copied(), Some(6000));
+    }
+
+    #[test]
+    fn paints_every_tab_and_says_networking_is_missing() {
+        let mut h = H::new(|g| {
+            g.procs = vec![kernel(10), proc(1, "files", 5, 10, 10)];
+            g.sys = Some(GuiSys::default());
+            Monitor::open(g).unwrap()
+        });
+        for k in ['2', '3', '4', '1'] {
+            h.key(k);
+            h.app.draw(&mut h.gui);
+            let s = h.gui.surface(h.app.win()).unwrap();
+            assert!(s.pixels().iter().any(|&c| c == 0xFFFFFF), "the list is painted");
+        }
+        h.key('4');
+        assert_eq!(h.app.tab(), Tab::Network);
+        assert_eq!(h.app.sys().net_present, 0);
+        h.key('\u{1b}');
+        assert!(h.app.done(), "Esc closes");
+    }
+
+    #[test]
+    fn without_the_service_calls_the_window_still_opens_empty() {
+        let mut h = H::new(|g| Monitor::open(g).unwrap());
+        assert!(h.app.rows().is_empty());
+        h.app.draw(&mut h.gui);
+    }
+}

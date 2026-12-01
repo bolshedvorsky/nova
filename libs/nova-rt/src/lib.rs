@@ -14,6 +14,7 @@ use core::alloc::{GlobalAlloc, Layout};
 use core::ffi::c_void;
 use core::fmt::{self, Write};
 use core::ptr::{null_mut, NonNull};
+use core::sync::atomic::{AtomicUsize, Ordering};
 use nova_sys::*;
 
 static mut IMAGE: Handle = null_mut();
@@ -38,8 +39,22 @@ struct PoolAlloc;
 #[global_allocator]
 static ALLOC: PoolAlloc = PoolAlloc;
 
+static HEAP_USED: AtomicUsize = AtomicUsize::new(0);
+static HEAP_PEAK: AtomicUsize = AtomicUsize::new(0);
+/// Bytes this image has allocated from the firmware pool right now and the most it ever had (sizes as requested).
+pub fn heap_stats() -> (usize, usize) { (HEAP_USED.load(Ordering::Relaxed), HEAP_PEAK.load(Ordering::Relaxed)) }
+
 unsafe impl GlobalAlloc for PoolAlloc {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        let p = self.alloc_raw(l);
+        if !p.is_null() { let u = HEAP_USED.fetch_add(l.size(), Ordering::Relaxed) + l.size(); HEAP_PEAK.fetch_max(u, Ordering::Relaxed); }
+        p
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) { self.dealloc_raw(p, l); HEAP_USED.fetch_sub(l.size(), Ordering::Relaxed); }
+}
+
+impl PoolAlloc {
+    unsafe fn alloc_raw(&self, l: Layout) -> *mut u8 {
         let mut p: *mut c_void = null_mut();
         if l.align() <= 8 {
             if (boot().allocate_pool)(2 /* EfiLoaderData */, l.size().max(1), &mut p) != SUCCESS { return null_mut(); }
@@ -52,7 +67,7 @@ unsafe impl GlobalAlloc for PoolAlloc {
         *(a as *mut usize).sub(1) = p as usize;
         a
     }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+    unsafe fn dealloc_raw(&self, p: *mut u8, l: Layout) {
         let orig = if l.align() <= 8 { p as *mut c_void } else { *(p as *mut usize).sub(1) as *mut c_void };
         (boot().free_pool)(orig);
     }

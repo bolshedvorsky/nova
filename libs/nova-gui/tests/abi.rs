@@ -37,6 +37,7 @@ fn gui_table_matches_gui_h() {
         ("set_state", offset_of!(Gui, set_state)), ("get_info", offset_of!(Gui, get_info)),
         ("set_fullscreen", offset_of!(Gui, set_fullscreen)), ("screen_size", offset_of!(Gui, screen_size)),
         ("launch", offset_of!(Gui, launch)), ("run_console", offset_of!(Gui, run_console)), ("ms", offset_of!(Gui, ms)),
+        ("proc_info", offset_of!(Gui, proc_info)), ("sys_info", offset_of!(Gui, sys_info)),
     ];
     assert_eq!(names.len(), rust.len(), "C members: {:?}", names);
     for (i, n) in names.iter().enumerate() {
@@ -50,6 +51,8 @@ fn gui_table_matches_gui_h() {
 fn gui_structs_have_the_c_sizes() {
     assert_eq!(size_of::<GuiEvent>(), 7 * 4);        // type, win, a, b, c, d, ms
     assert_eq!(size_of::<GuiInfo>(), 7 * 4);
+    assert_eq!(size_of::<nova_sys::gui::GuiProc>(), 96);
+    assert_eq!(size_of::<nova_sys::gui::GuiSys>(), 64);
     assert_eq!(size_of::<GuiSurface>(), 8 + 3 * 4 + 4);
     assert_eq!(size_of::<LogEntry>(), 128);
     assert_eq!(offset_of!(LogEntry, text), 16);
@@ -85,7 +88,9 @@ fn services_v4_log_functions_match_services_h() {
                 ("log_clear", offset_of!(Services, log_clear))];
     for w in rust.windows(2) { assert_eq!(w[1].1, w[0].1 + 8, "{} follows {}", w[1].0, w[0].0); }
     for (n, _) in rust { assert!(names.iter().any(|x| x == n), "{} in services.h", n); }
-    assert_eq!(at("log_clear") + 1, names.len());
+    assert_eq!(at("log_clear") + 1, at("acct"), "version 5 appends acct right after the log functions");
+    assert_eq!(at("acct") + 1, names.len());
+    assert_eq!(offset_of!(Services, acct), offset_of!(Services, log_clear) + 8);
     assert!(at("pointer") < at("log_write"));
     assert_eq!(rust[0].1, offset_of!(Services, gui) + 8);
 }

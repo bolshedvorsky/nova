@@ -45,7 +45,7 @@ RUST_OUT=target/aarch64-unknown-uefi/release
 [ -f "$RUST_OUT/nova-kernel.efi" ] || { echo "error: $RUST_OUT/nova-kernel.efi missing: run 'make' first" >&2; exit 1; }
 cp "$RUST_OUT/nova-kernel.efi" "$MNT/EFI/BOOT/BOOTAA64.EFI"
 rm -f "$MNT/EFI/BOOT/NOVAC.EFI"
-# /apps: the Rust programs (nc edit nano probe gopmodes hello systest logview clock calc terminal files logwin realms winmine),
+# /apps: the Rust programs (nc edit nano probe gopmodes hello systest logview clock calc terminal activity files logwin realms winmine),
 # copied fresh on every update. Programs earlier builds shipped under other names are removed (ONLY these known names; nothing else
 # in /apps and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
 mkdir -p "$MNT/apps"
