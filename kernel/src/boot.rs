@@ -45,7 +45,7 @@ pub fn run(image: Handle) -> usize {
     store::load();
     let ini = store::read_ini();
     logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // nova.ini log keys, /nova.log rotation, first flush
-    store::seed();                                           // sample files (hello.c, fib.c, demo.bat ...), the user's versions win
+    store::seed();                                           // sample files (hello.rs, fib.rs, demo.bat ...), the user's versions win
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
     let mut io = Console;

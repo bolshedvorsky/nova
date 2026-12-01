@@ -386,17 +386,18 @@ fn rmdir_and_remove() {
 #[test]
 fn seed_files_and_user_versions_win() {
     let mut s = Store::new();
-    let h = s.create("hello.c", false).unwrap();
+    let h = s.create("hello.rs", false).unwrap();
     s.put(h, "mine").unwrap();
     s.seed();
-    assert_eq!(text(&s, "hello.c"), "mine");
-    for n in ["fib.c", "primes.c", "demo.bat", "strings.c", "structs.c"] { assert!(has(&s, n), "{}", n); }
+    assert_eq!(text(&s, "hello.rs"), "mine");
+    for n in ["fib.rs", "primes.rs", "demo.bat", "strings.rs", "structs.rs"] { assert!(has(&s, n), "{}", n); }
     assert!(text(&s, "demo.bat").starts_with("@echo off\nrem Nova demo batch file.  Try:  demo World\n"));
-    assert!(text(&s, "fib.c").contains("return fib(n - 1) + fib(n - 2);"));
+    assert!(text(&s, "fib.rs").contains("fib(n - 1) + fib(n - 2)"));
+    assert!(!has(&s, "hello.c") && !has(&s, "fib.c"), "no C sample files are seeded");
     assert_eq!(s.entries().len(), 6);
     let (mut s, d) = boot();
     s.seed();
-    assert!(d.borrow().text("fib.c").is_some());                  // seeded files are saved on the disk
+    assert!(d.borrow().text("fib.rs").is_some());                  // seeded files are saved on the disk
 }
 
 #[test]

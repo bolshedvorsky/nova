@@ -388,7 +388,7 @@ impl Store {
     }
 
     // ------------------------------------------------------------ seed
-    /// The sample files (hello.c, fib.c, ..., demo.bat); a file the user already has wins.
+    /// The sample files (hello.rs, fib.rs, ..., demo.bat); a file the user already has wins.
     pub fn seed(&mut self) {
         for (name, text) in seed::FILES {
             if self.find(name).is_some() { continue; }

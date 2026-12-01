@@ -6,10 +6,10 @@ How to use the system: the shell, files, keyboard, the desktop, the file manager
 `help` lists everything (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
 Up/Down recall command history. Examples:
 
-    dir *.c | sort /r                 type big.txt | find /i /n main | more
+    dir *.rs | sort /r                type big.txt | find /i /n main | more
     echo hello > a.txt                copy a.txt+b.txt joined.txt
     set NAME=World  &  echo Hello %NAME%
-    demo Sergey                       (runs demo.bat)       fib   (runs fib.c)
+    demo Sergey                       (runs demo.bat)       fib   (runs fib.efi, after `nrc fib.rs -o fib.efi`)
 
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `autoexec.bat` to run commands at every boot.

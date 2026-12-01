@@ -13,7 +13,7 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 ## 2. Checklist inside the VM (type at the `nova:/>` prompt)
 | What | Command | Expect |
 |---|---|---|
-| Shell / DOS tools | `help`, `dir`, `tree`, `type hello.c \| find main`, `echo hi > a.txt`, `copy a.txt b.txt`, `md x`, `cd x` | commands work, prompt shows the directory |
+| Shell / DOS tools | `help`, `dir`, `tree`, `type hello.rs \| find main`, `echo hi > a.txt`, `copy a.txt b.txt`, `md x`, `cd x` | commands work, prompt shows the directory |
 | Editors (programs `/apps/nano.efi`, `/apps/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
 | File manager (program `/apps/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
 | Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |
@@ -97,7 +97,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 9. `reboot` restarts, `shutdown` powers off, `exit` returns to the firmware menu. After a reboot `type nova.log` has the entries.
 
 RAM store and disk (phase 5B; then at the prompt):
-10. `dir` shows the seeded `hello.c fib.c primes.c demo.bat strings.c structs.c` next to the disk's files; `log -n 40` has
+10. `dir` shows the seeded `hello.rs fib.rs primes.rs demo.bat strings.rs structs.rs` next to the disk's files; `log -n 40` has
     `volume loaded: N files, M directories in T ms` (the `EFI` directory is not counted).
 11. Programs that create files show up at once: run `cc`/`edit` (or `hello` if it writes), save a file, quit, `dir` lists it
     (this is the rescan after every program: `log level disk debug` then `log -n 10` shows `rescan: 1 files read or updated`).

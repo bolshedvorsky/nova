@@ -52,7 +52,20 @@ mkdir -p "$MNT/apps"
 for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest; do
   rm -f "$MNT/apps/$n.efi"
 done
-for e in "$RUST_OUT"/*.efi; do [ -f "$e" ] && [ "$(basename "$e")" != nova-kernel.efi ] && cp "$e" "$MNT/apps/"; done
+# only programs the workspace builds today: the release directory also keeps the outputs of crates that were deleted (an old cc.efi
+# and run.efi kept coming back that way)
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+BINS=$(cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -c 'import json,sys; print("\n".join(sorted({t["name"] for p in json.load(sys.stdin)["packages"] for t in p["targets"] if "bin" in t["kind"]})))')
+[ -n "$BINS" ] || { echo "error: cannot list the workspace programs (cargo metadata)" >&2; exit 1; }
+for n in $BINS; do
+  [ "$n" = nova-kernel ] && continue
+  [ -f "$RUST_OUT/$n.efi" ] && cp "$RUST_OUT/$n.efi" "$MNT/apps/"
+done
+# C leftovers of the all-C system on the disk: its sample programs and the Quine compiler's outputs (only these known names)
+for n in fib.c hello.c primes.c strings.c structs.c t.c qdemo.c qcc2.efi qdemo.efi qtest.tmp; do rm -f "$MNT/$n"; done
+# the seeded demo.bat of the C era lists *.c files; the kernel seeds the Rust version at boot (a demo.bat the owner changed is kept)
+grep -q "dir \*.c" "$MNT/demo.bat" 2>/dev/null && rm -f "$MNT/demo.bat"
+true
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /apps, its game data to the disk root
 [ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
 # nrc, the Rust compiler (make nrc): the self-built compiler image goes to /apps, its sources and demos to /nrc (so it can compile
