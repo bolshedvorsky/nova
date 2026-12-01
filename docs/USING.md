@@ -14,6 +14,10 @@ Up/Down recall command history. Examples:
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `autoexec.bat` to run commands at every boot.
 
+## Pasting from the Mac (`scripts/vmpaste.sh`)
+
+VirtualBox's clipboard sharing needs Guest Additions, which Nova does not have, so Cmd-V on the Mac does not reach the VM. `scripts/vmpaste.sh` types text into the focused Nova window instead: with no argument it types the Mac clipboard, `vmpaste.sh file.rs` a file, `... | vmpaste.sh -` stdin; `-e` presses Enter after the last line. Newlines become Enter and tabs become Tab. Click the window you want first (the Terminal is the safest target: editors with auto-indent indent the text again). Your Mac's cursor and clipboard are not touched. Pasted code can be saved from the Code editor and run as usual.
+
 ## Starting on the desktop
 `make run` boots straight into the desktop: `scripts/make-disk.sh` adds `startup=gui` to `/nova.ini` when the file has no `startup=`
 line, and the kernel runs that command after boot (before the first prompt). When the desktop ends (File > Exit Nova) the shell
