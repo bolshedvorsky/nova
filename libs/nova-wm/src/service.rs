@@ -173,7 +173,10 @@ fn nova_run(cmd: &str) {
         return;
     }
     let graphical = ["winmine", "realms", "doom"].contains(&cmd);
-    if graphical { api_run_console(&alloc::format!("!{}", cmd)); } else { api_run_console(cmd); }
+    if graphical { api_run_console(&alloc::format!("!{}", cmd)); }
+    else {                                                  // a plain command: run it in a Terminal window
+        if api_launch("/apps/terminal", &alloc::format!("terminal {}", cmd), 0) < 0 { api_run_console(cmd); }
+    }
 }
 
 // ---------------------------------------------------------------- the session

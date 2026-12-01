@@ -93,7 +93,8 @@ fn files_go_to_the_program_that_handles_them() {
     let mut h = harness(&root);
     h.scan(2); h.scan(2);                              // down to Alpha.c
     h.key('\r');
-    assert_eq!(h.gui.console, ["edit /Alpha.c"]);
+    assert!(h.gui.console.is_empty());
+    assert_eq!(h.gui.launched, [("/apps/edit".to_string(), "edit /Alpha.c".to_string(), 0)], "text files open in the windowed editor");
     // calc.efi is launched as a client window
     let mut h2 = harness(&root);
     h2.key('\r');                                      // into /apps

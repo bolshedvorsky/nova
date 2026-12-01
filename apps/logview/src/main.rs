@@ -9,6 +9,9 @@ use alloc::vec::Vec;
 use nova_rt::log;
 use nova_rt::nova_main;
 use nova_rt::sys::LogEntry;
+use nova_gui::uefi::console_window;
+use nova_tui::keys::Key;
+use nova_tui::platform::Platform;
 use nova_tui::uefi::UefiPlatform;
 use nova_tui::Console;
 use logview_core::model::{Entry, LogSource};
@@ -37,7 +40,13 @@ fn main(_args: &[String]) -> usize {
         nova_rt::println!("logview: this kernel has no log service (needs Nova services version 4)");
         return 1;
     }
-    let mut console = Console::new(UefiPlatform::new());
+    match console_window("Log Viewer", Key::F(10).to_raw()) {
+        Some(p) => go(Console::new(p)),
+        None => go(Console::new(UefiPlatform::new())),
+    }
+}
+
+fn go<P: Platform>(mut console: Console<P>) -> usize {
     let exit = logview_core::run(&mut console, &mut KernelLog);
     console.close();                         // blank framebuffer, firmware cursor on: the shell prompt comes back clean
     if !exit.message.is_empty() { nova_rt::println!("{}", exit.message); }

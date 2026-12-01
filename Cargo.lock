@@ -29,6 +29,7 @@ name = "edit"
 version = "0.1.0"
 dependencies = [
  "edit-core",
+ "nova-gui",
  "nova-rt",
  "nova-tui",
 ]
@@ -70,6 +71,7 @@ name = "logview"
 version = "0.1.0"
 dependencies = [
  "logview-core",
+ "nova-gui",
  "nova-rt",
  "nova-tui",
 ]
@@ -95,6 +97,7 @@ name = "nc"
 version = "0.1.0"
 dependencies = [
  "nc-core",
+ "nova-gui",
  "nova-rt",
  "nova-tui",
 ]

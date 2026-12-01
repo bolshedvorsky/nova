@@ -100,6 +100,8 @@ pub trait Host {
     fn run_command(&mut self, line: &str, cwd: &str) -> Option<(i32, Vec<u8>)>;
     /// Read a whole file (at most `max` bytes).
     fn read_file(&mut self, path: &str, max: usize) -> Option<Vec<u8>>;
+    /// Set (or with `None` remove) a variable of the live shell (the Terminal hands its window to a text program this way).
+    fn set_env(&mut self, _name: &str, _value: Option<&str>) {}
 }
 
 /// One kernel log record (services v4).
@@ -114,4 +116,43 @@ pub trait LogSource {
     fn read(&mut self, cursor: u64, max: usize) -> (Vec<LogRecord>, u64);
     fn facility(&mut self, index: usize) -> Option<String>;
     fn clear(&mut self);
+}
+
+/// How a program behaves on the desktop (decided by its name).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgKind {
+    /// A GUI client, or a text program that opens its own console window (`console::WindowPlatform`): launch it as a task.
+    /// `single` = one instance only (a second launch raises the first).
+    Window { single: bool },
+    /// A full-screen game: needs the whole screen (`run_console` with the `!` prefix) until it is an exclusive-surface client.
+    Game,
+    /// Plain console output (hello, nrc, probe, user programs): run it inside a Terminal window.
+    Console,
+}
+
+/// Classify a program by its file name ("/apps/edit.efi", "edit", "Edit.EFI" -> `edit`).
+pub fn program_kind(path: &str) -> ProgKind {
+    let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let base = base.strip_suffix(".efi").or_else(|| base.strip_suffix(".EFI")).unwrap_or(base);
+    let mut n = [0u8; 16];
+    let b = base.as_bytes();
+    if b.len() > n.len() { return ProgKind::Console; }
+    for (i, c) in b.iter().enumerate() { n[i] = c.to_ascii_lowercase(); }
+    match &n[..b.len()] {
+        b"files" | b"clock" | b"calc" | b"terminal" | b"logwin" | b"progman" => ProgKind::Window { single: true },
+        b"edit" | b"nano" | b"nc" | b"logview" => ProgKind::Window { single: false },
+        b"doom" | b"realms" | b"winmine" => ProgKind::Game,
+        _ => ProgKind::Console,
+    }
+}
+
+/// Start `cmdline` ("name arg ...", program `path`) the way the desktop wants it: windowed programs as clients, games on the
+/// console, everything else inside a new Terminal window that runs the command. >= 0 or -errno.
+pub fn launch_program(gui: &mut dyn Gui, path: &str, cmdline: &str) -> i32 {
+    use alloc::format;
+    match program_kind(path) {
+        ProgKind::Window { single } => gui.launch(path, cmdline, if single { nova_sys::gui::LAUNCH_SINGLE } else { 0 }),
+        ProgKind::Game => gui.run_console(&format!("!{}", cmdline)),
+        ProgKind::Console => gui.launch("/apps/terminal", &format!("terminal {}", cmdline), 0),
+    }
 }

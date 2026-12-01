@@ -1,13 +1,16 @@
 //! Terminal (apps/terminal): a windowed text terminal. A 6x10-cell grid in the 5x7 font; commands go through the services
 //! protocol (`Host::run_command`, output captured into the scrollback). Line editing, history and scrolling live here;
-//! programs that need the whole screen (editors, nc, games, the nested prompt) are handed to `run_console`.
+//! GUI clients and text programs with their own console window (edit, nano, nc, logview) are launched as desktop tasks;
+//! programs that need the whole screen (games, the nested prompt) are handed to `run_console`.
 use crate::app::Client;
 use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nova_fs::path;
-use nova_gui::{ic, wf, Event, Gui, Host, Surface, WinEvent};
+use nova_gui::api::{program_kind, ProgKind};
+use nova_gui::console::HOST_WINDOW;
+use nova_gui::{ic, wf, Event, Gui, Host, Surface, WinEvent, LAUNCH_SINGLE};
 use nova_gui::{C_BLACK, C_GRAY, C_GREEN};
 
 pub const CELL_W: i32 = 6;
@@ -16,7 +19,7 @@ pub const MAXCOLS: i32 = 106;
 const NLINES: usize = 400;
 const HIST: usize = 32;
 const LINEMAX: usize = 200;
-/// Programs that cannot run inside a window.
+/// Programs that need the whole screen (they are not clients of the desktop): run on the text console.
 const INTERACTIVE: [&str; 11] = ["edit", "nano", "nc", "ed", "command", "doom", "realms", "winmine", "apps/doom", "apps/realms", "apps/winmine"];
 
 pub struct Terminal<H: Host> {
@@ -63,6 +66,12 @@ impl<H: Host> Terminal<H> {
     }
     pub fn grid(&self) -> (i32, i32) { (self.cols, self.rows) }
     pub fn cwd(&self) -> &str { &self.cwd }
+    /// Run `line` as if it had been typed (a Terminal started to execute a program: `terminal hello`).
+    pub fn start_command(&mut self, gui: &mut dyn Gui, line: &str) {
+        self.inp = line.chars().take(LINEMAX).collect();
+        self.incur = self.inp.len();
+        self.submit(gui);
+    }
     pub fn input(&self) -> (&str, usize) { (&self.inp, self.incur) }
     pub fn scroll(&self) -> i32 { self.scroll }
 
@@ -167,6 +176,20 @@ impl<H: Host> Terminal<H> {
         if s == "cls" || s == "clear" { self.clear_screen(); return; }
         let b = s.as_bytes();
         if (b[0] | 32) == b'c' && b.len() >= 2 && (b[1] | 32) == b'd' && (b.len() == 2 || b[2] == b' ') { self.do_cd(&s[2..]); return; }
+        let first: String = s.chars().take_while(|&c| c != ' ').collect();
+        if let ProgKind::Window { single } = program_kind(&first) {
+            // a GUI client or a text program with its own console window: start it as a desktop task and stay responsive
+            let cwd = self.cwd.clone();
+            self.host.shell_chdir(&cwd);
+            let prog = if first.contains('/') { first.clone() } else { format!("/apps/{}", first) };
+            if !single {
+                // typed at the prompt: a text program runs inside this window (it draws into it, see nova_gui::console)
+                self.host.set_env(HOST_WINDOW, Some(&format!("{}", self.win)));
+                let r = self.host.run_command(s, &cwd);
+                self.host.set_env(HOST_WINDOW, None);
+                if let Some((_, out)) = r { self.put_bytes(&out); self.end_line(); return; }
+            } else if gui.launch(&prog, s, LAUNCH_SINGLE) >= 0 { return; }
+        }
         if Self::needs_console(s) {
             let cwd = self.cwd.clone();
             self.host.shell_chdir(&cwd);

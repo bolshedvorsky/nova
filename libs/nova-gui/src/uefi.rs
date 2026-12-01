@@ -113,6 +113,7 @@ impl Host for UefiHost {
         out.truncate((got as usize).min(32767));
         Some((st, out))
     }
+    fn set_env(&mut self, name: &str, value: Option<&str>) { nova_rt::svc::shell_setenv(name, value); }
     fn read_file(&mut self, path: &str, max: usize) -> Option<Vec<u8>> {
         match nova_fs::read_file(&mut self.fs, path, max) { Ok(v) => Some(v), Err(FsError::NotFound) | Err(_) => None }
     }
@@ -149,4 +150,16 @@ impl LogSource for UefiLog {
         Some(String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(p, n) }).into_owned())
     }
     fn clear(&mut self) { if let Some(s) = UefiLog::svc() { unsafe { (s.log_clear)(); } } }
+}
+
+/// A console window on the desktop for a text program (`quit` = the key that makes it leave when the window is closed).
+/// None without the GUI service or a desktop session: the program then takes the whole screen like before.
+pub fn console_window(title: &str, quit: nova_tui::keys::RawKey) -> Option<crate::console::WindowPlatform<UefiGui>> {
+    let gui = UefiGui::connect()?;
+    // started from a Terminal's command line: draw inside the Terminal's window instead of opening one
+    if let Some(win) = nova_rt::svc::shell_getenv(crate::console::HOST_WINDOW).and_then(|v| v.trim().parse::<i32>().ok()) {
+        if let Ok(p) = crate::console::WindowPlatform::attach(gui, win, quit) { return Some(p); }
+        return crate::console::WindowPlatform::open(UefiGui::connect()?, title, quit).ok();
+    }
+    crate::console::WindowPlatform::open(gui, title, quit).ok()
 }

@@ -7,4 +7,5 @@ description = "Nova Commander in Rust: the file manager on the software console 
 [dependencies]
 nova-rt = { path = "../../libs/nova-rt" }
 nova-tui = { path = "../../libs/nova-tui" }
+nova-gui = { path = "../../libs/nova-gui" }
 nc-core = { path = "core" }

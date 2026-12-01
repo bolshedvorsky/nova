@@ -7,4 +7,5 @@ description = "Nova log viewer in Rust (logview.efi): the kernel log full screen
 [dependencies]
 nova-rt = { path = "../../libs/nova-rt" }
 nova-tui = { path = "../../libs/nova-tui" }
+nova-gui = { path = "../../libs/nova-gui" }
 logview-core = { path = "core" }

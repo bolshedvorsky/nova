@@ -9,7 +9,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use nova_fs::{path, Fs};
 use nova_gui::surface::ui_text_w;
-use nova_gui::{ic, wf, Event, Gui, Look, Surface, WinEvent, LAUNCH_SINGLE};
+use nova_gui::api::launch_program;
+use nova_gui::{ic, wf, Event, Gui, Look, Surface, WinEvent};
 use nova_gui::{C_BLACK, C_DGRAY, C_GRAY, C_NAVY, C_WHITE, C_YELLOW};
 
 pub const ROW_H: i32 = 16;
@@ -165,13 +166,13 @@ impl<F: Fs> Files<F> {
         let p = self.full(&e.name);
         let ext = e.ext();
         if ext == "efi" {
-            if gui.launch(&p, &e.name, LAUNCH_SINGLE) < 0 { gui.run_console(&format!("!{}", p)); }
+            if launch_program(gui, &p, &e.name) < 0 { gui.run_console(&format!("!{}", p)); }
         } else if ext == "wad" || ext == "vdi" {
             self.status = format!("{}: no program is associated with this file", e.name);
             self.dirty = true;
             return;
         } else {
-            gui.run_console(&format!("edit {}", p));
+            if launch_program(gui, "/apps/edit", &format!("edit {}", p)) < 0 { gui.run_console(&format!("edit {}", p)); }
         }
         self.refresh();
     }

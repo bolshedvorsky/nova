@@ -15,4 +15,5 @@ path = "src/bin/nano.rs"
 [dependencies]
 nova-rt = { path = "../../libs/nova-rt" }
 nova-tui = { path = "../../libs/nova-tui" }
+nova-gui = { path = "../../libs/nova-gui" }
 edit-core = { path = "core" }

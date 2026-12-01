@@ -127,6 +127,8 @@ pub struct FakeHost {
     pub commands: Vec<(String, String)>,
     /// the directories handed to shell_chdir
     pub chdirs: Vec<String>,
+    /// every set_env(): (name, value)
+    pub envs: Vec<(String, Option<String>)>,
 }
 
 impl Default for FakeHost { fn default() -> Self { FakeHost::new() } }
@@ -135,7 +137,7 @@ impl FakeHost {
     /// Directories / and /apps and /docs, like the C test harness.
     pub fn new() -> FakeHost {
         let dirs = ["/", "/apps", "/docs"].iter().map(|s| s.to_string()).collect();
-        FakeHost { cwd: "/".to_string(), dirs, files: BTreeMap::new(), commands: Vec::new(), chdirs: Vec::new() }
+        FakeHost { cwd: "/".to_string(), dirs, files: BTreeMap::new(), commands: Vec::new(), chdirs: Vec::new(), envs: Vec::new() }
     }
 }
 
@@ -143,6 +145,7 @@ impl Host for FakeHost {
     fn cwd(&mut self) -> String { self.cwd.clone() }
     fn is_dir(&mut self, path: &str) -> bool { self.dirs.contains(path) }
     fn shell_chdir(&mut self, path: &str) { self.chdirs.push(path.to_string()); }
+    fn set_env(&mut self, name: &str, value: Option<&str>) { self.envs.push((name.to_string(), value.map(|v| v.to_string()))); }
     /// The C harness' fake shell: echo, ver, dir, long (40 lines), wide (100 columns), anything else is unknown.
     fn run_command(&mut self, line: &str, cwd: &str) -> Option<(i32, Vec<u8>)> {
         self.commands.push((line.to_string(), cwd.to_string()));
@@ -152,6 +155,7 @@ impl Host for FakeHost {
         else if line == "dir" { out = alloc::format!(" Directory of {}\n\nHELLO   C        28\nNOTES   TXT       0\n        2 file(s)\n", cwd); }
         else if line == "long" { for i in 1..=40 { out.push_str(&alloc::format!("line {}\n", i)); } }
         else if line == "wide" { out.push_str("0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789\n"); }
+        else if ["nc", "edit", "nano", "logview"].contains(&line.split(' ').next().unwrap_or("")) {}   // text programs draw in the window, no output
         else { out.push_str("Bad command or file name\n"); st = 127; }
         Some((st, out.into_bytes()))
     }

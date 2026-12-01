@@ -28,7 +28,9 @@ fn terminal_replays_the_c_session_and_its_golden_text() {
         }
     }
     assert_eq!(got, script::text_lines(&case("gui_term.expected")));
-    assert_eq!(h.gui.console, ["nc"]);
+    assert!(h.gui.console.is_empty(), "nc runs inside the terminal window: no console round trip");
+    assert!(h.gui.launched.is_empty());
+    assert_eq!(h.app.host.envs, [("NOVA_WINDOW".to_string(), Some("1".to_string())), ("NOVA_WINDOW".to_string(), None)], "the window is handed over and taken back");
     assert!(h.app.done(), "exit closes the window");
     assert_eq!(h.app.host.chdirs, ["/"], "the shell directory follows the terminal's before a console program");
 }
@@ -84,10 +86,12 @@ fn terminal_cd_dir_cls_and_unknown_commands() {
 fn terminal_console_programs_get_the_cwd_and_scrollback_is_bounded() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
     h.text("cd apps\r");
-    for p in ["edit x.txt", "NANO", "nc", "ed", "command", "doom", "apps/winmine", "Realms"] { h.text(&format!("{}\r", p)); }
-    assert_eq!(h.gui.console, ["edit x.txt", "NANO", "nc", "ed", "command", "doom", "apps/winmine", "Realms"].map(String::from));
+    for p in ["edit x.txt", "NANO", "nc", "ed", "command", "doom", "apps/winmine", "Realms", "logview"] { h.text(&format!("{}\r", p)); }
+    assert_eq!(h.gui.console, ["ed", "command", "doom", "apps/winmine", "Realms"].map(String::from), "full-screen programs still use the console");
+    assert!(h.gui.launched.is_empty(), "text programs typed at the prompt run in the terminal's window, not as new tasks");
+    let ran: Vec<&str> = h.app.host.commands.iter().map(|c| c.0.as_str()).filter(|c| ["edit x.txt", "NANO", "nc", "logview"].contains(c)).collect();
+    assert_eq!(ran, ["edit x.txt", "NANO", "nc", "logview"]);
     assert!(h.app.host.chdirs.iter().all(|d| d == "/apps"));
-    assert!(h.app.host.commands.iter().all(|(c, _)| !c.starts_with("edit")), "never sent to run_command");
     for _ in 0..30 { h.text("long\r"); }                              // 1200+ lines: the ring holds 400
     h.scan(9); h.scan(9); h.scan(9);
     assert_eq!(h.app.scroll(), 66, "three pages of 22 lines");

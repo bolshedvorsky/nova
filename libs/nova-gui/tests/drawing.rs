@@ -104,3 +104,78 @@ fn fake_service_queues_events_and_gives_up_when_idle() {
     g.destroy_window(w);
     assert!(g.wins.is_empty());
 }
+
+// ---------------------------------------------------------------- console windows and program kinds
+mod console_window {
+    use nova_gui::api::{launch_program, program_kind, ProgKind};
+    use nova_gui::console::WindowPlatform;
+    use nova_gui::fake::FakeGui;
+    use nova_gui::{Event, Gui};
+    use nova_tui::keys::Key;
+    use nova_tui::platform::Platform;
+    use nova_tui::Console;
+
+    #[test]
+    fn programs_are_classified_by_name() {
+        assert_eq!(program_kind("/apps/edit.efi"), ProgKind::Window { single: false });
+        assert_eq!(program_kind("NC"), ProgKind::Window { single: false });
+        assert_eq!(program_kind("/apps/clock"), ProgKind::Window { single: true });
+        assert_eq!(program_kind("apps/doom"), ProgKind::Game);
+        assert_eq!(program_kind("/apps/hello.efi"), ProgKind::Console);
+        assert_eq!(program_kind("a-very-long-program-name"), ProgKind::Console);
+    }
+
+    #[test]
+    fn plain_console_programs_run_inside_a_terminal_window() {
+        let mut g = FakeGui::new();
+        assert!(launch_program(&mut g, "/apps/hello.efi", "hello a b") >= 0);
+        assert!(launch_program(&mut g, "/apps/edit", "edit x") >= 0);
+        launch_program(&mut g, "/apps/doom", "doom");
+        assert_eq!(g.launched, [("/apps/terminal".to_string(), "terminal hello a b".to_string(), 0), ("/apps/edit".to_string(), "edit x".to_string(), 0)]);
+        assert_eq!(g.console, ["!doom"]);
+    }
+
+    #[test]
+    fn a_console_draws_into_the_window_and_gets_its_keys_and_the_close_request() {
+        let mut p = WindowPlatform::open(FakeGui::new(), "Test", Key::F(10).to_raw()).unwrap();
+        let (w, h) = p.pixel_size().unwrap();
+        assert_eq!((w, h), (624, 340));
+        let win = p.window();
+        p.gui().key(win, 'x');
+        p.gui().push(win, Event::Close);
+        let mut con = Console::new(p);
+        assert_eq!(con.size(), (104, 37), "6x9 cells at scale 1");
+        con.put(0, 0, 0x1F, "Hi");
+        con.flush();
+        let lit = { let p = con.platform_mut(); let s = p.gui().surface(win).unwrap(); s.pixels().iter().filter(|&&c| c != 0xC0C0C0).count() };
+        assert!(lit > 0, "glyph pixels reached the window surface");
+        assert_eq!(con.read_key(), Key::Char('x'));
+        assert_eq!(con.read_key(), Key::F(10), "closing the window asks the program to quit");
+        drop(con);
+    }
+
+    #[test]
+    fn without_a_desktop_the_window_is_refused() {
+        let mut g = FakeGui::new();
+        g.no_desktop = true;
+        assert!(WindowPlatform::open(g, "Test", Key::Esc.to_raw()).is_err());
+    }
+}
+
+mod hosted_console {
+    use nova_gui::console::WindowPlatform;
+    use nova_gui::fake::FakeGui;
+    use nova_gui::Gui;
+    use nova_tui::keys::Key;
+    use nova_tui::platform::Platform;
+
+    #[test]
+    fn a_program_can_draw_in_its_hosts_window_and_leaves_it_open() {
+        let mut g = FakeGui::new();
+        let host = g.create_window("Terminal", 456, 230, 0).unwrap();
+        let p = WindowPlatform::attach(g, host, Key::F(10).to_raw()).unwrap();
+        assert_eq!(p.pixel_size(), Some((456, 230)));
+        assert_eq!(p.window(), host);
+        drop(p);
+    }
+}

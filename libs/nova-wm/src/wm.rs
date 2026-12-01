@@ -15,7 +15,7 @@ use nova_sys::gui::{ev, wf, GuiEvent, GuiInfo, MAXIMIZED, MINIMIZED, NORMAL};
 pub const TB_H: i32 = 22;
 /// The Nova menu: (label, command in Program Manager's convention: `@name` = client window, else console; `-` = separator).
 pub const NOVA_ITEMS: [(&str, &str); 12] = [
-    ("Files", "@files"), ("Command Prompt", "@terminal"), ("Text Editor", "edit"), ("Calculator", "@calc"), ("Clock", "@clock"),
+    ("Files", "@files"), ("Command Prompt", "@terminal"), ("Text Editor", "@edit"), ("Calculator", "@calc"), ("Clock", "@clock"),
     ("Log Console", "@logwin"), ("-", ""), ("Minesweeper", "winmine"), ("Realms", "realms"), ("Doom", "doom"), ("-", ""),
     ("Exit Nova", "@exit"),
 ];

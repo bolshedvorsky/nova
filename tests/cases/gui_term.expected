@@ -147,10 +147,6 @@
 |nova:/> 
 [png wrapped]
 |nova:/> 
-[gfx_close]
-[dos_exec nc]
-
-Press any key to return to the desktop...[gfx_open]
 |nova:/> nc
 |nova:/> echo back
 |back

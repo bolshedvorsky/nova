@@ -10,6 +10,7 @@
 extern crate alloc;
 
 pub mod api;
+pub mod console;
 pub mod font;
 pub mod look;
 pub mod surface;
