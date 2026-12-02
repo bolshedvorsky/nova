@@ -181,3 +181,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 168 | my input is (day 4 grid pasted) | day 4 part one run on the input on Nova; the input stays untracked as `day04.input` |
 | 169 | (day 4 part two, puzzle text pasted) | day04.rs prints both parts; checked against a Python simulation and run on Nova |
 | 170 | let's commit all these changes in few Prs once we are past 6:30pm | commits split by topic into pull requests after 18:30 |
+| 171 | let's commit all outstanding changes, let's also cleanup all old worktrees and branches | everything committed to three PR branches; 23 old agent worktrees and branches and the merged remote branch removed; unmerged regression-suite work kept as the local tag `archive/vm-regression-suite` |
