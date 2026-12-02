@@ -33,14 +33,14 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 ### Architecture
 | Idea | Status | Source | Depends on |
 |---|---|---|---|
-| Cooperative threads (control block + own stack, switch only at block/yield/exit, faked first frame, stack canary) | done (kernel/src/thread.rs, host tests; not yet used by a service) | Pintos appendix A | setjmp register layout |
-| Semaphore / lock / condition variable on threads | done (kernel/src/thread.rs, host tests) | Pintos | threads |
+| Cooperative threads (control block + own stack, switch only at block/yield/exit, faked first frame, stack canary) | done (`libs/nova-kbase/src/thread.rs`, host tests; used by the desktop's client tasks) | Pintos appendix A | setjmp register layout |
+| Semaphore / lock / condition variable on threads | done (`libs/nova-kbase/src/thread.rs`, host tests) | Pintos | threads |
 | GUI as a standalone resident image (kernel gives hooks only): **done, VM-verified** (prompt 194): `nova-wm` + `nova-kbase` crates, client tasks on threads, desktop its own program, and now a **resident boot service driver** that registers a `desktop` service in the kernel's registry (`svc`), so it is loaded once and the clipboard survives Exit Nova. Open: reload without a reboot after `desktop.efi` changes | done | prompt 82, 83, 194 |
 | GUI service with clients, exclusive full-screen surface, windowed Terminal | in progress (agent) | user prompts 31, 45 | event waits (threads help) |
 | Own software text console (scalable at any resolution, installed as ConOut): **done, VM-verified** (`kernel/src/textcon.rs` on the `nova-tui` grid, pixel-copy scrolling; `console=firmware`, `console_scale=` in nova.ini). Open: scrollback, non-ASCII letters, nothing is mirrored to the serial port any more | done | resolution prompt, 194 | GUI font code |
 | Timer-driven preemption via a UEFI timer event | maybe | Pintos | threads |
 | Leave UEFI boot services: own MMU, processes, real `fork` | maybe | Pintos, POSIX | large; a separate project |
-| Write-back file cache with explicit sync | later | Pintos (file system chapters) | disk.c |
+| Write-back file cache with explicit sync: **done** (`kernel/src/store/cache.rs`; flushed after every command line, before programs, scans and reboot; `sync`; `cache=writethrough` in nova.ini) | done | Pintos (file system chapters), prompt 194 | disk.rs |
 | Intrusive list helpers in libc | later | Pintos | threads |
 | Debug malloc: poison freed memory, red zones | later | Pintos | libc malloc |
 

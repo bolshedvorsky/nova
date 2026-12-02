@@ -62,6 +62,8 @@ pub fn run(image: Handle) -> usize {
     crate::gui::register();
     crate::logcmd::register();
     crate::registry::register_command();
+    store::register_command();
+    store::apply_cache_setting(&ini);
     dos::set_runner(crate::exec::device_runner);
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
     services::install();
@@ -69,6 +71,7 @@ pub fn run(image: Handle) -> usize {
     dos::set_cwd("/root"); dos::setenv("HOME", "/root"); dos::setenv("USER", "root");   // the one user is root: the shell starts in its home
     dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });        // runs autoexec.bat when it exists
     dos::run_startup(&mut Cx { io: &mut io, fs: &mut fs, status: 0 }, &ini);   // /etc/nova.ini startup=<command>
+    store::sync();
     store::rescan();                                         // a startup program (the desktop) may have changed files
     klog_info!(Fac::Kernel, "boot complete after {} ms, shell ready", platform::ms64() - boot_t0);
     log.flush();
@@ -76,6 +79,7 @@ pub fn run(image: Handle) -> usize {
     shell::run_loop(&mut io, &mut fs, &mut hist);
     klog_warn!(Fac::Kernel, "shell exited: returning to the firmware");
     log.flush();
+    store::sync();
     crate::textcon::uninstall();
     0
 }

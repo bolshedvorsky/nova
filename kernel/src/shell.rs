@@ -44,6 +44,7 @@ pub fn run_nested(cx: &mut Cx) {
         klog_debug!(Fac::Shell, "command: {}", line);
         reset_interrupt();
         run_line(cx, &line);
+        crate::store::sync();
         crate::klog::global().flush();
     }
 }
@@ -64,6 +65,7 @@ pub fn run_loop(io: &mut dyn Io, fs: &mut dyn Fs, hist: &mut History) {
         reset_interrupt();
         let status = { let mut cx = Cx { io: &mut *io, fs: &mut *fs, status: 0 }; run_line(&mut cx, &line) };
         klog_debug!(Fac::Shell, "command finished, status {}", status);
+        crate::store::sync();                                   // what the command wrote reaches the disk
         crate::klog::global().flush();                          // safe point: the command is done
     }
 }

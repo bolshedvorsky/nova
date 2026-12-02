@@ -64,6 +64,10 @@ pub trait Backend {
     fn scan_dir(&mut self, path: &str) -> Option<Vec<DirItem>>;
     /// The content of a file (`size` bytes expected).
     fn read(&mut self, path: &str, size: usize) -> Option<Vec<u8>>;
+    /// Put queued writes on the disk; returns the paths that could not be written (`store::cache`).
+    fn flush(&mut self) -> Vec<String> { Vec::new() }
+    /// Turn write-back on or off.
+    fn set_deferred(&mut self, _on: bool) {}
 }
 
 /// `Backend` over a `RawVolume`.

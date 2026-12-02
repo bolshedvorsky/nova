@@ -56,6 +56,9 @@ The text console fills the screen at any resolution (glyph size follows the heig
 
 The desktop stays in memory after **Exit Nova**: `gui` comes back with the same clipboard (windows start fresh).
 
+File writes are cached and reach the disk when the command ends (`sync` writes them now). Powering off in the middle of
+a batch file can lose what it wrote; `cache=writethrough` in `/etc/nova.ini` writes at once.
+
 **Ctrl-C** stops a long listing, a batch file, or a program that is printing or doing file I/O (it ends with
 `[exit 0x82]`), at the prompt and in the desktop Terminal. A program that only computes cannot be stopped, and the editors
 keep Ctrl-C for themselves.

@@ -36,8 +36,8 @@ fn c_about(cx: &mut Cx, _: &str) {
          version::string(), version::GIT, version::PROMPTS);
 }
 fn c_clear(cx: &mut Cx, _: &str) { cx.io.clear(); }
-fn c_reboot(cx: &mut Cx, _: &str) { let _ = cx; crate::klog_info!(crate::klog::Fac::Kernel, "reboot"); platform::reset(platform::Reset::Cold); }
-fn c_shutdown(cx: &mut Cx, _: &str) { let _ = cx; crate::klog_info!(crate::klog::Fac::Kernel, "shutdown"); platform::reset(platform::Reset::Shutdown); }
+fn c_reboot(cx: &mut Cx, _: &str) { let _ = cx; crate::store::sync(); crate::klog_info!(crate::klog::Fac::Kernel, "reboot"); platform::reset(platform::Reset::Cold); }
+fn c_shutdown(cx: &mut Cx, _: &str) { let _ = cx; crate::store::sync(); crate::klog_info!(crate::klog::Fac::Kernel, "shutdown"); platform::reset(platform::Reset::Shutdown); }
 fn c_command(cx: &mut Cx, _: &str) {
     cx.io.set_color(CYAN); cx.io.write_str("Nova command prompt - type EXIT to return.\n"); cx.io.reset_color();
     crate::shell::run_nested(cx);

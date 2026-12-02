@@ -89,6 +89,12 @@ pixels (`Platform::move_up`). The firmware consoles are restored when the kernel
 (`nova_sys::desktop::Desktop`) through the host hook `register_service` and returns, and the firmware keeps the image.
 `gui` loads it when the name is not registered, then calls `session`. A changed `desktop.efi` takes effect after a reboot.
 
+## File cache
+`store::cache::Cache` wraps the disk backend. `save` queues (one entry per file); `delete` writes the queue first, so a move
+never removes the source before its copy is on disk; `scan_dir` writes first too. `store::sync` runs after each command
+line, in `exec::run_image` (programs read the disk directly) and before reboot, shutdown and exit. A write that fails at
+flush time leaves the entry RAM only; the command that made it has already reported success.
+
 ## Ctrl-C
 `interrupt.rs` holds a sticky flag and the stack of running images. The flag is set by `console::install_ctrl_c`
 (`SimpleTextInputEx.RegisterKeyNotify`, so the keystroke is not taken from whoever reads the keyboard) and cleared when a new

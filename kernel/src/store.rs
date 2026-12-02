@@ -16,6 +16,7 @@
 //! * The global store `STORE` and the free functions below are the kernel's entry points (`load`, `rescan`,
 //!   `read_ini`/`write_ini`, `seed`, `copy_tree`, `move_tree`, `chkdsk`).
 mod storefs;
+pub mod cache;
 pub mod seed;
 
 /// The directory layout of the boot volume, parents before children (see docs/FILESYSTEM.md).
@@ -228,6 +229,14 @@ impl Store {
         else if known_on_disk { klog_warn!(Fac::Disk, "cannot delete /{}: not on the disk", name); }
     }
 
+    // ------------------------------------------------------------ write-back
+    /// Put queued writes on the disk. A file that could not be written counts as RAM only again.
+    pub fn sync(&mut self) {
+        let Some(be) = self.backend.as_mut() else { return };
+        for path in be.flush() { if let Some(i) = self.find(&path) { self.entries[i].mtime = 0; } }
+    }
+    pub fn set_write_back(&mut self, on: bool) { if let Some(be) = self.backend.as_mut() { be.set_deferred(on); } }
+
     // ------------------------------------------------------------ delete
     /// Delete a file or an EMPTY directory, on the disk too (only entries that exist on the disk are deleted there).
     pub fn remove(&mut self, i: usize) {
@@ -315,6 +324,7 @@ impl Store {
     }
 
     fn scan(&mut self) -> (usize, usize) {
+        self.sync();                                       // the disk must have our writes before it is believed
         let Some(mut be) = self.backend.take() else { return (0, 0) };
         let mut seen = BTreeSet::new();
         let mut n = 0;
@@ -425,7 +435,7 @@ pub fn load() {
     #[cfg(target_os = "uefi")]
     {
         let t0 = crate::platform::ms64();
-        if !crate::disk::root().is_null() { STORE.with(|s| s.set_backend(Box::new(crate::disk::VolBackend(crate::disk::FwVolume)))); }
+        if !crate::disk::root().is_null() { STORE.with(|s| s.set_backend(Box::new(cache::Cache::new(crate::disk::VolBackend(crate::disk::FwVolume))))); }
         STORE.with(|s| s.load());
         let c = STORE.with(|s| s.chkdsk());
         klog_info!(Fac::Disk, "volume loaded: {} files, {} directories in {} ms", c.files, c.dirs, crate::platform::ms64() - t0);
@@ -434,6 +444,23 @@ pub fn load() {
 
 /// `disk_rescan`: resync the store with the disk (after every program, and for the service).
 pub fn rescan() { STORE.with(|s| s.rescan()); fix_cwd(&STORE); }
+
+/// Write queued file data to the disk (see `cache`).
+pub fn sync() { STORE.with(|s| s.sync()); }
+
+/// Boot: write-back from here on, unless nova.ini says `cache=writethrough`.
+pub fn apply_cache_setting(ini: &str) {
+    let through = crate::ini::get(ini, "cache").is_some_and(|v| v.trim().eq_ignore_ascii_case("writethrough"));
+    STORE.with(|s| s.set_write_back(!through));
+    klog_info!(Fac::Disk, "file cache: {}", if through { "write-through" } else { "write-back" });
+}
+
+fn c_sync(_: &mut crate::cmd::Cx, _: &str) { sync(); }
+/// Register the `sync` command (boot step).
+pub fn register_command() {
+    use crate::cmd::{self, Command};
+    cmd::register_all("core", &[Command { name: "sync", group: Some("Files"), usage: "sync", help: "write cached file data to the disk", run: c_sync }]);
+}
 
 /// Create the standard directories (/bin /etc /root /tmp /usr /var/log ...) the first time; boot, before anything writes to them.
 pub fn ensure_layout() { STORE.with(|s| s.ensure_layout()); }

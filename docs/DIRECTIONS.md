@@ -150,5 +150,20 @@ the concepts, not the code (originality principle).
 | 4.4BSD scheduler (priorities, nice, recent_cpu, load_avg) | **Low now**, interesting once preemptive threads exist | later |
 | File system / buffer cache (other chapters of the guide) | **Medium**: our FS is FAT through UEFI with a RAM mirror | a write-back cache with explicit sync is the natural next step |
 
+**Review against the appendix (prompt 196).** Sections A.3.5 to A.8 were read only as a summary (the fetch was cut).
+
+| Appendix A | In Nova |
+|---|---|
+| A.2 threads: control block, own stack, faked first frame, canary, create/block/unblock/current/yield/exit | **done** (`nova-kbase::thread`); used by the desktop's client tasks only, the kernel itself spawns none |
+| A.2 `thread_foreach`, `thread_tick`, `thread_print_stats` | **partly**: no walk over all threads; per-task CPU time is counted for the Activity Monitor |
+| A.2 priority, nice, recent_cpu, load average (stubs there) | **missing** |
+| A.3.1-A.3.4 semaphore, lock, condition variable | **done** (no interrupt disabling: cooperative) |
+| A.3.5 `barrier()`, A.4 interrupt levels, `intr_yield_on_return` | **missing**, only needed with preemption |
+| A.1 loader and init order | the firmware loads us; init order is in KERNEL.md |
+| A.4 IDT and handlers, A.6 virtual addresses, A.7 page tables | **missing by design** while Nova runs on UEFI boot services |
+| A.5 page and block allocators | the firmware pool does it |
+| A.5 freed memory poisoned with 0xcc | **missing** (kernel allocator and libc `malloc`) |
+| A.8 hash table | Rust's collections; nothing in libc |
+
 Not covered on that page (links to other chapters): the 4.4BSD scheduler details, virtual memory/page-fault handling,
 backtraces; worth reading if we do preemption or memory protection.

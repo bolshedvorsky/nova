@@ -88,6 +88,7 @@ mod imp {
             // SAFETY: li is the loaded-image protocol of the image we just loaded.
             unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; }
         }
+        crate::store::sync();                                 // programs read the disk directly
         crate::services::child_begin();                       // snapshot of cwd + environment for the program
         let swapped = console::proxy_begin();
         interrupt::enter(h as usize);

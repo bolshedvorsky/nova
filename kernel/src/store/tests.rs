@@ -537,3 +537,36 @@ fn ini_helpers_on_the_global_store() {
     assert_eq!(read_ini(), "startup=gui\n");
     assert_eq!(chkdsk().files, 1);
 }
+
+// ------------------------------------------------------------------ write-back
+#[test]
+fn write_back_queues_coalesces_and_keeps_the_order_for_moves() {
+    let (mut s, d) = boot();
+    s.set_backend(Box::new(cache::Cache::new(VolBackend(Fake(d.clone())))));
+    s.set_write_back(true);
+    let write = |s: &mut Store, p: &str, t: &str| { let i = s.create(p, false).unwrap(); s.get_mut(i).data = t.as_bytes().to_vec(); assert!(s.save(i)); };
+    write(&mut s, "new.txt", "one");
+    write(&mut s, "NEW.txt", "two");
+    assert!(!d.borrow().exists("new.txt"));                       // queued
+    s.sync();
+    assert_eq!(d.borrow().text("new.txt").as_deref(), Some("two"));
+    // a move writes the copy before it deletes the source
+    s.move_("a.txt", "moved.txt", false).unwrap();
+    assert_eq!((d.borrow().text("moved.txt").as_deref(), d.borrow().exists("a.txt")), (Some("alpha"), false));
+    // a file deleted before it was ever written never appears
+    write(&mut s, "tmp.txt", "x");
+    let i = s.find("tmp.txt").unwrap();
+    s.remove(i);
+    s.sync();
+    assert!(!d.borrow().exists("tmp.txt"));
+    // a rescan writes first, so queued files are not forgotten
+    write(&mut s, "late.txt", "kept");
+    s.rescan();
+    assert_eq!((d.borrow().text("late.txt").as_deref(), text(&s, "late.txt").as_str()), (Some("kept"), "kept"));
+    // a write that fails at flush time leaves the data in RAM, through later rescans too
+    d.borrow_mut().fail_writes = true;
+    write(&mut s, "full.txt", "ram");
+    s.sync();
+    s.rescan();
+    assert_eq!(text(&s, "full.txt"), "ram");
+}
