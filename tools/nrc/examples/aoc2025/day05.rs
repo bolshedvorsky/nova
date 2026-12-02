@@ -1,5 +1,5 @@
-// Advent of Code 2025, day 5, part one: the input holds ranges of fresh ingredient IDs (3-5), a blank line, then IDs.
-// Prints how many of the IDs lie in a range.
+// Advent of Code 2025, day 5: the input holds ranges of fresh ingredient IDs (3-5), a blank line, then IDs. Prints two lines:
+// part one, how many of the IDs lie in a range; part two, how many IDs the ranges cover altogether.
 //   nrc /usr/src/nrc/examples/aoc2025/day05.rs -o /tmp/day05.efi
 //   /tmp/day05.efi my-input.txt          (default: input.txt)
 #![no_main]
@@ -23,6 +23,33 @@ fn fresh(ranges: &[Range], id: u64) -> bool {
         }
     }
     false
+}
+
+// insertion sort by the lower bound: there are only a few hundred ranges
+fn sort(ranges: &mut [Range]) {
+    for i in 1..ranges.len() {
+        let r = ranges[i];
+        let mut at = i;
+        while at > 0 && ranges[at - 1].lo > r.lo {
+            ranges[at] = ranges[at - 1];
+            at -= 1;
+        }
+        ranges[at] = r;
+    }
+}
+
+// the size of the union of ranges sorted by their lower bound (the bounds are inclusive)
+fn covered(sorted: &[Range]) -> u64 {
+    let mut total: u64 = 0;
+    let mut next: u64 = 0; // the first ID not counted yet
+    for r in sorted {
+        let from = if r.lo > next { r.lo } else { next };
+        if r.hi >= from {
+            total += r.hi - from + 1;
+            next = r.hi + 1;
+        }
+    }
+    total
 }
 
 #[no_mangle]
@@ -65,5 +92,7 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
         }
     }
     answer(found);
+    sort(&mut RANGES[..count]);
+    answer(covered(&RANGES[..count]));
     0
 }
