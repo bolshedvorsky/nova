@@ -27,5 +27,5 @@ pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut u8) -> i32 {
     say(buf.as_ptr());
     let h = fopen(b"does-not-exist.tmp\0".as_ptr(), b"rb\0".as_ptr());
     show(b"missing file\0".as_ptr(), h.is_null() as i64);
-    0
+    7 // a non-zero exit status must reach the caller
 }

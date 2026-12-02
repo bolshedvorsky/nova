@@ -402,7 +402,19 @@ unsafe fn gen_repeat(n: *mut Node, ex: *mut Type) -> *mut Type {
     let at = array_of(et, count);
     let tmp = alloc_local(b"\0".as_ptr(), at);
     if is_aggr(et) {
-        zero_mem((*tmp).off, (*at).size);
+        // x0 = the value's address: copy it into every element (x4 = destination, x5 = count, x6 = source)
+        mov_reg(6, 0);
+        add_imm(4, 29, (*tmp).off);
+        mov_imm(5, count);
+        let top = CODE_LEN;
+        let done = cbz(5);
+        mov_reg(0, 6);
+        mov_reg(1, 4);
+        copy_agg((*et).size);
+        add_imm(4, 4, (*et).size);
+        add_imm(5, 5, 0 - 1);
+        br_to(top);
+        patch_br(done, CODE_LEN);
     } else {
         add_imm(1, 29, (*tmp).off);
         mov_imm(2, count);
@@ -426,24 +438,37 @@ unsafe fn gen_alit(n: *mut Node, ex: *mut Type) -> *mut Type {
     if ex as usize != 0 && (*ex).kind == K_ARRAY {
         et = (*ex).elem;
     }
-    // element type: declared, or taken from the first element (generated into a probe-free pass: literals only)
-    if et as usize == 0 {
-        let first = (*n).a;
-        if (*first).kind == N_INT && (*first).ty as usize != 0 {
-            et = (*first).ty;
-        } else {
-            et = TY_I64;
-        }
-    }
-    let at = array_of(et, count);
-    let tmp = alloc_local(b"\0".as_ptr(), at);
+    // element type: declared, or that of the first element (an untyped integer is i64)
     let mut p = (*n).a;
+    let mut tmp = 0 as *mut Local;
+    let mut at = 0 as *mut Type;
     let mut i: i64 = 0;
-    while p as usize != 0 {
-        EXPECT = et;
-        let t = gen_expr(p);
-        need_scalar(t, (*n).line);
-        store_ty(et, 0, 29, (*tmp).off + i * (*et).size);
+    while i == 0 || p as usize != 0 {
+        let mut t = TY_VOID;
+        if p as usize != 0 {
+            EXPECT = et;
+            t = gen_expr(p);
+        }
+        if i == 0 {
+            if et as usize == 0 {
+                et = t;
+                if (*et).kind == K_LIT || (*et).kind == K_VOID {
+                    et = TY_I64;
+                }
+            }
+            at = array_of(et, count);
+            tmp = alloc_local(b"\0".as_ptr(), at);
+        }
+        if p as usize == 0 {
+            break;
+        }
+        if is_aggr(et) {
+            add_imm(1, 29, (*tmp).off + i * (*et).size);
+            copy_agg((*et).size);
+        } else {
+            need_scalar(t, (*n).line);
+            store_ty(et, 0, 29, (*tmp).off + i * (*et).size);
+        }
         i += 1;
         p = (*p).next;
     }
@@ -1269,133 +1294,124 @@ unsafe fn pat_field(vs: *mut Sym, sp: *mut Node, idx: i64) -> *mut Field {
     f
 }
 
-// match on an enum that carries data (the scrutinee value in x0 is the address of the enum)
-unsafe fn gen_match_data(n: *mut Node, dt: *mut Type) -> *mut Type {
-    let scrut = alloc_local(b"\0".as_ptr(), TY_U64);
-    store_ty(TY_U64, 0, 29, (*scrut).off);
-    let poff = (*dt).len;
-    let mut ends = 0 as *mut Patch;
-    let mut rt = TY_VOID;
-    let mut first = true;
-    let mut arm = (*n).b;
-    while arm as usize != 0 {
-        let sl = NLOCALS;
-        let so = FRAME_OFF;
-        let mut hits = 0 as *mut Patch;
-        let mut p = (*arm).a;
-        while p as usize != 0 {
-            let mut fails = 0 as *mut Patch;
-            let mut vs = 0 as *mut Sym;
-            if (*p).op == P_VARIANT || (*p).op == P_NAME {
-                vs = sym_find((*p).name);
-            }
-            if (*p).op == P_WILD {
-                hits = add_patch(hits, br());
-            } else if vs as usize != 0 && (*vs).kind == G_VARIANT {
-                ldst(3, 1, 1, 29, (*scrut).off);
-                ldst(2, 1, 0, 1, 0); // the tag
-                mov_imm(1, (*vs).val);
-                cmp_reg(0, 1);
-                fails = add_patch(fails, bcond(C_NE));
-                // tests on literal sub-patterns
-                let mut sp = (*p).a;
-                let mut idx: i64 = 0;
-                while sp as usize != 0 {
-                    let f = pat_field(vs, sp, idx);
-                    let mut is_val = (*sp).op == P_VAL || (*sp).op == P_RANGE;
-                    let mut v = (*sp).val;
-                    if (*sp).op == P_NAME {
-                        let cs = sym_find((*sp).name);
-                        if cs as usize != 0 && (*cs).kind == G_CONST {
-                            is_val = true;
-                            v = (*cs).val;
-                        }
-                    }
-                    if is_val {
-                        ldst(3, 1, 1, 29, (*scrut).off);
-                        load_ty((*f).ty, 0, 1, poff + (*f).off);
-                        mov_imm(1, v);
-                        cmp_reg(0, 1);
-                        if (*sp).op == P_RANGE {
-                            fails = add_patch(fails, bcond(C_LT));
-                            ldst(3, 1, 1, 29, (*scrut).off);
-                            load_ty((*f).ty, 0, 1, poff + (*f).off);
-                            mov_imm(1, (*sp).val2);
-                            cmp_reg(0, 1);
-                            fails = add_patch(fails, bcond(C_GT));
-                        } else {
-                            fails = add_patch(fails, bcond(C_NE));
-                        }
-                    } else if (*sp).op == P_VARIANT {
-                        fail(b"nested enum patterns are not supported\0".as_ptr(), (*sp).line);
-                    }
-                    sp = (*sp).next;
-                    idx += 1;
-                }
-                // bindings
-                sp = (*p).a;
-                idx = 0;
-                while sp as usize != 0 {
-                    if (*sp).op == P_NAME {
-                        let cs = sym_find((*sp).name);
-                        if !(cs as usize != 0 && (*cs).kind == G_CONST) {
-                            let f = pat_field(vs, sp, idx);
-                            let mut l = 0 as *mut Local;
-                            let mut k = NLOCALS - 1;
-                            while k >= sl && l as usize == 0 {
-                                if streq((*LOCALS.add(k as usize)).name, (*sp).name) {
-                                    l = LOCALS.add(k as usize);
-                                }
-                                k -= 1;
-                            }
-                            if l as usize == 0 {
-                                l = alloc_local((*sp).name, (*f).ty);
-                            }
-                            ldst(3, 1, 1, 29, (*scrut).off);
-                            if is_aggr((*f).ty) {
-                                add_imm(0, 1, poff + (*f).off);
-                                add_imm(1, 29, (*l).off);
-                                copy_agg((*(*f).ty).size);
-                            } else {
-                                load_ty((*f).ty, 0, 1, poff + (*f).off);
-                                store_ty((*f).ty, 0, 29, (*l).off);
-                            }
-                        }
-                    }
-                    sp = (*sp).next;
-                    idx += 1;
-                }
-                hits = add_patch(hits, br());
-            } else if (*p).op == P_NAME {
-                // a plain name binds the whole value
-                let l = alloc_local((*p).name, dt);
-                ldst(3, 1, 0, 29, (*scrut).off);
-                add_imm(1, 29, (*l).off);
-                copy_agg((*dt).size);
-                hits = add_patch(hits, br());
-            } else {
-                fail(b"this pattern cannot match an enum\0".as_ptr(), (*p).line);
-            }
-            patch_all(fails, CODE_LEN);
-            p = (*p).next;
-        }
-        let next_arm = br();
-        patch_all(hits, CODE_LEN);
-        let t = gen_expr((*arm).b);
-        NLOCALS = sl;
-        FRAME_OFF = so;
-        if first {
-            rt = t;
-            first = false;
-        } else if (*rt).kind == K_LIT || (*rt).kind == K_VOID {
-            rt = t;
-        }
-        ends = add_patch(ends, br());
-        patch_br(next_arm, CODE_LEN);
-        arm = (*arm).next;
+// ---- match ----
+// A pattern is applied to a value at [slot] + off: the frame slot `slot` holds the address of the scrutinee.
+
+// the variant a pattern names, or null (a binding, a literal, a constant)
+unsafe fn pat_variant(p: *mut Node) -> *mut Sym {
+    if (*p).op != P_VARIANT && (*p).op != P_NAME {
+        return 0 as *mut Sym;
     }
-    patch_all(ends, CODE_LEN);
-    rt
+    let s = sym_find((*p).name);
+    if s as usize != 0 && (*s).kind == G_VARIANT {
+        return s;
+    }
+    0 as *mut Sym
+}
+
+unsafe fn pat_const(p: *mut Node) -> *mut Sym {
+    if (*p).op != P_NAME {
+        return 0 as *mut Sym;
+    }
+    let s = sym_find((*p).name);
+    if s as usize != 0 && (*s).kind == G_CONST {
+        return s;
+    }
+    0 as *mut Sym
+}
+
+// compare the scalar at [slot] + off with v and return the branch taken when `cond` holds
+unsafe fn pat_compare(t: *mut Type, slot: i64, off: i64, v: i64, cond: u32) -> i64 {
+    ldst(3, 1, 1, 29, slot);
+    load_ty(t, 0, 1, off);
+    mov_imm(1, v);
+    cmp_reg(0, 1);
+    bcond(cond)
+}
+
+// emits the tests of pattern p; returns the list of branches taken when it does not match
+unsafe fn pat_test(p: *mut Node, t: *mut Type, slot: i64, off: i64, list: *mut Patch) -> *mut Patch {
+    let mut fails = list;
+    let vs = pat_variant(p);
+    let cs = pat_const(p);
+    if (*p).op == P_WILD || ((*p).op == P_NAME && vs as usize == 0 && cs as usize == 0) {
+        return fails;
+    }
+    if vs as usize != 0 {
+        if (*t).is_enum != 2 {
+            fail(b"this pattern needs an enum value\0".as_ptr(), (*p).line);
+        }
+        ldst(3, 1, 1, 29, slot);
+        add_imm(1, 1, off);
+        ldst(2, 1, 0, 1, 0); // the tag
+        mov_imm(1, (*vs).val);
+        cmp_reg(0, 1);
+        fails = add_patch(fails, bcond(C_NE));
+        let mut sp = (*p).a;
+        let mut idx: i64 = 0;
+        while sp as usize != 0 {
+            let f = pat_field(vs, sp, idx);
+            fails = pat_test(sp, (*f).ty, slot, off + (*t).len + (*f).off, fails);
+            sp = (*sp).next;
+            idx += 1;
+        }
+        return fails;
+    }
+    if (*p).op == P_VARIANT {
+        fail(b"unknown variant in pattern\0".as_ptr(), (*p).line);
+    }
+    if is_aggr(t) {
+        fail(b"this pattern cannot match an enum or struct\0".as_ptr(), (*p).line);
+    }
+    let uns = is_unsigned(t);
+    if (*p).op == P_RANGE {
+        fails = add_patch(fails, pat_compare(t, slot, off, (*p).val, if uns { C_LO } else { C_LT }));
+        return add_patch(fails, pat_compare(t, slot, off, (*p).val2, if uns { C_HI } else { C_GT }));
+    }
+    let mut v = (*p).val;
+    if cs as usize != 0 {
+        v = (*cs).val;
+    }
+    add_patch(fails, pat_compare(t, slot, off, v, C_NE))
+}
+
+// copies the parts of a matched value into the pattern's names; alternatives of one arm share the locals (from `first`)
+unsafe fn pat_bind(p: *mut Node, t: *mut Type, slot: i64, off: i64, first: i64) {
+    let vs = pat_variant(p);
+    if vs as usize != 0 {
+        let mut sp = (*p).a;
+        let mut idx: i64 = 0;
+        while sp as usize != 0 {
+            let f = pat_field(vs, sp, idx);
+            pat_bind(sp, (*f).ty, slot, off + (*t).len + (*f).off, first);
+            sp = (*sp).next;
+            idx += 1;
+        }
+        return;
+    }
+    if (*p).op != P_NAME || pat_const(p) as usize != 0 {
+        return;
+    }
+    let mut l = 0 as *mut Local;
+    let mut k = NLOCALS - 1;
+    while k >= first && l as usize == 0 {
+        if streq((*LOCALS.add(k as usize)).name, (*p).name) {
+            l = LOCALS.add(k as usize);
+        }
+        k -= 1;
+    }
+    if l as usize == 0 {
+        l = alloc_local((*p).name, t);
+    }
+    ldst(3, 1, 1, 29, slot);
+    if is_aggr(t) {
+        add_imm(0, 1, off);
+        add_imm(1, 29, (*l).off);
+        copy_agg((*t).size);
+    } else {
+        load_ty(t, 0, 1, off);
+        store_ty(t, 0, 29, (*l).off);
+    }
 }
 
 unsafe fn gen_match(n: *mut Node) -> *mut Type {
@@ -1406,73 +1422,45 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
     if (*dt).kind == K_PTR {
         dt = (*dt).elem;
     }
-    if (*dt).is_enum != 2 {
-        need_scalar(ts, (*n).line);
-    }
-    let mut ty = ts;
-    if (*ty).kind == K_LIT {
-        ty = TY_I64;
-    }
+    // an enum that carries data is matched in place (x0 is its address), a scalar from a copy
+    let slot = alloc_local(b"\0".as_ptr(), TY_U64);
+    let mut ty = dt;
     if (*dt).is_enum == 2 {
-        let r = gen_match_data(n, dt);
-        NLOCALS = save_locals;
-        FRAME_OFF = save_off;
-        return r;
+        store_ty(TY_U64, 0, 29, (*slot).off);
+    } else {
+        need_scalar(ts, (*n).line);
+        ty = ts;
+        if (*ty).kind == K_LIT {
+            ty = TY_I64;
+        }
+        let copy = alloc_local(b"\0".as_ptr(), ty);
+        store_ty(ty, 0, 29, (*copy).off);
+        add_imm(0, 29, (*copy).off);
+        store_ty(TY_U64, 0, 29, (*slot).off);
     }
-    let scrut = alloc_local(b"\0".as_ptr(), ty);
-    store_ty(ty, 0, 29, (*scrut).off);
     let mut ends = 0 as *mut Patch;
     let mut rt = TY_VOID;
     let mut first = true;
-    let uns = is_unsigned(ty);
     let mut arm = (*n).b;
     while arm as usize != 0 {
-        // test each alternative; a hit jumps to the body
+        let sl = NLOCALS;
+        let so = FRAME_OFF;
+        // each alternative: test, bind, check the guard; success jumps to the body
         let mut hits = 0 as *mut Patch;
         let mut p = (*arm).a;
-        let mut bind = 0 as *mut Node;
         while p as usize != 0 {
-            load_ty(ty, 0, 29, (*scrut).off);
-            let op = (*p).op;
-            let mut pk = op;
-            let mut pv = (*p).val;
-            if op == P_NAME {
-                let cs = sym_find((*p).name);
-                if cs as usize != 0 && (*cs).kind == G_CONST {
-                    pk = P_VAL;
-                    pv = (*cs).val;
-                } else {
-                    pk = P_WILD;
-                    bind = p;
-                }
+            let mut fails = pat_test(p, ty, (*slot).off, 0, 0 as *mut Patch);
+            pat_bind(p, ty, (*slot).off, 0, sl);
+            if (*arm).c as usize != 0 {
+                gen_expr((*arm).c);
+                fails = add_patch(fails, cbz(0));
             }
-            if pk == P_WILD {
-                hits = add_patch(hits, br());
-            } else if pk == P_VAL {
-                mov_imm(1, pv);
-                cmp_reg(0, 1);
-                hits = add_patch(hits, bcond(C_EQ));
-            } else {
-                // lo <= x <= hi
-                mov_imm(1, pv);
-                cmp_reg(0, 1);
-                let skip = bcond(if uns { C_LO } else { C_LT });
-                mov_imm(1, (*p).val2);
-                cmp_reg(0, 1);
-                hits = add_patch(hits, bcond(if uns { C_LS } else { C_LE }));
-                patch_br(skip, CODE_LEN);
-            }
+            hits = add_patch(hits, br());
+            patch_all(fails, CODE_LEN);
             p = (*p).next;
         }
         let next_arm = br();
         patch_all(hits, CODE_LEN);
-        let sl = NLOCALS;
-        let so = FRAME_OFF;
-        if bind as usize != 0 {
-            let l = alloc_local((*bind).name, ty);
-            load_ty(ty, 0, 29, (*scrut).off);
-            store_ty(ty, 0, 29, (*l).off);
-        }
         let t = gen_expr((*arm).b);
         NLOCALS = sl;
         FRAME_OFF = so;

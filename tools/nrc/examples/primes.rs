@@ -1,4 +1,4 @@
-// The primes below 200 (sieve of Eratosthenes).   nrc primes.rs -o primes.efi
+// The primes below 200 (sieve of Eratosthenes).   nrc /usr/src/nrc/examples/primes.rs -o primes.efi
 #![no_main]
 
 extern "C" {

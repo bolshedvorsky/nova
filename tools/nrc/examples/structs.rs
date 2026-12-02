@@ -1,4 +1,4 @@
-// Structs, impl blocks and a linked list on the stack.   nrc structs.rs -o structs.efi
+// Structs, impl blocks and a linked list on the stack.   nrc /usr/src/nrc/examples/structs.rs -o structs.efi
 #![no_main]
 
 extern "C" {

@@ -1,7 +1,7 @@
 # nrc - the Nova Rust compiler (see docs/NRC.md). Stage 0 is built by rustc; stage 1 is nrc compiled by stage 0 and run in
 # the ARM64/UEFI emulator (tests/emu.rs); stage 2 is nrc compiled by stage 1. Stages 1 and 2 must be byte-identical.
 #   make        build stage 0, 1 and 2 (and check the fixed point)
-#   make test   run the test programs (compared with rustc) and the bootstrap check
+#   make test   run the test programs and examples (compared with rustc) and the bootstrap check
 B ?= build
 RUSTC ?= rustc
 SRC := $(wildcard src/*.rs) rt/rt.rs
@@ -23,6 +23,5 @@ $(B)/nrc2.efi: $(B)/nrc1.efi $(B)/emu
 
 test: all
 	B=$(B) tests/run.sh
-	@for d in demo/*.rs; do n=$$(basename $$d .rs); $(B)/nrc0 $$d -o $(B)/demo-$$n.efi && $(B)/emu $(B)/demo-$$n.efi > /dev/null 2>&1; r=$$?; echo "demo $$n: exit $$r"; done
 clean:
 	rm -rf $(B)

@@ -1,4 +1,4 @@
-// Hello from Nova.  Build and run it:  nrc hello.rs -o hello.efi   then   hello
+// Hello from Nova.  Build and run it:  nrc /usr/src/nrc/examples/hello.rs -o hello.efi   then   hello
 #![no_main]
 
 extern "C" {

@@ -9,7 +9,7 @@ Up/Down recall command history. Examples:
     dir *.rs | sort /r                type big.txt | find /i /n main | more
     echo hello > a.txt                copy a.txt+b.txt joined.txt
     set NAME=World  &  echo Hello %NAME%
-    demo Sergey                       (runs demo.bat)       fib   (runs fib.efi, after `nrc fib.rs -o fib.efi`)
+    demo Sergey                       (runs demo.bat)       fib   (runs fib.efi, after `nrc /usr/src/nrc/examples/fib.rs -o fib.efi`)
 
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
 Create `/etc/autoexec.bat` to run commands at every boot.

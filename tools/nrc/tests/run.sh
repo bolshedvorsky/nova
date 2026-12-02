@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: tests/run.sh   (from tools/nrc, after ./build.sh)
-# Compiles every tests/cases/*.rs with nrc0 (built by rustc) and with the self-built compiler, runs both images in the
+# Compiles every tests/cases/*.rs and examples/*.rs with nrc0 (built by rustc) and with the self-built compiler, runs both images in the
 # ARM64/UEFI emulator and compares stdout + exit status with the same program built by rustc and run natively.
 cd "$(dirname "$0")/.." || exit 1
 . "$HOME/.cargo/env"
@@ -9,8 +9,9 @@ O=$B/tests
 rm -rf "$O"; mkdir -p "$O"
 [ -x $B/emu ] || rustc --edition 2021 -O tests/emu.rs -o $B/emu || exit 1
 pass=0; fail=0
-for f in tests/cases/*.rs; do
+for f in tests/cases/*.rs examples/*.rs examples/aoc2025/*.rs; do
   n=$(basename "$f" .rs)
+  case "$f" in examples/aoc2025/*) n=aoc2025-$n ;; examples/*) n=example-$n ;; esac
   [ "$n" = common ] && continue
   d=$O/$n; mkdir -p "$d"
   if ! $B/nrc0 "$f" -o "$d/$n.efi" > "$d/compile.log" 2>&1; then
@@ -21,6 +22,9 @@ for f in tests/cases/*.rs; do
       echo "FAIL $n (self-built compiler differs)"; fail=$((fail+1)); continue
     fi
   fi
+  # a puzzle program reads input.txt: give both builds the sample next to the source
+  [ -f "${f%.rs}.sample" ] && cp "${f%.rs}.sample" "$d/input.txt"
+  args=(one "two words"); [ -f "$d/input.txt" ] && args=()
   exp=${f%.rs}.expected
   if [ -f "$exp" ]; then
     cp "$exp" "$d/expected.txt"
@@ -28,7 +32,7 @@ for f in tests/cases/*.rs; do
     rustc --edition 2021 -O -C overflow-checks=off -o "$d/ref" "$f" 2> "$d/ref.log" || { echo "FAIL $n (rustc reference)"; head -5 "$d/ref.log"; fail=$((fail+1)); continue; }
     ( cd "$d" && ./ref > expected.txt; echo "rc=$?" >> expected.txt )
   fi
-  ( cd "$d" && ../../emu "$n.efi" one "two words" > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
+  ( cd "$d" && ../../emu "$n.efi" ${args[@]+"${args[@]}"} > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
   if cmp -s "$d/expected.txt" "$d/out.txt"; then
     echo "PASS $n  ($(grep -o '[0-9]* instructions' "$d/err.txt"))"; pass=$((pass+1))
   else

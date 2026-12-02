@@ -388,18 +388,14 @@ fn seed_files_and_user_versions_win() {
     let mut s = Store::new();
     s.ensure_layout();
     for d in LAYOUT_DIRS { assert!(s.is_dir_path(d), "{}", d); }
-    let h = s.create("root/hello.rs", false).unwrap();
+    let h = s.create("root/demo.bat", false).unwrap();
     s.put(h, "mine").unwrap();
     s.seed();
-    assert_eq!(text(&s, "root/hello.rs"), "mine");
-    for n in ["fib.rs", "primes.rs", "demo.bat", "strings.rs", "structs.rs"] { assert!(has(&s, &format!("root/{}", n)), "{}", n); }
-    assert!(text(&s, "root/demo.bat").starts_with("@echo off\nrem Nova demo batch file.  Try:  demo World\n"));
-    assert!(text(&s, "root/fib.rs").contains("fib(n - 1) + fib(n - 2)"));
-    assert!(!has(&s, "root/hello.c") && !has(&s, "root/fib.c"), "no C sample files are seeded");
-    assert_eq!(s.entries().len(), LAYOUT_DIRS.len() + 6);
+    assert_eq!(text(&s, "root/demo.bat"), "mine");
+    assert_eq!(s.entries().len(), LAYOUT_DIRS.len() + 1, "no sample programs are seeded");
     let (mut s, d) = boot();
     s.seed();
-    assert!(d.borrow().text("root/fib.rs").is_some());                  // seeded files are saved on the disk
+    assert!(d.borrow().text("root/demo.bat").unwrap().starts_with("@echo off\nrem Nova demo batch file.  Try:  demo World\n"));   // saved on the disk
 }
 
 #[test]
