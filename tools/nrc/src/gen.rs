@@ -2173,6 +2173,18 @@ unsafe fn is_zero_init(n: *mut Node) -> bool {
         }
         return true;
     }
+    if (*n).kind == N_SLIT && (*n).name as usize == 0 {
+        // a struct of zeros (non-zero struct initialisers are not supported)
+        check_all_fields((*(*n).ty).fields, (*n).a, (*n).line);
+        let mut f = (*n).a;
+        while f as usize != 0 {
+            if !is_zero_init((*f).a) {
+                return false;
+            }
+            f = (*f).next;
+        }
+        return true;
+    }
     const_eval(n) == 0
 }
 

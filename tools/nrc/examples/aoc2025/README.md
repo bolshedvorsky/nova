@@ -17,6 +17,7 @@ To use your own input, save it as `dayNN.input` here before `scripts/make-disk.s
 | 2 | 1, 2 | yes | nothing new: `u64`, `for` over a range and match guards were enough |
 | 3 | 1, 2 | yes | nothing new: a stack array passed as a slice, `for` over a range and a match guard worked |
 | 4 | 1, 2 | yes | nothing new: a `static mut` grid and byte patterns worked. nrc has no 2D iteration helpers, so the grid is one flat array |
+| 5 | 1 | yes | a `static` array of structs could not be initialised (`Range { lo: 0, hi: 0 }`): all-zero struct initialisers now work |
 
 After days 1-4, nrc gained `for` over arrays and slices, `core::slice::from_raw_parts` and lifetimes, so the solutions now
 read the input into a slice instead of calling `fgetc` byte by byte.
