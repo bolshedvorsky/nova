@@ -198,3 +198,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 185 | (day 8 part two, puzzle text pasted) | day08.rs prints both parts; checked against Python and run on Nova |
 | 186 | (day 9 puzzle text pasted, input from Downloads) | `aoc2025/day09.rs` (part one), checked against Python and run on Nova |
 | 187 | (day 9 part two, puzzle text pasted) | day09.rs prints both parts (coordinate compression and a prefix table); checked against Python and run on Nova |
+| 188 | (day 10 puzzle text and input pasted) | `aoc2025/day10.rs` (part one), checked against a breadth-first search and run on Nova |
