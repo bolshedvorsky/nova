@@ -5,3 +5,8 @@ ghi: jkl mno
 jkl: out
 mno: jkl out
 zzz: you
+svr: aaa fft
+aaa: dac fft
+fft: dac bbb
+dac: bbb out
+bbb: out

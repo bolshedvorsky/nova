@@ -1,5 +1,6 @@
-// Advent of Code 2025, day 11, part one: each line is a device and the devices it feeds (aaa: you hhh). Prints the number
-// of different paths from `you` to `out`.
+// Advent of Code 2025, day 11: each line is a device and the devices it feeds (aaa: you hhh). Prints two lines: part one,
+// the number of different paths from `you` to `out`; part two, of the paths from `svr` to `out` that visit both `dac` and
+// `fft`.
 //   nrc /usr/src/nrc/examples/aoc2025/day11.rs -o /tmp/day11.efi
 //   /tmp/day11.efi my-input.txt          (default: input.txt)
 #![no_main]
@@ -44,6 +45,12 @@ unsafe fn paths(device: usize, target: usize) -> u64 {
     MEMO[device] = 2;
     COUNT[device] = total;
     total
+}
+
+// the paths between two devices (the remembered counts belong to one target, so they are forgotten first)
+unsafe fn between(from: &[u8], to: &[u8]) -> u64 {
+    MEMO = [0; NAMES];
+    paths(name(from), name(to))
 }
 
 fn name(letters: &[u8]) -> usize {
@@ -92,8 +99,10 @@ unsafe fn parse(input: &[u8]) {
 #[no_mangle]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
     parse(read_input(argc, argv));
-    let you = b"you";
-    let out = b"out";
-    answer(paths(name(you), name(out)));
+    answer(between(b"you", b"out"));
+    // a path through both visits one of them first: multiply the three stretches, for either order
+    let dac_first = between(b"svr", b"dac") * between(b"dac", b"fft") * between(b"fft", b"out");
+    let fft_first = between(b"svr", b"fft") * between(b"fft", b"dac") * between(b"dac", b"out");
+    answer(dac_first + fft_first);
     0
 }
