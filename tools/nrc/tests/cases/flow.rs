@@ -127,6 +127,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
         for b in &boxes {
             show(b"struct\0".as_ptr(), b.n);
         }
+        // references to slices and arrays are looked through
+        let rows = [&a[..2], &a[2..]];
+        for row in &rows {
+            show(b"row\0".as_ptr(), row[1] + row.len() as i64 * 1000);
+        }
+        let grid = [[1i64, 2], [3, 4]];
+        for line in &grid {
+            show(b"line\0".as_ptr(), line[1] * 10 + line.len() as i64);
+        }
         let empty: [i64; 0] = [];
         show(b"empty\0".as_ptr(), total(&empty));
     }

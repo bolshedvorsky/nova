@@ -1140,9 +1140,13 @@ unsafe fn gen_addr(n: *mut Node) -> *mut Type {
         return (*f).ty;
     }
     if k == N_INDEX {
-        let t = gen_expr((*n).a);
+        let mut t = gen_expr((*n).a);
         if (*(*n).b).kind == N_RANGE {
             fail(b"a range index needs & in front: &a[1..3]\0".as_ptr(), (*n).line);
+        }
+        // r[i] through a reference to a slice or an array indexes what it refers to
+        if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY) {
+            t = (*t).elem;
         }
         if is_slice(t) {
             ldst(3, 1, 0, 0, 0); // the data pointer of the slice
@@ -1501,7 +1505,11 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         mov_imm(0, (*recv).val);
         return TY_U64;
     }
-    let t = gen_expr(recv);
+    let mut t = gen_expr(recv);
+    // a reference to a slice or an array is looked through (it holds the same address as the value)
+    if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY) {
+        t = (*t).elem;
+    }
     if streq(m, b"len\0".as_ptr()) || streq(m, b"is_empty\0".as_ptr()) {
         if (*t).kind == K_ARRAY {
             mov_imm(0, (*t).len);

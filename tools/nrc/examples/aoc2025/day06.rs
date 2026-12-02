@@ -1,5 +1,6 @@
-// Advent of Code 2025, day 6, part one: a worksheet of problems side by side. Each line holds one number per problem,
-// separated by spaces; the last line holds each problem's operator (+ or *). Prints the sum of all answers.
+// Advent of Code 2025, day 6: a worksheet of problems side by side, their operators (+ or *) on the last line. Prints the
+// sum of all answers twice: part one reads one number per problem on each line; part two reads one number from each
+// character column (digits top to bottom), problems being separated by a blank column.
 //   nrc /usr/src/nrc/examples/aoc2025/day06.rs -o /tmp/day06.efi
 //   /tmp/day06.efi my-input.txt          (default: input.txt)
 #![no_main]
@@ -22,6 +23,60 @@ fn add(p: &mut Problem, n: u64) {
     p.sum += n;
     p.product = if p.count == 0 { n } else { p.product * n };
     p.count += 1;
+}
+
+const MAX_LINES: usize = 16;
+
+// Part two: walk the character columns from right to left, so a problem's operator (in its leftmost column) comes last.
+fn by_columns(input: &[u8]) -> u64 {
+    // cut the input into its lines, without the line ends
+    let mut lines = [&input[0..0]; MAX_LINES];
+    let mut count: usize = 0;
+    let mut width: usize = 0;
+    let mut start: usize = 0;
+    for i in 0..input.len() + 1 {
+        if i == input.len() || input[i] == b'\n' {
+            let mut end = i;
+            if end > start && input[end - 1] == b'\r' {
+                end -= 1;
+            }
+            if end > start && count < MAX_LINES {
+                lines[count] = &input[start..end];
+                count += 1;
+                if end - start > width {
+                    width = end - start;
+                }
+            }
+            start = i + 1;
+        }
+    }
+    if count < 2 {
+        return 0;
+    }
+    let ops = lines[count - 1];
+    let mut total: u64 = 0;
+    let mut p = Problem { sum: 0, product: 0, count: 0 };
+    for k in 0..width {
+        let col = width - 1 - k;
+        let mut n: u64 = 0;
+        let mut digits_seen = false;
+        for line in &lines[..count - 1] {
+            // a line may be shorter than the widest one
+            if col < line.len() && line[col] != b' ' {
+                n = n * 10 + (line[col] - b'0') as u64;
+                digits_seen = true;
+            }
+        }
+        if digits_seen {
+            add(&mut p, n);
+        }
+        let op = if col < ops.len() { ops[col] } else { b' ' };
+        if op == b'+' || op == b'*' {
+            total += if op == b'+' { p.sum } else { p.product };
+            p = Problem { sum: 0, product: 0, count: 0 };
+        }
+    }
+    total
 }
 
 #[no_mangle]
@@ -62,5 +117,6 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
         }
     }
     answer(total);
+    answer(by_columns(input));
     0
 }
