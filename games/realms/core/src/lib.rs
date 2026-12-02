@@ -6,7 +6,6 @@ extern crate alloc;
 
 pub mod ai;
 pub mod app;
-pub mod font;
 pub mod game;
 pub mod render;
 

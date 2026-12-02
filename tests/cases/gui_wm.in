@@ -24,9 +24,9 @@ z
 # maximise Beta with its button (right-hand title buttons: minimise, maximise, close), restore with the same button;
 # a maximised window fills the work area below the taskbar
 <click 371,163><state><png beta_maximised>
-<click 609,35><state>
+<click 609,45><state>
 # minimise Alpha: it lives on the taskbar now; its taskbar button restores it
-<click 197,35><state><png alpha_minimised>
+<click 197,45><state><png alpha_minimised>
 <click 100,10><state>
 # Beta opens an exclusive full-screen window: only it is shown, keys and mouse go to it; Esc leaves
 <click 300,200>
@@ -35,8 +35,8 @@ g<wait 50>
 <mv 10,20>h<esc><wait 50>
 <state><png after_fullscreen>
 # the console path: Alpha leaves graphics, runs a command, comes back
-<click 40,60>
+<click 40,70>
 c<wait 50>
 # a double click on Alpha's system gadget (the small window icon) asks Alpha to close; Alpha is the shell client, so the desktop ends
-<dbl 33,35>
+<dbl 33,45>
 <wait 100>

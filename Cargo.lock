@@ -51,6 +51,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "desktop"
+version = "0.1.0"
+dependencies = [
+ "nova-kbase",
+ "nova-rt",
+ "nova-sys",
+ "nova-wm",
+]
+
+[[package]]
 name = "diag-core"
 version = "0.1.0"
 
@@ -242,6 +252,9 @@ dependencies = [
 [[package]]
 name = "realms-core"
 version = "0.1.0"
+dependencies = [
+ "nova-tui",
+]
 
 [[package]]
 name = "systest"

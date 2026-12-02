@@ -3,7 +3,7 @@
 # No third-party crates: only `core`/`alloc` from the toolchain plus the crates in this workspace.
 [workspace]
 resolver = "2"
-members = ["libs/nova-sys", "libs/nova-rt", "libs/nova-fs", "libs/nova-tui", "apps/nc/core", "apps/hello", "apps/nc", "libs/diag-core", "apps/probe", "apps/gopmodes", "apps/systest/core", "apps/systest", "apps/edit/core", "apps/edit", "apps/code/core", "apps/code", "apps/logview/core", "apps/logview", "libs/nova-kbase", "libs/nova-wm", "libs/nova-gui", "libs/nova-clients", "apps/clock", "apps/calc", "apps/terminal", "apps/activity", "apps/files", "apps/logwin", "games/realms/core", "games/winmine/core", "libs/nova-game", "games/realms", "games/winmine", "kernel"]
+members = ["libs/nova-sys", "libs/nova-rt", "libs/nova-fs", "libs/nova-tui", "apps/nc/core", "apps/hello", "apps/nc", "libs/diag-core", "apps/probe", "apps/gopmodes", "apps/systest/core", "apps/systest", "apps/edit/core", "apps/edit", "apps/code/core", "apps/code", "apps/logview/core", "apps/logview", "libs/nova-kbase", "libs/nova-wm", "libs/nova-gui", "libs/nova-clients", "apps/desktop", "apps/clock", "apps/calc", "apps/terminal", "apps/activity", "apps/files", "apps/logwin", "games/realms/core", "games/winmine/core", "libs/nova-game", "games/realms", "games/winmine", "kernel"]
 
 [profile.release]
 opt-level = "s"

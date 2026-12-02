@@ -1,61 +1,36 @@
-//! Glyph rendering for the software console. A cell is 6x9 "font units": the 5x7 glyph plus one unit of spacing on the
-//! right and two below (one is part of the 8-row glyph box, the other is the line leading, so rows of text do not
-//! touch), each unit a `scale` x `scale` block of pixels. ASCII comes from the font table; box-drawing characters, block
-//! elements and a few arrows are drawn procedurally so that neighbouring cells join without gaps at every scale.
-use crate::font_table::FONT5X7;
+//! Glyph rendering for the software console, in Terminus on an 8x16 grid (see `terminus`): a cell is 8x16 times the
+//! scale. Even scales use the 16x32 face, so 2x text has its own pixels rather than doubled ones. Box-drawing
+//! characters, block elements and a few arrows are drawn procedurally so that neighbouring cells join without gaps.
+use crate::terminus;
 
-pub const UNITS_W: usize = 6;
-/// Rows of the glyph box (7 rows of 5x7 glyphs plus the descender row).
-pub const UNITS_H: usize = 8;
-/// Extra units below the glyph box: the vertical leading between two rows of text.
-pub const UNITS_LEAD: usize = 1;
+pub const CELL_W: usize = 8;
+pub const CELL_H: usize = 16;
 
-/// Cell size in pixels at a scale: (6*scale, 9*scale).
-pub fn cell_px(scale: usize) -> (usize, usize) { (UNITS_W * scale, (UNITS_H + UNITS_LEAD) * scale) }
+/// Cell size in pixels at a scale: (8*scale, 16*scale).
+pub fn cell_px(scale: usize) -> (usize, usize) { (CELL_W * scale, CELL_H * scale) }
 
-/// Descender versions (8 rows: rows 6 and 7 hang below the x-height) of g j p q y; the base font has none.
-fn descender(c: char) -> Option<[u8; 5]> {
-    match c {
-        'g' => Some([0x18, 0xA4, 0xA4, 0xA4, 0x78]),
-        'j' => Some([0x00, 0x40, 0x80, 0x7D, 0x00]),
-        'p' => Some([0xFC, 0x48, 0x44, 0x44, 0x38]),
-        'q' => Some([0x38, 0x44, 0x44, 0x48, 0xFC]),
-        'y' => Some([0x1C, 0xA0, 0x40, 0x20, 0x1C]),
-        _ => None,
-    }
-}
-
-/// The 5 columns of a character, or None when the font has no bitmap for it.
-pub fn bitmap(c: char) -> Option<[u8; 5]> {
-    if let Some(d) = descender(c) { return Some(d); }
-    let n = c as u32;
-    if (32..=126).contains(&n) { Some(FONT5X7[(n - 32) as usize]) } else { None }
+/// The pixel rows of an ASCII character at a scale, and how many times each pixel is repeated.
+fn glyph_rows(c: char, scale: usize) -> Option<(&'static [u16], usize)> {
+    let i = (c as u32).checked_sub(32).filter(|&i| i < 95)? as usize;
+    Some(if scale % 2 == 0 { (&terminus::N32[i][..], scale / 2) } else { (&terminus::N16[i][..], scale) })
 }
 
 /// Can `draw_cell` draw this character with something better than the "?" fallback?
-pub fn has_glyph(c: char) -> bool { bitmap(c).is_some() || box_arms(c).is_some() || is_block(c) }
+pub fn has_glyph(c: char) -> bool { (' '..='~').contains(&c) || box_arms(c).is_some() || is_block(c) }
 
 fn fill_rect(buf: &mut [u32], stride: usize, x0: usize, y0: usize, x1: usize, y1: usize, color: u32) {
     for y in y0..y1 { for x in x0..x1 { buf[y * stride + x] = color; } }
 }
 
-/// Draw character `c` into a cell of `cell_px(scale)` pixels (`buf` rows are `stride` pixels apart). The leading rows
-/// are background, except for box and block characters, which fill the whole cell so lines join across rows.
+/// Draw character `c` into a cell of `cell_px(scale)` pixels (`buf` rows are `stride` pixels apart).
 pub fn draw_cell(buf: &mut [u32], stride: usize, scale: usize, c: char, fg: u32, bg: u32) {
     let (w, h) = cell_px(scale);
     fill_rect(buf, stride, 0, 0, w, h, bg);
-    if let Some(cols) = bitmap(c) {
-        for (cx, col) in cols.iter().enumerate() {
-            for row in 0..UNITS_H { if col >> row & 1 != 0 { fill_rect(buf, stride, cx * scale, row * scale, (cx + 1) * scale, (row + 1) * scale, fg); } }
-        }
-    } else if let Some(arms) = box_arms(c) {
-        draw_box(buf, stride, scale, arms, fg);
-    } else if is_block(c) {
-        draw_block(buf, stride, scale, c, fg);
-    } else if let Some(cols) = bitmap('?') {
-        for (cx, col) in cols.iter().enumerate() {
-            for row in 0..UNITS_H { if col >> row & 1 != 0 { fill_rect(buf, stride, cx * scale, row * scale, (cx + 1) * scale, (row + 1) * scale, fg); } }
-        }
+    if let Some(arms) = box_arms(c) { draw_box(buf, stride, scale, arms, fg); return; }
+    if is_block(c) { draw_block(buf, stride, scale, c, fg); return; }
+    let Some((rows, k)) = glyph_rows(c, scale).or_else(|| glyph_rows('?', scale)) else { return };
+    for (y, bits) in rows.iter().enumerate() {
+        for x in 0..w / k { if bits & (0x8000 >> x) != 0 { fill_rect(buf, stride, x * k, y * k, (x + 1) * k, (y + 1) * k, fg); } }
     }
 }
 
@@ -104,7 +79,7 @@ fn draw_box(buf: &mut [u32], stride: usize, scale: usize, arms: [St; 4], fg: u32
     for (style, from_bottom) in [(up, false), (down, true)] {
         let (s, n) = arm_strokes(h, w, t, style, left, right);
         for &(x0, x1, end) in &s[..n] {
-            // the cell is 9 units high: odd at odd scales, so the lower arm reaches one pixel further to meet the upper one
+            // at odd heights the lower arm reaches one pixel further to meet the upper one
             let (y0, y1) = if from_bottom { (h - end - h % 2, h) } else { (0, end) };
             fill_rect(buf, stride, x0, y0, x1, y1, fg);
         }
@@ -133,13 +108,13 @@ fn draw_block(buf: &mut [u32], stride: usize, scale: usize, c: char, fg: u32) {
         0x258C => fill_rect(buf, stride, 0, 0, w / 2, h, fg),
         0x2590 => fill_rect(buf, stride, w / 2, 0, w, h, fg),
         0x2591 | 0x2592 | 0x2593 => {
-            for uy in 0..UNITS_H + UNITS_LEAD { for ux in 0..UNITS_W {
+            for uy in 0..h / scale { for ux in 0..w / scale {
                 let on = match c as u32 { 0x2591 => ux % 2 == 0 && uy % 2 == 0, 0x2592 => (ux + uy) % 2 == 0, _ => !(ux % 2 == 1 && uy % 2 == 1) };
                 if on { fill_rect(buf, stride, ux * scale, uy * scale, (ux + 1) * scale, (uy + 1) * scale, fg); }
             } }
         }
-        0x2022 => fill_rect(buf, stride, 2 * scale, 3 * scale, 4 * scale, 5 * scale, fg),
-        // triangles: apex and base as integer geometry inside the glyph box (rows/columns 1..5 of the 5x7 area)
+        0x2022 => fill_rect(buf, stride, w / 3, h / 2 - scale, w - w / 3, h / 2 + scale, fg),
+        // triangles: apex and base as integer geometry inside the glyph box (an eighth in from each end)
         _ => {
             let (up, vertical) = match c as u32 { 0x25B2 => (true, true), 0x25BC => (false, true), 0x25C4 => (true, false), _ => (false, false) };
             let (along, across) = if vertical { (h, w) } else { (w, h) };

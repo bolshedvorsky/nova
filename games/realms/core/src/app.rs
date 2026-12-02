@@ -366,26 +366,24 @@ impl App {
         if let (Some(f), 1) = (f, self.sel.len()) {
             let e = &g.ents[f];
             r.portrait(e.typ, e.owner, 490, 148, if is_unit(e.typ) { 2 } else { 1 });
-            r.text_shadow(528, 148, if e.typ == E_MINE { "Gold Mine" } else { e.name() }, if e.owner == 1 { 0xff9080 } else { COL_TEXT });
-            if e.typ == E_MINE { r.text(528, 162, "Gold:", COL_TEXT); r.text(564, 162, &format!("{}", e.res), COL_GOLD); }
+            r.text_shadow(528, 146, if e.typ == E_MINE { "Gold Mine" } else { e.name() }, if e.owner == 1 { 0xff9080 } else { COL_TEXT });
+            if e.typ == E_MINE { r.text(528, 164, "Gold:", COL_TEXT); r.text(572, 164, &format!("{}", e.res), COL_GOLD); }
             else {
-                r.text(528, 160, &format!("{}/{}", e.hp, e.maxhp), 0xa0e0a0);
+                r.text(528, 164, &format!("{}/{}", e.hp, e.maxhp), 0xa0e0a0);
                 let s = &STAT[e.typ as usize];
                 if is_unit(e.typ) {
                     let (armor, dmg) = (g.unit_armor(e), g.unit_dmg(e));
-                    r.text(528, 170, "Armor", 0xa0a8c0); r.text(564, 170, &format!("{}", armor), if armor > s.armor { 0x80e0ff } else { COL_TEXT });
+                    r.text(490, 180, "Armor", 0xa0a8c0); r.text(538, 180, &format!("{}", armor), if armor > s.armor { 0x80e0ff } else { COL_TEXT });
                     let dc = if dmg > s.dmg { 0x80e0ff } else { COL_TEXT };
-                    let dtxt = format!("{}", dmg); let dl = text_w(&dtxt);
-                    r.text(528, 180, "Damage", 0xa0a8c0); r.text(570, 180, &dtxt, dc);
-                    r.text(570 + dl, 180, "-", dc); r.text(576 + dl, 180, &format!("{}", dmg + s.dvar), dc);
-                    if e.typ == E_CLERIC { r.text(490, 192, "Mana", 0xa0a8c0); r.rect(520, 193, 104, 5, 0x101018); r.rect(520, 193, 104 * e.mana / MANA_MAX, 5, 0x5080ff); r.text(490, 210, "Heals nearby wounded", 0xa0a8c0); }
-                    if e.carry != 0 { r.text(490, 200, if e.carry_type != 0 { "Carrying lumber" } else { "Carrying gold" }, if e.carry_type != 0 { COL_WOOD } else { COL_GOLD }); }
-                    else if e.order == O_HARVEST { r.text(490, 200, "Harvesting", 0xa0a8c0); }
-                    else if e.order == O_BUILD { r.text(490, 200, "Building", 0xa0a8c0); }
-                    else if e.order == O_REPAIR { r.text(490, 200, "Repairing", 0xa0a8c0); }
-                    else if e.order == O_ATTACK || e.order == O_ATTACKMOVE { r.text(490, 200, "Fighting", 0xff9080); }
+                    r.text(556, 180, "Dmg", 0xa0a8c0); r.text(584, 180, &format!("{}-{}", dmg, dmg + s.dvar), dc);
+                    if e.typ == E_CLERIC { r.text(490, 212, "Mana", 0xa0a8c0); r.rect(530, 214, 100, 5, 0x101018); r.rect(530, 214, 100 * e.mana / MANA_MAX, 5, 0x5080ff); }
+                    if e.carry != 0 { r.text(490, 196, if e.carry_type != 0 { "Carrying lumber" } else { "Carrying gold" }, if e.carry_type != 0 { COL_WOOD } else { COL_GOLD }); }
+                    else if e.order == O_HARVEST { r.text(490, 196, "Harvesting", 0xa0a8c0); }
+                    else if e.order == O_BUILD { r.text(490, 196, "Building", 0xa0a8c0); }
+                    else if e.order == O_REPAIR { r.text(490, 196, "Repairing", 0xa0a8c0); }
+                    else if e.order == O_ATTACK || e.order == O_ATTACKMOVE { r.text(490, 196, "Fighting", 0xff9080); }
                 } else if !e.done {
-                    r.text(528, 170, "Under construction", 0xe0d080); r.rect(490, 210, 140, 6, 0x101018); r.rect(490, 210, 140 * (s.time - e.cons) / s.time, 6, 0xe0c030);
+                    r.text(490, 180, "Under construction", 0xe0d080); r.rect(490, 210, 140, 6, 0x101018); r.rect(490, 210, 140 * (s.time - e.cons) / s.time, 6, 0xe0c030);
                 } else if e.owner == 0 {
                     for i in 0..e.qlen { r.icon(Self::queue_icon(e.queue[i as usize]), 0, 488 + i * 28, 190); }
                     if e.qlen != 0 {
@@ -396,11 +394,11 @@ impl App {
                             E_TOWER => "Shoots enemies", E_FARM => "Supplies 4 food", E_MILL => "Takes lumber", E_SMITH => "Forges upgrades",
                             E_STABLE => "Allows knights", E_CHURCH => "Trains clerics", E_HALL => "Takes gold+lumber", _ => "Ready",
                         };
-                        r.text(528, 170, d, 0xa0a8c0);
+                        r.text(490, 180, d, 0xa0a8c0);
                         if e.typ == E_SMITH || e.typ == E_MILL {
                             for rs in 0..RS_N { if RESEARCH[rs].at == e.typ {
                                 let lv = format!("{} {}/{}", RESEARCH[rs].name, g.upg[0][rs], UPG_MAX);
-                                r.text(490, 192 + if rs == RS_ARMOR { 10 } else { 0 }, &lv, 0x80e0ff);
+                                r.text(490, 196 + if rs == RS_ARMOR { 15 } else { 0 }, &lv, 0x80e0ff);
                             } }
                         }
                     }
@@ -412,7 +410,7 @@ impl App {
                 r.rect(x, y, 28, 30, 0x20242e); r.portrait(e.typ, e.owner, x + 6, y + 2, 1);
                 r.rect(x + 2, y + 22, 24, 3, 0x401818); r.rect(x + 2, y + 22, 24 * e.hp / e.maxhp, 3, 0x40d040);
             }
-            r.text(490, 214, &format!("{}", self.sel.len()), COL_TEXT); r.text(500, 214, "units selected", 0xa0a8c0);
+            r.text(490, 214, &format!("{} selected", self.sel.len()), COL_TEXT);
         } else { r.text_center(560, 180, "Nothing selected", 0x707890); }
         // buttons
         let (b, n) = { let tmp = self.make_buttons(); tmp };
@@ -425,28 +423,28 @@ impl App {
             r.icon(b[i].icon, 0, x + 12, y + 2);
             let kc = if (b'a' as i32..=b'z' as i32).contains(&b[i].key) { (b[i].key - 32) as u8 as char } else if b[i].key == K_ESC { 'E' } else { b[i].key as u8 as char };
             r.text(x + 3, y + 3, &format!("{}", kc), if b[i].enabled { 0xffe880 } else { 0x707070 });
-            let mut l = 0;
-            if b[i].gold != 0 { let c = format!("{}", b[i].gold); l = text_w(&c); r.text(x + 3, y + 29, &c, if b[i].enabled { COL_GOLD } else { 0x806020 }); }
-            if b[i].wood != 0 { r.text(x + 3 + l + if l != 0 { 3 } else { 0 }, y + 29, &format!("{}", b[i].wood), COL_WOOD); }
-            if b[i].gold == 0 && b[i].wood == 0 { r.text(x + 3, y + 29, b[i].label.unwrap(), 0xb0b8d0); }
+            if b[i].gold == 0 && b[i].wood == 0 { r.text((x + 24 - text_w(b[i].label.unwrap()) / 2).max(x), y + 27, b[i].label.unwrap(), 0xb0b8d0); }
         }
         let mut tip: Option<usize> = None;
         for i in 0..n { let (x, y) = (BTN_X + (i as i32 % 3) * 52, BTN_Y + (i as i32 / 3) * 44); if b[i].label.is_some() && self.mx >= x && self.mx < x + 48 && self.my >= y && self.my < y + 40 { tip = Some(i); } }
         if let Some(t) = tip {
-            r.text(488, 366, b[t].label.unwrap(), COL_TEXT);
-            if b[t].req >= 0 { r.text(488, 376, "Needs", 0xff8070); r.text(524, 376, STAT[b[t].req as usize].name[0], 0xff8070); }
-            else if b[t].req == -2 { r.text(488, 376, "Researching...", 0xe0a040); }
-        } else { r.text(488, 366, "B build  P pause", 0x606880); r.text(488, 376, "F10 menu  Space alert", 0x606880); }
+            r.text(488, 368, b[t].label.unwrap(), COL_TEXT);
+            if b[t].req >= 0 { r.text(488, 385, "Needs", 0xff8070); r.text(536, 385, STAT[b[t].req as usize].name[0], 0xff8070); }
+            else if b[t].req == -2 { r.text(488, 385, "Researching...", 0xe0a040); }
+            else if b[t].gold != 0 || b[t].wood != 0 {
+                let c = format!("{}", b[t].gold); r.text(488, 385, &c, COL_GOLD); r.text(496 + text_w(&c), 385, &format!("{}", b[t].wood), COL_WOOD);
+            }
+        } else { r.text(488, 368, "B build  P pause", 0x606880); r.text(488, 385, "F10 menu", 0x606880); }
         // bottom bar
         let g = &*self.g;
         r.panel(0, VIEW_H, VIEW_W, 32, false);
-        r.icon(IC_GOLD, 0, 8, VIEW_H + 4); r.text_shadow(24, VIEW_H + 6, &format!("{}", g.gold[0]), COL_GOLD);
-        r.icon(IC_WOOD, 0, 90, VIEW_H + 5); r.text_shadow(106, VIEW_H + 6, &format!("{}", g.lumber[0]), COL_WOOD);
+        r.icon(IC_GOLD, 0, 8, VIEW_H + 4); r.text_shadow(24, VIEW_H + 3, &format!("{}", g.gold[0]), COL_GOLD);
+        r.icon(IC_WOOD, 0, 90, VIEW_H + 5); r.text_shadow(106, VIEW_H + 3, &format!("{}", g.lumber[0]), COL_WOOD);
         r.icon(IC_FOOD, 0, 172, VIEW_H + 4);
-        r.text_shadow(188, VIEW_H + 6, &format!("{}/{}", g.used[0], g.cap[0]), if g.used[0] >= g.cap[0] { 0xff6050 } else { COL_TEXT });
+        r.text_shadow(188, VIEW_H + 3, &format!("{}/{}", g.used[0], g.cap[0]), if g.used[0] >= g.cap[0] { 0xff6050 } else { COL_TEXT });
         let secs = g.tick as i32 / TICKS_PER_SEC;
-        r.text(440, VIEW_H + 6, &format!("{}:{}{}", secs / 60, secs % 60 / 10, secs % 10), 0x909ab0);
-        if self.msg_ttl > 0 { r.text_shadow(8, VIEW_H + 20, &self.msg, 0xf0f0c0); }
+        r.text(440, VIEW_H + 3, &format!("{}:{}{}", secs / 60, secs % 60 / 10, secs % 10), 0x909ab0);
+        if self.msg_ttl > 0 { r.text_shadow(8, VIEW_H + 19, &self.msg, 0xf0f0c0); }
     }
 
     fn draw_menu(&mut self) {
@@ -463,7 +461,7 @@ impl App {
         let (map, diff, tsel, frame) = (self.map, self.diff, self.title_sel, self.frame);
         let g = &*self.g; let r = &mut *self.r;
         r.title_bg(frame);
-        r.text_big(110, 36, "NOVA REALMS", COL_GOLD, 5);
+        r.text_big(144, 34, "NOVA REALMS", COL_GOLD, 4);
         r.text_center(320, 90, "A real-time strategy skirmish: Kingdom vs Marauders", 0xe8e0d0);
         r.panel(40, 130, 330, 190, false);
         r.text(56, 140, "Map", 0xa0a8c0);
@@ -478,12 +476,13 @@ impl App {
         }
         r.button(56, 246, 150, 30, if tsel == 2 { 1 } else { 0 }); r.text_center(131, 257, "Start Game", COL_TEXT);
         r.button(220, 246, 100, 30, if tsel == 3 { 1 } else { 0 }); r.text_center(270, 257, "Quit", COL_TEXT);
-        r.text(56, 290, "Arrows+Enter or mouse. In game: B build, T train", 0x8088a0);
+        r.text(56, 290, "Arrows+Enter/mouse. B build, T train", 0x8088a0);
         r.panel(398, 130, 190, 190, false);
         r.text(408, 138, "Preview", 0xa0a8c0);
         r.minimap(g, 430, 160, 9999, 9999, -1);
-        r.text(24, 334, "Gold, lumber and farms. Mill, blacksmith, stables and church open knights, catapults,", 0xd0d0e0);
-        r.text(24, 346, "clerics and upgrades. Destroy every enemy building and unit.", 0xd0d0e0);
+        r.text(24, 332, "Gold, lumber and farms. Mill, blacksmith, stables and church", 0xd0d0e0);
+        r.text(24, 349, "open knights, catapults, clerics and upgrades.", 0xd0d0e0);
+        r.text(24, 366, "Destroy every enemy building and unit.", 0xd0d0e0);
     }
 
     fn draw_end(&mut self) {
@@ -491,7 +490,7 @@ impl App {
         r.shade(0, 0, SCR_W, SCR_H, 5);
         let win = g.winner == 0;
         r.panel(170, 70, 300, 250, false);
-        { let t = if win { "VICTORY" } else { "DEFEAT" }; r.text_big(320 - text_w(t) * 3 / 2, 84, t, if win { COL_GOLD } else { 0xff6050 }, 3); }
+        { let t = if win { "VICTORY" } else { "DEFEAT" }; r.text_big(320 - text_w(t) * 3 / 2, 86, t, if win { COL_GOLD } else { 0xff6050 }, 3); }
         r.text_center(320, 124, if win { "The Marauders are vanquished." } else { "Your kingdom has fallen." }, COL_TEXT);
         let lab = ["Time", "Units trained", "Enemies slain", "Units lost", "Gold mined", "Lumber cut", "Upgrades"];
         let secs = g.tick as i32 / TICKS_PER_SEC;

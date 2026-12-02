@@ -184,13 +184,13 @@ impl Confirm {
     pub fn paint(&self, s: &mut dyn Surface, area: Rect) {
         s.rect(area.x, area.y, area.w, area.h, pal::BG_ALT);
         s.frame_box(area.x, area.y, area.w, area.h, pal::ACCENT);
-        s.ui_text_clip(area.x + 10, area.y + (area.h - 9) / 2 + 1, (area.w - 20).max(0), &self.message, pal::TEXT);
+        s.ui_text_clip(area.x + 10, area.y + (area.h - 10) / 2, (area.w - 20).max(0), &self.message, pal::TEXT);
         for (i, r) in self.button_rects(area).into_iter().enumerate() {
             let label = self.buttons[i].0;
             let primary = i == self.default;
             let st = BtnState { hover: self.hover == Some(i), down: self.pressed == Some(i), primary };
             ui::flat_button(s, r, "", false, st);
-            s.ui_text(r.x + (r.w - ui_text_w(label)) / 2, r.y + (r.h - 9) / 2 + 1, label, if primary { pal::WHITE } else { pal::TEXT });
+            s.ui_text(r.x + (r.w - ui_text_w(label)) / 2, r.y + (r.h - 10) / 2, label, if primary { pal::WHITE } else { pal::TEXT });
         }
     }
 }

@@ -347,3 +347,19 @@ Program Manager resolves `@clock` to `/bin/clock`; a `[Launch]` group in `/progm
 - Keep one diagram per question ("what are the layers", "what happens at boot", ...). Add a new section rather than
   growing a diagram until it is unreadable.
 - Mark each diagram **built** or **planned**. When something ships, move it from section 7 into the relevant diagram.
+
+## Kernel and desktop
+
+```mermaid
+flowchart LR
+  K["nova-kernel<br/>shell, disk, display, input, log"]
+  D["/bin/desktop<br/>nova-wm: windows, compositor, client tasks"]
+  C["client programs"]
+  K -- "gui command loads it" --> D
+  D -- "nova_sys::desktop::Host hooks" --> K
+  D -- "publishes the window table" --> K
+  K -- "Services.gui" --> C
+  C -- "window calls" --> D
+```
+
+Where older diagrams show the window system inside the kernel, this one is current.

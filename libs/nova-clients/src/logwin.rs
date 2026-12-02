@@ -10,21 +10,21 @@ use nova_gui::{ic, wf, Event, Gui, Key, LogSource, ScrollBar, Surface, WinEvent}
 
 pub const CW: i32 = 560;
 pub const CH: i32 = 300;
-const ROW_H: i32 = 9;
+const ROW_H: i32 = 16;
 const BAR_H: i32 = 22;
-const STAT_H: i32 = 12;
+const STAT_H: i32 = 18;
 const SB_W: i32 = 12;
 
 type Rect = (i32, i32, i32, i32);
-const B_LEVEL: Rect = (4, 3, 112, 16);
-const B_FAC: Rect = (120, 3, 124, 16);
-const B_FOLLOW: Rect = (248, 3, 78, 16);
-const B_CLEAR: Rect = (330, 3, 48, 16);
+const B_LEVEL: Rect = (4, 3, 132, 16);
+const B_FAC: Rect = (140, 3, 148, 16);
+const B_FOLLOW: Rect = (292, 3, 92, 16);
+const B_CLEAR: Rect = (388, 3, 52, 16);
 
 fn inside(r: Rect, x: i32, y: i32) -> bool { x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3 }
 
 fn level_fg(l: u8) -> u32 {
-    match l { 0 => pal::WHITE, 1 => pal::ERROR, 2 => 0x9A6700, 3 => pal::TEXT, 4 => 0x00796B, _ => pal::MUTED }
+    match l { 0 => pal::WHITE, 1 => 0xFF5555, 2 => 0xFFFF55, 3 => 0xC0C0C0, 4 => 0x55FFFF, _ => 0x808080 }
 }
 
 pub struct LogWin<L: LogSource> {
@@ -73,14 +73,14 @@ impl<L: LogSource> LogWin<L> {
 
     fn button(s: &mut dyn Surface, r: Rect, label: &str) {
         ui::flat_button(s, ui::Rect::new(r.0, r.1, r.2, r.3), "", false, BtnState::default());
-        s.text_clip(r.0 + 6, r.1 + 5, r.2 - 8, label, pal::TEXT);
+        s.ui_text_clip(r.0 + 6, r.1 + 4, r.2 - 8, label, pal::TEXT);
     }
 
     /// Paint into a surface (also records its size for paging).
     pub fn paint(&mut self, s: &mut dyn Surface) {
         self.w = s.width(); self.h = s.height();
         let (w, h) = (self.w, self.h);
-        s.rect(0, 0, w, h, pal::BG);
+        s.rect(0, 0, w, h, 0x000000);
         self.clamp_top();
         s.rect(0, 0, w, BAR_H, pal::BG_BAR);
         s.rect(0, BAR_H - 1, w, 1, pal::BORDER);
@@ -94,9 +94,9 @@ impl<L: LogSource> LogWin<L> {
             let idx = self.top + i;
             if idx >= self.nvis() { break; }
             let e = &self.model.entries[self.model.vis[idx as usize]];
-            let y = ly + 3 + i * ROW_H;
+            let y = ly + 4 + i * ROW_H;
             let t = self.model.line(e);
-            if e.level == 0 { s.rect(3, y - 1, lw - 2, ROW_H, 0x8B1A1A); }
+            if e.level == 0 { s.rect(3, y - 2, lw - 2, ROW_H, 0x8B1A1A); }
             s.text_clip(5, y, lw - 6, &t, level_fg(e.level));
         }
         // scroll bar: track, thumb
@@ -104,7 +104,7 @@ impl<L: LogSource> LogWin<L> {
         let t = format!("{} of {} entries{}{}", self.nvis(), self.model.entries.len(), if self.model.lost != 0 { "  (some lost)" } else { "" },
                         if self.follow { "  - following" } else { "" });
         s.rect(0, h - STAT_H, w, STAT_H, pal::ACCENT);
-        s.text(6, h - STAT_H + 3, &t, pal::WHITE);
+        s.ui_text(6, h - STAT_H + 4, &t, pal::WHITE);
     }
 
     fn filters_changed(&mut self) { self.model.refilter(); self.dirty = true; }

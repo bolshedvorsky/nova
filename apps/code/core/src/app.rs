@@ -24,8 +24,8 @@ const STATUS_H: i32 = 22;
 const SB_W: i32 = 12;
 const PANEL_HEAD: i32 = 24;
 /// Pixels per character cell of the code font (the 5x7 bitmap font: 6 px advance) and per text line.
-const CELL_W: i32 = 6;
-const LINE_H: i32 = 13;
+const CELL_W: i32 = 8;
+const LINE_H: i32 = 18;
 const PAD: i32 = 5;
 
 /// Things on the window that react to the mouse.
@@ -827,14 +827,14 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             if p > b.len() { break; }
             let n = b[p..].iter().position(|&c| c == b'\n').unwrap_or(b.len() - p);
             let num = self.top + r;
-            if num == cur_line && self.sel_range().is_none() { s.rect(0, y - 2, l.edit.w, LINE_H, pal::BG_LINE); }
+            if num == cur_line && self.sel_range().is_none() { s.rect(0, y - 4, l.edit.w, LINE_H, pal::BG_LINE); }
             if let Some((lo, hi)) = self.sel_range() {
                 let (a, z) = (lo.max(p), hi.min(p + n + 1));
                 if a < z {
                     let c0 = a - p;
                     let c1 = (z - p).min(n + 1);
                     let (x0, x1) = (c0.max(self.hs), c1.min(self.hs + cols + 1));
-                    if x1 > x0 { s.rect(tx + (x0 - self.hs) as i32 * CELL_W, y - 2, (x1 - x0) as i32 * CELL_W, LINE_H, pal::TEXT_SEL); }
+                    if x1 > x0 { s.rect(tx + (x0 - self.hs) as i32 * CELL_W, y - 4, (x1 - x0) as i32 * CELL_W, LINE_H, pal::TEXT_SEL); }
                 }
             }
             let numtxt = format!("{}", num + 1);
@@ -852,7 +852,7 @@ Programs run to the end inside the editor and cannot read the keyboard: run inte
             }
             if num == cur_line && matches!(self.mode, Mode::Edit) {
                 let col = self.cur - p;
-                if col >= self.hs && col <= self.hs + cols { s.rect(tx + (col - self.hs) as i32 * CELL_W - 1, y - 2, 2, LINE_H, pal::TEXT); }
+                if col >= self.hs && col <= self.hs + cols { s.rect(tx + (col - self.hs) as i32 * CELL_W - 1, y - 4, 2, LINE_H, pal::TEXT); }
             }
             p += n + 1;
         }

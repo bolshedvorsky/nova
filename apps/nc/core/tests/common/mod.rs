@@ -83,7 +83,7 @@ pub struct Session {
 pub struct Options { pub no_dir_rename: bool, pub start: Option<String>, pub cols_px: (u32, u32), pub scale: u32, pub fixtures: bool,
                      pub fail_spawn: bool, pub text_only: Option<(usize, usize)>, pub extra: Option<fn(&Path)> }
 impl Default for Options {
-    fn default() -> Self { Options { no_dir_rename: false, start: None, cols_px: (1200, 540), scale: 2, fixtures: true, fail_spawn: false, text_only: None, extra: None } }
+    fn default() -> Self { Options { no_dir_rename: false, start: None, cols_px: (1600, 960), scale: 2, fixtures: true, fail_spawn: false, text_only: None, extra: None } }
 }
 
 /// One scripted session: a fresh tree, a 100x30 fake screen, the key script; returns what the program printed.

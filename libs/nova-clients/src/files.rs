@@ -14,7 +14,7 @@ use nova_gui::api::launch_program;
 use nova_gui::ui::{self, pal, BtnState, Rect};
 use nova_gui::{ic, wf, ClickTracker, Confirm, ConfirmOutcome, Event, Gui, Key, MenuSystem, Prompt, PromptOutcome, ScrollBar, Surface, WinEvent};
 
-pub const ROW_H: i32 = 16;
+pub const ROW_H: i32 = 18;
 const MB: i32 = ui::MENUBAR_H;
 const TOOL_H: i32 = 28;
 const COPY_MAX: usize = 8 * 1024 * 1024;

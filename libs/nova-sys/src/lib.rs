@@ -5,6 +5,7 @@
 
 use core::ffi::c_void;
 
+pub mod desktop;
 pub mod gui;
 
 pub type Status = usize;

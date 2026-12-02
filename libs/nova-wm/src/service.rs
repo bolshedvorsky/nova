@@ -49,6 +49,9 @@ pub trait Env {
     fn host_read(&self, _buf: &mut [u8]) -> usize { 0 }
     /// ... and write to it (everything, or give up after a while).
     fn host_write(&self, _data: &[u8]) {}
+    /// When the window system is a program apart from the kernel: (CPU ms the kernel spent serving it, its own memory in
+    /// KiB). The process list then has a `kernel` row and a `desktop` row instead of one for both.
+    fn split_usage(&self) -> Option<(u64, u32)> { None }
     /// Run a client program to completion; called on the client's own task stack.
     fn run_program(&self, path: &str, cmdline: &str) -> i32;
     /// Run a command line on the text console (graphics already closed); its exit status.
@@ -329,7 +332,8 @@ unsafe extern "efiapi" fn t_ms() -> u32 { env().map_or(0, |e| e.ms()) }
 fn base_name(path: &str) -> &str { path.rsplit('/').next().unwrap_or(path).trim_end_matches(".efi") }
 fn put_name(dst: &mut [u8; 40], s: &str) { dst.fill(0); for (d, b) in dst.iter_mut().take(39).zip(s.bytes()) { *d = b; } }
 
-/// Row `index` of the process list: 0 is the kernel (desktop and shell), then the live client tasks in slot order.
+/// Row `index` of the process list: 0 is the kernel, 1 the desktop when it is a program of its own (otherwise row 0 stands
+/// for both), then the live client tasks in slot order.
 pub fn api_proc_info(index: i32) -> Option<GuiProc> {
     use nova_kbase::acct;
     let c2p = |p: &mut GuiProc, c: acct::Counters| {
@@ -337,14 +341,31 @@ pub fn api_proc_info(index: i32) -> Option<GuiProc> {
     };
     let mut p = GuiProc::EMPTY;
     if index < 0 { return None; }
+    let split = env().and_then(|e| e.split_usage());
+    if let Some((kernel_ms, mem_kb)) = split {
+        // what the session loop used outside the client tasks, divided between the kernel calls and the rest
+        let own = acct::counters(None);
+        if index == 0 {
+            p.flags = PROC_KERNEL; put_name(&mut p.name, "kernel");
+            c2p(&mut p, own);
+            p.cpu_ms = kernel_ms as u32;
+            return Some(p);
+        }
+        if index == 1 {
+            p.id = 1; put_name(&mut p.name, "desktop"); p.mem_kb = mem_kb;
+            p.windows = with_wm(|w| w.count_owned(-1)) as u32;
+            p.cpu_ms = own.cpu_ms.saturating_sub(kernel_ms) as u32;
+            return Some(p);
+        }
+    }
     if index == 0 {
         p.flags = PROC_KERNEL; put_name(&mut p.name, "nova (kernel, desktop)");
         p.windows = with_wm(|w| w.count_owned(-1)) as u32;
         c2p(&mut p, acct::counters(None));
         return Some(p);
     }
-    let (slot, path, start, shell, pid) = TASKS.with(|t| t.iter().enumerate().filter_map(|(i, k)| k.as_ref().map(|k| (i, k.path.clone(), k.start_ms, k.shell, k.pid))).nth(index as usize - 1))?;
-    p.id = pid; put_name(&mut p.name, base_name(&path)); p.start_ms = start;
+    let (slot, path, start, shell, pid) = TASKS.with(|t| t.iter().enumerate().filter_map(|(i, k)| k.as_ref().map(|k| (i, k.path.clone(), k.start_ms, k.shell, k.pid))).nth(index as usize - 1 - split.is_some() as usize))?;
+    p.id = pid + split.is_some() as u32; put_name(&mut p.name, base_name(&path)); p.start_ms = start;
     if shell { p.flags |= 2; }
     let (n, px) = with_wm(|w| (w.count_owned(slot as i32), (w.gw * w.gh) as usize));
     p.windows = n as u32;

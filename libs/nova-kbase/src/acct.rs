@@ -31,7 +31,12 @@ static C: Global<[Counters; SLOTS]> = Global::new([Counters { cpu_ms: 0, disk_re
 fn slot_of(tag: Option<i32>) -> usize { match tag { Some(t) if (t as usize) < SLOTS - 1 && t >= 0 => t as usize + 1, _ => 0 } }
 
 /// Count `bytes` of traffic for the running task (the kernel slot when no client task is running).
-pub fn add(kind: Kind, bytes: u64) { add_for(thread::current_tag(), kind, bytes) }
+/// When another image keeps the per-task numbers (the desktop program), this one only passes traffic on.
+pub fn add(kind: Kind, bytes: u64) {
+    match FORWARD.with(|f| *f) { Some(f) => f(kind, bytes), None => add_for(thread::current_tag(), kind, bytes) }
+}
+static FORWARD: Global<Option<fn(Kind, u64)>> = Global::new(None);
+pub fn set_forward(f: Option<fn(Kind, u64)>) { FORWARD.with(|s| *s = f); }
 
 pub fn add_for(tag: Option<i32>, kind: Kind, bytes: u64) {
     C.with(|c| {

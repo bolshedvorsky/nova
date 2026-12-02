@@ -1,6 +1,6 @@
 //! All drawing (port of games/realms/render.c): procedural terrain textures, pixel-art unit bitmaps, buildings, effects,
 //! fog, minimap, UI art, into a 640x400 0x00RRGGBB framebuffer. Everything is generated in code; nothing is loaded.
-use crate::font::FONT5X7;
+use nova_tui::terminus;
 use crate::game::*;
 use alloc::boxed::Box;
 use alloc::vec;
@@ -50,7 +50,7 @@ pub fn r_team(owner: i32, shade: usize) -> u32 {
     const K: [u32; 3] = [0x3a6fe0, 0x1f3f94, 0x8fb4ff]; const M: [u32; 3] = [0xd23c34, 0x7e1d1a, 0xff9078];
     if owner == 1 { M[shade] } else { K[shade] }
 }
-pub fn text_w(s: &str) -> i32 { s.len() as i32 * 6 }
+pub fn text_w(s: &str) -> i32 { s.len() as i32 * 8 }
 
 const B_PEASANT: [&[u8; 16]; 13] = [
     b"................", b".....kkkkkk.....", b"....k111111k....", b"...k11311112k...", b"...kkkkkkkkkk...", b"....kssssssk....", b"....kssssssk....",
@@ -165,21 +165,22 @@ impl Renderer {
         for j in y..y1 { for i in x..x1 { let p = (j * SCR_W + i) as usize; self.fb[p] = dim(self.fb[p], a); } }
     }
 
-    // ---- text: the 5x7 font ----
+    // ---- text: Terminus 8x16; `y` is the top of the capitals, the glyph box starts 2 rows above ----
     fn glyph(&mut self, x: i32, y: i32, ch: u8, c: u32, sc: i32) {
         let ch = if !(32..=126).contains(&ch) { b'?' } else { ch };
-        let g = FONT5X7[(ch - 32) as usize];
-        for col in 0..5 { for row in 0..8 { if g[col as usize] & (1 << row) != 0 {
+        let g = &terminus::N16[(ch - 32) as usize];
+        let y = y - 2 * sc;
+        for col in 0..8 { for row in 0..16 { if g[row as usize] & (0x8000 >> col) != 0 {
             if sc == 1 { self.pixel(x + col, y + row, c); } else { self.rect(x + col * sc, y + row * sc, sc, sc, c); }
         } } }
     }
-    pub fn text(&mut self, x: i32, y: i32, s: &str, c: u32) { let mut x = x; for b in s.bytes() { self.glyph(x, y, b, c, 1); x += 6; } }
+    pub fn text(&mut self, x: i32, y: i32, s: &str, c: u32) { let mut x = x; for b in s.bytes() { self.glyph(x, y, b, c, 1); x += 8; } }
     pub fn text_shadow(&mut self, x: i32, y: i32, s: &str, c: u32) { self.text(x + 1, y + 1, s, 0x101018); self.text(x, y, s, c); }
     pub fn text_big(&mut self, x: i32, y: i32, s: &str, c: u32, sc: i32) {
         let mut xx = x;
-        for b in s.bytes() { self.glyph(xx + sc, y + sc, b, 0x101018, sc); xx += 6 * sc; }
+        for b in s.bytes() { self.glyph(xx + sc, y + sc, b, 0x101018, sc); xx += 8 * sc; }
         xx = x;
-        for b in s.bytes() { self.glyph(xx, y, b, c, sc); xx += 6 * sc; }
+        for b in s.bytes() { self.glyph(xx, y, b, c, sc); xx += 8 * sc; }
     }
     pub fn text_center(&mut self, cx: i32, y: i32, s: &str, c: u32) { self.text_shadow(cx - text_w(s) / 2, y, s, c); }
     pub fn panel(&mut self, x: i32, y: i32, w: i32, h: i32, sunken: bool) {

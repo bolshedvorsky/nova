@@ -129,10 +129,10 @@ fn border_resize_respects_the_minimum_and_posts_resize() {
 fn right_button_and_client_clicks_carry_client_coordinates() {
     let mut w = wm();
     let a = w.api_create(0, "A", 200, 100, 0);
-    w.api_move(a, 20, 30);
+    w.api_move(a, 20, 40);                                          // below the 32 px taskbar
     drain(&mut w);
-    // client origin = 24,52
-    w.on_pointer(34, 62, 0); w.on_pointer(34, 62, 2); w.on_pointer(34, 62, 0);
+    // client origin = 24,62
+    w.on_pointer(34, 72, 0); w.on_pointer(34, 72, 2); w.on_pointer(34, 72, 0);
     let ev = drain(&mut w);
     let b: alloc::vec::Vec<_> = ev.iter().filter(|e| e.kind == ev::BUTTON).map(|e| (e.a, e.b, e.c, e.d)).collect();
     assert_eq!(b, [(10, 10, 2, 2), (10, 10, 0, 2)]);

@@ -1,6 +1,6 @@
 //! Activity Monitor (apps/activity): the running tasks and what they use. One row per task from the GUI service's
 //! `proc_info` (row 0 is the kernel: desktop and shell), four tabs like the macOS monitor: CPU, Memory, Disk, Network.
-//! Rates are differences between two samples taken one second apart; the graph below the table keeps the last two minutes.
+//! Rates are differences between two samples taken half a second apart; the graph below the table keeps the last two minutes.
 //! Memory per task is an estimate (stack plus window surfaces); the heap line is the kernel's real allocator. Networking is
 //! not supported yet, so that tab shows zeros and says so.
 use crate::app::Client;
@@ -13,13 +13,13 @@ use nova_gui::api::{GuiProc, GuiSys, PROC_KERNEL};
 use nova_gui::ui::{self, pal, Rect};
 use nova_gui::{ic, wf, Event, Gui, Surface, WinEvent};
 
-pub const ROW_H: i32 = 16;
+pub const ROW_H: i32 = 18;
 const TAB_H: i32 = 24;
 const HEAD_H: i32 = 18;
 const GRAPH_H: i32 = 64;
 const STATUS_H: i32 = 20;
-const SAMPLE_MS: u32 = 1000;
-const HISTORY: usize = 120;
+const SAMPLE_MS: u32 = 500;
+const HISTORY: usize = 240;   // two minutes of samples
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab { Cpu, Memory, Disk, Network }
@@ -85,7 +85,7 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn open(gui: &mut dyn Gui) -> Result<Monitor, i32> {
-        let win = gui.create_window("Activity Monitor", 560, 340, wf::RESIZABLE)?;
+        let win = gui.create_window("Activity Monitor", 640, 360, wf::RESIZABLE)?;
         gui.move_window(win, 30, 30);
         gui.set_icon(win, ic::PROGRAM);
         let mut m = Monitor::new(win);
@@ -95,7 +95,7 @@ impl Monitor {
     }
     /// A monitor without a window (tests).
     pub fn new(win: i32) -> Monitor {
-        Monitor { win, w: 560, h: 340, tab: Tab::Cpu, sort: 2, rows: Vec::new(), sys: GuiSys::default(), prev: BTreeMap::new(), prev_ms: 0, last_wall: 0,
+        Monitor { win, w: 640, h: 360, tab: Tab::Cpu, sort: 2, rows: Vec::new(), sys: GuiSys::default(), prev: BTreeMap::new(), prev_ms: 0, last_wall: 0,
                   cpu_hist: VecDeque::new(), disk_hist: VecDeque::new(), net_hist: VecDeque::new(), heap_hist: VecDeque::new(), prev_sys: (0, 0, 0, 0),
                   sel: None, dirty: true, quit: false }
     }
@@ -277,7 +277,7 @@ impl Monitor {
         }
         self.graph(s, ly + lh + 4);
         let up = self.sys.uptime_ms / 1000;
-        let line = format!("{} processes   {} windows   up {}:{:02}:{:02}   (1-4 or click: tabs, click a header: sort)", self.rows.len(), self.sys.windows, up / 3600, up / 60 % 60, up % 60);
+        let line = format!("{} processes   {} windows   up {}:{:02}:{:02}   (keys 1-4: tabs)", self.rows.len(), self.sys.windows, up / 3600, up / 60 % 60, up % 60);
         ui::status_bar(s, Rect::new(0, h - STATUS_H, w, STATUS_H), &line, "", false);
     }
 

@@ -23,7 +23,7 @@ fn done(s: &Session) { fs::remove_dir_all(&s.base).ok(); }
 #[test]
 fn the_whole_grid_is_used_at_any_resolution() {
     // (pixels, scale, columns, rows)
-    for ((w, h), scale, cols, rows) in [((1920, 1200), 2, 160, 66), ((1280, 800), 2, 106, 44), ((800, 600), 2, 66, 33), ((3840, 2160), 3, 213, 80)] {
+    for ((w, h), scale, cols, rows) in [((1920, 1200), 2, 120, 37), ((1280, 800), 2, 80, 25), ((800, 600), 1, 100, 37), ((3840, 2160), 3, 160, 45)] {
         let s = session("<dump>", big(w, h, scale));
         let d = &dumps(&s.out)[0];
         assert_eq!(d.len(), rows, "rows at {w}x{h}");
@@ -44,7 +44,7 @@ fn the_whole_grid_is_used_at_any_resolution() {
 #[test]
 fn a_long_directory_scrolls_with_the_selection() {
     fn make(root: &std::path::Path) { for i in 0..200 { fs::write(root.join(format!("f{:03}.txt", i)), "x").unwrap(); } }
-    let s = session("<end><dump><home><dump><pgdn><pgdn><dump>", Options { cols_px: (1920, 1200), extra: Some(make), ..Default::default() });
+    let s = session("<end><dump><home><dump><pgdn><pgdn><dump>", Options { cols_px: (2560, 2112), extra: Some(make), ..Default::default() });
     let d = dumps(&s.out);
     let nvis = 62;
     // after End the last file is selected and shown in the last list row; the status line names it
@@ -245,7 +245,7 @@ fn quitting_leaves_a_clean_screen() {
 
 #[test]
 fn only_changed_cells_are_redrawn_while_moving_the_bar() {
-    let s = session("<down><down><down><down>", Options { cols_px: (1920, 1200), ..Default::default() });
+    let s = session("<down><down><down><down>", Options { cols_px: (2560, 2112), ..Default::default() });
     // the whole screen once, then per key only the two list rows (both panels show the list) and the status line change
     let per_screen = 66; // rows
     assert!(s.blits < per_screen * 3 + 4 * 40, "{} blits", s.blits);
@@ -290,7 +290,7 @@ fn quick_view_shows_text_and_directories() {
 
 #[test]
 fn viewer_uses_the_whole_screen() {
-    let s = session(&format!("{}<f3><dump><end><dump><esc>", dn(7)), Options { cols_px: (1920, 1200), ..Default::default() });
+    let s = session(&format!("{}<f3><dump><end><dump><esc>", dn(7)), Options { cols_px: (2560, 2112), ..Default::default() });
     let d = dumps(&s.out);
     assert_eq!(d[0].len(), 66);
     assert!(d[0][0].starts_with("  View: long.txt   line 1/100"));

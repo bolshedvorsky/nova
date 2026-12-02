@@ -5,8 +5,8 @@ use logview_core::model::{Entry, LogModel, LogSource, CAP};
 
 #[test]
 fn the_view_scales_with_the_screen() {
-    // 1920x1200 = 160x66 cells: header, 64 log rows, footer; the 40 entries end at the bottom of the list while following
-    let s = session_on("<dump>q", (1920, 1200), 2);
+    // 2560x2112 at scale 2 = 160x66 cells of 8x16: header, 64 log rows, footer; the 40 entries end at the bottom of the list while following
+    let s = session_on("<dump>q", (2560, 2112), 2);
     let d = &dumps(&s.out)[0];
     assert_eq!(d.len(), 66);
     assert!(d[0].starts_with(" Nova log   level: verbose   facility: all   FOLLOW   40 of 40 entries"));
@@ -36,11 +36,11 @@ fn colours_follow_the_level_and_the_selection() {
 
 #[test]
 fn a_tiny_screen_is_refused_and_a_kernel_without_log_service_too() {
-    let s = session_on("", (6 * 30, 9 * 5), 1);
+    let s = session_on("", (8 * 30, 16 * 5), 1);
     assert_eq!((s.exit.status, s.exit.message.as_str()), (1, "screen too small for logview (need 40x6)"));
     let mut log = FakeLog::new(None);
     log.facilities = 0;
-    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1200, 540), 2);
+    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1600, 960), 2);
     let e = logview_core::run(&mut con, &mut log);
     assert_eq!(e.status, 1);
     assert!(e.message.contains("no log service"));

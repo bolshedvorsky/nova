@@ -43,7 +43,7 @@ fn real(root: &Path, name: &str) -> PathBuf {
 pub struct Run { pub out: String, pub exit: Exit, pub dir: PathBuf, pub rescans: usize, pub restored: usize }
 
 /// Edit `file` with the keys on a 100x30 screen in a fresh fixture directory. `out` holds the dumps and the message.
-pub fn edit(keys: &str, style: Style, file: &str) -> Run { edit_on(keys, style, file, (1200, 540), 2, true) }
+pub fn edit(keys: &str, style: Style, file: &str) -> Run { edit_on(keys, style, file, (1600, 960), 2, true) }
 
 pub fn edit_on(keys: &str, style: Style, file: &str, px: (u32, u32), scale: u32, with_fixtures: bool) -> Run {
     let dir = temp_dir();

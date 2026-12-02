@@ -12,7 +12,7 @@ use nova_gui::look::{FR_ACTIVE, FR_DOWN_CLOSE, FR_DOWN_MAX, FR_DOWN_MIN, FR_MAX,
 use nova_sys::gui::{ev, wf, GuiEvent, GuiInfo, MAXIMIZED, MINIMIZED, NORMAL};
 
 /// Height of the taskbar along the top edge.
-pub const TB_H: i32 = 22;
+pub const TB_H: i32 = 32;
 /// The Nova menu: (label, command in Program Manager's convention: `@name` = client window, else console; `-` = separator).
 pub const NOVA_ITEMS: [(&str, &str); 14] = [
     ("Files", "@files"), ("Command Prompt", "@terminal"), ("Text Editor", "@edit"), ("Code Editor", "@code"), ("Calculator", "@calc"), ("Clock", "@clock"),
@@ -25,7 +25,7 @@ const DI_X: i32 = 10;                               // left edge of the icon col
 const DI_Y: i32 = TB_H + 10;                        // top of the first icon cell
 const DI_W: i32 = 64;
 const DI_H: i32 = 58;
-const NOVA_BTN: (i32, i32, i32) = (2, 2, 62);          // x, y, w of the Nova button on the taskbar
+const NOVA_BTN: (i32, i32, i32) = (4, 4, 76);          // x, y, w of the Nova button on the taskbar
 const NM_W: i32 = 176;
 const NM_BANNER: i32 = 22;
 const NM_ITEM: i32 = 22;
@@ -436,16 +436,16 @@ impl Wm {
         let (ox, oy) = w.origin();
         self.frame.blit(ox, oy, &w.pix, w.cw, w.ch, self.gw as usize);
     }
-    fn sys_rect(&self, sw: usize) -> (i32, i32, i32, i32) { (self.wins[sw].x + 4, self.wins[sw].y + 22, 90, 4 + 4 * 14) }
+    fn sys_rect(&self, sw: usize) -> (i32, i32, i32, i32) { (self.wins[sw].x + 4, self.wins[sw].y + 22, 104, 4 + 4 * 18) }
     fn draw_sysmenu(&mut self, sw: usize) {
         let (px, py, pw, ph) = self.sys_rect(sw);
         self.frame.rect(px, py, pw, ph, C_WHITE); self.frame.frame_box(px, py, pw, ph, C_BLACK);
         for k in 0..4 {
-            let y = py + 2 + k as i32 * 14;
+            let y = py + 2 + k as i32 * 18;
             let (sel, ok) = (k == self.sys_sel, self.wins[sw].sys_enabled(k));
             let fg = if sel { C_WHITE } else if ok { C_BLACK } else { C_DGRAY };
-            if sel { self.frame.rect(px + 1, y, pw - 2, 14, C_NAVY); }
-            self.frame.text(px + 12, y + 4, SYS_ITEMS[k].0, fg);
+            if sel { self.frame.rect(px + 1, y, pw - 2, 18, C_NAVY); }
+            self.frame.ui_text(px + 12, y + 4, SYS_ITEMS[k].0, fg);
         }
     }
     /// Compose the desktop into `frame`: all windows back to front, minimised icons, menu, pointer. A full-screen window
@@ -495,7 +495,7 @@ impl Wm {
             self.draw_files_icon(cx + (DI_W - 32) / 2, cy);
             let (tw, ty) = (ui_text_w(label), cy + 38);
             let tx = cx + (DI_W - tw) / 2;
-            if self.desk_sel == Some(k) { self.frame.rect(tx - 2, ty - 2, tw + 4, 13, nova_gui::theme::W_TITLE_L); }
+            if self.desk_sel == Some(k) { self.frame.rect(tx - 2, ty - 3, tw + 4, 16, nova_gui::theme::W_TITLE_L); }
             else { self.frame.ui_text(tx + 1, ty + 1, label, 0x000000); }
             self.frame.ui_text(tx, ty, label, 0xFFFFFF);
         }
@@ -507,8 +507,8 @@ impl Wm {
         let list: Vec<usize> = (0..MAXW).filter(|&i| self.wins[i].used && self.wins[i].framed() && self.wins[i].flags & wf::DESKTOP == 0).collect();
         if list.is_empty() { return Vec::new(); }
         let x0 = NOVA_BTN.0 + NOVA_BTN.2 + 8;
-        let bw = ((self.gw - x0 - 4) / list.len() as i32).clamp(20, 140);
-        list.iter().enumerate().map(|(k, &i)| (i, x0 + k as i32 * (bw + 2), bw)).collect()
+        let bw = ((self.gw - x0 - 4) / list.len() as i32 - 4).clamp(20, 200);
+        list.iter().enumerate().map(|(k, &i)| (i, x0 + k as i32 * (bw + 4), bw)).collect()
     }
     fn nova_menu_rect(&self) -> (i32, i32, i32, i32) {
         let h: i32 = NOVA_ITEMS.iter().map(|(l, _)| if *l == "-" { NM_SEP } else { NM_ITEM }).sum::<i32>() + 6;
@@ -535,13 +535,13 @@ impl Wm {
         self.frame.hline(0, th - 1, gw, nova_gui::theme::W_BORDER);
         // the Nova button: a blue disc with an N, and the name
         let (bx, by, bw) = NOVA_BTN;
-        let bh = th - 5;
+        let bh = th - 9;
         self.frame.rect(bx, by, bw, bh, if self.nova_open { 0xDCDCDC } else { W_FACE });
         self.frame.w2k_edge(bx, by, bw, bh, !self.nova_open);
         let o = self.nova_open as i32;
-        self.frame.disc(bx + 11 + o, by + bh / 2 + o, 6, W_TITLE_L);
-        self.frame.text_bold(bx + 8 + o, by + bh / 2 - 3 + o, "N", 0xFFFFFF);
-        self.frame.ui_text_bold(bx + 22 + o, by + bh / 2 - 3 + o, "Nova", 0x000000);
+        self.frame.rect(bx + 8 + o, by + 3 + o, 16, bh - 6, W_TITLE_L);
+        self.frame.ui_text_bold(bx + 12 + o, by + bh / 2 - 5 + o, "N", 0xFFFFFF);
+        self.frame.ui_text_bold(bx + 30 + o, by + bh / 2 - 5 + o, "Nova", 0x000000);
         self.frame.vline(bx + bw + 3, by + 2, bh - 4, nova_gui::theme::W_BORDER);
         // one button per window
         for (i, x, w) in self.taskbar_buttons() {
@@ -551,8 +551,8 @@ impl Wm {
             if on { self.frame.rect(x + 1, by + bh - 3, w - 2, 2, W_TITLE_L); }
             let d = on as i32;
             let mut t = String::from(self.wins[i].title.as_str());
-            while !t.is_empty() && ui_text_w(&t) > w - 10 { t.pop(); }
-            if on { self.frame.ui_text_bold(x + 5 + d, by + bh / 2 - 3 + d, &t, 0x000000); } else { self.frame.ui_text(x + 5, by + bh / 2 - 3, &t, 0x000000); }
+            while !t.is_empty() && ui_text_w(&t) > w - 20 { t.pop(); }
+            if on { self.frame.ui_text_bold(x + 10 + d, by + bh / 2 - 5 + d, &t, 0x000000); } else { self.frame.ui_text(x + 10, by + bh / 2 - 5, &t, 0x000000); }
         }
         if self.nova_open { self.draw_nova_menu(); }
     }
@@ -570,7 +570,7 @@ impl Wm {
             }
             let sel = self.nova_sel == Some(k);
             if sel { self.frame.rect(mx + NM_BANNER + 2, iy, mw - NM_BANNER - 4, NM_ITEM, W_TITLE_L); }
-            self.frame.ui_text(mx + NM_BANNER + 10, iy + NM_ITEM / 2 - 3, label, if sel { 0xFFFFFF } else { 0x000000 });
+            self.frame.ui_text(mx + NM_BANNER + 10, iy + (NM_ITEM - 10) / 2, label, if sel { 0xFFFFFF } else { 0x000000 });
             iy += NM_ITEM;
         }
     }
@@ -581,14 +581,14 @@ impl Wm {
             if let Some(k) = self.nova_item_at(x, y) { self.nova_cmd = Some(NOVA_ITEMS[k].1); return true; }
             let (bx, by, bw) = NOVA_BTN;
             let (mx, my, mw, mh) = self.nova_menu_rect();
-            return inside(x, y, bx, by, bw, TB_H - 4) || inside(x, y, mx, my, mw, mh) || y < TB_H;   // the button toggles; a click elsewhere only closes
+            return inside(x, y, bx, by, bw, TB_H - 8) || inside(x, y, mx, my, mw, mh) || y < TB_H;   // the button toggles; a click elsewhere only closes
         }
         if y >= TB_H { return false; }
         self.dirty = true;
         let (bx, by, bw) = NOVA_BTN;
-        if inside(x, y, bx, by, bw, TB_H - 4) { self.nova_open = true; self.nova_sel = None; return true; }
+        if inside(x, y, bx, by, bw, TB_H - 8) { self.nova_open = true; self.nova_sel = None; return true; }
         for (i, bx, bw) in self.taskbar_buttons() {
-            if inside(x, y, bx, 2, bw, TB_H - 4) {
+            if inside(x, y, bx, NOVA_BTN.1, bw, TB_H - 8) {
                 if self.wins[i].state == MINIMIZED { self.set_state(i, NORMAL); self.raise_win(i); }
                 else if self.active_win() == Some(i) { if self.wins[i].has_min() { self.set_state(i, MINIMIZED); } }
                 else { self.raise_win(i); }
@@ -662,7 +662,7 @@ impl Wm {
             if self.wins[sw].zone(x, y) == Zone::Sys && self.is_double(3000 + sw as i32, x, y) {   // double click on the gadget closes
                 self.sys_win = None; self.request_close(sw); self.dirty = true; return;
             }
-            if inside(x, y, px, py, pw, ph) { let k = (y - py - 2) / 14; self.sys_do(if k < 4 { k.max(0) as usize } else { 3 }); }
+            if inside(x, y, px, py, pw, ph) { let k = (y - py - 2) / 18; self.sys_do(if k < 4 { k.max(0) as usize } else { 3 }); }
             else { self.sys_win = None; self.dirty = true; }
             return;
         }
@@ -691,7 +691,7 @@ impl Wm {
         if self.nova_open { let k = self.nova_item_at(x, y); if k != self.nova_sel { self.nova_sel = k; self.dirty = true; } return; }
         if let Some(sw) = self.sys_win {
             let (px, py, pw, ph) = self.sys_rect(sw);
-            if inside(x, y, px, py, pw, ph) { self.sys_sel = ((y - py - 2) / 14).clamp(0, 3) as usize; self.dirty = true; }
+            if inside(x, y, px, py, pw, ph) { self.sys_sel = ((y - py - 2) / 18).clamp(0, 3) as usize; self.dirty = true; }
             return;
         }
         if let Some((wi, d)) = self.drag {

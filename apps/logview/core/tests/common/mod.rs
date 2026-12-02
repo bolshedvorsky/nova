@@ -69,7 +69,7 @@ pub fn session_on(keys: &str, px: (u32, u32), scale: u32) -> Session {
 }
 
 /// 100x30 cells, like the C harness.
-pub fn session(keys: &str) -> Session { session_on(keys, (1200, 540), 2) }
+pub fn session(keys: &str) -> Session { session_on(keys, (1600, 960), 2) }
 
 pub fn golden(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/cases").join(name);

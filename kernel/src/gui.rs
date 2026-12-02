@@ -1,48 +1,46 @@
-//! The GUI service in the kernel: glue only. The window system itself is the `nova-wm` crate (window manager,
-//! compositor, client tasks, `NovaGui` table, session loop); this module supplies the real platform and the shell command.
+//! The kernel's side of the desktop. The window system is not part of the kernel: it is the program `/bin/desktop`
+//! (`apps/desktop`, built on the `nova-wm` crate). The kernel provides the hooks (`nova_sys::desktop::Host`), the `gui`
+//! command that runs the program, and passes the window service it publishes on to client programs.
 //!
-//! * `kenv`  (UEFI) the real platform (`Env`): `display::gfx`, console, `services::run_client`, `klog`
-//! * the `gui` command and the boot hook (`register`)
+//! * `host`  (UEFI) the hook table: graphics, input, programs, console, log, host serial port
 //!
-//! Interfaces for the rest of the kernel: `table()` (services `gui` field), `register()` (boot), `screen_owned()` (exec
-//! must not touch the screen while the desktop owns it).
+//! Interfaces for the rest of the kernel: `register()` (boot), `screen_owned()` (exec must not touch the screen while
+//! the desktop owns it).
 #[cfg(target_os = "uefi")]
-pub mod kenv;
+mod host;
 #[cfg(test)]
 mod tests;
 
-pub use nova_wm::{install_env, screen_owned, table, Env};
 use crate::klog::Fac;
 use crate::klog_err;
+use core::sync::atomic::{AtomicBool, Ordering};
 
-/// Map the window system's log level to a `klog` record of facility `Gui`.
-pub fn log_to_klog(level: nova_wm::Level, msg: core::fmt::Arguments) {
+static SCREEN_OWNED: AtomicBool = AtomicBool::new(false);
+pub fn screen_owned() -> bool { SCREEN_OWNED.load(Ordering::Relaxed) }
+
+/// A desktop log record (level 0 debug .. 3 error) as a `klog` record of facility `Gui`.
+pub fn log_to_klog(level: u32, msg: core::fmt::Arguments) {
     use crate::klog::{global, Level as K};
-    let k = match level {
-        nova_wm::Level::Debug => K::Debug, nova_wm::Level::Info => K::Info,
-        nova_wm::Level::Warn => K::Warning, nova_wm::Level::Err => K::Error,
-    };
+    let k = match level { 0 => K::Debug, 1 => K::Info, 2 => K::Warning, _ => K::Error };
     let l = global();
     if l.on(Fac::Gui, k) { l.emit(Fac::Gui, k, msg); }
 }
 
 fn c_gui(cx: &mut crate::cmd::Cx, _args: &str) {
     use crate::out;
-    let Some(e) = nova_wm::env() else { out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return };
-    if !e.gfx_open() {
-        klog_err!(Fac::Gui, "no graphics output: the desktop cannot start");
-        out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; return;
+    #[cfg(target_os = "uefi")]
+    if let Err(why) = host::run_desktop() {
+        klog_err!(Fac::Gui, "the desktop did not run: {}", why);
+        out!(cx.io, "gui: {}\n", why); cx.status = 1;
     }
-    // The desktop is the window manager itself: a taskbar with the Nova menu, no shell program. Exit Nova ends it.
-    if nova_wm::session("", "") < 0 { out!(cx.io, "gui: could not start the desktop\n"); cx.status = 1; }
-    e.gfx_close();
-    crate::klog::global().flush();
+    #[cfg(not(target_os = "uefi"))]
+    { klog_err!(Fac::Gui, "no desktop on the host"); out!(cx.io, "gui: no graphics output on this machine\n"); cx.status = 1; }
 }
 
-/// Register the `gui` command and install the real platform (boot step).
+/// Register the `gui` command and publish the desktop hooks (boot step).
 pub fn register() {
     #[cfg(target_os = "uefi")]
-    install_env(&kenv::KERNEL_ENV);
+    host::install();
     use crate::cmd::{self, Command};
     cmd::register_all("gui", &[Command { name: "gui", group: Some("System"), usage: "gui",
         help: "open the desktop: taskbar, Nova menu and windows (mouse + keyboard)", run: c_gui }]);

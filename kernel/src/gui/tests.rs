@@ -62,7 +62,7 @@ struct TestEnv;
 static ENV: TestEnv = TestEnv;
 
 impl Env for TestEnv {
-    fn log(&self, level: nova_wm::Level, msg: core::fmt::Arguments) { super::log_to_klog(level, msg); }
+    fn log(&self, level: nova_wm::Level, msg: core::fmt::Arguments) { super::log_to_klog(match level { nova_wm::Level::Debug => 0, nova_wm::Level::Info => 1, nova_wm::Level::Warn => 2, nova_wm::Level::Err => 3 }, msg); }
     fn log_flush(&self) { crate::klog::global().flush(); }
     fn ms(&self) -> u32 { st(|t| t.vtime) }
     fn sleep(&self, ms: u32) { st(|t| t.vtime += ms); }

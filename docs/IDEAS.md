@@ -35,7 +35,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 |---|---|---|---|
 | Cooperative threads (control block + own stack, switch only at block/yield/exit, faked first frame, stack canary) | done (kernel/src/thread.rs, host tests; not yet used by a service) | Pintos appendix A | setjmp register layout |
 | Semaphore / lock / condition variable on threads | done (kernel/src/thread.rs, host tests) | Pintos | threads |
-| GUI as a standalone resident image (kernel gives hooks only): step 1 done (`nova-wm` + `nova-kbase` crates, kernel is glue); **step 2 done** (client tasks are `nova-kbase` threads: `spawn_parked`/`resume`/`yield_to_parent`, goldens unchanged, VM verified incl. console round trip); step 3 open: driver image + service registry | step 3 next | prompt 82, 83 |
+| GUI as a standalone resident image (kernel gives hooks only): step 1 done (`nova-wm` + `nova-kbase` crates, kernel is glue); **step 2 done** (client tasks are `nova-kbase` threads: `spawn_parked`/`resume`/`yield_to_parent`, goldens unchanged, VM verified incl. console round trip); step 3, first part, done (prompt 144): the desktop is its own program `/bin/desktop` on a kernel hook table, loaded per session; still open: resident driver image + service registry | step 3 next | prompt 82, 83 |
 | GUI service with clients, exclusive full-screen surface, windowed Terminal | in progress (agent) | user prompts 31, 45 | event waits (threads help) |
 | Own software text console (scalable at any resolution, installed as ConOut) | later | resolution prompt | GUI font code |
 | Timer-driven preemption via a UEFI timer event | maybe | Pintos | threads |

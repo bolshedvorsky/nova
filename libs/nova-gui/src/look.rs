@@ -119,7 +119,7 @@ pub trait Look: Surface {
         let avail = right - left - 2;
         let mut t = alloc::string::String::from(title);
         while !t.is_empty() && ui_text_w(&t) > avail { t.pop(); }
-        self.ui_text_bold(left, ty + 5, &t, if active { C_WHITE } else { W_DARK });
+        self.ui_text_bold(left, ty + 4, &t, if active { C_WHITE } else { W_DARK });
     }
 }
 impl<T: Surface + ?Sized> Look for T {}

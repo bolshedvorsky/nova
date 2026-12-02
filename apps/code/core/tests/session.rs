@@ -217,8 +217,8 @@ fn find_and_goto_use_the_input_box() {
     fs::remove_dir_all(&r2.dir).ok();
 }
 
-/// Window pixel at the left edge of text column `col` on text line `line` (the gutter is 40 px wide, the text starts at y = 82).
-fn at(col: i32, line: i32) -> (i32, i32) { (44 + col * 6, 82 + 5 + line * 13 + 6) }
+/// Window pixel at the left edge of text column `col` on text line `line` (the gutter is 46 px wide and the text 4 px further, from y = 82).
+fn at(col: i32, line: i32) -> (i32, i32) { (50 + col * 8, 82 + 5 + line * 18 + 6) }
 
 #[test]
 fn dragging_selects_and_typing_replaces_the_selection() {

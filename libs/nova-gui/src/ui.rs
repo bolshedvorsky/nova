@@ -2,7 +2,7 @@
 //! status bar, a vertical scroll bar, an inline input box, a tab) that every client draws with, so applications look and
 //! behave alike. The parts are pure drawing and geometry (no state): the application keeps the state (hover, pressed,
 //! scroll position) and passes it in, and uses [`Rect::contains`] to hit-test the same rectangles it drew.
-use crate::surface::{ui_text_w, Surface};
+use crate::surface::{ui_text_w, Surface, FONT_CAP};
 
 /// The application palette (a light, flat look; the window frame around it is the desktop's).
 pub mod pal {
@@ -53,7 +53,7 @@ pub fn flat_button(s: &mut dyn Surface, r: Rect, label: &str, icon: bool, st: Bt
              else if st.down { pal::PRESSED } else if st.hover { pal::HOVER } else { pal::BG_BAR };
     s.rrect(r.x, r.y, r.w, r.h, 3, bg, 15);
     let tx = r.x + 10 + if icon { 16 } else { 0 };
-    s.ui_text(tx, r.y + (r.h - 9) / 2 + 1, label, if st.primary { pal::WHITE } else { pal::TEXT });
+    s.ui_text(tx, r.y + (r.h - FONT_CAP) / 2, label, if st.primary { pal::WHITE } else { pal::TEXT });
     tx
 }
 
@@ -68,7 +68,7 @@ pub fn separator(s: &mut dyn Surface, x: i32, y: i32, h: i32) { s.rect(x, y, 1, 
 /// The status bar: `left` and `right` text on the accent colour (`busy`: the working colour).
 pub fn status_bar(s: &mut dyn Surface, r: Rect, left: &str, right: &str, busy: bool) {
     s.rect(r.x, r.y, r.w, r.h, if busy { pal::BUSY } else { pal::ACCENT });
-    let ty = r.y + (r.h - 9) / 2 + 1;
+    let ty = r.y + (r.h - FONT_CAP) / 2;
     let rw = ui_text_w(right);
     s.ui_text(r.x + 10, ty, left, pal::WHITE);
     s.ui_text(r.right() - rw - 10, ty, right, pal::WHITE);
@@ -80,7 +80,7 @@ pub fn tab_strip(s: &mut dyn Surface, strip: Rect, title: &str, modified: bool) 
     let tw = ui_text_w(title) + 40;
     s.rect(strip.x, strip.y, tw, strip.h, pal::BG);
     s.rect(strip.x, strip.y, tw, 2, pal::ACCENT);
-    s.ui_text(strip.x + 12, strip.y + (strip.h - 9) / 2 + 2, title, pal::TEXT);
+    s.ui_text(strip.x + 12, strip.y + (strip.h - FONT_CAP) / 2, title, pal::TEXT);
     if modified { s.disc(strip.x + tw - 14, strip.y + strip.h / 2 + 1, 3, pal::TEXT); }
 }
 
@@ -113,7 +113,7 @@ pub fn vscroll(s: &mut dyn Surface, track: Rect, total: usize, visible: usize, t
 pub fn input_box(s: &mut dyn Surface, r: Rect, label: &str, text: &str) {
     s.rect(r.x, r.y, r.w, r.h, pal::BG_ALT);
     s.frame_box(r.x, r.y, r.w, r.h, pal::ACCENT);
-    let ty = r.y + (r.h - 9) / 2 + 1;
+    let ty = r.y + (r.h - FONT_CAP) / 2;
     s.ui_text(r.x + 10, ty, label, pal::MUTED);
     let tx = r.x + 10 + ui_text_w(label) + 8;
     s.ui_text_clip(tx, ty, r.right() - tx - 14, text, pal::TEXT);
@@ -230,7 +230,7 @@ impl PopupMenu {
             let on = self.hover == Some(i);
             if on { s.rrect(rr.x, rr.y, rr.w, rr.h, 3, pal::PRESSED, 15); }
             let c = if it.enabled { pal::TEXT } else { 0xA8A8A8 };
-            let ty = rr.y + (rr.h - 9) / 2 + 1;
+            let ty = rr.y + (rr.h - FONT_CAP) / 2;
             s.ui_text(rr.x + 10, ty, it.label, c);
             if !it.hint.is_empty() { s.ui_text(rr.right() - 10 - ui_text_w(it.hint), ty, it.hint, if it.enabled { pal::MUTED } else { 0xA8A8A8 }); }
         }
@@ -319,7 +319,7 @@ impl MenuBar {
             let open = matches!(&self.open, Some((c, _)) if *c == i);
             if open { s.rect(r.x, r.y + 2, r.w, r.h - 3, pal::PRESSED); }
             else if self.hover == Some(i) { s.rect(r.x, r.y + 2, r.w, r.h - 3, pal::HOVER); }
-            s.ui_text(r.x + 10, r.y + (r.h - 9) / 2 + 1, t, pal::TEXT);
+            s.ui_text(r.x + 10, r.y + (r.h - FONT_CAP) / 2, t, pal::TEXT);
         }
         if let Some((_, m)) = &self.open { m.paint(s); }
     }

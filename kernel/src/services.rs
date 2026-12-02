@@ -225,10 +225,13 @@ mod imp {
         Services {
             version: VERSION, size: core::mem::size_of::<Services>() as u32,
             get_context, run_command, shell_getcwd, shell_chdir, shell_getenv, shell_setenv, shell_environ, disk_rescan, spawn, ms,
-            gui: crate::gui::table() as *mut nova_sys::gui::Gui, pointer,
+            gui: null_mut(), pointer,               // set while the desktop runs (`set_gui`)
             log_write, log_read, log_get_level, log_set_level, log_facility, log_clear, acct,
         }
     }
+
+    /// The desktop publishes its window service here (null when it ends).
+    pub fn set_gui(gui: *mut nova_sys::gui::Gui) { TABLE.with(|t| if let Some(s) = t.as_mut() { s.gui = gui; }); }
 
     /// Publish the protocol on a new handle (boot step). False when the firmware refused.
     pub fn install() -> bool {
