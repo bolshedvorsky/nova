@@ -608,6 +608,20 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
             return gen_slice_coerce(n, ex);
         }
     }
+    if k == N_ID && ex as usize != 0 && is_slice(ex) {
+        // a variable that refers to an array is made into the slice that is expected
+        let t = gen_expr(n);
+        if (*t).kind != K_PTR || (*(*t).elem).kind != K_ARRAY {
+            return t;
+        }
+        let tmp = alloc_local(b"\0".as_ptr(), ex);
+        store_ty(TY_U64, 0, 29, (*tmp).off);
+        mov_imm(0, (*(*t).elem).len);
+        store_ty(TY_U64, 0, 29, (*tmp).off + 8);
+        add_imm(0, 29, (*tmp).off);
+        LAST_TMP = tmp;
+        return ex;
+    }
     if k == N_INT {
         mov_imm(0, (*n).val);
         if (*n).ty as usize != 0 {
@@ -1651,6 +1665,9 @@ unsafe fn gen_let(s: *mut Node) {
         (*LAST_TMP).name = (*s).name;
         (*LAST_TMP).frozen = ((*s).op == 0) as i32;
         return;
+    }
+    if ty as usize == 0 && (*init).kind == N_STR {
+        ty = ptr_to(array_of(TY_U8, (*init).val)); // b"abc" is a &[u8; 3]: the variable remembers its length
     }
     if ty as usize == 0 {
         ty = ti;

@@ -1,0 +1,7 @@
+you: abc def
+abc: ghi def
+def: ghi out
+ghi: jkl mno
+jkl: out
+mno: jkl out
+zzz: you

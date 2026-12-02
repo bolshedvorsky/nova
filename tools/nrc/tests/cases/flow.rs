@@ -136,6 +136,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
         for line in &grid {
             show(b"line\0".as_ptr(), line[1] * 10 + line.len() as i64);
         }
+        // a byte string kept in a variable still knows its length
+        let word = b"nova";
+        let arr = [5i64, 6, 7];
+        let by_ref = &arr;
+        show(b"word\0".as_ptr(), longest(word).len() as i64 * 100 + word.len() as i64 * 10 + (word[1] == b'o') as i64);
+        show(b"by ref\0".as_ptr(), total(by_ref) + by_ref.len() as i64 * 1000);
         let empty: [i64; 0] = [];
         show(b"empty\0".as_ptr(), total(&empty));
     }
