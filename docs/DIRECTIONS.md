@@ -97,9 +97,9 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 ## GUI service design
 The service is the `nova-wm` crate (`wm.rs`, `service.rs`; coroutines in `nova-kbase`). It runs as its own program, `/bin/desktop`
 (`apps/desktop`), not inside the kernel: the kernel's `gui` command loads it, and it reaches the platform only through the versioned
-hook table `nova_sys::desktop::Host` (`kernel/src/gui/host.rs`). While it runs it publishes the window table through the services
-protocol. It is loaded for each session and unloaded at Exit Nova (it is not resident, so the clipboard does not survive leaving the
-desktop). This is a code boundary, not memory protection: one address space, no preemption. The clients are separate EFI programs that find it as `NovaServices.gui`
+hook table `nova_sys::desktop::Host` (`kernel/src/gui/host.rs`). While a session runs it publishes the window table through the
+services protocol. It is a **resident** boot service driver: loaded at the first `gui`, it registers a `desktop` service in the
+kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory, so the clipboard survives Exit Nova. This is a code boundary, not memory protection: one address space, no preemption. The clients are separate EFI programs that find it as `NovaServices.gui`
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the

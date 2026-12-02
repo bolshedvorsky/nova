@@ -61,6 +61,7 @@ pub fn run(image: Handle) -> usize {
     display::register();
     crate::gui::register();
     crate::logcmd::register();
+    crate::registry::register_command();
     dos::set_runner(crate::exec::device_runner);
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
     services::install();

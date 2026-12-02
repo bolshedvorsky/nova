@@ -2,14 +2,14 @@
 use super::SCREEN_OWNED;
 use crate::display::gfx;
 use crate::klog::Fac;
-use crate::{console, disk, exec, klog_err, klog_info, platform, services};
+use crate::{console, disk, exec, klog_err, klog_info, platform, registry, services};
 use alloc::format;
 use alloc::string::String;
 use core::ffi::c_void;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use nova_kbase::{acct, Global};
-use nova_sys::desktop::{AcctSink, Host, HOST_GUID, VERSION};
+use nova_sys::desktop::{AcctSink, Desktop, Host, HOST_GUID, SERVICE_NAME, SERVICE_VERSION, VERSION};
 use nova_sys::{gui::Gui, Guid, Handle, Status, SUCCESS};
 
 /// The serial port while the desktop session owns it (the host clipboard bridge).
@@ -76,11 +76,15 @@ unsafe extern "efiapi" fn console_print(s: *const u8, len: usize) { console::put
 unsafe extern "efiapi" fn console_wait_key() { console::read_key(); }
 unsafe extern "efiapi" fn log(level: u32, msg: *const u8, len: usize) { super::log_to_klog(level, format_args!("{}", text(msg, len))); }
 unsafe extern "efiapi" fn log_flush() { crate::klog::global().flush(); }
+unsafe extern "efiapi" fn register_service(name: *const u8, len: usize, version: u32, table: *const c_void) -> i32 {
+    if registry::register(text(name, len), version, table as usize) { klog_info!(Fac::Gui, "service \"{}\" registered", text(name, len)); 0 } else { -1 }
+}
 
 static HOST: Host = Host {
     version: VERSION, size: core::mem::size_of::<Host>() as u32,
     publish, screen_owned, ms, sleep, heap_kb, gfx_open, gfx_close, desktop_size, present, pointer, wheel, key_poll,
     host_attach, host_detach, host_read, host_write, run_program, console_run, console_print, console_wait_key, log, log_flush,
+    register_service,
 };
 
 /// Publish the hook table on a handle of its own (boot step).
@@ -93,32 +97,48 @@ pub fn install() {
         f(&mut h, &HOST_GUID, 0, &HOST as *const Host as *mut c_void)
     } == SUCCESS;
     if !ok { klog_err!(Fac::Gui, "could not publish the desktop hooks"); }
+    registry::register("desktop-host", VERSION, &HOST as *const Host as usize);
 }
 
-/// Run `/bin/desktop` until the user leaves it, then take back whatever it still held (it may have crashed).
-pub fn run_desktop() -> Result<(), String> {
+/// The resident desktop's table, loading `/bin/desktop` first when it is not in memory yet.
+fn resident() -> Result<&'static Desktop, String> {
     const PATH: &str = "/bin/desktop.efi";
+    if registry::lookup(SERVICE_NAME).is_none() {
+        crate::store::rescan();
+        if !disk::is_file(PATH) { return Err(format!("{} is missing", PATH)); }
+        klog_info!(Fac::Gui, "loading {}", PATH);
+        // a driver: its entry registers the service and returns, and the firmware keeps the image
+        crate::interrupt::protect_next();
+        match exec::run_file(PATH, "desktop.efi")? { 0 => {} s => return Err(format!("the desktop did not load (status 0x{:x})", s)) }
+    }
+    let s = registry::lookup(SERVICE_NAME).ok_or_else(|| String::from("the desktop registered no service"))?;
+    if s.version < SERVICE_VERSION { return Err(String::from("the desktop is too old for this kernel")); }
+    // SAFETY: the table is a static of the resident image, registered under this name by the desktop only.
+    Ok(unsafe { &*(s.table as *const Desktop) })
+}
+
+/// Run a desktop session until the user leaves it, then take back whatever it still held.
+pub fn run_desktop() -> Result<(), String> {
     if RUNNING.load(Ordering::Relaxed) { return Err(String::from("the desktop is already running")); }
-    crate::store::rescan();
-    if !disk::is_file(PATH) { return Err(format!("{} is missing", PATH)); }
+    let desktop = resident()?;
     RUNNING.store(true, Ordering::Relaxed);
-    klog_info!(Fac::Gui, "starting {}", PATH);
-    crate::interrupt::protect_next();
-    let r = exec::run_file(PATH, "desktop.efi");
-    // SAFETY: the same calls the program makes itself on a clean exit.
+    klog_info!(Fac::Gui, "starting a desktop session");
+    console::interrupt_reset();
+    // SAFETY: the resident image's entry point for one session.
+    let r = unsafe { (desktop.session)() };
+    // SAFETY: the same calls the desktop makes itself on a clean exit.
     unsafe { publish(null_mut(), None); host_detach(); }
     SCREEN_OWNED.store(false, Ordering::Relaxed);
     gfx::close();
     RUNNING.store(false, Ordering::Relaxed);
-    // the program's exit cleanup ran while the screen was still marked as owned
+    crate::store::rescan();                       // programs of the session wrote files through UEFI
     crate::display::black_outside_text();
     console::reset_color();
     crate::klog::global().flush();
     match r {
-        Ok(0) => Ok(()),
-        Ok(1) => Err(String::from("could not start the desktop")),
-        Ok(2) => Err(String::from("no graphics output on this machine")),
-        Ok(s) => Err(format!("the desktop ended with status 0x{:x}", s)),
-        Err(why) => Err(why),
+        0 => Ok(()),
+        1 => Err(String::from("could not start the desktop")),
+        2 => Err(String::from("no graphics output on this machine")),
+        s => Err(format!("the desktop ended with status {}", s)),
     }
 }

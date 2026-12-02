@@ -1,6 +1,9 @@
 //! desktop: the window manager as a program of its own. The window system is `nova-wm`; this file is its platform, the
-//! `Env` trait over the kernel's hook table (`nova_sys::desktop::Host`). The kernel's `gui` command runs it.
-//! Exit status: 0 the user left the desktop, 1 it could not start, 2 no graphics.
+//! `Env` trait over the kernel's hook table (`nova_sys::desktop::Host`).
+//!
+//! It is a resident boot service driver (see build.rs): the entry point only registers the `desktop` service and returns,
+//! the image stays in memory, and the kernel's `gui` command calls `session` each time. So the clipboard survives leaving
+//! the desktop. Entry status: 0 registered, 1 not usable (the firmware then unloads the image).
 #![no_std]
 #![no_main]
 extern crate alloc;
@@ -12,7 +15,7 @@ use core::ptr::null_mut;
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use nova_kbase::acct;
 use nova_rt::{nova_main, println};
-use nova_sys::desktop::{Host, HOST_GUID, VERSION};
+use nova_sys::desktop::{Desktop, Host, HOST_GUID, SERVICE_NAME, SERVICE_VERSION, VERSION};
 use nova_sys::gui::Gui;
 use nova_sys::SUCCESS;
 use nova_wm::{Env, Level};
@@ -80,13 +83,8 @@ fn find_host() -> Option<*mut Host> {
     (st == SUCCESS && !p.is_null()).then_some(p as *mut Host)
 }
 
-fn main(_args: &[String]) -> usize {
-    let Some(p) = find_host() else { println!("desktop: this program needs the Nova kernel"); return 1 };
-    // SAFETY: the kernel's table is a static; version and size are its first two fields.
-    let (v, size) = unsafe { ((*p).version, (*p).size as usize) };
-    if v < VERSION || size < core::mem::size_of::<Host>() { println!("desktop: the kernel is too old for this desktop"); return 1; }
-    HOST.store(p, Ordering::Relaxed);
-    nova_wm::install_env(&ENV);
+/// One desktop session (0 the user left, 1 it could not start, 2 no graphics).
+unsafe extern "efiapi" fn session() -> i32 {
     if !ENV.gfx_open() { return 2; }
     unsafe { (host().publish)(nova_wm::table() as *mut Gui, Some(traffic)) };
     // The desktop is the window manager itself: a taskbar with the Nova menu, no shell program. Exit Nova ends it.
@@ -94,6 +92,23 @@ fn main(_args: &[String]) -> usize {
     ENV.gfx_close();
     unsafe { (host().publish)(null_mut(), None) };
     if r < 0 { 1 } else { 0 }
+}
+
+static SERVICE: Desktop = Desktop { version: SERVICE_VERSION, size: core::mem::size_of::<Desktop>() as u32, session };
+
+fn main(_args: &[String]) -> usize {
+    let Some(p) = find_host() else { println!("desktop: this program needs the Nova kernel"); return 1 };
+    // SAFETY: the kernel's table is a static; version and size are its first two fields.
+    let (v, size) = unsafe { ((*p).version, (*p).size as usize) };
+    if v < VERSION || size < core::mem::size_of::<Host>() { println!("desktop: the kernel is too old for this desktop"); return 1; }
+    HOST.store(p, Ordering::Relaxed);
+    nova_wm::install_env(&ENV);
+    let table = &SERVICE as *const Desktop as *const c_void;
+    if unsafe { (host().register_service)(SERVICE_NAME.as_ptr(), SERVICE_NAME.len(), SERVICE_VERSION, table) } != 0 {
+        println!("desktop: already loaded (type gui to use it)");
+        return 1;
+    }
+    0
 }
 
 nova_main!(main);

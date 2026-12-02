@@ -3,7 +3,20 @@
 //! (pointer, length) UTF-8. Add fields at the end only and raise `VERSION` when you do.
 use crate::{gui::Gui, Guid};
 
-pub const VERSION: u32 = 1;
+/// 2: `register_service`; the desktop is a resident driver that registers a `Desktop` service.
+pub const VERSION: u32 = 2;
+/// The name the desktop registers its `Desktop` table under.
+pub const SERVICE_NAME: &str = "desktop";
+pub const SERVICE_VERSION: u32 = 1;
+
+/// What the resident desktop offers the kernel.
+#[repr(C)]
+pub struct Desktop {
+    pub version: u32,
+    pub size: u32,
+    /// Run one desktop session until the user leaves it: 0 done, 1 could not start, 2 no graphics.
+    pub session: unsafe extern "efiapi" fn() -> i32,
+}
 /// "NovaDsk": 4e6f7661-4465-736b-a10b-4e6f76614473
 pub const HOST_GUID: Guid = Guid { a: 0x4e6f7661, b: 0x4465, c: 0x736b, d: [0xa1, 0x0b, 0x4e, 0x6f, 0x76, 0x61, 0x44, 0x73] };
 
@@ -40,4 +53,6 @@ pub struct Host {
     /// level 0 debug, 1 info, 2 warning, 3 error
     pub log: unsafe extern "efiapi" fn(level: u32, msg: *const u8, len: usize),
     pub log_flush: unsafe extern "efiapi" fn(),
+    /// Add `table` to the kernel's service registry under a name; 0, or -1 when the name is taken or invalid.
+    pub register_service: unsafe extern "efiapi" fn(name: *const u8, name_len: usize, version: u32, table: *const core::ffi::c_void) -> i32,
 }

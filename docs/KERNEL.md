@@ -83,6 +83,12 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 changes, `ClearScreen` repaints everything, and `textcon::repaint` redraws after a program used the screen. Scrolling copies
 pixels (`Platform::move_up`). The firmware consoles are restored when the kernel exits.
 
+## Service registry and the resident desktop
+`registry.rs` maps names to versioned `#[repr(C)]` tables that live for the rest of the boot (`svc` lists them).
+`/bin/desktop.efi` is linked as a boot service driver (`apps/desktop/build.rs`): its entry registers `desktop`
+(`nova_sys::desktop::Desktop`) through the host hook `register_service` and returns, and the firmware keeps the image.
+`gui` loads it when the name is not registered, then calls `session`. A changed `desktop.efi` takes effect after a reboot.
+
 ## Ctrl-C
 `interrupt.rs` holds a sticky flag and the stack of running images. The flag is set by `console::install_ctrl_c`
 (`SimpleTextInputEx.RegisterKeyNotify`, so the keystroke is not taken from whoever reads the keyboard) and cleared when a new

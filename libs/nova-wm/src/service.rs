@@ -264,7 +264,7 @@ pub fn session(shell_prog: &str, cmdline: &str) -> i32 {
     with_wm(|w| { w.set_desktop(dw, dh); w.reset(); w.session = true; });
     SCREEN_OWNED.store(true, Ordering::Relaxed);
     wm_log!(Info, "desktop session started (shell program {})", shell_prog);
-    if e.host_attach() { BRIDGE_ON.store(true, Ordering::Relaxed); wm_log!(Info, "host clipboard bridge on (serial port)"); }
+    if e.host_attach() { BRIDGE.with(|b| *b = crate::bridge::Bridge::new()); BRIDGE_ON.store(true, Ordering::Relaxed); wm_log!(Info, "host clipboard bridge on (serial port)"); }
     let shell_less = shell_prog.is_empty();                // the desktop is the window manager itself (taskbar + Nova menu)
     if !shell_less && !task_new(shell_prog, cmdline, true) {
         with_wm(|w| w.session = false); SCREEN_OWNED.store(false, Ordering::Relaxed);

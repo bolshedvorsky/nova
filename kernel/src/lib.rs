@@ -28,6 +28,7 @@ pub mod shell;
 pub mod builtins;
 pub mod exec;
 pub mod services;
+pub mod registry;
 pub mod tablet;
 pub mod platform;
 // ---- homes of the phase-5 parts (documented stubs)

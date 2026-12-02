@@ -22,7 +22,7 @@ flowchart TB
     SVC["Services protocol v4<br/>(run, capture, rescan, gui, log, pointer)"]
     GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
     DISP["display: mode, /etc/nova.ini"]
-    TXT["textcon: own ConOut on the nova-tui grid<br/>interrupt: Ctrl-C"]
+    TXT["textcon: own ConOut on the nova-tui grid<br/>interrupt: Ctrl-C<br/>registry: named services (resident desktop)"]
   end
   subgraph LIB["Runtime libraries (Rust crates, no third-party code)"]
     RT["nova-sys + nova-rt<br/>UEFI/services bindings, entry, allocator"]
