@@ -395,3 +395,21 @@ fn platform_trait_is_object_free_and_generic() {
     fn takes<P: Platform>(_: &Console<P>) {}
     takes(&console(640, 400));
 }
+
+#[test]
+fn scrolling_by_moving_pixels_looks_like_redrawing() {
+    let run = |can_move: bool| {
+        let mut p = MemPlatform::new(640, 400);
+        p.can_move = can_move;
+        let mut con = Console::with_scale(p, 1);                         // 80x25
+        con.show_cursor(true);
+        let mut cells = 0;
+        for i in 0..60 { con.set_color((i % 7 + 1) as u8); con.print(&format!("line {i} {}\n", "#".repeat(i % 50))); cells = con.flush(); }
+        (con.platform().fb.clone(), con.platform().moves, cells)
+    };
+    let (drawn, none, all_cells) = run(false);
+    let (moved, moves, few_cells) = run(true);
+    assert!(none == 0 && moves > 30);
+    assert!(drawn == moved, "the two screens differ");
+    assert!(few_cells < all_cells / 2, "{few_cells} vs {all_cells}");
+}

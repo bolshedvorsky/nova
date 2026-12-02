@@ -77,6 +77,12 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 4. **Programs** are started only through `exec::run_image/run_file` (it handles the capture proxy, rescan, flush).
 5. **Panics** end the kernel (nova-rt's handler returns to the firmware): prefer `Option`/`Result`.
 
+## Text console
+`textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces
+`SystemTable.ConOut` and `StdErr`, so the kernel and all programs draw through it. It rebuilds the grid when the GOP size
+changes, `ClearScreen` repaints everything, and `textcon::repaint` redraws after a program used the screen. Scrolling copies
+pixels (`Platform::move_up`). The firmware consoles are restored when the kernel exits.
+
 ## Ctrl-C
 `interrupt.rs` holds a sticky flag and the stack of running images. The flag is set by `console::install_ctrl_c`
 (`SimpleTextInputEx.RegisterKeyNotify`, so the keystroke is not taken from whoever reads the keyboard) and cleared when a new

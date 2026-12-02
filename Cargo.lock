@@ -198,6 +198,7 @@ dependencies = [
  "nova-kbase",
  "nova-rt",
  "nova-sys",
+ "nova-tui",
  "nova-wm",
 ]
 

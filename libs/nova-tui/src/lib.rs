@@ -79,6 +79,8 @@ pub struct Console<P: Platform> {
     keys: VecDeque<Key>,
     scratch: Vec<u32>,
     closed: bool,
+    /// Rows scrolled since the last flush.
+    scrolled: usize,
 }
 
 impl<P: Platform> Console<P> {
@@ -101,7 +103,7 @@ impl<P: Platform> Console<P> {
         };
         let attr = p.base_attr();
         let mut c = Console { p, mode, cols, rows, cells: vec![BLANK; cols * rows], shown: vec![UNKNOWN; cols * rows],
-                              x: 0, y: 0, attr, cursor_on: false, keys: VecDeque::new(), scratch: Vec::new(), closed: false };
+                              x: 0, y: 0, attr, cursor_on: false, keys: VecDeque::new(), scratch: Vec::new(), closed: false, scrolled: 0 };
         c.p.reclaim();
         c.blank_screen();
         c
@@ -181,6 +183,7 @@ impl<P: Platform> Console<P> {
     /// Scroll the grid up by `n` rows; the new rows at the bottom are blank in the current background.
     pub fn scroll_up(&mut self, n: usize) {
         let n = n.min(self.rows);
+        self.scrolled = self.scrolled.saturating_add(n);
         self.cells.drain(0..n * self.cols);
         let blank = Cell { ch: ' ', attr: self.attr, inverse: false };
         self.cells.extend(core::iter::repeat(blank).take(n * self.cols));
@@ -208,7 +211,18 @@ impl<P: Platform> Console<P> {
         }
     }
 
+    /// After a scroll, move the pixels already on screen instead of drawing every cell again.
+    fn move_scrolled(&mut self, (_, cw, chh): (usize, usize, usize), (ox, oy): (usize, usize)) {
+        let n = core::mem::take(&mut self.scrolled);
+        if n == 0 || n >= self.rows || self.shown.iter().all(|&c| c == UNKNOWN) { return; }
+        if !self.p.move_up(ox as u32, (oy + n * chh) as u32, oy as u32, (self.cols * cw) as u32, ((self.rows - n) * chh) as u32) { return; }
+        self.shown.copy_within(n * self.cols.., 0);
+        let keep = (self.rows - n) * self.cols;
+        self.shown[keep..].iter_mut().for_each(|c| *c = UNKNOWN);
+    }
+
     fn flush_pixels(&mut self, cell: (usize, usize, usize), origin: (usize, usize)) -> usize {
+        self.move_scrolled(cell, origin);
         let mut redrawn = 0;
         for row in 0..self.rows {
             let mut col = 0;

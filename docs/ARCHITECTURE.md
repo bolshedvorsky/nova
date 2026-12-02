@@ -22,6 +22,7 @@ flowchart TB
     SVC["Services protocol v4<br/>(run, capture, rescan, gui, log, pointer)"]
     GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
     DISP["display: mode, /etc/nova.ini"]
+    TXT["textcon: own ConOut on the nova-tui grid<br/>interrupt: Ctrl-C"]
   end
   subgraph LIB["Runtime libraries (Rust crates, no third-party code)"]
     RT["nova-sys + nova-rt<br/>UEFI/services bindings, entry, allocator"]
@@ -201,10 +202,8 @@ flowchart TB
   P2["POSIX Tier 2: pthreads, signals at yield points, alarm, blocking select/poll"]
   P3["POSIX Tier 3: sh + core utilities as programs"]
   G["GUI service v2: exclusive surfaces, windowed apps incl. games"]
-  C["Own software text console at any resolution (built in Rust: nova-tui, see section 8)"]
   K2 --> T --> P2 --> P3
   T --> G
-  G --> C
 ```
 
 ## 8. Rust crates and the software console

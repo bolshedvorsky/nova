@@ -35,6 +35,9 @@ pub struct MemPlatform {
     first_attrs: Vec<u8>,
     /// polling programs (a live log viewer) also get the quit keys when the script has run out
     pub poll_fallback: bool,
+    /// scrolling by copying pixels (off by default, so the blit lists of other tests do not change)
+    pub can_move: bool,
+    pub moves: usize,
     /// when set, dumps go here instead of `out` (so a fake kernel can write into the same stream)
     pub sink: Option<std::rc::Rc<std::cell::RefCell<String>>>,
 }
@@ -44,7 +47,7 @@ impl MemPlatform {
         MemPlatform { width, height, fb: vec![0; (width * height) as usize], blits: Vec::new(), fills: Vec::new(), restored: 0,
                       reclaimed: 0, out: String::new(), substitute: String::new(), text_mode: None, text_screen: Vec::new(),
                       text_cursor_state: (0, 0, false), script: Vec::new(), pos: 0, queue: VecDeque::new(), fallback_reads: 0,
-                      first_attrs: Vec::new(), poll_fallback: false, sink: None }
+                      first_attrs: Vec::new(), poll_fallback: false, can_move: false, moves: 0, sink: None }
     }
 
     /// A platform without graphics (the firmware text console fallback).
@@ -143,6 +146,15 @@ fn parse_token(s: &str) -> Option<(usize, Key)> {
 }
 
 impl Platform for MemPlatform {
+    fn move_up(&mut self, x: u32, src_y: u32, dst_y: u32, w: u32, h: u32) -> bool {
+        if !self.can_move { return false; }
+        self.moves += 1;
+        for row in 0..h {
+            let from = ((src_y + row) * self.width + x) as usize;
+            self.fb.copy_within(from..from + w as usize, ((dst_y + row) * self.width + x) as usize);
+        }
+        true
+    }
     fn pixel_size(&self) -> Option<(u32, u32)> { if self.text_mode.is_some() { None } else { Some((self.width, self.height)) } }
 
     fn blit(&mut self, x: u32, y: u32, w: u32, h: u32, pixels: &[u32]) {

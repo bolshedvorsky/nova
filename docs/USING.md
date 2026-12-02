@@ -51,6 +51,9 @@ This also lets you script the VM:
 
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 
+The text console fills the screen at any resolution (glyph size follows the height). In `/etc/nova.ini`,
+`console_scale=1`..`4` picks the size and `console=firmware` keeps the firmware's small console.
+
 **Ctrl-C** stops a long listing, a batch file, or a program that is printing or doing file I/O (it ends with
 `[exit 0x82]`), at the prompt and in the desktop Terminal. A program that only computes cannot be stopped, and the editors
 keep Ctrl-C for themselves.

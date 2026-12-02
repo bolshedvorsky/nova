@@ -49,7 +49,8 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; 
 - zsh does not word-split unquoted variables: use bash scripts or `make`.
 - VirtualBox USB tablet is a non-boot HID device: the firmware does not drive it; the kernel reads it through EFI_USB_IO (see IDEAS.md).
 - `scripts/run-vbox.sh` attaches the disk and sets the tablet; starting the VM with a bare `VBoxManage startvm` can leave the disk detached ("No bootable option").
-- Text console is tied to the firmware grid; `mode WxH` changes the GOP resolution and Nova blanks the rest.
+- The text console is Nova's own (`kernel/src/textcon.rs`, replaces ConOut after boot; `console=firmware` in nova.ini keeps the
+  firmware grid); `mode WxH` changes the GOP resolution and the console follows.
 - VirtualBox's ARM firmware `ResetSystem` is broken: the kernel reboots/shuts down through PSCI.
 - Never run `VBoxManage clonemedium` against the registered disk without a scratch dir and cleanup: a failed clone once
   emptied the VM registry (including another VM, `server`).

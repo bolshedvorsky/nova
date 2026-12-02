@@ -59,12 +59,11 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 - **Terminal app:** done (v1): `/bin/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
   commands through the services protocol's captured `run_command`; programs that need the whole screen go through the
   service's `run_console`. Ctrl-C stops a running command that prints or does file I/O (also at the shell prompt). Open: programs that read the keyboard while captured.
-- **Own text console:** the UEFI text console is tied to the firmware's 1280x800 grid, so text stays small and in the
-  top-left corner at larger resolutions. The GUI service should provide a software console (our font, scalable, any
-  resolution, installed as ConOut so every program uses it) and that is also what the Terminal window reuses.
+- **Own text console:** done: the kernel installs a software console (`textcon.rs`) as ConOut, so the shell and every
+  program's text fill the screen at any resolution. Open: scrollback.
 - **GUI service, next steps:** port Realms/Minesweeper to exclusive full-screen surfaces (the API exists: `NGUI_WF_FULLSCREEN`;
   today they still draw through the GOP directly and Program Manager starts them with `run_console`), native-resolution
-  surfaces, keyboard system menu for client windows, a software console installed as ConOut.
+  surfaces, keyboard system menu for client windows.
 - nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. The subset has enums, slices, tuples, `impl` and `match` guards and nested patterns. It type-checks, and has `for` over slices. Next: function pointers, generics; and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
 - Add Nova Realms (and other apps) to the desktop's groups.
 

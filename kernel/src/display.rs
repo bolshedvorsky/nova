@@ -201,7 +201,9 @@ mod imp {
         }
     }
     /// After a program: blank only what lies OUTSIDE the text console's area (the grid is 8x19 pixels per cell).
+    /// With Nova's own console (it covers the screen) that means drawing the whole grid again.
     pub fn black_outside_text() {
+        if crate::textcon::repaint() { return; }
         let Some(g) = gop() else { return };
         let Some((cols, rows)) = crate::console::size() else { return };
         let (w, h) = unsafe { ((*(*g.mode).info).hres as usize, (*(*g.mode).info).vres as usize) };

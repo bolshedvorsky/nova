@@ -37,7 +37,7 @@ Status: `next` = planned soon, `later` = wanted, `maybe` = needs a decision or a
 | Semaphore / lock / condition variable on threads | done (kernel/src/thread.rs, host tests) | Pintos | threads |
 | GUI as a standalone resident image (kernel gives hooks only): step 1 done (`nova-wm` + `nova-kbase` crates, kernel is glue); **step 2 done** (client tasks are `nova-kbase` threads: `spawn_parked`/`resume`/`yield_to_parent`, goldens unchanged, VM verified incl. console round trip); step 3, first part, done (prompt 144): the desktop is its own program `/bin/desktop` on a kernel hook table, loaded per session; still open: resident driver image + service registry | step 3 next | prompt 82, 83 |
 | GUI service with clients, exclusive full-screen surface, windowed Terminal | in progress (agent) | user prompts 31, 45 | event waits (threads help) |
-| Own software text console (scalable at any resolution, installed as ConOut) | later | resolution prompt | GUI font code |
+| Own software text console (scalable at any resolution, installed as ConOut): **done, VM-verified** (`kernel/src/textcon.rs` on the `nova-tui` grid, pixel-copy scrolling; `console=firmware`, `console_scale=` in nova.ini). Open: scrollback, non-ASCII letters, nothing is mirrored to the serial port any more | done | resolution prompt, 194 | GUI font code |
 | Timer-driven preemption via a UEFI timer event | maybe | Pintos | threads |
 | Leave UEFI boot services: own MMU, processes, real `fork` | maybe | Pintos, POSIX | large; a separate project |
 | Write-back file cache with explicit sync | later | Pintos (file system chapters) | disk.c |

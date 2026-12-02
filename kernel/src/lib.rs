@@ -36,6 +36,7 @@ pub mod store;
 pub mod gui;
 pub use nova_kbase::thread;
 pub mod display;
+pub mod textcon;
 // ---- firmware-only modules
 #[cfg(target_os = "uefi")]
 pub mod console;

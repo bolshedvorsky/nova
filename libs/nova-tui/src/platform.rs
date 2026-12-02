@@ -9,6 +9,10 @@ pub trait Platform {
     /// Fill a rectangle with one colour.
     fn fill(&mut self, x: u32, y: u32, w: u32, h: u32, color: u32);
 
+    /// Copy a rectangle upwards on the screen (scrolling). False (nothing done) when the platform cannot: the console
+    /// then redraws the cells instead.
+    fn move_up(&mut self, _x: u32, _src_y: u32, _dst_y: u32, _w: u32, _h: u32) -> bool { false }
+
     /// Next key if one is waiting (ConIn ReadKeyStroke).
     fn poll_raw(&mut self) -> Option<RawKey>;
     /// Block until a key is waiting (WaitForEvent on ConIn).

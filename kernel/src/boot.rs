@@ -50,6 +50,8 @@ pub fn run(image: Handle) -> usize {
     console::install_ctrl_c();
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
+    crate::textcon::install(&ini);                           // our own ConOut: the whole screen at any resolution
+    console::cursor(true);
     let mut io = Console;
     banner(&mut io);
     if !have_disk { io.set_color(0x0E); io.write_str("note: no writable disk found - files are RAM only.\n\n"); io.reset_color(); }
@@ -73,5 +75,6 @@ pub fn run(image: Handle) -> usize {
     shell::run_loop(&mut io, &mut fs, &mut hist);
     klog_warn!(Fac::Kernel, "shell exited: returning to the firmware");
     log.flush();
+    crate::textcon::uninstall();
     0
 }
