@@ -187,3 +187,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 174 | let's carry on developing rust compiler | nrc type checking: mismatched types, missing fields and non-bool conditions are now errors; `tests/errors` (13 programs both compilers reject) and a `typing` test of valid inference cases |
 | 175 | let's work on htese improvements | nrc: exhaustive `match`, `mut`, use-before-set and literal-range checks; `for` over arrays and slices, `from_raw_parts`, lifetimes, `[]`; the AoC solutions read their input as a slice (same answers) |
 | 176 | let's solve day 5 (puzzle text pasted; input from Downloads) | `aoc2025/day05.rs` (part one), run on Nova; nrc now accepts all-zero struct initialisers in statics |
+| 177 | /Users/Sergey/Downloads/input-3.txt here is my input | same file already used for day 5: the answer stays 744 |
