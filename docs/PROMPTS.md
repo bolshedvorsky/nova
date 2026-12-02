@@ -202,3 +202,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 189 | (day 10 part two, puzzle text pasted) | day10.rs prints both parts (parity-halving recursion with memo); checked against Gaussian elimination and run on Nova |
 | 190 | (day 11 puzzle text pasted, input from Downloads) | `aoc2025/day11.rs` (part one), run on Nova; nrc byte-string variables keep their length and array references coerce to slices |
 | 191 | (day 11 part two, puzzle text pasted) | day11.rs prints both parts; checked against Python and run on Nova |
+| 192 | (day 12 puzzle text pasted, input from Downloads) | `aoc2025/day12.rs`: area and 3x3-block bounds, backtracking search for the rest; run on Nova |
