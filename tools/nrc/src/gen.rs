@@ -116,6 +116,12 @@ unsafe fn arith_type(a: *mut Type, b: *mut Type) -> *mut Type {
     if (*b).kind == K_LIT {
         return a;
     }
+    if a == TY_INFER {
+        return b;
+    }
+    if b == TY_INFER {
+        return a;
+    }
     if (*b).size > (*a).size && (*a).kind == K_INT && (*b).kind == K_INT {
         return b;
     }
@@ -145,7 +151,91 @@ unsafe fn cond_for(o: i32, uns: bool) -> u32 {
     if uns { C_HS } else { C_GE }
 }
 
-unsafe fn gen_bin_op(o: i32, ta: *mut Type, tb: *mut Type) -> *mut Type {
+// ---- type checking ----
+unsafe fn type_name(t: *mut Type) -> *const u8 {
+    if (*t).name as usize != 0 && ((*t).is_enum != 0 || (*t).kind == K_STRUCT) {
+        return (*t).name;
+    }
+    if (*t).kind == K_LIT {
+        return b"an integer\0".as_ptr();
+    }
+    if (*t).kind == K_BOOL {
+        return b"bool\0".as_ptr();
+    }
+    if (*t).kind == K_PTR {
+        return b"a pointer\0".as_ptr();
+    }
+    if (*t).kind == K_INT {
+        let s = (*t).signed != 0;
+        if (*t).size == 1 {
+            return if s { b"i8\0".as_ptr() } else { b"u8\0".as_ptr() };
+        }
+        if (*t).size == 2 {
+            return if s { b"i16\0".as_ptr() } else { b"u16\0".as_ptr() };
+        }
+        if (*t).size == 4 {
+            return if s { b"i32\0".as_ptr() } else { b"u32\0".as_ptr() };
+        }
+        return if s { b"i64\0".as_ptr() } else { b"u64\0".as_ptr() };
+    }
+    if (*t).kind == K_ARRAY {
+        return b"an array\0".as_ptr();
+    }
+    b"another type\0".as_ptr()
+}
+
+// May a value of type `got` be used where `want` is expected? `()` also stands for `!` here, so it passes; pointers are
+// not told apart (references and raw pointers are one type), and neither are arrays, slices and tuples.
+unsafe fn compatible(want: *mut Type, got: *mut Type) -> bool {
+    if want == got || (*want).kind == K_VOID || (*got).kind == K_VOID {
+        return true;
+    }
+    if (*want).is_enum == 1 || (*got).is_enum == 1 {
+        return (*want).is_enum == (*got).is_enum && streq((*want).name, (*got).name);
+    }
+    if (want == TY_INFER && (*got).kind == K_INT) || (got == TY_INFER && (*want).kind == K_INT) {
+        return true;
+    }
+    if (*got).kind == K_LIT {
+        return (*want).kind == K_INT || (*want).kind == K_LIT;
+    }
+    if (*want).kind == K_LIT {
+        return (*got).kind == K_INT;
+    }
+    if (*want).kind != (*got).kind {
+        return false;
+    }
+    if (*want).kind == K_INT {
+        return (*want).size == (*got).size && (*want).signed == (*got).signed;
+    }
+    if (*want).kind == K_STRUCT && (*want).name as usize != 0 && (*got).name as usize != 0 {
+        return streq((*want).name, (*got).name);
+    }
+    true
+}
+
+unsafe fn check_type(want: *mut Type, got: *mut Type, line: i32) {
+    if compatible(want, got) {
+        return;
+    }
+    let m = str_cat(str_cat(b"mismatched types: expected \0".as_ptr(), type_name(want)), b", found \0".as_ptr());
+    fail(str_cat(m, type_name(got)), line);
+}
+
+unsafe fn gen_cond(n: *mut Node) {
+    let t = gen_expr(n);
+    check_type(TY_BOOL, t, (*n).line);
+}
+
+unsafe fn gen_bin_op(o: i32, ta: *mut Type, tb: *mut Type, line: i32) -> *mut Type {
+    // both sides of an operator have one type (a shift takes any integer as its count)
+    if o != O_SHL && o != O_SHR {
+        if (*ta).kind == K_LIT {
+            check_type(tb, ta, line);
+        } else {
+            check_type(ta, tb, line);
+        }
+    }
     // operands: x0 = a, x1 = b; result in x0
     if o >= O_EQ && o <= O_GE {
         let uns = (is_unsigned(ta) && (*tb).kind != K_LIT) || (is_unsigned(tb) && (*ta).kind != K_LIT) || (is_unsigned(ta) && is_unsigned(tb));
@@ -163,9 +253,10 @@ unsafe fn gen_bin_op(o: i32, ta: *mut Type, tb: *mut Type) -> *mut Type {
             alu(A_ASR, 0, 0, 1);
         }
         extend(t);
-        return t;
+        return ta;
     }
     let mut t = arith_type(ta, tb);
+    let untyped = (*t).kind == K_LIT;
     if (*t).kind == K_LIT {
         t = TY_I64;
     }
@@ -190,6 +281,9 @@ unsafe fn gen_bin_op(o: i32, ta: *mut Type, tb: *mut Type) -> *mut Type {
         fail(b"bad operator\0".as_ptr(), 0);
     }
     extend(t);
+    if untyped {
+        return TY_LIT; // 2 * 8 takes its type from where it is used
+    }
     t
 }
 
@@ -283,12 +377,12 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
         need_scalar(tb, (*n).line);
         mov_reg(1, 0);
         pop_to(0);
-        return gen_bin_op((*n).op, ta, tb);
+        return gen_bin_op((*n).op, ta, tb, (*n).line);
     }
     if k == N_AND || k == N_OR {
-        gen_expr((*n).a);
+        gen_cond((*n).a);
         let skip = if k == N_AND { cbz(0) } else { cbnz(0) };
-        gen_expr((*n).b);
+        gen_cond((*n).b);
         patch_br(skip, CODE_LEN);
         // normalise to 0/1
         e(0xF100001F); // cmp x0, #0
@@ -338,6 +432,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
     if k == N_RETURN {
         if (*n).a as usize != 0 {
             let t = gen_expr((*n).a);
+            check_type((*CUR_FN).ret, t, (*n).line);
             if is_aggr((*CUR_FN).ret) {
                 ret_copy((*CUR_FN).ret);
             } else {
@@ -453,7 +548,7 @@ unsafe fn gen_alit(n: *mut Node, ex: *mut Type) -> *mut Type {
             if et as usize == 0 {
                 et = t;
                 if (*et).kind == K_LIT || (*et).kind == K_VOID {
-                    et = TY_I64;
+                    et = TY_INFER;
                 }
             }
             at = array_of(et, count);
@@ -494,7 +589,7 @@ unsafe fn gen_tuple(n: *mut Node, ex: *mut Type) -> *mut Type {
         }
         let mut t = gen_expr(p);
         if (*t).kind == K_LIT {
-            t = TY_I64;
+            t = TY_INFER;
         }
         *ts.add(i as usize) = t;
         push0();
@@ -675,6 +770,9 @@ unsafe fn gen_unary(n: *mut Node) -> *mut Type {
     if o == O_NEG {
         neg(0, 0);
         extend(r);
+        if (*t).kind == K_LIT {
+            return t;
+        }
         return r;
     }
     // logical or bitwise not
@@ -685,6 +783,9 @@ unsafe fn gen_unary(n: *mut Node) -> *mut Type {
     }
     mvn(0, 0);
     extend(r);
+    if (*t).kind == K_LIT {
+        return t;
+    }
     r
 }
 
@@ -775,7 +876,7 @@ unsafe fn gen_assign(n: *mut Node) -> *mut Type {
         need_scalar(tb, (*n).line);
         mov_reg(1, 0);
         pop_to(0);
-        gen_bin_op(o, t, tb);
+        gen_bin_op(o, t, tb, (*n).line);
         pop_to(1);
         store_ty(t, 0, 1, 0);
         return TY_VOID;
@@ -787,6 +888,7 @@ unsafe fn gen_assign(n: *mut Node) -> *mut Type {
         return TY_VOID;
     }
     need_scalar(tb, (*n).line);
+    check_type(t, tb, (*n).line);
     store_ty(t, 0, 1, 0);
     TY_VOID
 }
@@ -809,6 +911,7 @@ unsafe fn variant_store(tmp: *mut Local, s: *mut Sym, f: *mut Field, a: *mut Nod
         copy_agg((*(*f).ty).size);
     } else {
         need_scalar(t, (*a).line);
+        check_type((*f).ty, t, (*a).line);
         store_ty((*f).ty, 0, 29, off);
     }
 }
@@ -819,7 +922,23 @@ unsafe fn variant_end(tmp: *mut Local, s: *mut Sym) -> *mut Type {
     (*s).ty
 }
 
+// every declared field appears among the given ones (a chain of nodes named after fields)
+unsafe fn check_all_fields(fields: *mut Field, given: *mut Node, line: i32) {
+    let mut f = fields;
+    while f as usize != 0 {
+        let mut g = given;
+        while g as usize != 0 && !streq((*g).name, (*f).name) {
+            g = (*g).next;
+        }
+        if g as usize == 0 {
+            fail2(b"missing field\0".as_ptr(), (*f).name, line);
+        }
+        f = (*f).next;
+    }
+}
+
 unsafe fn gen_variant_lit(n: *mut Node, s: *mut Sym) -> *mut Type {
+    check_all_fields((*s).fields, (*n).a, (*n).line);
     let tmp = variant_begin(s);
     let mut f = (*n).a;
     while f as usize != 0 {
@@ -841,6 +960,7 @@ unsafe fn gen_struct_lit(n: *mut Node) -> *mut Type {
         return gen_variant_lit(n, sym_find((*n).name));
     }
     let st = (*n).ty;
+    check_all_fields((*st).fields, (*n).a, (*n).line);
     let tmp = alloc_local(b"\0".as_ptr(), st);
     let mut f = (*n).a;
     while f as usize != 0 {
@@ -855,6 +975,7 @@ unsafe fn gen_struct_lit(n: *mut Node) -> *mut Type {
             copy_agg((*(*fd).ty).size);
         } else {
             need_scalar(t, (*f).line);
+            check_type((*fd).ty, t, (*f).line);
             store_ty((*fd).ty, 0, 29, (*tmp).off + (*fd).off);
         }
         f = (*f).next;
@@ -885,9 +1006,12 @@ unsafe fn gen_args(a: *mut Node, params: *mut Node, line: i32) -> i64 {
     while p as usize != 0 {
         if pp as usize != 0 {
             EXPECT = (*pp).ty;
+            let t = gen_expr(p);
+            check_type((*pp).ty, t, (*p).line);
             pp = (*pp).next;
+        } else {
+            gen_expr(p);
         }
-        gen_expr(p);
         push0();
         p = (*p).next;
     }
@@ -934,6 +1058,7 @@ unsafe fn gen_call(n: *mut Node) -> *mut Type {
                     copy_agg((*(*f).ty).size);
                 } else {
                     need_scalar(t, (*a).line);
+                    check_type((*f).ty, t, (*a).line);
                     store_ty((*f).ty, 0, 29, (*tmp).off + (*f).off);
                 }
                 f = (*f).next;
@@ -976,9 +1101,12 @@ unsafe fn gen_args_pushed(a: *mut Node, params: *mut Node, line: i32) -> i64 {
     while p as usize != 0 {
         if pp as usize != 0 {
             EXPECT = (*pp).ty;
+            let t = gen_expr(p);
+            check_type((*pp).ty, t, (*p).line);
             pp = (*pp).next;
+        } else {
+            gen_expr(p);
         }
-        gen_expr(p);
         push0();
         cnt += 1;
         p = (*p).next;
@@ -1082,7 +1210,7 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         mov_reg(1, 0);
         pop_to(0);
         let o = if streq(m, b"wrapping_add\0".as_ptr()) { O_ADD } else if streq(m, b"wrapping_sub\0".as_ptr()) { O_SUB } else { O_MUL };
-        return gen_bin_op(o, t, tb);
+        return gen_bin_op(o, t, tb, (*n).line);
     }
     // a method of an impl block: Type::method(&receiver, args...)
     let mut st = t;
@@ -1156,6 +1284,9 @@ unsafe fn gen_let(s: *mut Node) {
         EXPECT = ty;
     }
     let ti = gen_expr(init);
+    if ty as usize != 0 {
+        check_type(ty, ti, (*s).line);
+    }
     if (*init).kind == N_REPEAT || (*init).kind == N_ALIT || (*init).kind == N_SLIT || (*init).kind == N_TUPLE {
         // the literal was built in a temporary: that temporary becomes the variable
         (*LAST_TMP).name = (*s).name;
@@ -1164,7 +1295,7 @@ unsafe fn gen_let(s: *mut Node) {
     if ty as usize == 0 {
         ty = ti;
         if (*ty).kind == K_LIT {
-            ty = TY_I64;
+            ty = TY_INFER;
         }
         if (*ty).kind == K_VOID {
             fail(b"cannot bind a value of type ()\0".as_ptr(), (*s).line);
@@ -1184,7 +1315,7 @@ unsafe fn gen_let(s: *mut Node) {
 }
 
 unsafe fn gen_if(n: *mut Node) -> *mut Type {
-    gen_expr((*n).a);
+    gen_cond((*n).a);
     let to_else = cbz(0);
     let t = gen_expr((*n).b);
     if (*n).c as usize == 0 {
@@ -1195,6 +1326,7 @@ unsafe fn gen_if(n: *mut Node) -> *mut Type {
     patch_br(to_else, CODE_LEN);
     let t2 = gen_expr((*n).c);
     patch_br(to_end, CODE_LEN);
+    check_type(t, t2, (*n).line);
     if (*t).kind == K_LIT {
         return t2;
     }
@@ -1213,7 +1345,7 @@ unsafe fn loop_begin() {
 unsafe fn gen_while(n: *mut Node) {
     loop_begin();
     let top = CODE_LEN;
-    gen_expr((*n).a);
+    gen_cond((*n).a);
     let out = cbz(0);
     gen_expr((*n).b);
     let i = (NLOOP - 1) as usize;
@@ -1246,7 +1378,7 @@ unsafe fn gen_for(n: *mut Node) {
         ty = t2;
     }
     if (*ty).kind == K_LIT {
-        ty = TY_I64;
+        ty = TY_INFER;
     }
     let lim = alloc_local(b"\0".as_ptr(), ty);
     store_ty(ty, 0, 29, (*lim).off);
@@ -1363,6 +1495,9 @@ unsafe fn pat_test(p: *mut Node, t: *mut Type, slot: i64, off: i64, list: *mut P
     if is_aggr(t) {
         fail(b"this pattern cannot match an enum or struct\0".as_ptr(), (*p).line);
     }
+    if (*p).ty as usize != 0 {
+        check_type(t, (*p).ty, (*p).line);
+    }
     let uns = is_unsigned(t);
     if (*p).op == P_RANGE {
         fails = add_patch(fails, pat_compare(t, slot, off, (*p).val, if uns { C_LO } else { C_LT }));
@@ -1452,7 +1587,7 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
             let mut fails = pat_test(p, ty, (*slot).off, 0, 0 as *mut Patch);
             pat_bind(p, ty, (*slot).off, 0, sl);
             if (*arm).c as usize != 0 {
-                gen_expr((*arm).c);
+                gen_cond((*arm).c);
                 fails = add_patch(fails, cbz(0));
             }
             hits = add_patch(hits, br());
@@ -1464,6 +1599,11 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
         let t = gen_expr((*arm).b);
         NLOCALS = sl;
         FRAME_OFF = so;
+        if !first && (*rt).kind != K_LIT {
+            check_type(rt, t, (*arm).line);
+        } else if !first {
+            check_type(t, rt, (*arm).line);
+        }
         if first {
             rt = t;
             first = false;
@@ -1536,6 +1676,7 @@ unsafe fn gen_func(s: *mut Sym) {
         p = (*p).next;
     }
     let t = gen_expr((*s).node);
+    check_type((*s).ret, t, (*(*s).node).line);
     if is_aggr((*s).ret) {
         if is_aggr(t) {
             ret_copy((*s).ret);

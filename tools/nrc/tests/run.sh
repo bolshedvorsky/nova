@@ -39,5 +39,18 @@ for f in tests/cases/*.rs examples/*.rs examples/aoc2025/*.rs; do
     echo "FAIL $n"; diff "$d/expected.txt" "$d/out.txt" | head -10; fail=$((fail+1))
   fi
 done
+# programs that must not compile: rustc rejects them too, and nrc's message holds the text after "// error: " on line 1
+for f in tests/errors/*.rs; do
+  n=error-$(basename "$f" .rs); want=$(sed -n '1s|^// error: ||p' "$f")
+  if rustc --edition 2021 -A warnings --crate-type staticlib -o "$O/$n.a" "$f" > /dev/null 2>&1; then
+    echo "FAIL $n (rustc accepts it)"; fail=$((fail+1))
+  elif $B/nrc0 "$f" -o "$O/$n.efi" > "$O/$n.log" 2>&1; then
+    echo "FAIL $n (nrc accepts it)"; fail=$((fail+1))
+  elif ! grep -qF -- "$want" "$O/$n.log"; then
+    echo "FAIL $n ($(head -1 "$O/$n.log"))"; fail=$((fail+1))
+  else
+    echo "PASS $n"; pass=$((pass+1))
+  fi
+done
 echo "$pass passed, $fail failed  (artifacts: $O/)"
 [ $fail -eq 0 ]

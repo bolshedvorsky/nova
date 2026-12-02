@@ -11,6 +11,8 @@ static mut TY_U16: *mut Type = 0 as *mut Type;
 static mut TY_U32: *mut Type = 0 as *mut Type;
 static mut TY_U64: *mut Type = 0 as *mut Type;
 static mut TY_LIT: *mut Type = 0 as *mut Type;
+// `let n = 1;`: rustc would infer n's type from its uses; nrc computes in 64 bits and lets it match any integer
+static mut TY_INFER: *mut Type = 0 as *mut Type;
 static mut TY_BYTEP: *mut Type = 0 as *mut Type;
 static mut TYPES: *mut Type = 0 as *mut Type; // named types (structs, aliases)
 
@@ -38,6 +40,7 @@ unsafe fn init_types() {
     TY_U32 = new_type(K_INT, 4, 0);
     TY_U64 = new_type(K_INT, 8, 0);
     TY_LIT = new_type(K_LIT, 8, 1);
+    TY_INFER = new_type(K_INT, 8, 1);
     TY_BYTEP = ptr_to(TY_U8);
 }
 

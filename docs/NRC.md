@@ -56,6 +56,14 @@ output and exit status must match). It is "C written in Rust syntax":
 - **Limits:** up to 8 arguments; an integer literal without a type is `i64` unless the context gives one.
 - **Intrinsic (runtime only):** `__call(fn, a0, ..., a5)` is an indirect AAPCS64 call; the runtime reaches UEFI through it.
 
+## Type checking
+nrc checks that a value fits where it is used: `let`, assignment, operators, arguments, results, struct and enum fields (all must
+be given), conditions, `if` and `match` arms, literal patterns. `tests/errors/*.rs` are programs that rustc and nrc must both reject.
+
+It is still far looser than rustc: there is no type inference (`let n = 1;` is "some integer" and fits every integer type), `()` and
+`!` are one type, pointers and references are not told apart, arrays, slices and tuples are not compared, and there are no checks for
+exhaustive `match`, assignment to an immutable variable, use before initialisation or literals out of range.
+
 ## Bootstrap and tests
 `tools/nrc/Makefile` builds three generations: stage 0 (rustc builds nrc), stage 1 (stage 0 compiles `src/main.rs`; the image runs
 in the emulator `tests/emu.rs`, an ARM64/UEFI interpreter with a fake firmware), stage 2 (stage 1 compiles itself). Stage 1 and

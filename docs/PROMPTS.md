@@ -183,3 +183,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 170 | let's commit all these changes in few Prs once we are past 6:30pm | commits split by topic into pull requests after 18:30 |
 | 171 | let's commit all outstanding changes, let's also cleanup all old worktrees and branches | everything committed to three PR branches; 23 old agent worktrees and branches and the merged remote branch removed; unmerged regression-suite work kept as the local tag `archive/vm-regression-suite` |
 | 172 | let's merge all pull requests | PRs 1, 2 and 3 merged into `main`; merged branches removed |
+| 173 | let's run vm against latest main | rebuilt from `main`, disk updated, VM restarted to the desktop |
+| 174 | let's carry on developing rust compiler | nrc type checking: mismatched types, missing fields and non-bool conditions are now errors; `tests/errors` (13 programs both compilers reject) and a `typing` test of valid inference cases |

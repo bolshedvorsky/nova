@@ -678,6 +678,9 @@ unsafe fn parse_pattern() -> *mut Node {
         let e = parse_unary();
         (*n).op = P_VAL;
         (*n).val = const_eval(e);
+        if (*e).kind == N_INT {
+            (*n).ty = (*e).ty; // b'x' and 5u8 are typed
+        }
         if kind() == T_DOTEQ || kind() == T_DOT2 {
             let incl = kind() == T_DOTEQ;
             TP += 1;
@@ -692,6 +695,7 @@ unsafe fn parse_pattern() -> *mut Node {
         if is_kw(b"true\0".as_ptr()) {
             (*n).val = 1;
         }
+        (*n).ty = TY_BOOL;
         TP += 1;
         return n;
     }
