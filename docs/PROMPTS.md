@@ -194,3 +194,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 181 | (day 6 part two, puzzle text pasted) | day06.rs prints both parts, run on Nova; fixed nrc indexing and `len()` through a reference to a slice or array (indexing was silently wrong) |
 | 182 | (day 7 puzzle text pasted, input from Downloads) | `aoc2025/day07.rs` (part one), run on Nova |
 | 183 | (day 7 part two, puzzle text pasted) | day07.rs prints both parts; checked against a memoised path count and run on Nova |
+| 184 | (day 8 puzzle text pasted, input from Downloads) | `aoc2025/day08.rs` (part one), checked against Python and run on Nova |
+| 185 | (day 8 part two, puzzle text pasted) | day08.rs prints both parts; checked against Python and run on Nova |
