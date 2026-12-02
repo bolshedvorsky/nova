@@ -116,6 +116,7 @@ mod imp {
                                           out: *mut u8, outmax: u64, outlen: *mut u64) -> i32 {
         let line = cstr(line);
         if !outlen.is_null() { *outlen = 0; }
+        if !crate::interrupt::in_killable_program() { console::interrupt_reset(); }   // a desktop Terminal: a new command
         klog_debug!(Fac::Posix, "run_command \"{}\"{}", line, if out.is_null() { "" } else { " (captured)" });
         crate::store::rescan();
         let capture = !out.is_null();
@@ -180,6 +181,7 @@ mod imp {
             klog_warn!(Fac::Exec, "desktop client \"{}\": no such program", path); return -E_NOENT;
         };
         klog_info!(Fac::Exec, "desktop client {} ({})", abs, cmdline);
+        crate::interrupt::protect_next();
         match exec::run_file(&abs, cmdline) {
             Ok(st) => { klog_info!(Fac::Exec, "desktop client {} finished, status {}", abs, st); st as i32 }
             Err(why) => { klog_err!(Fac::Exec, "desktop client {}: {}", abs, why); -E_NOEXEC }
@@ -219,7 +221,10 @@ mod imp {
         klog::FAC_CSTRS.get(i as usize).map_or(null(), |s| s.as_ptr())
     }
     unsafe extern "efiapi" fn log_clear() { klog::global().clear(); }
-    unsafe extern "efiapi" fn acct(kind: u32, bytes: u64) { if let Some(k) = nova_kbase::acct::Kind::from_u32(kind) { nova_kbase::acct::add(k, bytes); } }
+    unsafe extern "efiapi" fn acct(kind: u32, bytes: u64) {
+        if let Some(k) = nova_kbase::acct::Kind::from_u32(kind) { nova_kbase::acct::add(k, bytes); }
+        console::stop_if_interrupted();
+    }
 
     fn build() -> Services {
         Services {

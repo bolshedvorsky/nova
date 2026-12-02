@@ -55,6 +55,13 @@ pub fn get_input(cx: &mut Cx, arg: &str) -> Option<Vec<u8>> {
     None
 }
 
+/// Ctrl-C (or Esc) while printing a long listing: say so and stop.
+pub(super) fn stopped(cx: &mut Cx) -> bool {
+    let hit = cx.io.interrupted();
+    if hit { cx.io.write_str("^C\n"); cx.status = 130; }
+    hit
+}
+
 // ---------------------------------------------------------------- dir
 fn c_dir(cx: &mut Cx, args: &str) {
     let (mut wide, mut pat) = (false, String::from("*"));
@@ -73,6 +80,7 @@ fn c_dir(cx: &mut Cx, args: &str) {
     if list.is_empty() { cx.io.write_str("File not found\n"); cx.status = 1; return; }
     let (mut nf, mut nd, mut total) = (0u64, 0u64, 0u64);
     for (i, e) in list.iter().enumerate() {
+        if stopped(cx) { return; }
         if e.is_dir { nd += 1; } else { nf += 1; total += e.size; }
         if wide { out!(cx.io, "{:<26}", e.name); if i % 3 == 2 { cx.io.write_str("\n"); } }
         else if e.is_dir { out!(cx.io, "{:<26}   <DIR>\n", e.name); } else { out!(cx.io, "{:<26}{:>8}\n", e.name, e.size); }
@@ -98,7 +106,10 @@ fn c_type(cx: &mut Cx, args: &str) {
         if f.is_dir { msg(cx, "Access denied - ", name); cx.status = 1; continue; }
         if f.big() { msg(cx, "File too large to display - ", name); cx.status = 1; continue; }
         let d = vol::read_small(cx.fs, &f.abs).unwrap_or_default();
-        put_data(cx, &d);
+        for line in d.split_inclusive(|&c| c == b'\n') {
+            if stopped(cx) { return; }
+            put_data(cx, line);
+        }
         if d.last().is_some_and(|&c| c != b'\n') { cx.io.write_str("\n"); }
     }
 }
@@ -214,14 +225,17 @@ fn c_rd(cx: &mut Cx, args: &str) {
     }
 }
 
-fn tree_print(cx: &mut Cx, dir: &str, depth: usize) {
-    if depth > 8 { return; }
+/// False when Ctrl-C stopped the listing.
+fn tree_print(cx: &mut Cx, dir: &str, depth: usize) -> bool {
+    if depth > 8 { return true; }
     let list = vol::list_sorted(cx.fs, dir);
     for (i, e) in list.iter().enumerate() {
+        if stopped(cx) { return false; }
         for _ in 0..depth { cx.io.write_str("|   "); }
         out!(cx.io, "{}{}{}\n", if i + 1 == list.len() { "`-- " } else { "+-- " }, e.name, if e.is_dir { "/" } else { "" });
-        if e.is_dir { tree_print(cx, &path::join(dir, &e.name), depth + 1); }
+        if e.is_dir && !tree_print(cx, &path::join(dir, &e.name), depth + 1) { return false; }
     }
+    true
 }
 
 fn c_tree(cx: &mut Cx, args: &str) {

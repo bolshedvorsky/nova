@@ -1,4 +1,5 @@
 //! The filters: more find sort wc hex fc. Each reads a named file or, as the right side of a pipe, stdin.
+use super::files::stopped;
 use super::files::{get_input, msg, put_data};
 use crate::cmd::{self, Command, Cx};
 use crate::dos::vol::{self, lookup, token};
@@ -53,6 +54,7 @@ fn contains(l: &[u8], pat: &[u8], ci: bool) -> bool {
 fn find_in(cx: &mut Cx, d: &[u8], pat: &[u8], (ci, nums, inv, cnt): (bool, bool, bool, bool)) {
     let mut count = 0u64;
     for (i, l) in lines(d).iter().enumerate() {
+        if stopped(cx) { return; }
         if contains(l, pat, ci) != inv {
             count += 1;
             if !cnt { if nums { out!(cx.io, "[{}]", i + 1); } put_data(cx, l); cx.io.write_str("\n"); }
@@ -109,7 +111,7 @@ fn c_sort(cx: &mut Cx, args: &str) {
     if v.len() > SORT_MAX { out!(cx.io, "SORT: too many lines (limit {})\n", SORT_MAX); cx.status = 1; return; }
     let key = |l: &[u8]| -> Vec<u8> { l.to_ascii_lowercase() };
     if rev { v.sort_by_key(|l| core::cmp::Reverse(key(l))); } else { v.sort_by_key(|l| key(l)); }   // both stable, like the C merge sort
-    for l in v { put_data(cx, l); cx.io.write_str("\n"); }
+    for l in v { if stopped(cx) { return; } put_data(cx, l); cx.io.write_str("\n"); }
 }
 
 fn c_wc(cx: &mut Cx, args: &str) {
@@ -123,6 +125,7 @@ fn c_hex(cx: &mut Cx, args: &str) {
     let Some(d) = get_input(cx, args) else { return };
     let width = if d.len() > 0xFFFF { 8 } else { 4 };
     for (row, chunk) in d.chunks(16).enumerate() {
+        if stopped(cx) { return; }
         let mut s = alloc::format!("{:0w$X}  ", row * 16, w = width);
         for i in 0..16 {
             match chunk.get(i) { Some(b) => s.push_str(&alloc::format!("{:02X} ", b)), None => s.push_str("   ") }

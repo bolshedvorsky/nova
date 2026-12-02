@@ -15,6 +15,7 @@ pub mod version;
 pub mod klog;
 pub mod io;
 pub mod keys;
+pub mod interrupt;
 pub mod lineedit;
 pub mod cmd;
 pub mod ini;

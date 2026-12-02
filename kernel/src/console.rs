@@ -13,10 +13,13 @@
 //! console. Global state (`CON`) is owned by this module; nothing else touches it.
 use crate::global::Global;
 use crate::io::Io;
-use crate::keys::{Key, KeyQueue};
+use crate::keys::{Key, KeyQueue, CTRL_C};
+use crate::{interrupt, klog_info, klog_warn};
+use crate::klog::Fac;
 use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::ptr::null_mut;
+use core::sync::atomic::{AtomicPtr, Ordering};
 use nova_sys::*;
 
 struct State {
@@ -28,6 +31,9 @@ struct State {
 }
 static CON: Global<State> = Global::new(State { base_attr: 0x0F, real: null_mut(), captures: Vec::new(), keys: KeyQueue::new() });
 static PROXY: Global<Option<SimpleTextOutput>> = Global::new(None);
+/// The firmware ConIn while a program runs with the input proxy.
+static REAL_IN: AtomicPtr<SimpleTextInput> = AtomicPtr::new(null_mut());
+static IN_PROXY: Global<Option<SimpleTextInput>> = Global::new(None);
 
 fn st() -> *mut SystemTable { nova_rt::system_table() as *const SystemTable as *mut SystemTable }
 /// The console to draw on: the real one even while the proxy is installed.
@@ -78,8 +84,10 @@ pub fn size() -> Option<(usize, usize)> {
 }
 
 // ---------------------------------------------------------------- keys
+/// The firmware's input even while the proxy is installed.
+fn input() -> *mut SimpleTextInput { let r = REAL_IN.load(Ordering::Relaxed); if r.is_null() { unsafe { (*st()).con_in } } else { r } }
 fn raw_poll() -> Option<Key> {
-    let con_in = unsafe { (*st()).con_in };
+    let con_in = input();
     let mut k = InputKey::default();
     // SAFETY: ReadKeyStroke on the firmware ConIn.
     if unsafe { ((*con_in).read_key_stroke)(con_in, &mut k) } == SUCCESS { Some(Key { scan: k.scan_code, ch: k.unicode }) } else { None }
@@ -90,17 +98,23 @@ pub fn key_poll() -> Option<Key> { CON.with(|c| c.keys.pop()).or_else(raw_poll) 
 pub fn read_key() -> Key {
     loop {
         if let Some(k) = key_poll() { return k; }
-        let con_in = unsafe { (*st()).con_in };
+        let con_in = input();
         let mut idx = 0usize;
         // SAFETY: wait on ConIn's event; the event pointer is the field itself.
         unsafe { (nova_rt::boot_services().wait_for_event)(1, &mut (*con_in).wait_for_key, &mut idx); }
     }
 }
-/// Non-blocking: is Ctrl-C or Esc waiting? Other keys read meanwhile are queued (type-ahead), not lost.
+/// Non-blocking: was Ctrl-C or Esc typed? Sticky until `interrupt_reset`. Other keys read meanwhile are queued
+/// (type-ahead), not lost.
 pub fn interrupted() -> bool {
-    let mut hit = false;
-    while let Some(k) = raw_poll() { if k.is_interrupt() { hit = true; } else { CON.with(|c| { c.keys.push(k); }); } }
-    hit
+    while let Some(k) = raw_poll() { if k.is_interrupt() { interrupt::raise(); } else { CON.with(|c| { c.keys.push(k); }); } }
+    interrupt::pending()
+}
+/// A new command line starts: drop a pending interrupt together with its keystroke.
+pub fn interrupt_reset() {
+    if !interrupt::pending() { return; }
+    interrupted();
+    interrupt::clear();
 }
 pub fn sleep_ms(ms: u32) { unsafe { (nova_rt::boot_services().stall)(ms as usize * 1000); } }
 
@@ -110,12 +124,35 @@ pub fn capture_begin() { CON.with(|c| c.captures.push(Vec::new())); }
 pub fn capture_end() -> Vec<u8> { CON.with(|c| c.captures.pop().unwrap_or_default()) }
 pub fn capturing() -> bool { CON.with(|c| !c.captures.is_empty()) }
 
+/// End the innermost program if Ctrl-C asked for it. Does not return then, so call it only where nothing is borrowed
+/// or owned (the program's stack is thrown away).
+pub fn stop_if_interrupted() {
+    let Some(image) = interrupt::victim() else { return };
+    if capturing() { capture_push("^C\n"); } else { puts("^C\n"); }
+    klog_warn!(Fac::Exec, "program stopped by Ctrl-C");
+    interrupt::leave(image);
+    // SAFETY: `image` is the innermost started image and this call runs on its stack: Exit returns from its StartImage.
+    unsafe { (nova_rt::boot_services().exit)(image as Handle, interrupt::STATUS, 0, null_mut()); }
+}
+fn capture_push(text: &str) { CON.with(|c| if let Some(buf) = c.captures.last_mut() { buf.extend(text.bytes().filter(|&b| b != b'\r')); }); }
+
 unsafe extern "efiapi" fn px_string(_: *mut SimpleTextOutput, s: *const u16) -> Status {
+    stop_if_interrupted();
+    if !capturing() { let r = out(); return ((*r).output_string)(r, s); }
     let mut text = alloc::string::String::new();
     let mut i = 0;
     while *s.add(i) != 0 { text.push(char::decode_utf16([*s.add(i)]).next().and_then(|r| r.ok()).unwrap_or('?')); i += 1; }
-    CON.with(|c| if let Some(buf) = c.captures.last_mut() { buf.extend(text.bytes().filter(|&b| b != b'\r')); });
+    capture_push(&text);
+    drop(text);
+    stop_if_interrupted();
     SUCCESS
+}
+unsafe extern "efiapi" fn in_reset(_: *mut SimpleTextInput, a: bool) -> Status { let r = input(); ((*r).reset)(r, a) }
+unsafe extern "efiapi" fn in_read(_: *mut SimpleTextInput, k: *mut InputKey) -> Status {
+    let r = input();
+    let rc = ((*r).read_key_stroke)(r, k);
+    if rc == SUCCESS && (*k).unicode == CTRL_C { interrupt::consumed(); }
+    rc
 }
 unsafe extern "efiapi" fn px_reset(_: *mut SimpleTextOutput, a: bool) -> Status { let r = out(); ((*r).reset)(r, a) }
 unsafe extern "efiapi" fn px_test(_: *mut SimpleTextOutput, s: *const u16) -> Status {
@@ -130,7 +167,8 @@ unsafe extern "efiapi" fn px_clear(_: *mut SimpleTextOutput) -> Status { let o =
 unsafe extern "efiapi" fn px_pos(_: *mut SimpleTextOutput, c: usize, r: usize) -> Status { let o = out(); ((*o).set_cursor_position)(o, c, r) }
 unsafe extern "efiapi" fn px_cursor(_: *mut SimpleTextOutput, on: bool) -> Status { let o = out(); ((*o).enable_cursor)(o, on) }
 
-/// Point `SystemTable.ConOut` at the capture proxy. False (nothing changed) when it already is.
+/// While a program runs, point `SystemTable.ConOut`/`ConIn` at proxies (capture, Ctrl-C). False (nothing changed) when
+/// they already are.
 pub fn proxy_begin() -> bool {
     if !CON.with(|c| c.real).is_null() { return false; }
     let real = unsafe { (*st()).con_out };
@@ -146,12 +184,58 @@ pub fn proxy_begin() -> bool {
         p.as_mut().unwrap() as *mut SimpleTextOutput
     });
     unsafe { (*st()).con_out = p; }
+    let real_in = unsafe { (*st()).con_in };
+    REAL_IN.store(real_in, Ordering::Relaxed);
+    // SAFETY: the real ConIn is valid; its wait event is shared with the proxy.
+    let wait_for_key = unsafe { (*real_in).wait_for_key };
+    let p = IN_PROXY.with(|p| {
+        *p = Some(SimpleTextInput { reset: in_reset, read_key_stroke: in_read, wait_for_key });
+        p.as_mut().unwrap() as *mut SimpleTextInput
+    });
+    unsafe { (*st()).con_in = p; }
     true
 }
 /// Put the real console back.
 pub fn proxy_end() {
     let real = CON.with(|c| core::mem::replace(&mut c.real, null_mut()));
     if !real.is_null() { unsafe { (*st()).con_out = real; } }
+    let real_in = REAL_IN.swap(null_mut(), Ordering::Relaxed);
+    if !real_in.is_null() { unsafe { (*st()).con_in = real_in; } }
+}
+
+// ---------------------------------------------------------------- Ctrl-C notification
+const TEXT_INPUT_EX_GUID: Guid = Guid { a: 0xdd9e7534, b: 0x7762, c: 0x4698, d: [0x8c, 0x14, 0xf5, 0x85, 0x17, 0xa6, 0x25, 0xaa] };
+#[repr(C)]
+struct KeyData { key: InputKey, shift_state: u32, toggle_state: u8 }
+type NotifyFn = unsafe extern "efiapi" fn(*mut KeyData) -> Status;
+/// EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL up to RegisterKeyNotify.
+#[repr(C)]
+struct TextInputEx {
+    slots: [*mut c_void; 4],
+    register_key_notify: unsafe extern "efiapi" fn(*mut TextInputEx, *const KeyData, NotifyFn, *mut *mut c_void) -> Status,
+}
+unsafe extern "efiapi" fn ctrl_c(_: *mut KeyData) -> Status { interrupt::raise(); SUCCESS }
+
+/// Ask the firmware to tell us when Ctrl-C is typed (boot step). The keystroke still reaches whoever reads the keyboard.
+pub fn install_ctrl_c() {
+    let mut p: *mut c_void = null_mut();
+    // SAFETY: HandleProtocol on the console input handle.
+    let found = unsafe { (nova_rt::boot_services().handle_protocol)((*st()).console_in_handle, &TEXT_INPUT_EX_GUID, &mut p) } == SUCCESS && !p.is_null();
+    let mut registered = 0;
+    if found {
+        let ex = p as *mut TextInputEx;
+        // The match is exact: 'c' or the control character, with the left or the right Ctrl (SHIFT_STATE_VALID set).
+        for ch in [b'c' as u16, CTRL_C] {
+            for ctrl in [0x8000_0008u32, 0x8000_0004] {
+                let want = KeyData { key: InputKey { scan_code: 0, unicode: ch }, shift_state: ctrl, toggle_state: 0 };
+                let mut handle: *mut c_void = null_mut();
+                // SAFETY: the protocol just returned by the firmware; `ctrl_c` lives as long as the kernel.
+                if unsafe { ((*ex).register_key_notify)(ex, &want, ctrl_c, &mut handle) } == SUCCESS { registered += 1; }
+            }
+        }
+    }
+    if registered > 0 { klog_info!(Fac::Kernel, "Ctrl-C notification installed ({} key combinations)", registered); }
+    else { klog_warn!(Fac::Kernel, "no key notification: Ctrl-C cannot stop programs"); }
 }
 
 // ---------------------------------------------------------------- power

@@ -42,9 +42,16 @@ pub fn run_nested(cx: &mut Cx) {
         hist.push(&line);
         if line.trim().eq_ignore_ascii_case("exit") { return; }
         klog_debug!(Fac::Shell, "command: {}", line);
+        reset_interrupt();
         run_line(cx, &line);
         crate::klog::global().flush();
     }
+}
+
+/// A typed command line starts: an old Ctrl-C must not stop it.
+fn reset_interrupt() {
+    #[cfg(target_os = "uefi")]
+    crate::console::interrupt_reset();
 }
 
 /// The loop. Returns only after `exit`.
@@ -54,6 +61,7 @@ pub fn run_loop(io: &mut dyn Io, fs: &mut dyn Fs, hist: &mut History) {
         let line = read_line(io, Some(hist), LINE_MAX);
         hist.push(&line);
         klog_debug!(Fac::Shell, "command: {}", line);
+        reset_interrupt();
         let status = { let mut cx = Cx { io: &mut *io, fs: &mut *fs, status: 0 }; run_line(&mut cx, &line) };
         klog_debug!(Fac::Shell, "command finished, status {}", status);
         crate::klog::global().flush();                          // safe point: the command is done

@@ -51,6 +51,10 @@ This also lets you script the VM:
 
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 
+**Ctrl-C** stops a long listing, a batch file, or a program that is printing or doing file I/O (it ends with
+`[exit 0x82]`), at the prompt and in the desktop Terminal. A program that only computes cannot be stopped, and the editors
+keep Ctrl-C for themselves.
+
 ## nc - Nova Commander
 A separate Rust program (`/bin/nc.efi`, sources `apps/nc` and `apps/nc/core`; type `nc` or `nc <directory>`). It draws on the
 software console (the whole screen at any resolution), copies, moves, renames, makes and deletes through the firmware file

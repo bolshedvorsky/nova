@@ -335,3 +335,23 @@ fn golden_dos_script_on_the_ram_store() {
     for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() { if x != y { panic!("first difference at line {}:\n  got:      {:?}\n  expected: {:?}", i + 1, x, y); } }
     assert_eq!(a.len(), b.len());
 }
+
+#[test]
+fn ctrl_c_stops_listings_batches_and_pipes() {
+    use nova_kernel::io::testing::TestIo;
+    let mut fs = boot(volume());
+    let mut go = |line: &str, after: u32| {
+        let mut io = TestIo::new();
+        io.interrupt_after = Some(after);
+        let st = { let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 }; shell::run_line(&mut cx, line) };
+        (st, io.out)
+    };
+    assert_eq!(go("type notes.txt", 2), (130, "pear\nApple\n^C\n".to_string()));
+    assert_eq!(go("sort notes.txt", 1), (130, "Apple\n^C\n".to_string()));
+    let (st, out) = go("tree /", 1);
+    assert!(st == 130 && out.lines().count() == 3 && out.ends_with("^C\n"), "{out}");
+    let (_, out) = go("loop.bat x", 0);                            // would loop and then say "finished x"
+    assert!(out.contains("^C") && !out.contains("finished"), "{out}");
+    let (_, out) = go("type notes.txt | sort", 0);
+    assert!(out.ends_with("^C\n") && !out.contains("Apple"), "{out}");  // the right side never runs
+}

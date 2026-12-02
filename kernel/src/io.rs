@@ -50,7 +50,9 @@ pub mod testing {
 
     /// A fake console: collects output (colours as `<0E>` ... `</>`), serves scripted keys, counts sleeps.
     #[derive(Default)]
-    pub struct TestIo { pub out: String, pub keys: VecDeque<Key>, pub polls_before_key: i32, pub sleeps: u32, pub capture: bool }
+    pub struct TestIo { pub out: String, pub keys: VecDeque<Key>, pub polls_before_key: i32, pub sleeps: u32, pub capture: bool,
+                        /// Ctrl-C "arrives" once this many `interrupted` calls have said no.
+                        pub interrupt_after: Option<u32> }
     impl TestIo {
         pub fn new() -> TestIo { TestIo::default() }
         pub fn typed(text: &str) -> TestIo {
@@ -70,6 +72,9 @@ pub mod testing {
         fn read_key(&mut self) -> Key { self.keys.pop_front().expect("test ran out of keys") }
         fn sleep_ms(&mut self, _ms: u32) { self.sleeps += 1; }
         fn capturing(&self) -> bool { self.capture }
+        fn interrupted(&mut self) -> bool {
+            match &mut self.interrupt_after { Some(0) => true, Some(n) => { *n -= 1; false } None => false }
+        }
         fn set_base_color(&mut self, a: u8) { self.out.push_str(&format!("<base {:02X}>", a)); }
     }
 }

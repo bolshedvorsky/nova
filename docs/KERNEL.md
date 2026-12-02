@@ -77,6 +77,14 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 4. **Programs** are started only through `exec::run_image/run_file` (it handles the capture proxy, rescan, flush).
 5. **Panics** end the kernel (nova-rt's handler returns to the firmware): prefer `Option`/`Result`.
 
+## Ctrl-C
+`interrupt.rs` holds a sticky flag and the stack of running images. The flag is set by `console::install_ctrl_c`
+(`SimpleTextInputEx.RegisterKeyNotify`, so the keystroke is not taken from whoever reads the keyboard) and cleared when a new
+command line starts. Built-ins with long output call `Io::interrupted`. A program is ended with `BootServices->Exit`
+(status 130) from the ConOut proxy or the `acct` service, both of which run on its stack; call
+`console::stop_if_interrupted` only where nothing is borrowed. While a program runs ConIn is proxied too: a program that
+reads Ctrl-C itself (the editors) takes the request with it. The desktop and its clients are `interrupt::protect_next`ed.
+
 ## How to add a command
 ```rust
 // in your module (e.g. src/dos.rs)

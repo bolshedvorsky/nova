@@ -57,7 +57,7 @@ pub use imp::*;
 mod imp {
     use super::*;
     use crate::klog::Fac;
-    use crate::{console, disk, klog_debug, klog_err, klog_info, klog_warn, platform};
+    use crate::{console, disk, interrupt, klog_debug, klog_err, klog_info, klog_warn, platform};
     use core::ffi::c_void;
     use core::ptr::null_mut;
     use nova_sys::*;
@@ -89,12 +89,15 @@ mod imp {
             unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; }
         }
         crate::services::child_begin();                       // snapshot of cwd + environment for the program
-        let swapped = console::capturing() && console::proxy_begin();
+        let swapped = console::proxy_begin();
+        interrupt::enter(h as usize);
         let (mut xs, mut xd): (usize, *mut u16) = (0, null_mut());
         let status = unsafe { start(h, &mut xs, &mut xd) } as u64;
+        interrupt::leave(h as usize);
         if swapped { console::proxy_end(); }
         if status != 0 { klog_warn!(Fac::Exec, "{} exited with status 0x{:x} after {} ms", name, status, platform::ms64() - t0); }
         else { klog_info!(Fac::Exec, "{} exited with status 0 after {} ms", name, platform::ms64() - t0); }
+        // (an application that returned or called Exit is already unloaded: UnloadImage then just says so)
         unsafe { if !xd.is_null() { (bs.free_pool)(xd as *mut c_void); } unload(h); }
         if !crate::gui::screen_owned() {                      // a desktop client must not blank the desktop's screen
             crate::display::black_outside_text();             // a graphics program may have drawn beyond the console area

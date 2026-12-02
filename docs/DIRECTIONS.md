@@ -58,7 +58,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 - **Applications as separate programs:** done (all of them, `PATH` lookup so typing `nc` runs `/bin/nc.efi`).
 - **Terminal app:** done (v1): `/bin/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
   commands through the services protocol's captured `run_command`; programs that need the whole screen go through the
-  service's `run_console`. Open: interrupting a running command, programs that read the keyboard while captured.
+  service's `run_console`. Ctrl-C stops a running command that prints or does file I/O (also at the shell prompt). Open: programs that read the keyboard while captured.
 - **Own text console:** the UEFI text console is tied to the firmware's 1280x800 grid, so text stays small and in the
   top-left corner at larger resolutions. The GUI service should provide a software console (our font, scalable, any
   resolution, installed as ConOut so every program uses it) and that is also what the Terminal window reuses.
@@ -117,8 +117,8 @@ desktop). This is a code boundary, not memory protection: one address space, no 
   `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Files, Clock, Calculator and
   Terminal really run side by side. The session ends with Exit Nova in the Nova menu (or when an optional shell client exits): all clients get a close request and are given 2 s.
 - **Limits (honest list):** (1) no preemption: a client that never waits freezes everything; (2) `run_console` (editors, nc, games, the
-  nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile and a running command cannot be
-  interrupted; (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
+  nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile (Ctrl-C stops a command that prints or
+  does file I/O, not one that only computes); (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
   that is not the most recently started image would fail; our clients return from `main` instead) - **unverified on the VM**;
   (4) clients that ignore the close request at session end are abandoned (leaked), not killed; (5) games (Realms, Minesweeper, Doom)
   are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.

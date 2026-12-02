@@ -71,7 +71,7 @@ unsafe extern "efiapi" fn host_write(data: *const u8, len: usize) {
     });
 }
 unsafe extern "efiapi" fn run_program(path: *const u8, pl: usize, cmd: *const u8, cl: usize) -> i32 { services::run_client(text(path, pl), text(cmd, cl)) }
-unsafe extern "efiapi" fn console_run(cmd: *const u8, len: usize) -> i32 { crate::boot::run_command_ex(text(cmd, len), None, false).0 }
+unsafe extern "efiapi" fn console_run(cmd: *const u8, len: usize) -> i32 { console::interrupt_reset(); crate::boot::run_command_ex(text(cmd, len), None, false).0 }
 unsafe extern "efiapi" fn console_print(s: *const u8, len: usize) { console::puts(text(s, len)); }
 unsafe extern "efiapi" fn console_wait_key() { console::read_key(); }
 unsafe extern "efiapi" fn log(level: u32, msg: *const u8, len: usize) { super::log_to_klog(level, format_args!("{}", text(msg, len))); }
@@ -103,6 +103,7 @@ pub fn run_desktop() -> Result<(), String> {
     if !disk::is_file(PATH) { return Err(format!("{} is missing", PATH)); }
     RUNNING.store(true, Ordering::Relaxed);
     klog_info!(Fac::Gui, "starting {}", PATH);
+    crate::interrupt::protect_next();
     let r = exec::run_file(PATH, "desktop.efi");
     // SAFETY: the same calls the program makes itself on a clean exit.
     unsafe { publish(null_mut(), None); host_detach(); }

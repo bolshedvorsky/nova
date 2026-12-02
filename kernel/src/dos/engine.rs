@@ -170,7 +170,7 @@ fn exec_line(cx: &mut Cx, line: &str) {
     if RUN.with(|r| r.pipe_depth) >= NEST_MAX { cx.io.write_str("Pipe too deep\n"); return; }
     let (_, left) = captured(cx, |c| exec_cmd(c, &line[..bar]));        // left side, output captured
     let old = RUN.with(|r| { r.pipe_depth += 1; core::mem::replace(&mut r.stdin, Some(Rc::new(left))) });
-    exec_line(cx, &line[bar + 1..]);
+    if cx.io.interrupted() { cx.io.write_str("^C\n"); } else { exec_line(cx, &line[bar + 1..]); }
     RUN.with(|r| { r.pipe_depth -= 1; r.stdin = old; });
 }
 
