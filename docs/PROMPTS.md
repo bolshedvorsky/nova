@@ -193,3 +193,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 180 | /Users/Sergey/Downloads/input-4.txt | same file already used for day 6: the answer stays 5316572080628 |
 | 181 | (day 6 part two, puzzle text pasted) | day06.rs prints both parts, run on Nova; fixed nrc indexing and `len()` through a reference to a slice or array (indexing was silently wrong) |
 | 182 | (day 7 puzzle text pasted, input from Downloads) | `aoc2025/day07.rs` (part one), run on Nova |
+| 183 | (day 7 part two, puzzle text pasted) | day07.rs prints both parts; checked against a memoised path count and run on Nova |
