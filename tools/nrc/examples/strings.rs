@@ -1,4 +1,4 @@
-// Byte strings and pointers: count the vowels of a line and print it backwards.   nrc strings.rs -o strings.efi
+// Byte strings and pointers: count the vowels of a line and print it backwards.   nrc /usr/src/nrc/examples/strings.rs -o strings.efi
 #![no_main]
 
 extern "C" {

@@ -6,7 +6,7 @@ itself. It replaces Quine, the old self-hosting C compiler. Sources: `tools/nrc/
     make nrc                                   # stage 0 (rustc), stage 1 and 2 (nrc itself, run in the emulator); checks the fixed point
     make test-nrc                              # the test programs against rustc, the bootstrap check, the demos
     build/nrc/nrc0 prog.rs -o prog.efi         # on the Mac
-    nrc /demo/hello.rs -o /hello.efi           # on Nova (/bin/nrc.efi; sources and demos are in /nrc)
+    nrc /usr/src/nrc/examples/hello.rs -o /hello.efi           # on Nova (/bin/nrc.efi; sources and examples are in /usr/src/nrc)
 
 ## How it works
 | Step | File | Role |
@@ -33,13 +33,14 @@ output and exit status must match). It is "C written in Rust syntax":
   4-byte tag plus the largest payload), `impl Type { ... }` blocks with associated functions (`Type::new(..)`, `Self`) and methods
   (`&self`, `&mut self`; `x.method(..)` passes the address of `x`), tuple structs (`struct P(i64, i64);`, `P(1, 2)`, `p.0`).
 - **Types:** `i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool`, `*const T`, `*mut T`, `&T`, `&mut T` (references are plain pointers),
-  `[T; N]`, structs, enums, tuples `(T, U)`, slices `&[T]` / `&mut [T]` (a fat pointer `{ptr, len}`), `()`/`!` as "no value". No
+  `[T; N]` (also of structs, enums and tuples), structs, enums, tuples `(T, U)`, slices `&[T]` / `&mut [T]` (a fat pointer `{ptr, len}`), `()`/`!` as "no value". No
   generics, traits, floats, closures or strings other than byte strings.
 - **Expressions:** integer arithmetic with wrap-around at the type's width, comparisons (signed or unsigned by type), `&& || !`, `as`
   casts, `&x`, `*p`, `.field`, `a[i]` on arrays, struct literals, `[v; N]` and `[a, b, c]`, `size_of::<T>()`, byte strings
   `b"abc\0"` (a pointer to the bytes, always NUL-terminated; `.len()`, `.as_ptr()`), `'x'` and `b'x'` literals, `if`/`else` as
-  expressions, blocks as values, `match` on integers and enums (literals, `a | b`, `a..=b`, constants, `E::A`, `_`, a binding; for data enums `E::V(x, _, 3)`,
-  `E::V { a, b: y, .. }`; bindings copy the payload, so write `match *self`, not `match self`; no guards, no nested enum patterns),
+  expressions, blocks as values, `match` on integers, `bool` and enums (literals, `a | b`, `a..=b`, constants, `E::A`, `_`, a binding; for data enums `E::V(x, _, 3)`,
+  `E::V { a, b: y, .. }`; patterns nest, e.g. `T::Num(V::Int(0..=9))`; arms may have `if` guards; bindings copy the payload, so write `match *self`, not `match self`;
+  `|` only at the top level of an arm; no tuple or struct patterns),
   `if let P = e { } else { }` and `while let P = e { }`, `loop`, `while`,
   `for i in a..b` and `a..=b`, `break`, `continue`, `return`.
 - **Pointer methods:** `.add(n) .sub(n) .offset(n)` (scaled), `.is_null()`, `.as_ptr()` / `.as_mut_ptr()` on arrays, `.cast::<T>()`,
@@ -63,7 +64,10 @@ stage 0 **and** with the self-built compiler (the two images must be identical),
 output and exit status with the same program built by rustc and run natively. On the VM the same check runs on Nova (see
 [TESTING.md](TESTING.md)).
 
+## Advent of Code
+`tools/nrc/examples/aoc2025/` holds puzzle solutions used to find gaps in the compiler; its README lists them.
+
 ## Plan
 Done: the whole pipeline, the runtime, self-hosting on the Mac, in the emulator and on the VM. Next: grow the subset in the order the
-compiler itself and Nova's own small tools need it: match guards and nested patterns, function pointers, `for` over slices, then generics. The goal is a
+compiler itself and Nova's own small tools need it: function pointers, `for` over slices, then generics. The goal is a
 compiler for enough of Rust that Nova's own programs (`hello`, `calc`, ...) could one day be built on Nova.

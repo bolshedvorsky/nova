@@ -313,6 +313,15 @@ pub unsafe fn fclose(fp: *mut u8) -> i32 {
     0
 }
 
+// the next byte of a file, or -1 at its end
+pub unsafe fn fgetc(fp: *mut u8) -> i32 {
+    let mut b = [0u8; 1];
+    if fread(b.as_mut_ptr(), 1, 1, fp) != 1 {
+        return -1;
+    }
+    b[0] as i32
+}
+
 pub unsafe fn fread(p: *mut u8, size: usize, n: usize, fp: *mut u8) -> usize {
     let f = fp as *mut File;
     let mut want = size * n;

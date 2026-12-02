@@ -1,4 +1,4 @@
-// The first fifteen Fibonacci numbers.   nrc fib.rs -o fib.efi
+// The first fifteen Fibonacci numbers.   nrc /usr/src/nrc/examples/fib.rs -o fib.efi
 #![no_main]
 
 extern "C" {

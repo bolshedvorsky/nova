@@ -77,17 +77,17 @@ done
 # C leftovers of the all-C system on the disk: its sample programs and the Quine compiler's outputs (only these known names)
 for n in fib.c hello.c primes.c strings.c structs.c t.c qdemo.c qcc2.efi qdemo.efi qtest.tmp; do rm -f "$MNT/$n"; done
 # the seeded demo.bat of the C era lists *.c files; the kernel seeds the Rust version at boot (a demo.bat the owner changed is kept)
-grep -q "dir \*.c" "$MNT/root/demo.bat" 2>/dev/null && rm -f "$MNT/root/demo.bat"
+grep -qE "dir \*\.(c|rs)" "$MNT/root/demo.bat" 2>/dev/null && rm -f "$MNT/root/demo.bat"
 true
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /bin, its game data to /usr/share/games
 [ -f build/doom/doom.efi ] && { cp build/doom/doom.efi "$MNT/bin/"; rm -f "$MNT/apps/doom.efi"; }
-# nrc, the Rust compiler (make nrc): the self-built compiler image goes to /bin, its sources and demos to /usr/src/nrc (so it can compile
+# nrc, the Rust compiler (make nrc): the self-built compiler image goes to /bin, its sources and examples to /usr/src/nrc (so it can compile
 # itself on Nova: nrc /usr/src/nrc/src/main.rs -o /tmp/nrc2.efi). Quine, the old C compiler, is gone: remove its leftovers.
 rm -rf "$MNT/quine" "$MNT/bin/q" "$MNT/qdemo.c" "$MNT/nrc"
 if [ -f build/nrc/nrc2.efi ]; then
   cp build/nrc/nrc2.efi "$MNT/bin/nrc.efi"; rm -f "$MNT/apps/nrc.efi"
   rm -rf "$MNT/usr/src/nrc"; mkdir -p "$MNT/usr/src/nrc"
-  cp -R tools/nrc/src tools/nrc/rt tools/nrc/demo "$MNT/usr/src/nrc/"; mkdir -p "$MNT/usr/src/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/usr/src/nrc/tests/"
+  cp -R tools/nrc/src tools/nrc/rt tools/nrc/examples "$MNT/usr/src/nrc/"; mkdir -p "$MNT/usr/src/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/usr/src/nrc/tests/"
 fi
 mv_new "$MNT/freedoom1.wad" "$MNT/usr/share/games/freedoom1.wad"; rm -f "$MNT/freedoom1.wad"
 if [ -f ports/doom/assets/freedoom1.wad ] && [ ! -f "$MNT/usr/share/games/freedoom1.wad" ]; then
@@ -101,6 +101,7 @@ if ! grep -q '^startup=' "$MNT/etc/nova.ini" 2>/dev/null; then
   printf 'startup=gui\n' >> "$MNT/etc/nova.ini"
 fi
 sync
+rm -rf "$MNT/.fseventsd"   # macOS event-log droppings: nothing Nova needs
 hdiutil detach "$DEV" >/dev/null 2>&1
 
 RAW="$TMP/work.img"

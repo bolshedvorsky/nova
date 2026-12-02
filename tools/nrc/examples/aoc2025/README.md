@@ -1,0 +1,17 @@
+# Advent of Code 2025 with nrc
+
+Solutions written in the nrc subset (see `docs/NRC.md`), to find out what the compiler still lacks. Puzzle texts and personal
+inputs are not stored here (Advent of Code asks not to republish them; `*.input` is ignored). Each `dayNN.sample` is our own
+test input; `make test-nrc` runs the solution on it, built by rustc and by nrc, and compares the results.
+
+    nrc /usr/src/nrc/examples/aoc2025/day01.rs -o /tmp/day01.efi      # on Nova
+    /tmp/day01.efi my-input.txt                                       # default: input.txt
+
+To use your own input, save it as `dayNN.input` here before `scripts/make-disk.sh`, which copies it to the Nova disk.
+
+| Day | Part | Solved | What nrc lacked |
+|---|---|---|---|
+| 1 | 1, 2 | yes | `fgetc` in the runtime (added). No `&str`, `std::fs` or iterators: the input is read byte by byte through libc calls. nrc accepted a `u8` pattern on an `i32` value, which rustc rejects (weak type checking). Part 2 needed nothing new |
+| 2 | 1, 2 | yes | nothing new: `u64`, `for` over a range and match guards were enough |
+| 3 | 1, 2 | yes | nothing new: a stack array passed as a slice, `for` over a range and a match guard worked |
+| 4 | 1, 2 | yes | nothing new: a `static mut` grid and byte patterns worked. nrc has no 2D iteration helpers, so the grid is one flat array |

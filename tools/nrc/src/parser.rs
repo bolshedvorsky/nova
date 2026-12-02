@@ -687,6 +687,14 @@ unsafe fn parse_pattern() -> *mut Node {
         }
         return n;
     }
+    if is_kw(b"true\0".as_ptr()) || is_kw(b"false\0".as_ptr()) {
+        (*n).op = P_VAL;
+        if is_kw(b"true\0".as_ptr()) {
+            (*n).val = 1;
+        }
+        TP += 1;
+        return n;
+    }
     let name = ident();
     let mut segs = 1;
     let mut last = name;
@@ -967,6 +975,9 @@ unsafe fn parse_primary() -> *mut Node {
                 if !accept(124) {
                     break;
                 }
+            }
+            if accept_kw(b"if\0".as_ptr()) {
+                (*arm).c = parse_expr(); // the guard
             }
             expect(T_FAT);
             (*arm).b = parse_expr();
