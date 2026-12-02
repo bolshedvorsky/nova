@@ -22,24 +22,30 @@ fn rect_and_blit_clip_to_the_surface() {
 }
 
 #[test]
-fn text_uses_the_5x7_font_with_9_row_descenders() {
-    let mut b = Buffer::new(40, 14);
+fn text_uses_terminus_8x16() {
+    // `y` is the top of the capitals: the 8x16 glyph box starts 2 rows above it
+    let mut b = Buffer::new(40, 24);
     b.clear(C_WHITE);
-    b.text(1, 1, "Hg", C_BLACK);
-    // 'H': left and right columns full for 7 rows, bar in the middle (row 3)
-    assert_eq!(b.get(1, 1), C_BLACK); assert_eq!(b.get(1, 7), C_BLACK); assert_eq!(b.get(5, 4), C_BLACK);
-    assert_eq!(b.get(3, 4), C_BLACK); assert_eq!(b.get(3, 2), C_WHITE);
-    // 'g' hangs below the baseline (rows 7 and 8 of its cell)
-    assert!((7..12).any(|x| b.get(x, 1 + 8) == C_BLACK));
-    assert_eq!(text_w("abc"), 18);
-    let mut c = Buffer::new(30, 10);
+    b.text(1, 4, "Hg", C_BLACK);
+    for (i, ch) in [b'H', b'g'].into_iter().enumerate() {
+        let rows = &nova_tui::terminus::N16[(ch - 32) as usize];
+        for y in 0..16 { for x in 0..8 {
+            let on = rows[y as usize] & (0x8000 >> x) != 0;
+            assert_eq!(b.get(1 + i as i32 * 8 + x, 2 + y), if on { C_BLACK } else { C_WHITE }, "{} pixel {x},{y}", ch as char);
+        } }
+    }
+    // 'g' hangs below the baseline, which is 10 rows under the top of the capitals
+    assert!((9..17).any(|x| b.get(x, 4 + 10) == C_BLACK));
+    assert!((1..9).all(|x| b.get(x, 4 + 10) == C_WHITE));
+    assert_eq!(text_w("abc"), 24);
+    let mut c = Buffer::new(40, 20);
     c.clear(C_WHITE);
-    c.text_clip(0, 0, 13, "abcdef", C_BLACK);          // room for two glyphs only
-    assert!((0..12).any(|x| (0..9).any(|y| c.get(x, y) == C_BLACK)));
-    assert!((12..30).all(|x| (0..9).all(|y| c.get(x, y) == C_WHITE)));
+    c.text_clip(0, 4, 17, "abcdef", C_BLACK);          // room for two glyphs only
+    assert!((0..16).any(|x| (0..20).any(|y| c.get(x, y) == C_BLACK)));
+    assert!((16..40).all(|x| (0..20).all(|y| c.get(x, y) == C_WHITE)));
     // non-ASCII bytes are drawn as '?'
-    let (mut q1, mut q2) = (Buffer::new(8, 10), Buffer::new(8, 10));
-    q1.text(0, 0, "?", C_BLACK); q2.glyph(0, 0, 0xE9, C_BLACK);
+    let (mut q1, mut q2) = (Buffer::new(8, 16), Buffer::new(8, 16));
+    q1.text(0, 2, "?", C_BLACK); q2.glyph(0, 2, 0xE9, C_BLACK);
     assert_eq!(q1.hash(), q2.hash());
 }
 
@@ -141,7 +147,7 @@ mod console_window {
         p.gui().key(win, 'x');
         p.gui().push(win, Event::Close);
         let mut con = Console::new(p);
-        assert_eq!(con.size(), (104, 37), "6x9 cells at scale 1");
+        assert_eq!(con.size(), (78, 21), "8x16 cells at scale 1");
         con.put(0, 0, 0x1F, "Hi");
         con.flush();
         let lit = { let p = con.platform_mut(); let s = p.gui().surface(win).unwrap(); s.pixels().iter().filter(|&&c| c != 0xC0C0C0).count() };

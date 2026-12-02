@@ -19,8 +19,8 @@ fn finish(r: &Run) { fs::remove_dir_all(&r.dir).ok(); }
 
 #[test]
 fn the_viewport_uses_the_whole_screen_at_any_resolution() {
-    // 1920x1200 = 160x66 cells: the blue editor's bars span the screen and the text area has 64 rows
-    let r = edit_on("<dump><^q>", Edit, "long.txt", (1920, 1200), 2, true);
+    // 2560x2112 at scale 2 = 160x66 cells of 8x16: the blue editor's bars span the screen and the text area has 64 rows
+    let r = edit_on("<dump><^q>", Edit, "long.txt", (2560, 2112), 2, true);
     let d = &dumps(&r.out)[0];
     assert_eq!(d.len(), 66);
     assert!(d[0].starts_with(" long.txt   Ln 1/101  Col 1"));
@@ -30,7 +30,7 @@ fn the_viewport_uses_the_whole_screen_at_any_resolution() {
     assert_eq!(d[65].trim_end().len(), 144 + 6, "the 10th item starts at 9*(160/10) and runs to the end: {:?}", d[65]);
     finish(&r);
     // nano on a small screen: the two key rows are the last two rows
-    let r = edit_on("<dump><^x>", Nano, "notes.txt", (6 * 2 * 60, 9 * 2 * 20), 2, true);
+    let r = edit_on("<dump><^x>", Nano, "notes.txt", (8 * 2 * 60, 16 * 2 * 20), 2, true);
     let d = &dumps(&r.out)[0];
     assert_eq!(d.len(), 20);
     assert!(d[18].starts_with("^G Help"));
@@ -41,7 +41,7 @@ fn the_viewport_uses_the_whole_screen_at_any_resolution() {
 
 #[test]
 fn a_screen_that_is_too_small_is_refused_politely() {
-    let r = edit_on("", Edit, "notes.txt", (6 * 30, 9 * 8), 1, true);
+    let r = edit_on("", Edit, "notes.txt", (8 * 30, 16 * 8), 1, true);
     assert_eq!(r.exit.status, 1);
     assert_eq!(r.exit.message, "screen too small for the editor (need 40x10)");
     finish(&r);
@@ -51,7 +51,7 @@ fn a_screen_that_is_too_small_is_refused_politely() {
 fn untitled(keys: &str, style: edit_core::Style) -> Run {
     let dir = temp_dir();
     fixtures(&dir);
-    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1200, 540).with_script(keys), 2);
+    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1600, 960).with_script(keys), 2);
     let mut vfs = nova_fs::std_fs::StdFs::new(&dir, "/");
     let name = if style == Nano { "nano" } else { "edit" };
     let exit = edit_core::run(&mut con, &mut vfs, &[name.to_string()], style);
@@ -101,7 +101,7 @@ fn the_file_menu_new_open_save_as_and_exit() {
 
 #[test]
 fn line_numbers_scroll_and_the_status_message() {
-    let r = edit_on("<^l><^g>98<enter><dump><^l><^q>", Edit, "long.txt", (1200, 540), 2, true);
+    let r = edit_on("<^l><^g>98<enter><dump><^l><^q>", Edit, "long.txt", (1600, 960), 2, true);
     let d = &dumps(&r.out)[0];
     assert!(d[0].contains("Ln 98/101"), "{:?}", d[0]);
     assert_eq!(d[1], " 71 row 71", "the gutter shows the line numbers"); assert_eq!(d[28], " 98 row 98");
@@ -110,7 +110,7 @@ fn line_numbers_scroll_and_the_status_message() {
 
 #[test]
 fn find_wraps_around_and_reports_what_it_did() {
-    let r = edit_on("<^f>line<enter><dump><^n><dump><^n><dump><^f><bs><bs><bs><bs>zzz<enter><dump><esc>", Edit, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("<^f>line<enter><dump><^n><dump><^n><dump><^f><bs><bs><bs><bs>zzz<enter><dump><esc>", Edit, "notes.txt", (1600, 960), 2, true);
     let d = dumps(&r.out);
     assert!(d[0][0].contains("found") && d[0][0].contains("Ln 2/3"));
     assert!(d[1][0].contains("Search Wrapped") && d[1][0].contains("Ln 1/3"), "{:?}", d[1][0]);
@@ -121,7 +121,7 @@ fn find_wraps_around_and_reports_what_it_did() {
 
 #[test]
 fn nano_replace_asks_per_match_and_counts() {
-    let r = edit_on("<^\\>line<enter>LINE<enter>ny<dump><^c><dump><^o><enter><^x>", Nano, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("<^\\>line<enter>LINE<enter>ny<dump><^c><dump><^o><enter><^x>", Nano, "notes.txt", (1600, 960), 2, true);
     assert_eq!(show(&r.dir, "notes.txt"), "--- notes.txt (18 bytes) ---\nline one\nLINE two\n");
     let d = dumps(&r.out);
     assert!(d[0].iter().any(|l| l.contains("Replaced 1 occurrence")), "{:?}", d[0][27]);
@@ -131,7 +131,7 @@ fn nano_replace_asks_per_match_and_counts() {
 
 #[test]
 fn cancelling_a_prompt_with_escape_or_ctrl_c_changes_nothing() {
-    let r = edit_on("<^o>zzz<esc><dump><^w>abc<^c><dump><^x>", Nano, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("<^o>zzz<esc><dump><^w>abc<^c><dump><^x>", Nano, "notes.txt", (1600, 960), 2, true);
     let d = dumps(&r.out);
     assert!(d[0][27].contains("Cancelled") && d[1][27].contains("Cancelled"));
     assert_eq!(r.restored, 1);
@@ -141,7 +141,7 @@ fn cancelling_a_prompt_with_escape_or_ctrl_c_changes_nothing() {
 #[test]
 fn undo_steps_merge_typing_and_redo_tail_is_dropped_by_a_new_edit() {
     // typing "abc" is one undo step; after undo a new edit drops the redo tail
-    let r = edit_on("abc<^z><dump>X<f12><dump><^z><^z><dump><^s><^q>", Edit, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("abc<^z><dump>X<f12><dump><^z><^z><dump><^s><^q>", Edit, "notes.txt", (1600, 960), 2, true);
     let d = dumps(&r.out);
     assert!(d[0][1].starts_with("line one"));
     assert!(d[1][0].contains("Nothing to redo"), "{:?}", d[1][0]);
@@ -152,7 +152,7 @@ fn undo_steps_merge_typing_and_redo_tail_is_dropped_by_a_new_edit() {
 
 #[test]
 fn undo_back_to_the_saved_text_clears_the_modified_flag() {
-    let r = edit_on("x<dump><^z><dump>", Edit, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("x<dump><^z><dump>", Edit, "notes.txt", (1600, 960), 2, true);
     let d = dumps(&r.out);
     assert!(d[0][0].contains("[modified]"));
     assert!(!d[1][0].contains("[modified]"));
@@ -164,7 +164,7 @@ fn the_file_size_limit_stops_inserting() {
     // a file of exactly 256 KB opens; one more character is refused with "File is too big"
     let dir = temp_dir();
     fs::write(dir.join("max.txt"), vec![b'y'; 256 * 1024]).unwrap();
-    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1200, 540).with_script("z<dump><^q>"), 2);
+    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1600, 960).with_script("z<dump><^q>"), 2);
     let mut vfs = nova_fs::std_fs::StdFs::new(&dir, "/");
     let e = edit_core::run(&mut con, &mut vfs, &["edit".to_string(), "max.txt".to_string()], Edit);
     assert_eq!(e.status, 0);
@@ -176,7 +176,7 @@ fn the_file_size_limit_stops_inserting() {
 fn saving_tells_the_kernel_and_windows_paths_work() {
     let dir = temp_dir();
     fs::create_dir(dir.join("src")).unwrap();
-    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1200, 540).with_script("hi<^s><^q>"), 2);
+    let mut con = nova_tui::Console::with_scale(nova_tui::testing::MemPlatform::new(1600, 960).with_script("hi<^s><^q>"), 2);
     let mut vfs = nova_fs::std_fs::StdFs::new(&dir, "/");
     let e = edit_core::run(&mut con, &mut vfs, &["edit".to_string(), "SRC\\New.TXT".to_string()], Edit);
     assert_eq!(e.status, 0);
@@ -187,19 +187,19 @@ fn saving_tells_the_kernel_and_windows_paths_work() {
 
 #[test]
 fn help_shows_the_keys_and_any_key_returns() {
-    let r = edit_on("<f1><dump>x<dump><^q>", Edit, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("<f1><dump>x<dump><^q>", Edit, "notes.txt", (1600, 960), 2, true);
     let d = dumps(&r.out);
     assert!(d[0][0].contains("Nova editor - keys"));
     assert!(d[1][1].starts_with("line one") || d[1][1].starts_with("xline"));
     finish(&r);
-    let r = edit_on("<^g><dump><^x>", Nano, "notes.txt", (1200, 540), 2, true);
+    let r = edit_on("<^g><dump><^x>", Nano, "notes.txt", (1600, 960), 2, true);
     assert!(dumps(&r.out)[0][0].contains("Nova nano - main shortcuts"));
     finish(&r);
 }
 
 #[test]
 fn paging_keeps_the_column_and_enter_keeps_the_indent() {
-    let r = edit_on("    ab<enter>c<dump><^s><^q>", Edit, "fresh.txt", (1200, 540), 2, true);
+    let r = edit_on("    ab<enter>c<dump><^s><^q>", Edit, "fresh.txt", (1600, 960), 2, true);
     assert_eq!(show(&r.dir, "fresh.txt"), "--- fresh.txt (12 bytes) ---\n    ab\n    c\n");
     finish(&r);
 }

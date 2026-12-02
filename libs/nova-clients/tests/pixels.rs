@@ -94,8 +94,8 @@ fn log_console_matches_golden() {
     same_as_golden("logwin_start", h.hash());
     h.key('3'); same_as_golden("logwin_warning", h.hash());
     h.key('6'); h.scan(5); h.scan(10); same_as_golden("logwin_scrolled", h.hash());
-    h.scan(6); h.click(174, 10); h.click(174, 10); same_as_golden("logwin_facility", h.hash());
+    h.scan(6); h.click(200, 10); h.click(200, 10); same_as_golden("logwin_facility", h.hash());
     h.rclick(54, 10); h.click(300, 10); same_as_golden("logwin_level_unfollow", h.hash());
     h.click(548, 200); same_as_golden("logwin_scrollbar", h.hash());
-    h.click(340, 10); same_as_golden("logwin_cleared", h.hash());
+    h.click(400, 10); same_as_golden("logwin_cleared", h.hash());
 }

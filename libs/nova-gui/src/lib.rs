@@ -11,12 +11,10 @@ extern crate alloc;
 
 pub mod api;
 pub mod console;
-pub mod font;
 pub mod look;
 pub mod surface;
 pub mod theme;
 pub mod ui;
-pub mod uifont;
 pub mod widgets;
 #[cfg(feature = "std")]
 pub mod fake;

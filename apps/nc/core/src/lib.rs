@@ -20,11 +20,11 @@ use nova_fs::path::{self, base_of, cmp_ci, ends_with_ci, eq_ci, is_inside, join,
 use nova_fs::{Fs, OpenMode, Spawn};
 use nova_tui::{Console, Key, Platform};
 
-pub const A_PANEL: u8 = 0x1B; // light cyan on blue
+pub const A_PANEL: u8 = 0x0B; // light cyan on black
 pub const A_SEL: u8 = 0x30; // black on cyan
 pub const A_BAR: u8 = 0x30;
 pub const A_NUM: u8 = 0x07;
-pub const A_TEXT: u8 = 0x1F; // white on blue
+pub const A_TEXT: u8 = 0x07; // light grey on black
 pub const A_HEAD: u8 = 0x30;
 pub const A_PROMPT: u8 = 0x70;
 pub const A_MSG: u8 = 0x0E;

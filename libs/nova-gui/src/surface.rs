@@ -2,6 +2,7 @@
 //! an in-memory surface for host tests. Every primitive clips to the surface exactly like the C code.
 use alloc::vec;
 use alloc::vec::Vec;
+use nova_tui::terminus;
 
 pub const C_BLACK: u32 = 0x000000;
 pub const C_WHITE: u32 = 0xFFFFFF;
@@ -17,6 +18,11 @@ pub const C_DRED: u32 = 0x800000;
 pub const C_DGREEN: u32 = 0x008000;
 pub const C_CYAN: u32 = 0x00FFFF;
 pub const C_PURPLE: u32 = 0x800080;
+
+/// The font's cell: every glyph is 8 pixels wide and 16 high; capitals are 10 high.
+pub const FONT_W: i32 = 8;
+pub const FONT_H: i32 = 16;
+pub const FONT_CAP: i32 = 10;
 
 /// Where clients draw. Implementors give the size and the pixel memory; the primitives are provided.
 pub trait Surface {
@@ -131,44 +137,40 @@ pub trait Surface {
         }
     }
 
-    /// Draw one glyph: base 5x7 font, 9-row descenders for g j p q y, '?' outside ASCII.
-    fn glyph(&mut self, x: i32, y: i32, ch: u8, c: u32) {
-        let g = crate::font::columns(ch);
-        for (col, bits) in g.iter().enumerate() {
-            for row in 0..9 { if bits & (1 << row) != 0 { self.put(x + col as i32, y + row, c); } }
-        }
-    }
-    /// UI text: the proportional anti-aliased font (cap height 9, `y` as for `text`: the top of the 5x7 capitals, so the text sits one pixel higher). Use it for chrome and labels; fixed-cell grids (terminal, log)
-    /// keep `text`.
-    fn ui_text(&mut self, x: i32, y: i32, s: &str, c: u32) {
-        crate::uifont::draw(self, x, y + 8, s, crate::uifont::UI_SIZE, c, false);
-    }
-    /// `ui_text` cut off (no ellipsis) so that it is at most `maxw` pixels wide.
-    fn ui_text_clip(&mut self, x: i32, y: i32, maxw: i32, s: &str, c: u32) {
-        let mut t = alloc::string::String::from(s);
-        while !t.is_empty() && ui_text_w(&t) > maxw { t.pop(); }
-        self.ui_text(x, y, &t, c);
-    }
-    fn ui_text_bold(&mut self, x: i32, y: i32, s: &str, c: u32) {
-        crate::uifont::draw(self, x, y + 8, s, crate::uifont::UI_SIZE, c, true);
-    }
-    /// 5x7 text, 6px advance.
+    /// One Terminus 8x16 glyph ('?' outside ASCII). `y` is the top of the capitals (10 rows high); the glyph box starts
+    /// 2 rows above and descenders end 12 rows below `y`.
+    fn glyph(&mut self, x: i32, y: i32, ch: u8, c: u32) { glyph_in(self, &terminus::N16, x, y, ch, c); }
+    /// Text, 8px advance.
     fn text(&mut self, x: i32, y: i32, s: &str, c: u32) {
         let mut x = x;
-        for b in s.bytes() { self.glyph(x, y, b, c); x += 6; }
+        for b in s.bytes() { self.glyph(x, y, b, c); x += FONT_W; }
     }
-    fn text_bold(&mut self, x: i32, y: i32, s: &str, c: u32) { self.text(x, y, s, c); self.text(x + 1, y, s, c); }
+    fn text_bold(&mut self, x: i32, y: i32, s: &str, c: u32) {
+        let mut x = x;
+        for b in s.bytes() { glyph_in(self, &terminus::B16, x, y, b, c); x += FONT_W; }
+    }
     /// Text that stops before `maxw` pixels.
     fn text_clip(&mut self, x: i32, y: i32, maxw: i32, s: &str, c: u32) {
         let (mut x, mut maxw) = (x, maxw);
-        for b in s.bytes() { if maxw < 6 { break; } self.glyph(x, y, b, c); x += 6; maxw -= 6; }
+        for b in s.bytes() { if maxw < FONT_W { break; } self.glyph(x, y, b, c); x += FONT_W; maxw -= FONT_W; }
+    }
+    /// Chrome and labels: the same font as everything else.
+    fn ui_text(&mut self, x: i32, y: i32, s: &str, c: u32) { self.text(x, y, s, c); }
+    fn ui_text_clip(&mut self, x: i32, y: i32, maxw: i32, s: &str, c: u32) { self.text_clip(x, y, maxw, s, c); }
+    fn ui_text_bold(&mut self, x: i32, y: i32, s: &str, c: u32) { self.text_bold(x, y, s, c); }
+}
+
+fn glyph_in<S: Surface + ?Sized>(s: &mut S, face: &[[u16; 16]; 95], x: i32, y: i32, ch: u8, c: u32) {
+    let ch = if (32..=126).contains(&ch) { ch } else { b'?' };
+    for (row, bits) in face[(ch - 32) as usize].iter().enumerate() {
+        for col in 0..FONT_W { if bits & (0x8000 >> col) != 0 { s.put(x + col, y - 2 + row as i32, c); } }
     }
 }
 
-/// Pixel width of a string in the 6px font (bytes, like the C `gfx_text_w`).
-pub fn text_w(s: &str) -> i32 { s.len() as i32 * 6 }
+/// Pixel width of a string (bytes, like the C `gfx_text_w`).
+pub fn text_w(s: &str) -> i32 { s.len() as i32 * FONT_W }
 /// Pixel width of a string drawn with `ui_text`.
-pub fn ui_text_w(s: &str) -> i32 { crate::uifont::text_width(s, crate::uifont::UI_SIZE) }
+pub fn ui_text_w(s: &str) -> i32 { text_w(s) }
 
 /// An in-memory surface (host tests, off-screen drawing).
 #[derive(Clone)]

@@ -65,7 +65,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 - **GUI service, next steps:** port Realms/Minesweeper to exclusive full-screen surfaces (the API exists: `NGUI_WF_FULLSCREEN`;
   today they still draw through the GOP directly and Program Manager starts them with `run_console`), native-resolution
   surfaces, keyboard system menu for client windows, a software console installed as ConOut.
-- nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. Next: grow the subset (enums, slices, tuples, `impl`, generics) and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
+- nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. The subset has enums, slices, tuples, `impl` and `match` guards and nested patterns. Next: function pointers, `for` over slices, generics; and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
 - Add Nova Realms (and other apps) to the desktop's groups.
 
 **Later**
@@ -96,7 +96,11 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
-The service is the `nova-wm` crate (`wm.rs`, `service.rs`; coroutines in `nova-kbase`), hosted by the kernel through `kernel/src/gui` (the real `Env`, the `gui` command). It no longer depends on kernel code; the next steps make it a resident image of its own; clients are separate EFI programs that find it as `NovaServices.gui`
+The service is the `nova-wm` crate (`wm.rs`, `service.rs`; coroutines in `nova-kbase`). It runs as its own program, `/bin/desktop`
+(`apps/desktop`), not inside the kernel: the kernel's `gui` command loads it, and it reaches the platform only through the versioned
+hook table `nova_sys::desktop::Host` (`kernel/src/gui/host.rs`). While it runs it publishes the window table through the services
+protocol. It is loaded for each session and unloaded at Exit Nova (it is not resident, so the clipboard does not survive leaving the
+desktop). This is a code boundary, not memory protection: one address space, no preemption. The clients are separate EFI programs that find it as `NovaServices.gui`
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the

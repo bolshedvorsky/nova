@@ -163,12 +163,12 @@ fn scripted_session_matches_the_c_game() {
     let kn = (0..MAXENT).rev().find(|&i| { let e = &t.app.g.ents[i]; e.alive && e.owner == 0 && e.typ == E_CLERIC });
     if let Some(kn) = kn { let (qx, qy) = t.app.g.ents[kn].center(); let (cx, cy) = (t.app.camx, t.app.camy); t.click(qx - cx, qy - cy); t.shot("17_cleric_selected"); }
 
-    // the C renderer's frame hashes for the same script (from the former C generator, removed with the C game; the hashes are the oracle now)
-    let want = [("01_title", 0x93ae38fcu32), ("02_hall_selected", 0x70dbf467), ("03_box_select", 0xfa0baad3), ("04_mining", 0x29643289),
-        ("05_build_ghost", 0xbd1bb1f1), ("06_minimap_jump", 0xdeca3529), ("07_menu", 0x3a7bf5fe), ("08_battle", 0x7016c510), ("08b_battle", 0x9ea5b6c6),
-        ("09_victory", 0xa7c06164), ("10_title_again", 0xc9e89d21), ("11_midgame_base", 0x6b1df7c8), ("12_midgame_hall_selected", 0xfe774e42),
-        ("13_build_menu", 0xac572328), ("14_blacksmith_research", 0x3d522a81), ("15_new_units", 0xdc585539), ("16_new_units_battle", 0xb814097f), ("17_cleric_selected", 0x4ba81900)];
+    // frame hashes of this script. First made by the former C renderer; remade when the owner asked for the Terminus font (8x16 grid)
+    let want = [("01_title", 0x2bc06234u32), ("02_hall_selected", 0x09d9a47c), ("03_box_select", 0xc4cd52e8), ("04_mining", 0xd7afd84d),
+        ("05_build_ghost", 0x5f4b6432), ("06_minimap_jump", 0x3f27ab79), ("07_menu", 0xc02f48ea), ("08_battle", 0x828d344e), ("08b_battle", 0xb2d819d8),
+        ("09_victory", 0x13e4bea7), ("10_title_again", 0xce4d26a5), ("11_midgame_base", 0x42fdeb70), ("12_midgame_hall_selected", 0xc75ac97e),
+        ("13_build_menu", 0x39423b9c), ("14_blacksmith_research", 0xfb4b23f5), ("15_new_units", 0x0b8539e5), ("16_new_units_battle", 0x0743fb61), ("17_cleric_selected", 0xfde0fe6b)];
     assert_eq!(t.shots.len(), want.len());
     let bad: Vec<String> = t.shots.iter().zip(want.iter()).filter(|(a, b)| a.0 != b.0 || a.1 != b.1).map(|(a, b)| format!("{} got {:08x} want {:08x}", a.0, a.1, b.1)).collect();
-    assert!(bad.is_empty(), "frames differ from the C renderer: {bad:?}");
+    assert!(bad.is_empty(), "frames differ from the reference: {bad:?}");
 }

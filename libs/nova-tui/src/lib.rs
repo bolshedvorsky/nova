@@ -1,7 +1,7 @@
 //! nova-tui: the software text console of Nova's Rust programs.
 //!
 //! The firmware's text console only covers about 1280x800 pixels of a bigger framebuffer. This crate draws the character
-//! grid itself: the cell grid is derived from the GOP size and an integer glyph scale (5x7 font, 12x18 cells with one
+//! grid itself: the cell grid is derived from the GOP size and an integer glyph scale (Terminus, 16x32 cells with one
 //! unit of line leading at 1920x1200 = 160x66 characters, the grid centred and the remainder blank), a shadow grid remembers what is on screen and only the changed cells are sent to the
 //! framebuffer (one Blt per run of changed cells in a row). Without a GOP it falls back to the firmware text console.
 //!
@@ -13,7 +13,7 @@ extern crate alloc;
 
 pub mod field;
 pub mod font;
-mod font_table;
+pub mod terminus;
 pub mod keys;
 pub mod platform;
 #[cfg(feature = "std")]
@@ -46,7 +46,7 @@ pub fn bg_color(attr: Attr) -> u32 { PALETTE[((attr >> 4) & 0x07) as usize] }
 /// reduced when the grid would get smaller than 64x24 (the file manager needs 60x12).
 pub fn choose_scale(width: u32, height: u32) -> u32 {
     let mut s = if height < 480 { 1 } else if height < 1800 { 2 } else if height < 2880 { 3 } else { 4 };
-    while s > 1 && (width / (font::UNITS_W as u32 * s) < 64 || height / ((font::UNITS_H + font::UNITS_LEAD) as u32 * s) < 24) { s -= 1; }
+    while s > 1 && { let (w, h) = font::cell_px(s as usize); width / (w as u32) < 64 || height / (h as u32) < 24 } { s -= 1; }
     s
 }
 
@@ -90,7 +90,7 @@ impl<P: Platform> Console<P> {
 
     fn build(p: P, forced: Option<u32>) -> Console<P> {
         let (mode, cols, rows) = match p.pixel_size() {
-            Some((w, h)) if w >= 6 && h >= 8 => {
+            Some((w, h)) if w as usize >= font::CELL_W && h as usize >= font::CELL_H => {
                 let s = forced.unwrap_or_else(|| choose_scale(w, h)) as usize;
                 let (cw, chh) = font::cell_px(s);
                 let (cols, rows) = ((w as usize / cw).max(1), (h as usize / chh).max(1));

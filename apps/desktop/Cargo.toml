@@ -1,0 +1,11 @@
+[package]
+name = "desktop"
+version = "0.1.0"
+edition = "2021"
+description = "Nova desktop (desktop.efi): the window system service as a program of its own, on the kernel's desktop hooks"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-sys = { path = "../../libs/nova-sys" }
+nova-kbase = { path = "../../libs/nova-kbase" }
+nova-wm = { path = "../../libs/nova-wm" }

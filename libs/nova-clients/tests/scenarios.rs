@@ -19,6 +19,8 @@ fn case(name: &str) -> String {
 #[test]
 fn terminal_replays_the_c_session_and_its_golden_text() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
+    let w = h.win();
+    h.gui.user_resize(w, 640, 336); h.pump();                         // the golden was made on a 640x400 desktop: 80x21
     let mut got: Vec<String> = Vec::new();
     for t in script::parse(&case("gui_term.in")) {
         match t {
@@ -38,12 +40,12 @@ fn terminal_replays_the_c_session_and_its_golden_text() {
 #[test]
 fn terminal_resize_changes_the_grid() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
-    assert_eq!(h.app.grid(), (76, 23));
+    assert_eq!(h.app.grid(), (80, 24));
     let w = h.win();
-    h.gui.user_resize(w, 600, 300); h.pump();
+    h.gui.user_resize(w, 800, 480); h.pump();
     assert_eq!(h.app.grid(), (100, 30));
     h.gui.user_resize(w, 1200, 500); h.pump();
-    assert_eq!(h.app.grid(), (106, 50), "at most 106 columns");
+    assert_eq!(h.app.grid(), (106, 31), "at most 106 columns");
     h.gui.user_resize(w, 20, 10); h.pump();
     assert_eq!(h.app.grid(), (10, 3), "at least 10 x 3");
 }
@@ -117,7 +119,7 @@ fn terminal_console_programs_get_the_cwd_and_scrollback_is_bounded() {
     assert!(h.app.host.chdirs.iter().all(|d| d == "/apps"));
     for _ in 0..30 { h.text("long\r"); }                              // 1200+ lines: the ring holds 400
     h.scan(9); h.scan(9); h.scan(9);
-    assert_eq!(h.app.scroll(), 66, "three pages of 22 lines");
+    assert_eq!(h.app.scroll(), 69, "three pages of 23 lines");
     for _ in 0..40 { h.scan(9); }
     assert!(h.app.scroll() <= 401);
     h.text("x"); assert_eq!(h.app.scroll(), 0, "typing returns to the bottom");
@@ -128,13 +130,13 @@ fn terminal_wraps_tabs_and_shows_the_input_tail() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
     h.text("wide\r");
     let d = h.app.dump();
-    assert!(d.contains(&format!("|{}\n", "0123456789".repeat(7) + "012345")));        // 76 columns
+    assert!(d.contains(&format!("|{}\n", "0123456789".repeat(8))));                     // 80 columns
     let long = "a".repeat(100);
     h.text(&long);
     // the line editor keeps the cursor visible: painting does not panic and the cursor cell is drawn gray
     assert_eq!(h.app.input().1, 100);
     let b = &h.gui.first().buf;
-    assert!(b.data().iter().any(|&p| p == nova_gui::ui::pal::TEXT));
+    assert!(b.data().iter().any(|&p| p == 0xC0C0C0));
 }
 
 #[test]
@@ -297,12 +299,12 @@ fn log_win() -> H<LogWin<FakeLog>> {
 #[test]
 fn log_console_filters_by_level_and_facility() {
     let mut h = log_win();
-    assert_eq!(h.app.state(), "level=verbose facility=all follow=1 shown=60 total=60 top=31");
-    h.key('3'); assert_eq!(h.app.state(), "level=warning facility=all follow=1 shown=30 total=60 top=1");
+    assert_eq!(h.app.state(), "level=verbose facility=all follow=1 shown=60 total=60 top=44");
+    h.key('3'); assert_eq!(h.app.state(), "level=warning facility=all follow=1 shown=30 total=60 top=14");
     h.key('6');
-    h.click(174, 10);                                  // Facility: next
+    h.click(200, 10);                                  // Facility: next
     assert_eq!(h.app.state(), "level=verbose facility=kernel follow=1 shown=6 total=60 top=0");
-    h.rclick(174, 10); h.rclick(174, 10);              // previous twice: all, then app
+    h.rclick(200, 10); h.rclick(200, 10);              // previous twice: all, then app
     assert_eq!(h.app.state(), "level=verbose facility=app follow=1 shown=6 total=60 top=0");
     h.key('f'); assert!(h.app.state().contains("facility=all"));
     h.key('F'); assert!(h.app.state().contains("facility=app"));
@@ -314,20 +316,20 @@ fn log_console_filters_by_level_and_facility() {
 #[test]
 fn log_console_scrolling_follow_and_scroll_bar() {
     let mut h = log_win();
-    // rows = (300 - 22 - 12 - 4) / 9 = 29
+    // rows = (300 - 22 - 18 - 4) / 16 = 16, a page is 15
     h.scan(5); assert_eq!(h.app.state(), "level=verbose facility=all follow=0 shown=60 total=60 top=0");
-    h.scan(10); assert!(h.app.state().ends_with("top=28"));
-    h.scan(2); assert!(h.app.state().ends_with("top=29"));
-    h.scan(1); h.scan(1); assert!(h.app.state().ends_with("top=27"));
-    h.scan(6); assert!(h.app.state().contains("follow=1") && h.app.state().ends_with("top=31"));
+    h.scan(10); assert!(h.app.state().ends_with("top=15"));
+    h.scan(2); assert!(h.app.state().ends_with("top=16"));
+    h.scan(1); h.scan(1); assert!(h.app.state().ends_with("top=14"));
+    h.scan(6); assert!(h.app.state().contains("follow=1") && h.app.state().ends_with("top=44"));
     h.key(' '); assert!(h.app.state().contains("follow=0"));
     h.click(300, 10); assert!(h.app.state().contains("follow=1"), "the Follow check box toggles");
     h.scan(5); h.click(548, 250);
-    assert!(h.app.state().ends_with("top=28"), "below the thumb pages down");
-    h.click(548, 285);
-    assert!(h.app.state().ends_with("top=31"), "clamped at the end");
+    assert!(h.app.state().ends_with("top=15"), "below the thumb pages down");
+    h.click(548, 275); h.click(548, 275);
+    assert!(h.app.state().ends_with("top=44"), "clamped at the end");
     h.click(548, 30);
-    assert!(h.app.state().ends_with("top=3"), "above the thumb pages up");
+    assert!(h.app.state().ends_with("top=29"), "above the thumb pages up");
 }
 
 #[test]
@@ -335,13 +337,13 @@ fn log_console_follows_new_entries_clears_and_closes() {
     let mut h = log_win();
     h.app.src.add(70_000, 0, 1, "late entry");
     h.gui.now += 200; h.pump();
-    assert_eq!(h.app.state(), "level=verbose facility=all follow=1 shown=61 total=61 top=32");
+    assert_eq!(h.app.state(), "level=verbose facility=all follow=1 shown=61 total=61 top=45");
     h.key('c'); assert!(h.app.state().contains("shown=0 total=0 top=0"));
     assert_eq!(h.app.src.cleared, 1);
     h.app.src.add(80_000, 1, 3, "after clear");
     h.gui.now += 200; h.pump();
     assert!(h.app.state().contains("shown=1 total=1"));
-    h.click(340, 10); assert_eq!(h.app.src.cleared, 2, "the Clear button too");
+    h.click(400, 10); assert_eq!(h.app.src.cleared, 2, "the Clear button too");
     let w = h.win();
     h.gui.push(w, Event::Key { scan: 0x17, ch: 0 });
     h.pump();

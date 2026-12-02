@@ -42,9 +42,9 @@ pub fn draw_face(s: &mut dyn Surface, t: &WallClock) {
     s.rect(mx - 1, my - 1, 3, 3, pal::ACCENT);
     let time = format!("{:02}:{:02}:{:02}", t.hour % 100, t.min % 100, t.sec % 100);
     let date = format!("{:04}-{:02}-{:02}", t.year % 10000, t.month % 100, t.day % 100);
-    s.rrect(12, 128, cw - 24, 26, 4, pal::BG_ALT, 15);
-    s.ui_text_bold((cw - ui_text_w(&time)) / 2, 130, &time, pal::TEXT);
-    s.ui_text((cw - ui_text_w(&date)) / 2, 141, &date, pal::MUTED);
+    s.rrect(12, 128, cw - 24, 32, 4, pal::BG_ALT, 15);
+    s.ui_text_bold((cw - ui_text_w(&time)) / 2, 131, &time, pal::TEXT);
+    s.ui_text((cw - ui_text_w(&date)) / 2, 146, &date, pal::MUTED);
 }
 
 pub struct Clock { win: i32, t: WallClock, dirty: bool, quit: bool }

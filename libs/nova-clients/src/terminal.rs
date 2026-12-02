@@ -11,13 +11,13 @@ use nova_fs::path;
 use nova_gui::api::{program_kind, ProgKind};
 use nova_gui::console::HOST_WINDOW;
 use nova_gui::{ic, wf, Event, Gui, Host, Key, MenuSystem, Surface, TextField, WinEvent, LAUNCH_SINGLE};
-use nova_gui::ui::{self, pal};
-const C_BLACK: u32 = pal::BG;
-const C_GRAY: u32 = pal::TEXT;
-const C_GREEN: u32 = pal::OK;
+use nova_gui::ui;
+const C_BLACK: u32 = 0x000000;
+const C_GRAY: u32 = 0xC0C0C0;
+const C_GREEN: u32 = 0x55FF55;
 
-pub const CELL_W: i32 = 6;
-pub const CELL_H: i32 = 10;
+pub const CELL_W: i32 = 8;
+pub const CELL_H: i32 = 16;
 pub const MAXCOLS: i32 = 106;
 const NLINES: usize = 400;
 const HIST: usize = 32;
@@ -52,9 +52,11 @@ const M_COPY_ALL: u8 = 2;
 const M_CLEAR: u8 = 3;
 
 impl<H: Host> Terminal<H> {
-    /// Window 456x230 resizable at (60,50), prompt icon, banner line.
+    /// Window of 80x24 cells, resizable at (60,50), prompt icon, banner line.
     pub fn open(gui: &mut dyn Gui, mut host: H) -> Result<Terminal<H>, i32> {
-        let win = gui.create_window("Terminal", 456, 230, wf::RESIZABLE)?;
+        // 80x24; a 640x400 desktop has no room for that below the taskbar, so there it opens with 21 rows
+        let win = gui.create_window("Terminal", 80 * CELL_W, 24 * CELL_H, wf::RESIZABLE)
+            .or_else(|_| gui.create_window("Terminal", 80 * CELL_W, 21 * CELL_H, wf::RESIZABLE))?;
         gui.move_window(win, 60, 50);
         gui.set_icon(win, ic::PROMPT);
         let cwd = host.cwd();
@@ -115,7 +117,7 @@ impl<H: Host> Terminal<H> {
     fn draw_row(s: &mut dyn Surface, cols: i32, row: i32, text: &str, fg: u32) {
         for (i, ch) in text.bytes().enumerate() {
             if i as i32 >= cols { break; }
-            if ch != b' ' { s.glyph(i as i32 * CELL_W, row * CELL_H + 1, ch, fg); }
+            if ch != b' ' { s.glyph(i as i32 * CELL_W, row * CELL_H + 2, ch, fg); }
         }
     }
     /// Paint the visible part of the scrollback and the input line.
@@ -144,7 +146,7 @@ impl<H: Host> Terminal<H> {
                     let cx = (pos - off) * CELL_W;
                     s.rect(cx, row * CELL_H, CELL_W, CELL_H, C_GRAY);
                     let under = full.as_bytes().get(pos as usize).copied().unwrap_or(b' ');
-                    if under != b' ' { s.glyph(cx, row * CELL_H + 1, under, C_BLACK); }
+                    if under != b' ' { s.glyph(cx, row * CELL_H + 2, under, C_BLACK); }
                 }
             }
         }

@@ -12,14 +12,14 @@
 <png log_scrolled>
 <end><state>
 # mouse: the scroll bar (click below the thumb pages down, above pages up), the Follow check box
-<click 592,250><state>
+<click 592,330><state>
 <click 592,100><state>
-<click 304,62><state>
-<click 304,62><state>
+<click 344,62><state>
+<click 344,62><state>
 # the Facility button (left = next, right = previous) and the Level button
-<click 174,62><state>
-<click 174,62><state>
-<rclick 174,62><state>
+<click 218,62><state>
+<click 218,62><state>
+<rclick 218,62><state>
 <png log_facility>
 <click 54,62><state>
 <rclick 54,62><rclick 54,62><state>
@@ -27,7 +27,7 @@
 f<state>
 FF<state>
 # Clear empties the view and the kernel log
-<click 384,62><state>
+<click 444,62><state>
 <png log_cleared>
 <esc>
 <wait 100>

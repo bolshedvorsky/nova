@@ -7,8 +7,8 @@ use alloc::vec::Vec;
 use nova_fs::Fs;
 use nova_tui::{Console, Platform};
 
-pub const C_TEXT: u8 = 0x1F; // edit style: white on blue
-pub const C_NUM: u8 = 0x13;
+pub const C_TEXT: u8 = 0x07; // DOS: light grey on black
+pub const C_NUM: u8 = 0x03;
 pub const C_HEAD: u8 = 0x30;
 pub const C_BAR: u8 = 0x30;
 pub const C_KEY: u8 = 0x07;
