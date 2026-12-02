@@ -4,10 +4,14 @@
   scripts/vmclip.py push [file]   send the Mac clipboard (or a file) to Nova's clipboard; then Ctrl-V in Nova
   scripts/vmclip.py pull          copy Nova's clipboard to the Mac clipboard
   scripts/vmclip.py watch         keep both clipboards in sync: Cmd-C on the Mac, Ctrl-V in Nova, and Ctrl-C in Nova, Cmd-V on the Mac
+  scripts/vmclip.py daemon        the same, in the background; scripts/run-vbox.sh starts it with the VM (disk/vmclip.log)
+  scripts/vmclip.py stop          stop the background daemon
 
 It talks to the VM's serial port, which scripts/run-vbox.sh connects to the unix socket disk/nova-serial.sock. Only one program
-can hold that socket, so stop `watch` before using push or pull. Needs the Nova desktop to be running (the bridge lives in
-the GUI session), and the VM started with scripts/run-vbox.sh.
+can hold that socket. Something MUST be connected from the moment the VM starts: the firmware prints its console to that port
+and stalls while nobody reads it (a boot takes minutes instead of seconds), which is why run-vbox.sh starts the daemon.
+push and pull pause the daemon, do their job and start it again. The bridge itself lives in the GUI session (the Nova
+desktop must be running).
 """
 import os, sys, time, socket, select, base64, subprocess, binascii
 
@@ -24,14 +28,24 @@ def chunk_lines(data: bytes):
         part = data[i * CHUNK:(i + 1) * CHUNK]
         yield i, n, ("NCB1 S %d/%d %s %04x\n" % (i, n, base64.b64encode(part).decode() or "-", crc16(part))).encode()
 
+PIDFILE = os.path.join(os.path.dirname(SOCK), "vmclip.pid")
+LOGFILE = os.path.join(os.path.dirname(SOCK), "vmclip.log")
+
 class Link:
-    def __init__(self):
-        self.s = socket.socket(socket.AF_UNIX)
-        self.s.settimeout(10)                      # a stuck VM must not hang us forever
-        try:
-            self.s.connect(SOCK)
-        except OSError as e:
-            sys.exit("vmclip: cannot connect to %s (%s). Start the VM with scripts/run-vbox.sh; another vmclip may hold the socket." % (os.path.normpath(SOCK), e))
+    def __init__(self, wait=0):
+        """Connect to the VM's serial socket, retrying for `wait` seconds (the VM creates it while it starts)."""
+        end = time.time() + wait
+        while True:
+            self.s = socket.socket(socket.AF_UNIX)
+            self.s.settimeout(10)                  # a stuck VM must not hang us forever
+            try:
+                self.s.connect(SOCK)
+                break
+            except OSError as e:
+                self.s.close()
+                if time.time() >= end:
+                    sys.exit("vmclip: cannot connect to %s (%s). Start the VM with scripts/run-vbox.sh; another vmclip may hold the socket." % (os.path.normpath(SOCK), e))
+                time.sleep(0.2)
         self.buf = b""
 
     def send(self, b: bytes):
@@ -113,42 +127,111 @@ def pbpaste() -> bytes:
 def pbcopy(data: bytes):
     subprocess.run(["pbcopy"], input=data)
 
-def main():
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd not in ("push", "pull", "watch"):
-        sys.exit(__doc__)
-    link = Link()
-    if not link.ping():
-        sys.exit("vmclip: no answer from Nova. Is the desktop running (the bridge starts with the GUI session)?")
-    if cmd == "push":
-        data = open(sys.argv[2], "rb").read() if len(sys.argv) > 2 else pbpaste()
-        n = link.push(data)
-        print("vmclip: sent %d bytes to Nova's clipboard (Ctrl-V in Nova pastes it)" % n)
-    elif cmd == "pull":
-        d = link.pull()
-        if d is None:
-            sys.exit("vmclip: could not read Nova's clipboard")
-        pbcopy(d)
-        print("vmclip: copied %d bytes from Nova to the Mac clipboard" % len(d))
-    else:
-        print("vmclip: watching (Ctrl-C to stop)")
-        last = pbpaste()                           # what both sides are known to hold; do not echo it back
-        while True:
-            for l in link.lines(0.4):
+def daemon_pid():
+    try:
+        pid = int(open(PIDFILE).read().strip())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return None
+
+def stop_daemon():
+    pid = daemon_pid()
+    if pid:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+        for _ in range(50):
+            if daemon_pid() is None:
+                break
+            time.sleep(0.1)
+    return pid is not None
+
+def start_daemon():
+    log = open(LOGFILE, "a")
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "daemon"], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+
+def sync_loop(link, quiet_until_up):
+    """Drain the port; once the guest answers, keep both clipboards in sync. Returns when the VM goes away."""
+    last = pbpaste()                               # what both sides are known to hold; do not echo it back
+    up, next_ping = False, 0.0
+    while True:
+        for l in link.lines(0.4):
+            if "NCB1 " in l:
+                if not up:
+                    up = True
+                    print("vmclip: bridge up", flush=True)
                 if "NCB1 C " in l:
                     d = link.pull()
                     if d is not None and d != last:
                         last = d
                         pbcopy(d)
-                        print("vmclip: Nova -> Mac, %d bytes" % len(d))
-            cur = pbpaste()
-            if cur != last and cur:
-                try:
-                    n = link.push(cur)
-                    last = cur
-                    print("vmclip: Mac -> Nova, %d bytes" % n)
-                except RuntimeError as e:
-                    print("vmclip: %s" % e, file=sys.stderr)
+                        print("vmclip: Nova -> Mac, %d bytes" % len(d), flush=True)
+        if not up:
+            if time.time() >= next_ping:             # the desktop starts about a minute after the firmware
+                link.send(b"NCB1 P\n")
+                next_ping = time.time() + 2.0
+            continue
+        cur = pbpaste()
+        if cur != last and cur:
+            try:
+                n = link.push(cur)
+                last = cur
+                print("vmclip: Mac -> Nova, %d bytes" % n, flush=True)
+            except RuntimeError as e:
+                print("vmclip: %s" % e, file=sys.stderr, flush=True)
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd not in ("push", "pull", "watch", "daemon", "stop"):
+        sys.exit(__doc__)
+    if cmd == "stop":
+        print("vmclip: daemon stopped" if stop_daemon() else "vmclip: no daemon was running")
+        return
+    if cmd == "daemon":
+        if daemon_pid() not in (None, os.getpid()):
+            sys.exit("vmclip: a daemon is already running (pid %d)" % daemon_pid())
+        open(PIDFILE, "w").write(str(os.getpid()))
+        try:
+            link = Link(wait=60)
+            print("vmclip: daemon connected", flush=True)
+            sync_loop(link, True)
+        finally:
+            try:
+                if int(open(PIDFILE).read().strip()) == os.getpid():
+                    os.remove(PIDFILE)
+            except (OSError, ValueError):
+                pass
+        return
+    paused = stop_daemon() if cmd != "watch" else False
+    if cmd == "watch":
+        if daemon_pid():
+            sys.exit("vmclip: the background daemon already syncs the clipboards (stop it with `vmclip.py stop` to run watch here)")
+    try:
+        link = Link()
+        if not link.ping():
+            sys.exit("vmclip: no answer from Nova. Is the desktop running (the bridge starts with the GUI session)?")
+        if cmd == "push":
+            data = open(sys.argv[2], "rb").read() if len(sys.argv) > 2 else pbpaste()
+            n = link.push(data)
+            print("vmclip: sent %d bytes to Nova's clipboard (Ctrl-V in Nova pastes it)" % n)
+        elif cmd == "pull":
+            d = link.pull()
+            if d is None:
+                sys.exit("vmclip: could not read Nova's clipboard")
+            pbcopy(d)
+            print("vmclip: copied %d bytes from Nova to the Mac clipboard" % len(d))
+        else:
+            print("vmclip: watching (Ctrl-C to stop)")
+            sync_loop(link, False)
+    finally:
+        if paused:
+            try:
+                link.s.close()
+            except Exception:
+                pass
+            start_daemon()
 
 if __name__ == "__main__":
     try:
