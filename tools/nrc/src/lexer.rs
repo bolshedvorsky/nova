@@ -268,8 +268,16 @@ unsafe fn tokenize(src: *const u8, dir: *const u8) {
             int_suffix(t, s, &mut i);
             continue;
         }
+        if c == 39 && (is_alpha(*s.add(i + 1)) || *s.add(i + 1) == 95) && *s.add(i + 2) != 39 {
+            // a lifetime ('a, 'static): nrc does not check them
+            i += 1;
+            while is_alpha(*s.add(i)) || is_digit(*s.add(i)) || *s.add(i) == 95 {
+                i += 1;
+            }
+            continue;
+        }
         if c == 39 {
-            // character literal: a u8 value (no lifetimes in this subset)
+            // character literal: a u8 value
             let t = add_token(T_INT, line);
             i += 1;
             let mut v = *s.add(i) as i32;

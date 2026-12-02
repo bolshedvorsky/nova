@@ -182,6 +182,8 @@ struct Local {
     name: *mut u8,
     ty: *mut Type,
     off: i64,
+    frozen: i32, // declared without `mut`
+    unset: i32,  // declared without a value and not yet assigned
 }
 
 static mut TOKS: *mut Token = 0 as *mut Token;

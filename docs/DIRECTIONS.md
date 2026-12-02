@@ -65,7 +65,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 - **GUI service, next steps:** port Realms/Minesweeper to exclusive full-screen surfaces (the API exists: `NGUI_WF_FULLSCREEN`;
   today they still draw through the GOP directly and Program Manager starts them with `run_console`), native-resolution
   surfaces, keyboard system menu for client windows, a software console installed as ConOut.
-- nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. The subset has enums, slices, tuples, `impl` and `match` guards and nested patterns. Next: function pointers, `for` over slices, generics; and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
+- nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. The subset has enums, slices, tuples, `impl` and `match` guards and nested patterns. It type-checks, and has `for` over slices. Next: function pointers, generics; and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
 - Add Nova Realms (and other apps) to the desktop's groups.
 
 **Later**

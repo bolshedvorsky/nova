@@ -5,21 +5,7 @@
 #![no_main]
 #![allow(warnings)]
 
-extern "C" {
-    fn putchar(c: i32) -> i32;
-    fn fopen(path: *const u8, mode: *const u8) -> *mut u8;
-    fn fgetc(f: *mut u8) -> i32;
-    fn fclose(f: *mut u8) -> i32;
-}
-
-const MAX_BANK: usize = 1024;
-
-unsafe fn num(v: u64) {
-    if v >= 10 {
-        num(v / 10);
-    }
-    putchar(48 + (v % 10) as i32);
-}
+include!("lib/input.rs");
 
 // The largest number made of `count` digits kept in order (0 for a bank that is too short). Digits are chosen from the
 // left: each is the first largest one that still leaves enough digits behind it for the rest.
@@ -45,40 +31,22 @@ fn joltage(bank: &[u8], count: usize) -> u64 {
 
 #[no_mangle]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
-    let path = if argc > 1 { *argv.add(1) } else { b"input.txt\0".as_ptr() };
-    let f = fopen(path, b"rb\0".as_ptr());
-    if f.is_null() {
-        return 1;
-    }
-    let mut bank = [0u8; MAX_BANK];
-    let mut len: usize = 0;
+    let input = read_input(argc, argv);
     let mut total: u64 = 0;
     let mut total2: u64 = 0;
-    loop {
-        let c = fgetc(f);
-        // the end of the file also ends the last bank
-        let byte = if c < 0 { b'\n' } else { c as u8 };
-        match byte {
-            b'0'..=b'9' if len < MAX_BANK => {
-                bank[len] = byte;
-                len += 1;
+    let mut start: usize = 0; // where the current line begins
+    for i in 0..input.len() + 1 {
+        if i == input.len() || input[i] == b'\n' {
+            let mut end = i;
+            if end > start && input[end - 1] == b'\r' {
+                end -= 1;
             }
-            b'0'..=b'9' => return 2, // a longer bank than the buffer holds
-            b'\n' => {
-                total += joltage(&bank[..len], 2);
-                total2 += joltage(&bank[..len], 12);
-                len = 0;
-            }
-            _ => {}
-        }
-        if c < 0 {
-            break;
+            total += joltage(&input[start..end], 2);
+            total2 += joltage(&input[start..end], 12);
+            start = i + 1;
         }
     }
-    fclose(f);
-    num(total);
-    putchar(10);
-    num(total2);
-    putchar(10);
+    answer(total);
+    answer(total2);
     0
 }

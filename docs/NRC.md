@@ -42,14 +42,16 @@ output and exit status must match). It is "C written in Rust syntax":
   `E::V { a, b: y, .. }`; patterns nest, e.g. `T::Num(V::Int(0..=9))`; arms may have `if` guards; bindings copy the payload, so write `match *self`, not `match self`;
   `|` only at the top level of an arm; no tuple or struct patterns),
   `if let P = e { } else { }` and `while let P = e { }`, `loop`, `while`,
-  `for i in a..b` and `a..=b`, `break`, `continue`, `return`.
+  `for i in a..b` and `a..=b`, `for x in a` over an array (x is the element), `for x in &a`, `slice` or `.iter()` (x points at the
+  element; `for &x` copies it), `break`, `continue`, `return`. Lifetimes (`&'static [u8]`) are accepted and ignored;
+  `core::slice::from_raw_parts(ptr, len)` makes a slice.
 - **Pointer methods:** `.add(n) .sub(n) .offset(n)` (scaled), `.is_null()`, `.as_ptr()` / `.as_mut_ptr()` on arrays, `.cast::<T>()`,
   `.wrapping_add/sub/mul`.
 - **Tuples:** `(a, b)`, `t.0`, `let (x, _) = t;`, tuples as parameters and results; fields are laid out like a C struct (not
   reordered like rustc does, so `size_of` can differ). Patterns in `let` are flat: names and `_`.
 - **Slices:** `&a[1..3]`, `&a[..n]`, `&a[i..]`, `&a[..=k]` on arrays, slices and raw pointers; `.len()`, `.is_empty()`, `.as_ptr()`,
   `s[i]` (not bounds-checked: there is no panic), `&mut s[..]`. A `&array`, `&mut array` or byte string is turned into a slice where
-  a slice parameter or a declared `let` type expects one. No `for x in s` (no iterators).
+  a slice parameter or a declared `let` type expects one. No iterator adaptors (`enumerate`, `map`, ...).
 - **Structs by value:** they can be passed and returned (the caller passes the address, the callee copies it; results come back
   through the hidden result pointer in `x8`); array and struct values are copied on assignment. Enum methods get a copy of the
   receiver (`&mut self` on an enum does not change the original).
@@ -58,11 +60,13 @@ output and exit status must match). It is "C written in Rust syntax":
 
 ## Type checking
 nrc checks that a value fits where it is used: `let`, assignment, operators, arguments, results, struct and enum fields (all must
-be given), conditions, `if` and `match` arms, literal patterns. `tests/errors/*.rs` are programs that rustc and nrc must both reject.
+be given), conditions, `if` and `match` arms, literal patterns. It also rejects a `match` that does not cover every value (enums
+with their payloads, `bool`, bytes; guarded arms do not count), assigning to a variable declared without `mut`, using a variable
+before it has a value, and integer literals that do not fit their type. `tests/errors/*.rs` are programs that rustc and nrc must both reject.
 
 It is still far looser than rustc: there is no type inference (`let n = 1;` is "some integer" and fits every integer type), `()` and
-`!` are one type, pointers and references are not told apart, arrays, slices and tuples are not compared, and there are no checks for
-exhaustive `match`, assignment to an immutable variable, use before initialisation or literals out of range.
+`!` are one type, pointers and references are not told apart, arrays, slices and tuples are not compared. `mut` is checked for assignment only (not for `&mut x` or `&mut self` methods, nor
+for writes through a `&T`), there is no borrow checking, and a value assigned inside `loop` counts as set after it.
 
 ## Bootstrap and tests
 `tools/nrc/Makefile` builds three generations: stage 0 (rustc builds nrc), stage 1 (stage 0 compiles `src/main.rs`; the image runs
@@ -77,5 +81,5 @@ output and exit status with the same program built by rustc and run natively. On
 
 ## Plan
 Done: the whole pipeline, the runtime, self-hosting on the Mac, in the emulator and on the VM. Next: grow the subset in the order the
-compiler itself and Nova's own small tools need it: function pointers, `for` over slices, then generics. The goal is a
+compiler itself and Nova's own small tools need it: function pointers, then generics. The goal is a
 compiler for enough of Rust that Nova's own programs (`hello`, `calc`, ...) could one day be built on Nova.

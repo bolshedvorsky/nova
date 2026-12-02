@@ -7,6 +7,8 @@ test input; `make test-nrc` runs the solution on it, built by rustc and by nrc, 
     nrc /usr/src/nrc/examples/aoc2025/day01.rs -o /tmp/day01.efi      # on Nova
     /tmp/day01.efi my-input.txt                                       # default: input.txt
 
+`lib/input.rs` holds what they share: the whole input file as a `&[u8]`, and number output.
+
 To use your own input, save it as `dayNN.input` here before `scripts/make-disk.sh`, which copies it to the Nova disk.
 
 | Day | Part | Solved | What nrc lacked |
@@ -15,3 +17,6 @@ To use your own input, save it as `dayNN.input` here before `scripts/make-disk.s
 | 2 | 1, 2 | yes | nothing new: `u64`, `for` over a range and match guards were enough |
 | 3 | 1, 2 | yes | nothing new: a stack array passed as a slice, `for` over a range and a match guard worked |
 | 4 | 1, 2 | yes | nothing new: a `static mut` grid and byte patterns worked. nrc has no 2D iteration helpers, so the grid is one flat array |
+
+After days 1-4, nrc gained `for` over arrays and slices, `core::slice::from_raw_parts` and lifetimes, so the solutions now
+read the input into a slice instead of calling `fgetc` byte by byte.

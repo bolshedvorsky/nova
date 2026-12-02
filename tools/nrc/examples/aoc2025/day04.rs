@@ -6,25 +6,13 @@
 #![no_main]
 #![allow(warnings)]
 
-extern "C" {
-    fn putchar(c: i32) -> i32;
-    fn fopen(path: *const u8, mode: *const u8) -> *mut u8;
-    fn fgetc(f: *mut u8) -> i32;
-    fn fclose(f: *mut u8) -> i32;
-}
+include!("lib/input.rs");
 
 // the grid has an empty border, so every roll has eight neighbours to look at
 const STRIDE: usize = 256;
 const SIDE: usize = STRIDE - 2; // the largest grid that fits
 
 static mut GRID: [u8; STRIDE * STRIDE] = [0; STRIDE * STRIDE];
-
-unsafe fn num(v: u64) {
-    if v >= 10 {
-        num(v / 10);
-    }
-    putchar(48 + (v % 10) as i32);
-}
 
 // 1 if there is a roll at the cell
 unsafe fn roll(at: usize) -> u32 {
@@ -57,23 +45,15 @@ unsafe fn sweep(rows: usize, cols: usize, remove: bool) -> u64 {
 
 #[no_mangle]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
-    let path = if argc > 1 { *argv.add(1) } else { b"input.txt\0".as_ptr() };
-    let f = fopen(path, b"rb\0".as_ptr());
-    if f.is_null() {
-        return 1;
-    }
+    let input = read_input(argc, argv);
     let mut row: usize = 0;
     let mut col: usize = 0;
     let mut rows: usize = 0; // the size of the grid that was read
     let mut cols: usize = 0;
-    loop {
-        let c = fgetc(f);
-        if c < 0 {
-            break;
-        }
-        match c as u8 {
+    for &c in input {
+        match c {
             b'.' | b'@' if row < SIDE && col < SIDE => {
-                GRID[(row + 1) * STRIDE + col + 1] = c as u8;
+                GRID[(row + 1) * STRIDE + col + 1] = c;
                 col += 1;
                 rows = row + 1;
                 if col > cols {
@@ -88,9 +68,7 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
             _ => {}
         }
     }
-    fclose(f);
-    num(sweep(rows, cols, false));
-    putchar(10);
+    answer(sweep(rows, cols, false));
     // a removal never makes another roll harder to reach, so the order does not matter
     let mut removed: u64 = 0;
     loop {
@@ -100,7 +78,6 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
         }
         removed += n;
     }
-    num(removed);
-    putchar(10);
+    answer(removed);
     0
 }

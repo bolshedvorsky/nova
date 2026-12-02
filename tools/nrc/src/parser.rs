@@ -596,8 +596,11 @@ unsafe fn parse_stmt() -> *mut Node {
         TP += 2;
         let mut last = 0 as *mut Node;
         while kind() != 41 {
-            accept_kw(b"mut\0".as_ptr());
+            let m = accept_kw(b"mut\0".as_ptr());
             let v = new_node(N_ID);
+            if m {
+                (*v).op = 1;
+            }
             (*v).name = ident();
             if last as usize == 0 {
                 (*n).a = v;
@@ -621,7 +624,9 @@ unsafe fn parse_stmt() -> *mut Node {
     if is_kw(b"let\0".as_ptr()) {
         let n = new_node(N_LET);
         TP += 1;
-        accept_kw(b"mut\0".as_ptr());
+        if accept_kw(b"mut\0".as_ptr()) {
+            (*n).op = 1;
+        }
         (*n).name = ident();
         if accept(58) {
             (*n).ty = parse_type();
@@ -826,6 +831,9 @@ unsafe fn parse_primary() -> *mut Node {
         // [a, b, c] or [value; N]
         TP += 1;
         let n = new_node(N_ALIT);
+        if accept(93) {
+            return n; // []
+        }
         let first = parse_expr();
         if accept(59) {
             (*n).kind = N_REPEAT;
@@ -944,6 +952,9 @@ unsafe fn parse_primary() -> *mut Node {
     }
     if accept_kw(b"for\0".as_ptr()) {
         let n = new_node(N_FOR);
+        if accept(38) {
+            (*n).op = 1; // for &x in ...: x is a copy of the element
+        }
         (*n).name = ident();
         expect_kw(b"in\0".as_ptr());
         let save = NO_STRUCT;
@@ -951,10 +962,10 @@ unsafe fn parse_primary() -> *mut Node {
         (*n).a = parse_binary(1);
         if accept(T_DOTEQ) {
             (*n).val = 1;
-        } else {
-            expect(T_DOT2);
+            (*n).c = parse_binary(1);
+        } else if accept(T_DOT2) {
+            (*n).c = parse_binary(1);
         }
-        (*n).c = parse_binary(1);
         NO_STRUCT = save;
         (*n).b = parse_block();
         return n;
@@ -1159,7 +1170,9 @@ unsafe fn parse_fn(is_extern: bool) {
             }
             continue;
         }
-        accept_kw(b"mut\0".as_ptr());
+        if accept_kw(b"mut\0".as_ptr()) {
+            (*p).op = 1;
+        }
         (*p).name = ident();
         expect(58);
         (*p).ty = parse_type();

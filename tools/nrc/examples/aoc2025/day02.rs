@@ -5,19 +5,7 @@
 #![no_main]
 #![allow(warnings)]
 
-extern "C" {
-    fn putchar(c: i32) -> i32;
-    fn fopen(path: *const u8, mode: *const u8) -> *mut u8;
-    fn fgetc(f: *mut u8) -> i32;
-    fn fclose(f: *mut u8) -> i32;
-}
-
-unsafe fn num(v: u64) {
-    if v >= 10 {
-        num(v / 10);
-    }
-    putchar(48 + (v % 10) as i32);
-}
+include!("lib/input.rs");
 
 // The doubled numbers with `d` digits in each half are h * (10^d + 1), so those inside lo..=hi are an arithmetic series.
 fn sum_doubled(lo: u64, hi: u64) -> u64 {
@@ -88,40 +76,31 @@ fn sum_repeated(lo: u64, hi: u64) -> u64 {
 
 #[no_mangle]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
-    let path = if argc > 1 { *argv.add(1) } else { b"input.txt\0".as_ptr() };
-    let f = fopen(path, b"rb\0".as_ptr());
-    if f.is_null() {
-        return 1;
-    }
+    let input = read_input(argc, argv);
     let mut total: u64 = 0;
     let mut total2: u64 = 0;
     let mut lo: u64 = 0;
     let mut n: u64 = 0;
-    loop {
-        let c = fgetc(f);
-        // the end of the file also ends the last range
-        let byte = if c < 0 { b',' } else { c as u8 };
+    for &byte in input {
         match byte {
             b'0'..=b'9' => n = n * 10 + (byte - b'0') as u64,
             b'-' => {
                 lo = n;
                 n = 0;
             }
-            b',' if n > 0 => {
+            b',' | b'\n' if n > 0 => {
                 total += sum_doubled(lo, n);
                 total2 += sum_repeated(lo, n);
                 n = 0;
             }
             _ => {}
         }
-        if c < 0 {
-            break;
-        }
     }
-    fclose(f);
-    num(total);
-    putchar(10);
-    num(total2);
-    putchar(10);
+    if n > 0 {
+        total += sum_doubled(lo, n);
+        total2 += sum_repeated(lo, n);
+    }
+    answer(total);
+    answer(total2);
     0
 }

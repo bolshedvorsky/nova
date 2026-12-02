@@ -185,3 +185,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 172 | let's merge all pull requests | PRs 1, 2 and 3 merged into `main`; merged branches removed |
 | 173 | let's run vm against latest main | rebuilt from `main`, disk updated, VM restarted to the desktop |
 | 174 | let's carry on developing rust compiler | nrc type checking: mismatched types, missing fields and non-bool conditions are now errors; `tests/errors` (13 programs both compilers reject) and a `typing` test of valid inference cases |
+| 175 | let's work on htese improvements | nrc: exhaustive `match`, `mut`, use-before-set and literal-range checks; `for` over arrays and slices, `from_raw_parts`, lifetimes, `[]`; the AoC solutions read their input as a slice (same answers) |

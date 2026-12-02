@@ -5,19 +5,7 @@
 #![no_main]
 #![allow(warnings)]
 
-extern "C" {
-    fn putchar(c: i32) -> i32;
-    fn fopen(path: *const u8, mode: *const u8) -> *mut u8;
-    fn fgetc(f: *mut u8) -> i32;
-    fn fclose(f: *mut u8) -> i32;
-}
-
-unsafe fn num(v: i64) {
-    if v >= 10 {
-        num(v / 10);
-    }
-    putchar(48 + (v % 10) as i32);
-}
+include!("lib/input.rs");
 
 struct Dial {
     pos: i64,
@@ -40,18 +28,11 @@ impl Dial {
 
 #[no_mangle]
 pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
-    let path = if argc > 1 { *argv.add(1) } else { b"input.txt\0".as_ptr() };
-    let f = fopen(path, b"rb\0".as_ptr());
-    if f.is_null() {
-        return 1;
-    }
+    let input = read_input(argc, argv);
     let mut dial = Dial { pos: 50, zeros: 0, passes: 0 };
     let mut sign: i64 = 0; // 0: no rotation being read
     let mut clicks: i64 = 0;
-    loop {
-        let c = fgetc(f);
-        // the end of the file also ends the last rotation
-        let byte = if c < 0 { b'\n' } else { c as u8 };
+    for &byte in input {
         match byte {
             b'L' => sign = -1,
             b'R' => sign = 1,
@@ -64,14 +45,11 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
                 clicks = 0;
             }
         }
-        if c < 0 {
-            break;
-        }
     }
-    fclose(f);
-    num(dial.zeros);
-    putchar(10);
-    num(dial.passes);
-    putchar(10);
+    if sign != 0 {
+        dial.turn(sign, clicks); // the last line need not end with a newline
+    }
+    answer(dial.zeros as u64);
+    answer(dial.passes as u64);
     0
 }
