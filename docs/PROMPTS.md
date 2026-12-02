@@ -189,4 +189,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 176 | let's solve day 5 (puzzle text pasted; input from Downloads) | `aoc2025/day05.rs` (part one), run on Nova; nrc now accepts all-zero struct initialisers in statics |
 | 177 | /Users/Sergey/Downloads/input-3.txt here is my input | same file already used for day 5: the answer stays 744 |
 | 178 | let's do part 2 (day 5, puzzle text pasted) | day05.rs prints both parts; checked against a Python sweep and run on Nova |
-| 179 | (day 6 puzzle text pasted) | `aoc2025/day06.rs` (part one); matches the puzzle example; awaiting the owner's input |
+| 179 | (day 6 puzzle text pasted) | `aoc2025/day06.rs` (part one); matches the puzzle example; run on the input from Downloads on Nova |
