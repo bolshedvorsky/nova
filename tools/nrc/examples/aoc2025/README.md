@@ -22,7 +22,7 @@ To use your own input, save it as `dayNN.input` here before `scripts/make-disk.s
 | 7 | 1, 2 | yes | nothing new: copying and refilling stack arrays and `match` guards on an array element worked |
 | 8 | 1, 2 | yes | nothing new: structs by reference, `&mut` slices of a `static` array, tuples and array reassignment all worked |
 | 9 | 1, 2 | yes | nothing new |
-| 10 | 1 | yes | nothing new: a struct holding an array, passed by reference, and bit operations on `u32` worked |
+| 10 | 1, 2 | yes | nothing new: a struct holding an array, passed by reference, and bit operations on `u32` worked |
 
 After days 1-4, nrc gained `for` over arrays and slices, `core::slice::from_raw_parts` and lifetimes, so the solutions now
 read the input into a slice instead of calling `fgetc` byte by byte.
