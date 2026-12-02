@@ -6,7 +6,7 @@ itself. It replaces Quine, the old self-hosting C compiler. Sources: `tools/nrc/
     make nrc                                   # stage 0 (rustc), stage 1 and 2 (nrc itself, run in the emulator); checks the fixed point
     make test-nrc                              # the test programs against rustc, the bootstrap check, the demos
     build/nrc/nrc0 prog.rs -o prog.efi         # on the Mac
-    nrc /demo/hello.rs -o /hello.efi           # on Nova (/apps/nrc.efi; sources and demos are in /nrc)
+    nrc /demo/hello.rs -o /hello.efi           # on Nova (/bin/nrc.efi; sources and demos are in /nrc)
 
 ## How it works
 | Step | File | Role |

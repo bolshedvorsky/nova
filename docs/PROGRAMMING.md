@@ -120,7 +120,7 @@ covers `popen("apps/hello")`, `system()` into a redirect, `posix_spawn` file act
 | processes | `system popen pclose posix_spawn posix_spawnp exec* wait waitpid _exit getpid` (1) `getppid` (0) | `vfork()` (a macro over `setjmp`; descriptor table and cwd are restored when the child ends), `exec*` = run the program, then end this one with its status (inside a vfork child: return to the parent), `posix_spawn` file actions on fd 1/2 by output capture, `waitpid` returns the statuses recorded when children ended | `setsid setpgid getpgrp getuid geteuid getgid getegid` (root), `nice setpriority` | `fork` (`ENOSYS`: use `vfork`/`posix_spawn`), stdin of a started program (always the keyboard), `kill` of any pid but oneself (`ESRCH`) |
 | signals | `signal sigaction sigprocmask sigemptyset sigfillset sigaddset sigdelset sigismember sigpending sigsuspend raise kill(self) abort` | handlers run only on `raise`/`kill(getpid())`/`abort` and when `sigprocmask`/`sigsuspend` unblocks a pending signal; the default action of a fatal signal ends the program with 128+sig (a vfork child is reported as killed by it) | `alarm` (returns 0, never fires), `pause` (`EINTR`) | timers (`setitimer` is `ENOSYS`), keyboard `SIGINT`, `SIGCHLD`, `sigaltstack` |
 | `setjmp.h` | `setjmp longjmp _setjmp _longjmp sigsetjmp siglongjmp` in AArch64 assembly (x19-x28, fp, lr, sp, d8-d15) | | | |
-| environment | `environ getenv setenv unsetenv putenv clearenv`, inherited from the shell's `set` table (the shell upper-cases names and `getenv` is case-sensitive: use upper-case names), defaults `PATH=/apps:/ HOME=/ TMPDIR=/ PWD`, passed to children | a program's changes reach the programs and commands it starts, never the shell | | |
+| environment | `environ getenv setenv unsetenv putenv clearenv`, inherited from the shell's `set` table (the shell upper-cases names and `getenv` is case-sensitive: use upper-case names), defaults `PATH=/bin:/ HOME=/ TMPDIR=/ PWD`, passed to children | a program's changes reach the programs and commands it starts, never the shell | | |
 | time | `time gmtime gmtime_r localtime localtime_r mktime timegm asctime ctime strftime` (all C99/POSIX conversions) `strptime difftime clock clock_gettime clock_getres gettimeofday nanosleep clock_nanosleep sleep usleep times getrusage` | the wall clock is the RTC second advanced by the monotonic timer (ms resolution) | `tzset` (TZ is ignored, the zone is always UTC), `getitimer` | `setitimer`, `settimeofday` (`EPERM`) |
 | polling | `select pselect poll`: files and `/dev/null` always ready, pipes ready when they hold data or have no writer, the console when a key is waiting | waits by polling the keyboard; with nothing that could ever become ready an infinite wait returns 0 instead of hanging | | |
 | terminal | `tcgetattr tcsetattr cfmakeraw cfsetspeed ...` (clearing `ICANON` makes `read(0)` return single keys, arrows as ANSI sequences), `ioctl(TIOCGWINSZ)` | | `tcflush tcdrain tcflow tcsendbreak` | other ioctls (`ENOTTY`) |
@@ -131,7 +131,7 @@ covers `popen("apps/hello")`, `system()` into a redirect, `posix_spawn` file act
 program's directory and environment; the result is the shell's exit status in wait-status encoding (`127` = no such command,
 a native program's status otherwise). `popen(.., "w")` collects what you write and runs the command at `pclose` with it as
 standard input (`sort`, `find` work). If your stdout is redirected (`dup2` onto a file or pipe) the output of every program you
-start is captured and written there. `vfork()` + `execv("/apps/hello", ...)` + `waitpid()` works as on Linux (a `dup2` before
+start is captured and written there. `vfork()` + `execv("/bin/hello", ...)` + `waitpid()` works as on Linux (a `dup2` before
 `exec` redirects only the child); `execvp` searches `PATH` (`:` or `;`) and adds `.efi`. Arguments travel in the UCS-2 command
 line, split on blanks with `"quotes"` grouping (a `"` inside an argument becomes `'`). `fork()` fails with `ENOSYS`.
 
@@ -153,7 +153,7 @@ over UEFI) into every program.
 
     make nrc                                      # stage 0 by rustc, stages 1 and 2 by nrc itself; checks the fixed point
     build/nrc/nrc0 prog.rs -o prog.efi            # on the Mac: Rust subset -> Nova/UEFI ARM64 program
-    nrc /nrc/demo/hello.rs -o /hello.efi          # on Nova (/apps/nrc.efi), then `reset` and run `hello`
+    nrc /usr/src/nrc/demo/hello.rs -o /hello.efi          # on Nova (/bin/nrc.efi), then `reset` and run `hello`
 
 The exit status is `main`'s return value. The **Code Editor** (`code`, [USING.md](USING.md)) wraps this: F5 saves, runs `nrc` and runs the result. `make test-nrc` builds every test program with rustc and with nrc, runs the nrc image in a
 host ARM64/UEFI emulator (`tests/emu.rs`) and compares output and exit status; it also checks that the compiler built by itself is

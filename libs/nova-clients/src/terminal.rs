@@ -23,7 +23,7 @@ const NLINES: usize = 400;
 const HIST: usize = 32;
 const LINEMAX: usize = 200;
 /// Programs that need the whole screen (they are not clients of the desktop): run on the text console.
-const INTERACTIVE: [&str; 9] = ["edit", "nano", "nc", "ed", "command", "doom", "realms", "apps/doom", "apps/realms"];
+const INTERACTIVE: [&str; 9] = ["edit", "nano", "nc", "ed", "command", "doom", "realms", "bin/doom", "bin/realms"];
 
 pub struct Terminal<H: Host> {
     pub host: H,
@@ -193,7 +193,7 @@ impl<H: Host> Terminal<H> {
             // a GUI client or a text program with its own console window: start it as a desktop task and stay responsive
             let cwd = self.cwd.clone();
             self.host.shell_chdir(&cwd);
-            let prog = if first.contains('/') { first.clone() } else { format!("/apps/{}", first) };
+            let prog = if first.contains('/') { first.clone() } else { format!("/bin/{}", first) };
             if !single {
                 // typed at the prompt: a text program runs inside this window (it draws into it, see nova_gui::console)
                 self.host.set_env(HOST_WINDOW, Some(&format!("{}", self.win)));

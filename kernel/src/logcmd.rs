@@ -6,7 +6,7 @@
 //!   log level                             show the thresholds
 //!   log level <facility|all|default|file> <level>      change one (all = default + clear every override)
 //!   log tail                              show the latest entries, then follow new ones until a key is pressed
-//!   log save | save-config                write /nova.log now | write the thresholds into nova.ini
+//!   log save | save-config                write /var/log/nova.log now | write the thresholds into nova.ini
 //!   log stats                             buffer fill, lost entries, file state
 use crate::io::Io;
 use crate::klog::{self, Entry, Fac, Klog, Level, Target, FAC_COUNT, SLOTS};
@@ -79,8 +79,8 @@ fn levels(env: &LogEnv, io: &mut dyn Io) {
         let f = Fac::from_index(i).unwrap();
         out!(io, "  {:<8} {}{}\n", f.name(), env.log.level(Target::Fac(f)).name(), if env.log.override_of(f).is_some() { "  (set)" } else { "" });
     }
-    out!(io, "  {:<8} {:<8} (written to /nova.log)\n", "file", env.log.level(Target::File).name());
-    out!(io, "Change: log level <facility|all|default|file> <level>;  log save-config keeps it in nova.ini.\n");
+    out!(io, "  {:<8} {:<8} (written to /var/log/nova.log)\n", "file", env.log.level(Target::File).name());
+    out!(io, "Change: log level <facility|all|default|file> <level>;  log save-config keeps it in /etc/nova.ini.\n");
 }
 
 fn set_level(env: &LogEnv, io: &mut dyn Io, name: &str, lvl: &str) {
@@ -104,7 +104,7 @@ fn set_level(env: &LogEnv, io: &mut dyn Io, name: &str, lvl: &str) {
 fn stats(env: &LogEnv, io: &mut dyn Io) {
     let held = env.log.total() - env.log.oldest();
     out!(io, "{} of {} entries in the buffer, {} written since boot, {} lost (overwritten or refused)\n", held, SLOTS, env.log.total(), env.log.dropped());
-    out!(io, "file /nova.log: {}, threshold {}\n", if env.file.failed() { "OFF after a write error (log save retries)" } else { "on" }, env.log.level(Target::File).name());
+    out!(io, "file /var/log/nova.log: {}, threshold {}\n", if env.file.failed() { "OFF after a write error (log save retries)" } else { "on" }, env.log.level(Target::File).name());
 }
 
 /// Run `log <args>`.
@@ -121,10 +121,10 @@ pub fn run(env: &LogEnv, io: &mut dyn Io, args: &str) {
         }
         "save" => {
             let n = env.file.save(env.log, env.vol);
-            if n < 0 { io.write_str("could not write /nova.log (no writable disk, or a write error)\n"); } else { out!(io, "{} new entries written to /nova.log\n", n); }
+            if n < 0 { io.write_str("could not write /var/log/nova.log (no writable disk, or a write error)\n"); } else { out!(io, "{} new entries written to /var/log/nova.log\n", n); }
             return;
         }
-        "save-config" => { io.write_str(if env.file.save_config(env.log, env.vol) { "log settings saved in nova.ini\n" } else { "could not write nova.ini\n" }); return; }
+        "save-config" => { io.write_str(if env.file.save_config(env.log, env.vol) { "log settings saved in /etc/nova.ini\n" } else { "could not write /etc/nova.ini\n" }); return; }
         "stats" => { stats(env, io); return; }
         _ => {}
     }
@@ -160,7 +160,7 @@ pub fn register() {
         run(&env, cx.io, args);
     }
     register_all("log", &[
-        Command { name: "log", group: Some("System"), usage: "log [-n N] [-l lvl] [-f fac] | tail | level | save", help: "kernel log: show, filter, follow, thresholds, save to /nova.log", run: c_log },
+        Command { name: "log", group: Some("System"), usage: "log [-n N] [-l lvl] [-f fac] | tail | level | save", help: "kernel log: show, filter, follow, thresholds, save to /var/log/nova.log", run: c_log },
         Command { name: "dmesg", group: None, usage: "", help: "", run: c_log },
     ]);
 }

@@ -17,6 +17,9 @@
 //!   `read_ini`/`write_ini`, `seed`, `copy_tree`, `move_tree`, `chkdsk`).
 mod storefs;
 pub mod seed;
+
+/// The directory layout of the boot volume, parents before children (see docs/FILESYSTEM.md).
+pub const LAYOUT_DIRS: [&str; 10] = ["bin", "etc", "root", "tmp", "usr", "usr/share", "usr/share/games", "usr/src", "var", "var/log"];
 pub use storefs::StoreFs;
 
 use crate::disk::{time_key, Backend, DirItem};
@@ -385,9 +388,17 @@ impl Store {
     }
 
     // ------------------------------------------------------------ seed
-    /// The sample files (hello.rs, fib.rs, ..., demo.bat); a file the user already has wins.
+    /// The standard directories of the layout (`LAYOUT_DIRS`): missing ones are created in RAM and on the disk.
+    pub fn ensure_layout(&mut self) {
+        for d in LAYOUT_DIRS { if self.find(d).is_none() { let _ = self.mkdir(d); } }
+    }
+
+    /// The sample files (/root/hello.rs, fib.rs, ..., demo.bat); a file the user already has wins.
     pub fn seed(&mut self) {
-        for (name, text) in seed::FILES {
+        self.ensure_layout();
+        for (base, text) in seed::FILES {
+            let name = alloc::format!("{}/{}", seed::HOME, base);
+            let name = name.as_str();
             if self.find(name).is_some() { continue; }
             if let Ok(i) = self.create(name, false) { let _ = self.put(i, text); self.save(i); }
         }
@@ -423,6 +434,9 @@ pub fn load() {
 
 /// `disk_rescan`: resync the store with the disk (after every program, and for the service).
 pub fn rescan() { STORE.with(|s| s.rescan()); fix_cwd(&STORE); }
+
+/// Create the standard directories (/bin /etc /root /tmp /usr /var/log ...) the first time; boot, before anything writes to them.
+pub fn ensure_layout() { STORE.with(|s| s.ensure_layout()); }
 
 /// Seed the sample files (boot, after the log file is up like the C kernel).
 pub fn seed() { STORE.with(|s| s.seed()); }

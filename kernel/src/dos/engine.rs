@@ -143,11 +143,11 @@ pub fn run_ex(cx: &mut Cx, line: &str, input: Option<&[u8]>, capture: bool) -> (
     (status, text)
 }
 
-/// Boot: run `autoexec.bat` when it exists.
+/// Boot: run `/etc/autoexec.bat` when it exists.
 pub fn autoexec(cx: &mut Cx) {
-    if vol::lookup(cx.fs, "/autoexec.bat").is_some_and(|f| !f.is_dir) {
-        klog_info!(Fac::Shell, "running autoexec.bat");
-        execute(cx, "autoexec.bat");
+    if vol::lookup(cx.fs, "/etc/autoexec.bat").is_some_and(|f| !f.is_dir) {
+        klog_info!(Fac::Shell, "running /etc/autoexec.bat");
+        execute(cx, "/etc/autoexec.bat");
     }
 }
 
@@ -244,7 +244,7 @@ fn find_with_ext(fs: &mut dyn Fs, name: &str, ext: &str) -> Option<String> {
     vol::lookup(fs, &cand).filter(|f| !f.is_dir).map(|f| f.abs)
 }
 
-/// A native program by name: cwd, then every PATH directory (default /apps); `.efi` optional; names with a path only direct.
+/// A native program by name: cwd, then every PATH directory (default /bin); `.efi` optional; names with a path only direct.
 fn find_native(fs: &mut dyn Fs, name: &str) -> Option<String> {
     let (cwd, pv) = (dos::cwd(), dos::path_var());
     for cand in exec::candidates(name, &cwd, &pv) {

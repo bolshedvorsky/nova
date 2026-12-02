@@ -344,7 +344,7 @@ impl Default for UefiSpawn { fn default() -> Self { UefiSpawn::new() } }
 impl UefiSpawn {
     pub fn new() -> UefiSpawn { UefiSpawn { fs: UefiFs::new() } }
 
-    /// A program name without a directory is searched on PATH (default "/apps:/"); ".efi" is optional.
+    /// A program name without a directory is searched on PATH (default "/bin:/"); ".efi" is optional.
     fn find(&mut self, program: &str) -> Result<String> {
         if program.is_empty() { return Err(FsError::NotFound); }
         let direct = program.contains('/') || program.contains('\\');
@@ -352,7 +352,7 @@ impl UefiSpawn {
         if direct { dirs.push(String::new()); } else {
             let mut buf = [0u8; 256];
             let n = crate::services().map(|s| unsafe { (s.shell_getenv)(b"PATH\0".as_ptr(), buf.as_mut_ptr(), buf.len() as u64) }).unwrap_or(-1);
-            let list = if n > 0 { String::from_utf8_lossy(&buf[..(n as usize).min(buf.len() - 1)]).into_owned() } else { String::from("/apps:/") };
+            let list = if n > 0 { String::from_utf8_lossy(&buf[..(n as usize).min(buf.len() - 1)]).into_owned() } else { String::from("/bin:/") };
             for d in list.split(|c| c == ':' || c == ';') { dirs.push(String::from(if d.is_empty() { "." } else { d })); }
         }
         for d in dirs {

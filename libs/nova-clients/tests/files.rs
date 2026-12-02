@@ -26,7 +26,7 @@ fn harness(root: &PathBuf) -> H<Files<StdFs>> {
 
 fn names(h: &H<Files<StdFs>>) -> Vec<String> { h.app.entries().iter().map(|e| e.name.clone()).collect() }
 /// Client coordinates of list row `r` (first column).
-fn row(r: i32) -> (i32, i32) { (60, 24 + 28 + 18 + 2 + r * 16 + 6) }
+fn row(r: i32) -> (i32, i32) { (60 + 181, 24 + 28 + 18 + 2 + r * 16 + 6) }
 
 #[test]
 fn folders_come_first_then_names_case_insensitively() {
@@ -76,14 +76,14 @@ fn double_click_opens_and_the_up_button_returns() {
 fn header_clicks_sort_by_size_and_type() {
     let root = tree("head");
     let mut h = harness(&root);
-    let w = 560 - 16;
+    let w = 740 - 16;
     h.click(w - 104 - 84 + 10, 24 + 28 + 9);                // Size header
     assert_eq!(h.app.sort(), Sort::Size);
     assert_eq!(names(&h), ["apps", "Docs", "Alpha.c", "zeta.txt", "big.wad"], "folders first, then by size");
     h.click(w - 104 + 10, 24 + 28 + 9);                     // Type header: by extension
     assert_eq!(h.app.sort(), Sort::Kind);
     assert_eq!(names(&h)[2..], ["Alpha.c", "zeta.txt", "big.wad"], "by extension: c, txt, wad");
-    h.click(10, 24 + 28 + 9);
+    h.click(181 + 10, 24 + 28 + 9);
     assert_eq!(h.app.sort(), Sort::Name);
     let _ = std::fs::remove_dir_all(root);
 }
@@ -95,7 +95,7 @@ fn files_go_to_the_program_that_handles_them() {
     h.scan(2); h.scan(2);                              // down to Alpha.c
     h.key('\r');
     assert!(h.gui.console.is_empty());
-    assert_eq!(h.gui.launched, [("/apps/edit".to_string(), "edit /Alpha.c".to_string(), 0)], "text files open in the windowed editor");
+    assert_eq!(h.gui.launched, [("/bin/edit".to_string(), "edit /Alpha.c".to_string(), 0)], "text files open in the windowed editor");
     // calc.efi is launched as a client window
     let mut h2 = harness(&root);
     h2.key('\r');                                      // into /apps
@@ -292,5 +292,55 @@ fn the_window_menu_resizes_the_window() {
     t(&mut h, 3, 1);                                   // Fill Screen
     let w = h.gui.first();
     assert_eq!((w.buf.width(), w.buf.height(), w.x, w.y), (952, 544, 0, 0));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+// ---- the folder tree on the left
+/// Client coordinates of tree row `r`: (the box of a folder at `depth`, its name).
+fn trow(r: i32, depth: i32) -> ((i32, i32), (i32, i32)) { let y = 24 + 28 + 3 + r * 16 + 6; ((4 + depth * 12 + 4, y), (60 + depth * 12, y)) }
+
+fn tpaths(h: &H<Files<StdFs>>) -> Vec<(String, i32, bool)> { h.app.tree().iter().map(|n| (n.path.clone(), n.depth, n.open)).collect() }
+
+#[test]
+fn the_tree_starts_at_the_root_and_shows_its_folders() {
+    let root = tree("tree");
+    let h = harness(&root);
+    assert_eq!(h.app.dir(), "/", "Files always starts at /");
+    assert_eq!(tpaths(&h), [("/".to_string(), 0, true), ("/apps".to_string(), 1, false), ("/Docs".to_string(), 1, false)]);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn clicking_a_tree_folder_shows_its_contents_and_the_box_expands_it() {
+    let root = tree("treeclick");
+    let mut h = harness(&root);
+    let (_, name) = trow(2, 1);                         // Docs
+    h.click(name.0, name.1);
+    assert_eq!(h.app.dir(), "/Docs");
+    assert_eq!(names(&h), ["inner"]);
+    assert_eq!(h.gui.win(h.win()).unwrap().title, "Files - /Docs");
+    assert_eq!(tpaths(&h).last().unwrap(), &("/Docs/inner".to_string(), 2, false), "the current folder is opened in the tree");
+    let (boxp, _) = trow(1, 1);                         // the box of apps: expands without leaving /Docs
+    h.click(boxp.0, boxp.1);
+    assert_eq!(h.app.dir(), "/Docs");
+    assert!(tpaths(&h).contains(&("/apps".to_string(), 1, true)));
+    h.click(boxp.0, boxp.1);                            // and collapses again
+    assert!(tpaths(&h).contains(&("/apps".to_string(), 1, false)));
+    let (rootbox, _) = trow(0, 0);
+    h.click(rootbox.0, rootbox.1);                      // / holds the current folder: it stays open
+    assert!(tpaths(&h)[0].2);
+    h.click(60, 24 + 28 + 3 + 6);                       // the name "/" shows the root again
+    assert_eq!(h.app.dir(), "/");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn navigating_in_the_list_keeps_the_tree_in_step() {
+    let root = tree("treesync");
+    let mut h = harness(&root);
+    h.key('\u{d}');                                     // into apps
+    assert!(tpaths(&h).iter().any(|t| t.0 == "/apps" && t.2));
+    h.key('\u{8}');
+    assert_eq!(h.app.dir(), "/");
     let _ = std::fs::remove_dir_all(root);
 }

@@ -11,7 +11,7 @@ struct FakeKernel { root: PathBuf, vars: BTreeMap<String, String>, log: Vec<LogR
 impl FakeKernel {
     fn new(root: PathBuf) -> Self {
         let mut vars = BTreeMap::new();
-        vars.insert("PATH".to_string(), "/apps".to_string()); vars.insert("HOME".to_string(), "/".to_string());
+        vars.insert("PATH".to_string(), "/bin".to_string()); vars.insert("HOME".to_string(), "/".to_string());
         FakeKernel { root, vars, log: Vec::new(), clock: 1000, version: 4, hello_status: 0x2b, rescans: 0 }
     }
 }
@@ -40,7 +40,7 @@ impl Sys for FakeKernel {
         Some(Output { status: 127, out: Vec::new() })
     }
     fn spawn(&mut self, path: &str, cmdline: &str, _capture: bool) -> Result<(u64, Vec<u8>), i32> {
-        if path != "/apps/hello" { return Err(-2); }
+        if path != "/bin/hello" { return Err(-2); }
         let a = parse_args(cmdline);
         let mut o = format!("Hello from Rust on Nova!\nargc = {}\n", a.len());
         for (i, x) in a.iter().enumerate() { o += &format!("  argv[{}] = {:?}\n", i, x); }

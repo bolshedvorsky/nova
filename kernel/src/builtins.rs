@@ -63,7 +63,7 @@ fn c_help(cx: &mut Cx, args: &str) {
     }
     cx.io.write_str("\nPipes and redirection: type big.txt | find /i main | sort     dir > list.txt\n\
                      Typing the name of a .bat or .c file runs it. autoexec.bat runs at boot.\n\
-                     Programs in /apps run by name: edit, nano (editors), nc (file manager), hello, ...\n");
+                     Programs in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n");
 }
 
 fn c_mods(cx: &mut Cx, _: &str) {

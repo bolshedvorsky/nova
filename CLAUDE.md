@@ -5,7 +5,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; 
 `docs/IDEAS.md` (key concepts, idea backlog) before larger work.
 
 ## Standing rules (from the owner)
-1. **Every application is a separate program** in `/apps` (nc, editors, Doom, nrc, Realms, Clock...). No
+1. **Every application is a separate program** in `/bin` (nc, editors, Doom, nrc, Realms, Clock...). No
    application as a kernel module. The one exception by design: the **GUI is a system service** (code in the `nova-wm` crate, hosted by the kernel today; the goal is a standalone resident image, kernel providing only hooks);
    apps (Files, Clock, Calculator...) are its clients; the desktop itself is the window manager (taskbar + Nova menu), there is no Program Manager.
 2. **Log every user prompt** as the next numbered row in `docs/PROMPTS.md` (`| # | Prompt | Delivered |`), never
@@ -26,7 +26,7 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; 
 - `make` builds the Rust kernel and all programs (cargo workspace at the repo root); `make everything` also libc, Doom (after `ports/doom/fetch.sh`) and nrc (`tools/nrc`).
 - `make test` runs the Rust host tests (`RUST_TEST_THREADS=1`: the kernel crate's globals are single-threaded), the libc host
   tests against the host libc + object checks, and the nrc tests (test programs against rustc, bootstrap fixed point). It must exit 0.
-- `./scripts/make-disk.sh` updates the OS (`nova-kernel.efi` as `EFI/BOOT/BOOTAA64.EFI`) and `/apps` on the persistent disk (user
+- `./scripts/make-disk.sh` updates the OS (`nova-kernel.efi` as `EFI/BOOT/BOOTAA64.EFI`) and `/bin` on the persistent disk (user
   files are kept; known stale programs are removed); `./scripts/run-vbox.sh` boots the VM (about 55 s to the prompt). The VM must
   be powered off before updating the disk: `VBoxManage controlvm Nova poweroff`.
 - Drive the VM with `VBoxManage controlvm Nova keyboardputstring "text"` plus `keyboardputscancode 1c 9c` (Enter) and
@@ -69,7 +69,7 @@ Nova has a kernel log (details: `docs/LOGGING.md`). In kernel code: `klog_info!(
 `syslog(3)`; log milestones and errors in new apps. Never call the firmware or the file system on a path that can run in a
 firmware callback.
 Read logs from the VM: `log -n 40` at the prompt (`VBoxManage controlvm Nova keyboardputstring "log -n 40"`, Enter =
-`keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/nova.log` from the disk image.
+`keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/var/log/nova.log` from the disk image.
 Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/tests.rs` (`gui_log`, GUI scenarios), `libs/nova-wm` (window manager tests),
 `apps/logview/core/tests`, `libs/libc/tests/host_libclog.c` (libc side).
 

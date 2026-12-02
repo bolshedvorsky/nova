@@ -21,7 +21,7 @@ flowchart TB
     FS["RAM file store + disk mirror"]
     SVC["Services protocol v4<br/>(run, capture, rescan, gui, log, pointer)"]
     GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
-    DISP["display: mode, nova.ini"]
+    DISP["display: mode, /etc/nova.ini"]
   end
   subgraph LIB["Runtime libraries (Rust crates, no third-party code)"]
     RT["nova-sys + nova-rt<br/>UEFI/services bindings, entry, allocator"]
@@ -29,11 +29,11 @@ flowchart TB
     GUICLI["nova-gui + nova-clients  GUI client library and desktop clients"]
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]
   end
-  subgraph APPS["Programs in /apps (separate .efi files)"]
+  subgraph APPS["Programs in /bin (separate .efi files)"]
     A1["Rust: nc, edit, nano, logview"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
     A3["Rust: realms, winmine, hello, probe, gopmodes, systest<br/>C: doom (ports/doom)"]
-    A4["nrc: the Rust-subset compiler (apps/nrc.efi) and the programs it builds"]
+    A4["nrc: the Rust-subset compiler (/bin/nrc.efi) and the programs it builds"]
   end
   HW --> FW --> K
   K --> SVC
@@ -59,10 +59,10 @@ sequenceDiagram
   FW->>K: start BOOTAA64.EFI
   K->>D: disk init, store::load (FAT to RAM store)
   K->>K: seed default files
-  K->>K: display::apply_saved (nova.ini resolution)
+  K->>K: display::apply_saved (/etc/nova.ini resolution)
   K->>K: banner (Nova 0.5.N)
   K->>K: register commands, install services protocol
-  K->>S: run autoexec.bat, startup=, then the shell loop
+  K->>S: run /etc/autoexec.bat, startup=, then the shell loop
 ```
 
 ## 3. Running a program (the single-process model)
@@ -75,7 +75,7 @@ sequenceDiagram
   participant P as Program (.efi)
   participant L as runtime (nova-rt) / services
   U->>SH: type "nano file.txt"
-  SH->>PATH: find /apps/nano.efi (cwd, then PATH)
+  SH->>PATH: find /bin/nano.efi (cwd, then PATH)
   SH->>P: LoadImage + StartImage (argv, cwd)
   P->>L: entry macro: argv, heap
   P->>L: open/read/write, spawn, run_command
@@ -163,8 +163,8 @@ flowchart LR
   T{{"thresholds<br/>per facility + default (info)<br/>checked before formatting"}} -. filters .-> R
   R --> C["log / dmesg command"]
   R -- "services v4 log_read(cursor)" --> V["logview.efi (text)<br/>logwin.efi (desktop)"]
-  R -- "flush at safe points:<br/>after command, program exit, error, log save, shutdown<br/>batched, file threshold (info)" --> F[("/nova.log<br/>rotated to /nova.log.1 at boot")]
-  INI[("nova.ini<br/>loglevel= logfile= log.&lt;facility&gt;=")] -. read at boot .-> T
+  R -- "flush at safe points:<br/>after command, program exit, error, log save, shutdown<br/>batched, file threshold (info)" --> F[("/var/log/nova.log<br/>rotated to /var/log/nova.log.1 at boot")]
+  INI[("/etc/nova.ini<br/>loglevel= logfile= log.&lt;facility&gt;=")] -. read at boot .-> T
 ```
 Facilities: kernel, disk, fs, exec, shell, display, input, gui, posix, app. Levels: critical, error, warning, info,
 debug, verbose. Details: [LOGGING.md](LOGGING.md).
@@ -272,7 +272,7 @@ flowchart TB
     disp["display (modes, mode cmd, saved resolution) + display::gfx (scale, present, pointer) + tablet (USB IO)"]
   end
   fw["UEFI firmware"]
-  progs["programs in /apps (Rust, Doom in C)"]
+  progs["programs in /bin (Rust, Doom in C)"]
   boot --> shell & svc & klog & store & disp
   shell --> dos & exec & klog
   exec --> con
@@ -340,7 +340,7 @@ flowchart TB
   ch[("tests/reference/c_hashes.txt: pixel hashes of the former C clients")] -.->|"same pixels"| clients
 ```
 
-Program Manager resolves `@clock` to `/apps/clock`; a `[Launch]` group in `/progman.ini` (`clock=clock`) maps launch names to programs.
+Program Manager resolves `@clock` to `/bin/clock`; a `[Launch]` group in `/progman.ini` (`clock=clock`) maps launch names to programs.
 
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.

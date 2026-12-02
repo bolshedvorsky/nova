@@ -95,8 +95,8 @@ void __nova_env_init(const char *block) {
         if (copy) putenv(copy);
         block += strlen(block) + 1;
     }
-    if (!getenv("PATH")) setenv("PATH", "/apps:/", 1);
-    if (!getenv("HOME")) setenv("HOME", "/", 1);
+    if (!getenv("PATH")) setenv("PATH", "/bin:/", 1);
+    if (!getenv("HOME")) setenv("HOME", "/root", 1);
     if (!getenv("TMPDIR")) setenv("TMPDIR", "/", 1);
     setenv("PWD", __nova_cwd, 1);
 }

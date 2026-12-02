@@ -12,7 +12,7 @@ Up/Down recall command history. Examples:
     demo Sergey                       (runs demo.bat)       fib   (runs fib.efi, after `nrc fib.rs -o fib.efi`)
 
 Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
-Create `autoexec.bat` to run commands at every boot.
+Create `/etc/autoexec.bat` to run commands at every boot.
 
 ## Clipboard between the Mac and Nova (`scripts/vmclip.py`)
 
@@ -31,9 +31,9 @@ Only one `vmclip.py` can hold the socket (stop `watch` before `push`/`pull`). Te
 The fallback that needs nothing in the guest: `scripts/vmpaste.sh` types the Mac clipboard (or `vmpaste.sh file.rs`, or `... | vmpaste.sh -`) through the virtual keyboard into the focused window; `-e` adds a final Enter. It is slow and an editor with auto-indent will indent the text again, so prefer `vmclip.py` for code.
 
 ## Starting on the desktop
-`make run` boots straight into the desktop: `scripts/make-disk.sh` adds `startup=gui` to `/nova.ini` when the file has no `startup=`
+`make run` boots straight into the desktop: `scripts/make-disk.sh` adds `startup=gui` to `/etc/nova.ini` when the file has no `startup=`
 line, and the kernel runs that command after boot (before the first prompt). When the desktop ends (File > Exit Nova) the shell
-prompt follows. To get the prompt first, set an empty value or `startup=none` in `nova.ini` (it is never overwritten once present);
+prompt follows. To get the prompt first, set an empty value or `startup=none` in `/etc/nova.ini` (it is never overwritten once present);
 any shell command works there, e.g. `startup=nc`.
 
 ## Files and persistence
@@ -52,7 +52,7 @@ This also lets you script the VM:
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 
 ## nc - Nova Commander
-A separate Rust program (`/apps/nc.efi`, sources `apps/nc` and `apps/nc/core`; type `nc` or `nc <directory>`). It draws on the
+A separate Rust program (`/bin/nc.efi`, sources `apps/nc` and `apps/nc/core`; type `nc` or `nc <directory>`). It draws on the
 software console (the whole screen at any resolution), copies, moves, renames, makes and deletes through the firmware file
 protocol (whole directory trees; never a directory into itself, never overwriting; a move is a rename or, if the volume refuses, copy + delete), and starts the editor and programs
 through the services protocol. Names are case-insensitive like the FAT volume. Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c`, `.efi` or `.bat` file / views any other file),
@@ -105,7 +105,7 @@ Start menu; the Nova menu does that job. The desktop is as large as the screen a
     Windows     drag the title bar, buttons at the right minimise / maximise / close, double click the title bar to maximise,
                 click the small icon at the left for the system menu (double click closes), resizable ones (Files, Terminal)
                 resize at the border; windows stay below the taskbar
-    Files       the file manager: Up button, address, Name / Size / Type columns (click a header to sort), folders first.
+    Files       the file manager: a folder tree on the left (starts at /; +/- expand, click shows a folder), Up button, address, Name / Size / Type columns (click a header to sort), folders first.
                 Double click or Enter opens a folder, `.efi` programs run, other files open in the editor, Backspace = up,
                 Up/Down/PgUp/PgDn/Home/End select, a letter jumps to the next name, F5 refreshes; right click a row: Open, Copy Path, Copy Name
                 File menu: New File (Ctrl-N), New Folder, Open, Rename (F2), Delete (Del, asks first; folders must be empty);
@@ -120,7 +120,7 @@ Start menu; the Nova menu does that job. The desktop is as large as the screen a
     Clipboard   one system clipboard for all windows: copy a path in Files, a selection in Code (Ctrl-C / Ctrl-X, or right click in the
                 text: Cut, Copy, Paste, Select All, Select Line, Undo, Toggle Comment) and paste it anywhere (Ctrl-V / Paste)
 
-The programs are separate Rust programs (`apps/*`, `libs/nova-clients`): `/apps/files.efi`, `clock`, `calc`, `terminal`, `logwin`;
+The programs are separate Rust programs (`apps/*`, `libs/nova-clients`): `/bin/files.efi`, `clock`, `calc`, `terminal`, `logwin`;
 they only work inside a session (`apps/clock` from the prompt says so). The window system is the `nova-wm` crate hosted by the
 kernel; the look is `nova_gui::Look` (two-layer 3D edges, gradient title bars) with a proportional anti-aliased font. The client API
 (windows with shared pixel surfaces, per-window event queues, `wait_event`, full-screen mode, `launch`, `run_console`) is

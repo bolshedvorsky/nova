@@ -1,7 +1,7 @@
 # Logging in Nova
 
 Nova has one kernel log: producers (kernel code, programs) write structured entries into a RAM ring buffer; consumers
-read them with the `log` shell command, the text viewer `logview`, the desktop window `logwin`, or from `/nova.log`.
+read them with the `log` shell command, the text viewer `logview`, the desktop window `logwin`, or from `/var/log/nova.log`.
 Diagram: [ARCHITECTURE.md](ARCHITECTURE.md), section "Logging".
 
 ## Entries, levels, facilities
@@ -36,35 +36,35 @@ log -c                    clear the buffer
 log tail                  show the last 10, then follow until a key is pressed
 log level                 show the thresholds
 log level disk debug      set one facility;  log level all warning = default + clear every override
-log level default info | log level file debug     default threshold | threshold of /nova.log
-log save                  write pending entries to /nova.log now (also retries after a write error)
-log save-config           write the thresholds into nova.ini
+log level default info | log level file debug     default threshold | threshold of /var/log/nova.log
+log save                  write pending entries to /var/log/nova.log now (also retries after a write error)
+log save-config           write the thresholds into /etc/nova.ini
 log stats                 buffer fill, lost entries, file sink state
 ```
 
-## /nova.log
+## /var/log/nova.log
 Entries at or above the file threshold (`log level file`, default `info`) are appended at safe points: after every
 shell command, when a program exits, on every critical/error entry (immediately, except inside firmware callbacks),
 before `reboot`/`shutdown`, when the desktop ends, and at `log save`. They are batched in a 4 KiB buffer, so one flush is
-one write. At boot the previous log is copied to `/nova.log.1`; a log over 200 000 bytes is rotated the same way. A write
+one write. At boot the previous log is copied to `/var/log/nova.log.1`; a log over 200 000 bytes is rotated the same way. A write
 error switches the file sink off (one error entry says so; no recursion) until `log save`. If entries were overwritten
 before they were written, the file gets a `-- N log entries lost --` line.
 Line format: `[   12.345] I disk     volume loaded: 41 files, 6 directories in 18 ms`.
 
-## nova.ini
+## /etc/nova.ini
 ```
 loglevel=warning        # default threshold
-logfile=debug           # threshold of /nova.log
+logfile=debug           # threshold of /var/log/nova.log
 log.disk=debug          # one facility
 ```
 Read at boot (after the disk is loaded: entries logged before that use the defaults). Other keys (`resolution=`) are kept
 when `log save-config` rewrites the file.
 
 ## Viewers
-- `/apps/logview.efi` (text mode, `nova-tui`): Up/Down/PgUp/PgDn/Home/End scroll, End or Space = follow, `1`..`6` show
+- `/bin/logview.efi` (text mode, `nova-tui`): Up/Down/PgUp/PgDn/Home/End scroll, End or Space = follow, `1`..`6` show
   critical..everything, `f`/`F` facility, `/` search, `n`/`N` next/previous match, `c` clear the kernel log, Left/Right
   scroll sideways, `q`/Esc/F10 quit. Works at any resolution the console supports.
-- `/apps/logwin.efi` (desktop, `nova-clients`): window "Log Console" in Program Manager's Accessories: Level and Facility
+- `/bin/logwin.efi` (desktop, `nova-clients`): window "Log Console" in Program Manager's Accessories: Level and Facility
   buttons (left click next, right click previous), Follow check box, Clear, scroll bar; keys `1`..`6`, `f`/`F`, Space,
   `c`, arrows, Esc. Program Manager also has "Log (text)" which runs logview on the console.
 - Each has its own model (`logview-core::model`, `nova-clients::logmodel`: local copy of the log, filters, search, line text).
@@ -94,15 +94,15 @@ When the level is filtered out nothing is formatted and the arguments are not ev
 (the USB tablet transfer) must not flush to disk: `klog` has an atomic busy flag for that (see `kernel/src/klog.rs`).
 
 **Add a facility:** one line in the `facilities!` table in `kernel/src/klog.rs`; it gets
-a constant, a threshold, a `nova.ini` key `log.name`, and shows up in the viewers.
+a constant, a threshold, a `/etc/nova.ini` key `log.name`, and shows up in the viewers.
 
 ## Reading logs from the VM (screenshot method)
 `VBoxManage controlvm Nova keyboardputstring "log -n 40"` + `keyboardputscancode 1c 9c` (Enter) + `screenshotpng`.
-The file survives reboots: after `log save`, power off and read `/nova.log` / `/nova.log.1` from the disk image, or
-`type nova.log` in Nova.
+The file survives reboots: after `log save`, power off and read `/var/log/nova.log` / `/var/log/nova.log.1` from the disk image, or
+`type /var/log/nova.log` in Nova.
 
 ## Limits
 - 111 characters per entry; 1024 entries in RAM; a firmware callback that interrupts a writer loses its entry (counted).
-- Boot messages logged before `nova.ini` is read (the disk load itself) obey the default thresholds, so boot-time
+- Boot messages logged before `/etc/nova.ini` is read (the disk load itself) obey the default thresholds, so boot-time
   `debug` output of the disk loader needs a rebuild with a different default.
 - `log -c` and the viewers' clear drop entries for everyone.

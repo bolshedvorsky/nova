@@ -1,9 +1,9 @@
-//! The file side of logging: the `/nova.log` sink and the nova.ini log keys (port of src/kernel/logfile.c).
+//! The file side of logging: the `/var/log/nova.log` sink and the nova.ini log keys (port of src/kernel/logfile.c).
 //!
-//! Entries are appended to /nova.log at safe flush points (after every shell command, when a program exits, on an error
+//! Entries are appended to /var/log/nova.log at safe flush points (after every shell command, when a program exits, on an error
 //! or critical entry, at `log save`), never from a firmware callback and never once per message: one flush opens the file
 //! once, formats every pending entry at or above the file threshold into a 4 KiB buffer and writes the buffer in as few
-//! calls as possible. At boot the previous log is copied to /nova.log.1 and a fresh one is started; a file past
+//! calls as possible. At boot the previous log is copied to /var/log/nova.log.1 and a fresh one is started; a file past
 //! `LOG_MAX` is rotated the same way. A write error switches the file sink off (one error entry says so) until
 //! `log save` retries, so a full or read-only disk can never make logging loop.
 //!
@@ -17,9 +17,9 @@ use alloc::vec::Vec;
 use core::cell::Cell;
 
 pub const LOG_MAX: usize = 200_000;
-pub const LOG_NAME: &str = "nova.log";
-pub const LOG_OLD: &str = "nova.log.1";
-pub const INI: &str = "nova.ini";
+pub const LOG_NAME: &str = "var/log/nova.log";
+pub const LOG_OLD: &str = "var/log/nova.log.1";
+pub const INI: &str = "etc/nova.ini";
 const BATCH: usize = 4096;
 
 /// How a file is opened.
@@ -64,7 +64,7 @@ impl Volume for NoVolume {
 
 pub struct Logfile {
     cursor: Cell<u64>,         // next sequence number to consider
-    bytes: Cell<usize>,        // size of /nova.log as far as we know
+    bytes: Cell<usize>,        // size of /var/log/nova.log as far as we know
     failed: Cell<bool>,        // file sink off after a write error
     active: Cell<bool>,        // init ran
     last_written: Cell<i32>,   // entries written by the latest flush

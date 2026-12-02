@@ -1,4 +1,5 @@
-//! Files: the Nova file manager, a windowed client in the style of the Windows 2000 Explorer (details view). A toolbar with
+//! Files: the Nova file manager, a windowed client in the style of the Windows 2000 Explorer (details view). A folder tree on the
+//! left (it starts at `/`, `+`/`-` expand a folder, a click selects it), and on the right a toolbar with
 //! an Up button and the address, a header row (Name / Size / Type; click to sort), the list of the folder with small icons,
 //! a scroll bar and a status bar. Folders open on double click or Enter, files go to the program that handles them
 //! (`.efi` programs run, `.rs` files open in the Code editor, everything else in the text editor). Navigation only for now: no copy, move,
@@ -23,6 +24,14 @@ const SB_W: i32 = 16;
 const SIZE_W: i32 = 84;
 const KIND_W: i32 = 104;
 const MAX_ENTRIES: usize = 4096;
+/// Width of the folder tree pane; the list starts right of its separator line.
+pub const TREE_W: i32 = 180;
+const LX: i32 = TREE_W + 1;
+const INDENT: i32 = 12;
+
+/// One visible row of the folder tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TNode { pub path: String, pub name: String, pub depth: i32, pub open: bool }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sort { Name, Size, Kind }
@@ -72,6 +81,10 @@ pub struct Files<F: Fs> {
     confirm: Option<(Confirm, String)>,
     /// copied or cut file: (full path, is a folder, cut = move on paste)
     file_clip: Option<(String, bool, bool)>,
+    /// folders opened in the tree (full paths); the tree shows them expanded, the ancestors of `dir` are always among them
+    expanded: Vec<String>,
+    tree: Vec<TNode>,
+    tree_top: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,19 +110,18 @@ const M_UP: u8 = 33;
 impl<F: Fs> Files<F> {
     /// The window (560x340 client, resizable) showing the program's current directory.
     pub fn open(gui: &mut dyn Gui, fs: F) -> Result<Files<F>, i32> {
-        let win = gui.create_window("Files", 560, 340, wf::RESIZABLE)?;
+        let win = gui.create_window("Files", 740, 400, wf::RESIZABLE)?;
         gui.set_icon(win, ic::FILES);
-        let dir = fs.cwd();
-        let mut f = Files::new(win, fs, if dir.is_empty() { String::from("/") } else { dir });
+        let mut f = Files::new(win, fs, String::from("/"));      // always starts at the root of the tree
         if let Some(s) = gui.surface(win) { f.w = s.width(); f.h = s.height(); }
         gui.set_title(win, &f.title());
         Ok(f)
     }
     /// A file manager without a window (tests), listing `dir`.
     pub fn new(win: i32, fs: F, dir: String) -> Files<F> {
-        let mut f = Files { fs, win, dir, entries: Vec::new(), sel: -1, top: 0, sort: Sort::Name, w: 560, h: 340, status: String::new(),
+        let mut f = Files { fs, win, dir, entries: Vec::new(), sel: -1, top: 0, sort: Sort::Name, w: 740, h: 400, status: String::new(),
                             dirty: true, quit: false, clicks: ClickTracker::new(), sb: ScrollBar::new(), up_down: false,
-                            menus: MenuSystem::with_bar(&["File", "Edit", "View", "Window"]), prompt: None, confirm: None, file_clip: None };
+                            menus: MenuSystem::with_bar(&["File", "Edit", "View", "Window"]), prompt: None, confirm: None, file_clip: None, expanded: Vec::new(), tree: Vec::new(), tree_top: 0 };
         f.load(None);
         f
     }
@@ -150,8 +162,58 @@ impl<F: Fs> Files<F> {
         self.sel = match select.and_then(|n| self.entries.iter().position(|e| path::eq_ci(&e.name, n))) { Some(i) => i as i32, None => if self.entries.is_empty() { -1 } else { 0 } };
         self.top = 0;
         self.ensure_visible();
+        self.rebuild_tree();
         self.dirty = true;
     }
+
+    // ---- the folder tree
+    pub fn tree(&self) -> &[TNode] { &self.tree }
+    fn is_expanded(&self, p: &str) -> bool { self.expanded.iter().any(|e| path::eq_ci(e, p)) }
+    /// Open every ancestor of the current folder (and the folder itself), rebuild the visible rows and scroll the current one into view.
+    fn rebuild_tree(&mut self) {
+        let mut p = String::from("/");
+        if !self.is_expanded("/") { self.expanded.push(p.clone()); }
+        for part in self.dir.split('/').filter(|c| !c.is_empty()) {
+            p = path::join(&p, part);
+            if !self.is_expanded(&p) { self.expanded.push(p.clone()); }
+        }
+        let mut rows = Vec::new();
+        let mut budget = 2000usize;
+        self.walk("/", "/", 0, &mut rows, &mut budget);
+        self.tree = rows;
+        if let Some(i) = self.tree.iter().position(|n| path::eq_ci(&n.path, &self.dir)) {
+            let vis = self.tree_rows();
+            if (i as i32) < self.tree_top { self.tree_top = i as i32; }
+            if i as i32 >= self.tree_top + vis { self.tree_top = i as i32 - vis + 1; }
+        }
+        self.tree_top = self.tree_top.clamp(0, (self.tree.len() as i32 - self.tree_rows()).max(0));
+    }
+    fn walk(&mut self, p: &str, name: &str, depth: i32, out: &mut Vec<TNode>, budget: &mut usize) {
+        if *budget == 0 { return; }
+        *budget -= 1;
+        let open = self.is_expanded(p);
+        out.push(TNode { path: String::from(p), name: String::from(name), depth, open });
+        if !open { return; }
+        let mut dirs: Vec<String> = match self.fs.list(p, MAX_ENTRIES) { Ok(l) => l.into_iter().filter(|e| e.is_dir).map(|e| e.name).collect(), Err(_) => Vec::new() };
+        dirs.sort_by(|a, b| path::cmp_ci(a, b));
+        for d in dirs { let c = path::join(p, &d); self.walk(&c, &d, depth + 1, out, budget); }
+    }
+    /// Collapse or expand a tree folder (the current folder and its ancestors cannot be collapsed: they are open by definition).
+    pub fn toggle(&mut self, p: &str) {
+        if self.is_expanded(p) {
+            if path::is_inside(&self.dir, p) { return; }
+            self.expanded.retain(|e| !path::eq_ci(e, p));
+        } else { self.expanded.push(String::from(p)); }
+        self.rebuild_tree();
+        self.dirty = true;
+    }
+    /// Show folder `p` (a click in the tree).
+    pub fn goto(&mut self, p: &str) {
+        if path::eq_ci(&self.dir, p) { return; }
+        self.dir = String::from(p);
+        self.load(None);
+    }
+    fn tree_rows(&self) -> i32 { ((self.h - MB - TOOL_H - STATUS_H - 4) / ROW_H).max(1) }
     pub fn refresh(&mut self) { let keep = self.selected().map(|e| e.name.clone()); self.load(keep.as_deref()); }
     /// Go to the parent folder, selecting the one we came from.
     pub fn up(&mut self) {
@@ -177,7 +239,7 @@ impl<F: Fs> Files<F> {
     // ---- geometry
     fn list_y(&self) -> i32 { MB + TOOL_H + HEAD_H }
     fn list_h(&self) -> i32 { (self.h - self.list_y() - STATUS_H).max(ROW_H) }
-    fn list_w(&self) -> i32 { (self.w - SB_W).max(60) }
+    fn list_w(&self) -> i32 { (self.w - SB_W).max(LX + 60) }
     fn rows(&self) -> i32 { (self.list_h() / ROW_H).max(1) }
     fn max_top(&self) -> i32 { (self.entries.len() as i32 - self.rows()).max(0) }
     fn ensure_visible(&mut self) {
@@ -187,7 +249,7 @@ impl<F: Fs> Files<F> {
         if self.sel >= self.top + rows { self.top = self.sel - rows + 1; }
         self.top = self.top.clamp(0, self.max_top());
     }
-    fn col_x(&self) -> (i32, i32) { let lw = self.list_w(); (lw - SIZE_W - KIND_W, lw - KIND_W) }   // start of the Size and Type columns
+    fn col_x(&self) -> (i32, i32) { let lw = self.list_w(); ((lw - SIZE_W - KIND_W).max(LX + 40), lw - KIND_W) }   // start of the Size and Type columns
 
     // ---- opening things
     fn full(&self, name: &str) -> String { path::join(&self.dir, name) }
@@ -208,9 +270,9 @@ impl<F: Fs> Files<F> {
             return;
         } else if ext == "rs" {
             // Rust sources open in the code editor (a window of its own: edit, build and run)
-            if launch_program(gui, "/apps/code", &format!("code {}", p)) < 0 { gui.run_console(&format!("code {}", p)); }
+            if launch_program(gui, "/bin/code", &format!("code {}", p)) < 0 { gui.run_console(&format!("code {}", p)); }
         } else {
-            if launch_program(gui, "/apps/edit", &format!("edit {}", p)) < 0 { gui.run_console(&format!("edit {}", p)); }
+            if launch_program(gui, "/bin/edit", &format!("edit {}", p)) < 0 { gui.run_console(&format!("edit {}", p)); }
         }
         self.refresh();
     }
@@ -247,13 +309,13 @@ impl<F: Fs> Files<F> {
         // header
         let (sx, kx) = self.col_x();
         let lw = self.list_w();
-        s.rect(0, MB + TOOL_H, w, HEAD_H, pal::BG_ALT);
-        for (x, cw, label, key) in [(0, sx, "Name", Sort::Name), (sx, kx - sx, "Size", Sort::Size), (kx, lw - kx, "Type", Sort::Kind)] {
+        s.rect(LX, MB + TOOL_H, w - LX, HEAD_H, pal::BG_ALT);
+        for (x, cw, label, key) in [(LX, sx - LX, "Name", Sort::Name), (sx, kx - sx, "Size", Sort::Size), (kx, lw - kx, "Type", Sort::Kind)] {
             s.ui_text(x + 8, MB + TOOL_H + 5, label, if self.sort == key { pal::TEXT } else { pal::MUTED });
-            if x > 0 { s.vline(x, MB + TOOL_H + 3, HEAD_H - 6, pal::BORDER); }
+            if x > LX { s.vline(x, MB + TOOL_H + 3, HEAD_H - 6, pal::BORDER); }
             if self.sort == key { for k in 0..3 { s.hline(x + cw - 14 + k, MB + TOOL_H + 7 + k, 7 - 2 * k, pal::ACCENT); } }
         }
-        s.rect(0, MB + TOOL_H + HEAD_H - 1, w, 1, pal::BORDER);
+        s.rect(LX, MB + TOOL_H + HEAD_H - 1, w - LX, 1, pal::BORDER);
         // the list
         let (ly, lh) = (self.list_y(), self.list_h());
         let rows = self.rows();
@@ -263,14 +325,15 @@ impl<F: Fs> Files<F> {
             let y = ly + 2 + r * ROW_H;
             if y + ROW_H > ly + lh { break; }
             let on = i == self.sel;
-            if on { s.rect(2, y, lw - 4, ROW_H, pal::SELECT); }
+            if on { s.rect(LX + 2, y, lw - LX - 4, ROW_H, pal::SELECT); }
             let fg = if on { pal::WHITE } else { pal::TEXT };
-            Self::icon(s, 4, y, e);
-            s.ui_text_clip(24, y + 4, sx - 28, &e.name, fg);
+            Self::icon(s, LX + 4, y, e);
+            s.ui_text_clip(LX + 24, y + 4, sx - LX - 28, &e.name, fg);
             if !e.is_dir { let t = format_size(e.size); s.ui_text(kx - 8 - ui_text_w(&t), y + 4, &t, if on { pal::WHITE } else { pal::MUTED }); }
             s.ui_text_clip(kx + 6, y + 4, lw - kx - 10, &e.kind(), if on { pal::WHITE } else { pal::MUTED });
         }
         self.sb.paint(s, Rect::new(lw, ly, SB_W, lh), self.entries.len(), rows as usize, self.top.max(0) as usize, false);
+        self.paint_tree(s);
         // status bar
         let left = if !self.status.is_empty() { self.status.clone() } else {
             match self.selected() {
@@ -282,6 +345,30 @@ impl<F: Fs> Files<F> {
         if let Some((p, _)) = &self.prompt { p.paint(s, self.ask_rect()); }
         if let Some((c, _)) = &self.confirm { c.paint(s, self.ask_rect()); }
         self.menus.paint(s, Rect::new(0, 0, w, MB));
+    }
+
+    /// The folder tree: indented folders with a `+`/`-` box, the shown folder highlighted.
+    fn paint_tree(&self, s: &mut dyn Surface) {
+        let (ty, th) = (MB + TOOL_H, self.h - MB - TOOL_H - STATUS_H);
+        s.rect(0, ty, TREE_W, th, pal::BG);
+        s.vline(TREE_W, ty, th, pal::BORDER);
+        for r in 0..self.tree_rows() {
+            let Some(n) = self.tree.get((self.tree_top + r) as usize) else { break };
+            let y = ty + 3 + r * ROW_H;
+            if y + ROW_H > ty + th { break; }
+            let on = path::eq_ci(&n.path, &self.dir);
+            let x0 = 4 + n.depth * INDENT;
+            let (bx, by) = (x0, y + 3);
+            s.frame_box(bx, by, 9, 9, pal::BORDER);
+            s.hline(bx + 2, by + 4, 5, pal::TEXT);
+            if !n.open { s.vline(bx + 4, by + 2, 5, pal::TEXT); }
+            let ix = x0 + 13;
+            let tw = TREE_W - ix - 22;
+            let label_w = ui_text_w(&n.name).min(tw.max(0));
+            if on { s.rect(ix + 18, y, label_w + 8, ROW_H, pal::SELECT); }
+            Self::icon(s, ix, y, &Entry { name: n.name.clone(), is_dir: true, size: 0 });
+            s.ui_text_clip(ix + 22, y + 4, tw, &n.name, if on { pal::WHITE } else { pal::TEXT });
+        }
     }
 
     // ---- input
@@ -321,16 +408,17 @@ impl<F: Fs> Files<F> {
     fn press(&mut self, gui: &mut dyn Gui, x: i32, y: i32, ms: u32) {
         let (lw, ly, lh) = (self.list_w(), self.list_y(), self.list_h());
         if y < MB { return; }
+        if x < TREE_W && y >= MB + TOOL_H && y < self.h - STATUS_H { self.press_tree(gui, x, y); return; }
         if y < MB + TOOL_H {
             if x >= 4 && x < 48 && y >= MB + 3 && y < MB + 25 { self.up_down = true; self.dirty = true; }
         } else if y < MB + TOOL_H + HEAD_H {
             let (sx, kx) = self.col_x();
-            if x < lw { self.set_sort(if x < sx { Sort::Name } else if x < kx { Sort::Size } else { Sort::Kind }); }
+            if x >= LX && x < lw { self.set_sort(if x < sx { Sort::Name } else if x < kx { Sort::Size } else { Sort::Kind }); }
         } else if x >= lw && y >= ly && y < ly + lh {
             let (total, vis) = (self.entries.len(), self.rows() as usize);
             if let Some(t) = self.sb.press(Rect::new(lw, ly, SB_W, lh), total, vis, self.top.max(0) as usize, x, y) { self.top = t as i32; }
             self.dirty = true;
-        } else if x < lw && y >= ly && y < ly + lh {
+        } else if x >= LX && x < lw && y >= ly && y < ly + lh {
             let row = self.top + (y - ly - 2) / ROW_H;
             if row >= 0 && (row as usize) < self.entries.len() {
                 let double = self.clicks.click(row as i64, ms);
@@ -338,6 +426,14 @@ impl<F: Fs> Files<F> {
                 if double { self.activate(gui); }
             }
         }
+    }
+    /// A click in the tree: the box expands or collapses a folder, the name shows it.
+    fn press_tree(&mut self, gui: &mut dyn Gui, x: i32, y: i32) {
+        let r = self.tree_top + (y - (MB + TOOL_H) - 3) / ROW_H;
+        let Some(n) = (if r >= 0 { self.tree.get(r as usize).cloned() } else { None }) else { return };
+        let bx = 4 + n.depth * INDENT;
+        if x >= bx - 2 && x < bx + 12 { self.toggle(&n.path); } else { self.goto(&n.path); gui.set_title(self.win, &self.title()); }
+        self.dirty = true;
     }
     // ---- file management
     fn err_text(e: FsError) -> &'static str {
@@ -450,7 +546,7 @@ impl<F: Fs> Files<F> {
         self.dirty = true;
     }
     /// The row below the toolbar where the name box or the Delete question appears.
-    fn ask_rect(&self) -> Rect { Rect::new(8, MB + TOOL_H + HEAD_H + 4, (self.w - SB_W - 16).max(100), 28) }
+    fn ask_rect(&self) -> Rect { Rect::new(LX + 8, MB + TOOL_H + HEAD_H + 4, (self.w - LX - SB_W - 16).max(100), 28) }
     fn name_entered(&mut self, kind: NameKind, name: &str) {
         match kind {
             NameKind::NewFile => self.new_file(name),
@@ -477,7 +573,7 @@ impl<F: Fs> Files<F> {
     /// Right click: a row in the list is selected first; the menu offers what applies to it.
     fn open_menu(&mut self, x: i32, y: i32) {
         let (lw, ly, lh) = (self.list_w(), self.list_y(), self.list_h());
-        if x < lw && y >= ly && y < ly + lh {
+        if x >= LX && x < lw && y >= ly && y < ly + lh {
             let row = self.top + (y - ly - 2) / ROW_H;
             self.sel = if row >= 0 && (row as usize) < self.entries.len() { row } else { -1 };
         }
@@ -575,8 +671,9 @@ impl<F: Fs> Client for Files<F> {
             Event::Button { x, y, buttons, changed } if changed & 1 != 0 => {
                 if buttons & 1 != 0 { self.press(gui, x, y, e.ms); } else { self.sb.release(); self.release(gui, x, y); }
             }
+            Event::Wheel { x, delta, .. } if x < TREE_W => { self.tree_top = ScrollBar::wheel(self.tree_top.max(0) as usize, delta, self.tree.len(), self.tree_rows() as usize) as i32; self.dirty = true; }
             Event::Wheel { delta, .. } => { self.top = ScrollBar::wheel(self.top.max(0) as usize, delta, self.entries.len(), self.rows() as usize) as i32; self.dirty = true; }
-            Event::Resize { w, h } => { self.w = w; self.h = h; self.ensure_visible(); self.dirty = true; }
+            Event::Resize { w, h } => { self.w = w; self.h = h; self.ensure_visible(); self.rebuild_tree(); self.dirty = true; }
             Event::Focus(_) => self.dirty = true,
             _ => {}
         }

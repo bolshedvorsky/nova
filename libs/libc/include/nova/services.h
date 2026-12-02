@@ -14,7 +14,7 @@
  * calling a function added after version 1. Every function returns 0 / a count on success and -errno on failure
  * (errno numbers as in libs/libc/include/errno.h) unless noted.
  *
- * Paths are absolute, '/'-separated ("/apps/hello", "/" is the root of the boot volume); the kernel also accepts
+ * Paths are absolute, '/'-separated ("/bin/hello", "/" is the root of the boot volume); the kernel also accepts
  * relative ones (resolved against the shell directory). The header uses only plain C types, so the kernel (which has
  * no libc) and the C library include the very same file.
  *

@@ -165,7 +165,7 @@ static int find_program(const char *file, int use_path, char *out) {
     if (!*file) return ENOENT;
     if (!use_path || strchr(file, '/') || strchr(file, '\\')) return program_exists(file, out);
     const char *path = getenv("PATH");
-    if (!path) path = "/apps:/";
+    if (!path) path = "/bin:/";
     int err = ENOENT;
     while (*path) {
         size_t l = strcspn(path, ":;");

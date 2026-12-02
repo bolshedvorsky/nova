@@ -771,7 +771,7 @@ static void t_env(void) {
     __nova_env_init(blk);
     CHECK_STR(getenv("PATH"), "/bin");
     CHECK_STR(getenv("EMPTY"), "");
-    CHECK_STR(getenv("HOME"), "/");                                  /* defaults */
+    CHECK_STR(getenv("HOME"), "/root");                                  /* defaults */
     CHECK_STR(getenv("PWD"), "/");
     CHECK(getenv("NOPE") == NULL && getenv("PAT") == NULL);
     CHECK(setenv("A", "1", 0) == 0 && setenv("A", "2", 0) == 0);

@@ -8,13 +8,13 @@ The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as 
 
     ports/doom/fetch.sh     # once: engine source + freedoom1.wad
     make doom                 # build build/doom/doom.efi (builds libs/libc first; also part of make everything)
-    make run                  # puts doom.efi in /apps and freedoom1.wad on the disk root
-    apps/doom                 # in Nova (extra arguments go to the game, e.g. -skill 4 -warp 1 1)
+    make run                  # puts doom.efi in /bin and freedoom1.wad in /usr/share/games
+    /bin/doom                 # in Nova (extra arguments go to the game, e.g. -skill 4 -warp 1 1)
 
 Keys: arrows move/turn, `z` / `f` / any Ctrl-letter fire, Space use, `x` run, `,` `.` strafe, `1`-`7` weapons,
 Tab map, Esc menu. UEFI reports key *presses* but never releases, so a release is synthesised shortly after the
 last auto-repeat: holding a key works, but movement feels a bit stepped. No sound. To use the original shareware
-game instead, copy `doom1.wad` to the disk and run `apps/doom -iwad doom1.wad`.
+game instead, copy `doom1.wad` to the disk and run `/bin/doom -iwad doom1.wad`.
 The port is `ports/doom/doomgeneric_uefi.c`: the platform layer (graphics output, timer, input) on top of the
 C library (`libs/libc`, which also provides file access). The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
@@ -24,7 +24,7 @@ C library (`libs/libc`, which also provides file access). The 29 MB game data is
 An original real-time strategy game in the spirit of the 1990s classics: gold and lumber, peasants, a base, footmen and
 archers, fog of war and a computer opponent (Kingdom in blue against the Marauders in red). All art is drawn in code.
 
-    make                      # target/aarch64-unknown-uefi/release/realms.efi (installed to /apps by make disk)
+    make                      # target/aarch64-unknown-uefi/release/realms.efi (installed to /bin by make disk)
     cargo test -p realms-core # host tests (make test runs them): simulations, scripted UI session, frame hashes; REALMS_SHOTS=dir writes PNG frames
     apps/realms               # in Nova
 
@@ -54,13 +54,13 @@ The code is split into pure logic (`game.rs`, `ai.rs`), drawing (`render.rs`) an
 
 ## Minesweeper (games/winmine/core, games/winmine)
 
-Minesweeper is a **desktop window** (`/apps/winmine.efi`, a client of the GUI service like Files or Code; Nova menu > Minesweeper),
+Minesweeper is a **desktop window** (`/bin/winmine.efi`, a client of the GUI service like Files or Code; Nova menu > Minesweeper),
 drawn with the standard `nova-gui::ui` widgets in the light application style: a toolbar (New, Beginner, Intermediate, Expert, Best Times,
 Marks), red counters for mines left and seconds, a face button (normal, surprised, dead, cool), flat squares with flags, `?` marks and
 mines, and a status bar. The window resizes to the level: Beginner 9x9/10, Intermediate 16x16/40, Expert 30x16/99. Flags, optional `?`
 marks, chord (both buttons), first click always safe, best times in `winmine.ini` (disk root; a record asks for a name).
 
-    make                      # target/aarch64-unknown-uefi/release/winmine.efi (installed to /apps by make disk)
+    make                      # target/aarch64-unknown-uefi/release/winmine.efi (installed to /bin by make disk)
     cargo test -p winmine-core # host tests (make test runs them): logic, fake-GUI sessions (clicks, keys, resize, best times, pixels)
     apps/winmine              # in Nova (or the Nova menu)
 
@@ -74,7 +74,7 @@ pure logic (`mine.rs`), drawing into caller-supplied surfaces (`render.rs`) and 
 
 ## How the games are built (Rust, phase 3D of [RUST.md](RUST.md); the C games were deleted in phase 6)
 
-Both games are Rust programs (`/apps/realms.efi`, `/apps/winmine.efi`). They replaced the original C games with the same maps,
+Both games are Rust programs (`/bin/realms.efi`, `/bin/winmine.efi`). They replaced the original C games with the same maps,
 rules, AI, art (pixel for pixel), menus and key bindings.
 
     make                      # builds realms.efi and winmine.efi with everything else

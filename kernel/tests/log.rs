@@ -68,7 +68,7 @@ impl T {
         SINK_ENV.with(|s| s.set(Some((t.file, t.vol))));
         t
     }
-    fn init_file(&self) { let ini = self.vol.content("nova.ini").unwrap_or_default(); self.file.init(self.log, self.vol, &ini, sink); }
+    fn init_file(&self) { let ini = self.vol.content("etc/nova.ini").unwrap_or_default(); self.file.init(self.log, self.vol, &ini, sink); }
     fn run(&self, io: &mut TestIo, line: &str) {
         io.out.push_str(&format!("> {}\n", line));
         let (name, args) = line.split_once(' ').unwrap_or((line, ""));
@@ -81,15 +81,15 @@ fn count(hay: &str, needle: &str) -> usize { hay.matches(needle).count() }
 
 fn sink_tests(t: &T) {
     let (log, file, vol) = (t.log, t.file, t.vol);
-    vol.put("nova.log", "old boot line\n");
-    vol.put("nova.ini", "theme=blue\nloglevel=warning\nlog.disk=debug\nlogfile=info\n");
+    vol.put("var/log/nova.log", "old boot line\n");
+    vol.put("etc/nova.ini", "theme=blue\nloglevel=warning\nlog.disk=debug\nlogfile=info\n");
     log.init(Some(clock));
     klog_at!(log, Fac::Kernel, Level::Info, "dropped by the default");        // logged before the ini is read (default level info)
     t.init_file();                                                           // applies nova.ini, rotates, writes the boot entries
     assert!(log.level(Target::Default) == Level::Warning && log.level(Target::Fac(Fac::Disk)) == Level::Debug);
-    assert_eq!(vol.content("nova.log.1").as_deref(), Some("old boot line\n"));    // the previous log was moved aside
-    let l = vol.content("nova.log").unwrap();
-    assert!(l.contains("dropped by the default") && l.contains("previous log moved to /nova.log.1"));
+    assert_eq!(vol.content("var/log/nova.log.1").as_deref(), Some("old boot line\n"));    // the previous log was moved aside
+    let l = vol.content("var/log/nova.log").unwrap();
+    assert!(l.contains("dropped by the default") && l.contains("previous log moved to /var/log/nova.log.1"));
     let w0 = vol.writes();
     for i in 0..40 { klog_at!(log, Fac::Disk, Level::Info, "entry {}", i); }
     assert_eq!(vol.writes(), w0);                                            // batched: nothing is written per message
@@ -97,26 +97,26 @@ fn sink_tests(t: &T) {
     klog_at!(log, Fac::Fs, Level::Warning, "fs warning");
     log.flush();
     assert_eq!(vol.writes(), w0 + 1);                                        // one write for the whole batch
-    let l = vol.content("nova.log").unwrap();
+    let l = vol.content("var/log/nova.log").unwrap();
     assert!(l.contains("entry 0\n") && l.contains("entry 39\n") && l.contains("fs warning") && !l.contains("filtered"));
     assert_eq!(count(&l, "entry 7\n"), 1);
     log.flush(); assert_eq!(vol.writes(), w0 + 1);                           // nothing pending: no write, no duplicates
     klog_at!(log, Fac::Disk, Level::Debug, "debug entry");                   // stored (disk is at debug) but below the file threshold
     log.flush();
-    assert!(!vol.content("nova.log").unwrap().contains("debug entry"));
+    assert!(!vol.content("var/log/nova.log").unwrap().contains("debug entry"));
     log.set_level(Target::File, Some(Level::Debug));
     klog_at!(log, Fac::Disk, Level::Debug, "debug entry two");
     log.flush();
-    assert!(vol.content("nova.log").unwrap().contains("debug entry two"));
+    assert!(vol.content("var/log/nova.log").unwrap().contains("debug entry two"));
     log.set_level(Target::File, Some(Level::Info));
     let w1 = vol.writes();
     klog_at!(log, Fac::App, Level::Error, "an error is written at once");    // errors flush immediately
-    assert!(vol.writes() == w1 + 1 && vol.content("nova.log").unwrap().contains("an error is written at once"));
+    assert!(vol.writes() == w1 + 1 && vol.content("var/log/nova.log").unwrap().contains("an error is written at once"));
     log.enter_callback(); let w1 = vol.writes();
     klog_at!(log, Fac::App, Level::Critical, "from a firmware callback");    // ... but never from inside a callback
     assert_eq!(vol.writes(), w1);
     log.leave_callback(); log.flush();
-    assert!(vol.content("nova.log").unwrap().contains("from a firmware callback"));
+    assert!(vol.content("var/log/nova.log").unwrap().contains("from a firmware callback"));
 
     // a failing disk: one error entry, no recursion, no retry storm, nothing lost once it recovers
     vol.0.fail_write.set(true); let w1 = vol.writes();
@@ -130,7 +130,7 @@ fn sink_tests(t: &T) {
     vol.0.fail_write.set(false);
     let saved = file.save(log, vol);                                         // `log save` retries
     assert!(saved >= 2 && !file.failed());
-    let l = vol.content("nova.log").unwrap();
+    let l = vol.content("var/log/nova.log").unwrap();
     assert!(count(&l, "disk is about to fail") == 1 && count(&l, "second error while failed") == 1 && l.contains("file logging off"));
     assert_eq!(file.save(log, vol), 0);                                      // nothing new
 
@@ -142,22 +142,22 @@ fn sink_tests(t: &T) {
     // entries overwritten before they reached the disk are reported as lost
     for i in 0..SLOTS + 50 { klog_at!(log, Fac::Disk, Level::Info, "burst {}", i); }
     log.flush();
-    let l = vol.content("nova.log").unwrap();
+    let l = vol.content("var/log/nova.log").unwrap();
     assert!(l.contains("log entries lost before they were written") && l.contains("burst 1073\n") && !l.contains("burst 10\n"));
 }
 
 /// size limit: the log is rotated into nova.log.1
 fn rotation_tests(t: &T) {
-    let before = t.vol.content("nova.log").unwrap().len();
+    let before = t.vol.content("var/log/nova.log").unwrap().len();
     let long_msg = "x".repeat(100);
     for round in 0..40 {
         for i in 0..80 { klog_at!(t.log, Fac::App, Level::Warning, "{} {}", long_msg, round * 80 + i); }
         t.log.flush();
     }
-    let now = t.vol.content("nova.log").unwrap().len();
-    let old = t.vol.content("nova.log.1").map_or(0, |s| s.len());
+    let now = t.vol.content("var/log/nova.log").unwrap().len();
+    let old = t.vol.content("var/log/nova.log.1").map_or(0, |s| s.len());
     assert!(old > before && now < 200_000 + 20_000);                          // the big file moved to .1, a fresh one carries on
-    assert!(t.vol.content("nova.log").unwrap().contains("3199\n"));          // the newest entry is in the new file
+    assert!(t.vol.content("var/log/nova.log").unwrap().contains("3199\n"));          // the newest entry is in the new file
 }
 
 /// nova.ini written through `log save-config` (the C test went through the RAM store; here the volume is the store)
@@ -165,14 +165,14 @@ fn config_tests(t: &T) {
     let (log, file, vol) = (t.log, t.file, t.vol);
     log.set_all(Level::Info); log.set_level(Target::File, Some(Level::Info));
     log.set_level(Target::Fac(Fac::Input), Some(Level::Verbose)); log.set_level(Target::Default, Some(Level::Error));
-    let old = vol.content("nova.ini").unwrap();
-    vol.put("nova.ini", &format!("{}sound=off\n", old));
+    let old = vol.content("etc/nova.ini").unwrap();
+    vol.put("etc/nova.ini", &format!("{}sound=off\n", old));
     assert!(file.save_config(log, vol));
-    let ini = vol.content("nova.ini").unwrap();
+    let ini = vol.content("etc/nova.ini").unwrap();
     assert!(ini.contains("theme=blue\n") && ini.contains("sound=off\n") && ini.contains("loglevel=error\n") && ini.contains("log.input=verbose\n"));
     assert!(count(&ini, "loglevel=") == 1 && count(&ini, "log.disk=") == 0);
     log.set_all(Level::Info);
-    assert!(file.save_config(log, vol) && !vol.content("nova.ini").unwrap().contains("loglevel"));
+    assert!(file.save_config(log, vol) && !vol.content("etc/nova.ini").unwrap().contains("loglevel"));
 }
 
 fn command_tests(t: &T) -> String {

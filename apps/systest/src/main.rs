@@ -1,4 +1,4 @@
-//! systest: run `systest` at the Nova prompt (it starts /apps/hello, which exits with 0x2b, and works in a scratch
+//! systest: run `systest` at the Nova prompt (it starts /bin/hello, which exits with 0x2b, and works in a scratch
 //! directory `rtest_d` in the current directory, removed again). Exit 0 only if every check passed. Run it twice.
 #![no_std]
 #![no_main]

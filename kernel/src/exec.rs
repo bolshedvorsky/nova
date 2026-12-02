@@ -12,7 +12,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use nova_fs::path;
 
-pub const DEFAULT_PATH: &str = "/apps";
+pub const DEFAULT_PATH: &str = "/bin";
 
 /// All files a program name could mean, in the order they are tried.
 pub fn candidates(name: &str, cwd: &str, path_var: &str) -> Vec<String> {

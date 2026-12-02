@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
     static char *args[44]; int n = 0, have_iwad = 0;
     for (int i = 0; i < argc && n < 40; i++) { if (!strcmp(argv[i], "-iwad")) have_iwad = 1; args[n++] = argv[i]; }
     args[0] = "doom";
-    if (!have_iwad) { args[n++] = "-iwad"; args[n++] = "freedoom1.wad"; }
+    if (!have_iwad) { args[n++] = "-iwad"; args[n++] = "/usr/share/games/freedoom1.wad"; }
     args[n] = NULL;
     atexit(wipe_screen);
     g_st->cout->ClearScreen(g_st->cout);

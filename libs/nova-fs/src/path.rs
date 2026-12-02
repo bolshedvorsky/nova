@@ -1,4 +1,4 @@
-//! Path helpers: '/'-separated, absolute paths are "/", "/apps", "/a/b"; names compare case-insensitively.
+//! Path helpers: '/'-separated, absolute paths are "/", "/bin", "/a/b"; names compare case-insensitively.
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::Ordering;

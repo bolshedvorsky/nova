@@ -19,7 +19,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `global` | `Global<T>`: the one pattern for global state | skeleton | pure |
 | `version` | `0.5.<prompts>` + git (env vars, see below) | skeleton | pure |
 | `klog` | ring buffer, levels, facilities (`facilities!` table), thresholds, ini keys, `klog_*!` macros | skeleton (done) | pure |
-| `logfile` | `/nova.log` sink, rotation, `Volume`/`VolFile` traits | skeleton (done) | pure |
+| `logfile` | `/var/log/nova.log` sink, rotation, `Volume`/`VolFile` traits | skeleton (done) | pure |
 | `logcmd` | the `log` / `dmesg` command | skeleton (done) | pure |
 | `io` | `Io` trait (what commands print/read through) + `testing::TestIo` | skeleton | pure |
 | `keys`, `lineedit` | key type + type-ahead queue; line editor + history | skeleton | pure |
@@ -36,16 +36,16 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
 | `gui` | glue only: the window system is the `nova-wm` crate (window manager, `NovaGui` table, session loop, `Env` seam; coroutines in `nova-kbase::task`); here: the `gui` command, `log_to_klog`, the UEFI platform (`gui/kenv.rs`). **Done (5C), split out of the kernel in prompt 83** | **GUI agent** | pure + firmware |
 | `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `UefiGfx`/`testing::FakeGfx`, free fns `open/close/present/pointer/key_poll/black`. **Done (5D)** | **display/input agent** | pure + firmware |
-| `ini` | `key=value` helpers for nova.ini | skeleton | pure |
+| `ini` | `key=value` helpers for /etc/nova.ini | skeleton | pure |
 | `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
 | `boot` | the boot sequence and `run_command_line` | skeleton; each agent adds its step | firmware |
 
 ## Boot order (the log messages are the ones of the former C kernel)
 `klog init` -> "Nova X (git Y) starting" -> watchdog off, cursor, clear -> `disk::init` ("boot volume opened") ->
-`store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (nova.ini log keys, rotate the previous
+`store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (/etc/nova.ini log keys, rotate the previous
 log, install the sink, first flush) -> `tablet::start` -> `display::apply_saved` -> banner -> register commands ("N modules,
-M commands registered") -> `services::install` ("services protocol published (version 4, 152 bytes)") -> `autoexec.bat`
-hook -> nova.ini `startup=<command>` (run after autoexec; `make run` sets `startup=gui`) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
+M commands registered") -> `services::install` ("services protocol published (version 4, 152 bytes)") -> `/etc/autoexec.bat`
+hook -> /etc/nova.ini `startup=<command>` (run after autoexec; `make run` sets `startup=gui`) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
 
 ## Ownership of global state
 One pattern: `static X: Global<T>` and `X.with(|t| ...)` (a `RefCell` behind an `unsafe impl Sync`; the kernel is single
@@ -73,7 +73,7 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 2. **Output** from commands goes through `cx.io` (`out!(cx.io, "...")`), never straight to the firmware: that is what lets
    `run_command`/pipes capture it. Modules that are not commands use `console::puts`, which captures too.
 3. **Files**: commands use `cx.fs` (`nova_fs::Fs`). Boot code and the log use `logfile::Volume`. `cx.fs` is `store::fs()` (`StoreFs`, the RAM store mirrored to the volume;
-   it follows `dos::cwd()`); `Volume` stays for `/nova.log` and programs are read straight from the firmware (written through on purpose).
+   it follows `dos::cwd()`); `Volume` stays for `/var/log/nova.log` and programs are read straight from the firmware (written through on purpose).
 4. **Programs** are started only through `exec::run_image/run_file` (it handles the capture proxy, rescan, flush).
 5. **Panics** end the kernel (nova-rt's handler returns to the firmware): prefer `Option`/`Result`.
 
@@ -140,7 +140,7 @@ banner says `Nova 0.5.<prompts> (arm64)` like the C kernel. A plain `cargo build
 ## Tests (`make test`, `cargo test -p nova-kernel`)
 Unit tests in every module (klog ring/filters/ini keys, line editor, history, registry, path/PATH resolution, command line
 and exit marker, version, tablet report parsing, resolution parsing, shell session, `cd`/`dir`/`type` on a host directory) and
-`tests/log.rs`, the Rust port of `tests/host_log.c` + `host_klog.c`: the `/nova.log` sink, rotation, failure handling and the
+`tests/log.rs`, the Rust port of `tests/host_log.c` + `host_klog.c`: the `/var/log/nova.log` sink, rotation, failure handling and the
 `log` command compared **byte for byte** with `tests/cases/log.expected`. `services::tests::layout_matches_header` parses
 `services.h` (field order, offsets, version, GUID, log entry size). The firmware parts (console, disk, exec, tablet, boot)
 can only be exercised on the VM.
@@ -173,7 +173,7 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
 * **Services**: `boot::run_command_ex(line, input, capture)` -> `dos::run_ex` (batch/pipe state of the caller saved and
   restored); `dos::with_context` for `cwd`/`env` overrides; `shell_chdir` uses the store.
 * **Boot**: registration order = the C module order (core, dos, exec, gui, log) so `help`/`mods` list alike; then
-  `dos::autoexec` (when `autoexec.bat` exists), `dos::run_startup` (nova.ini `startup=<cmd>`, empty or `none` = nothing,
+  `dos::autoexec` (when `/etc/autoexec.bat` exists), `dos::run_startup` (/etc/nova.ini `startup=<cmd>`, empty or `none` = nothing,
   logs `startup command: <cmd>`), then the shell.
 * **Hooks for others**: `mode` (display) and `gui` register their own commands in modules `display` / `gui`; `mods` lists
   those modules even when empty.
@@ -189,7 +189,7 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
 `mode`, the GUI service (their agents). `exec` of a native program with stdin (UEFI has no stdin pipe).
 ## Display and graphics (phase 5D)
 `mode [list|N|WxH|default]` is the C output byte for byte (`display::tests` compares with `tests/cases/display.expected`); it saves
-`resolution=WxH` in nova.ini through `store::write_ini`, keeping every other key. `display::apply_saved` runs before the banner.
+`resolution=WxH` in /etc/nova.ini through `store::write_ini`, keeping every other key. `display::apply_saved` runs before the banner.
 `display::gfx` is what the GUI codes against: `open()` (GOP + pointers, scale = min(w/640, h/400) >= 1, centred, cursor off, screen black),
 `present(&[u32])` (640x400 BGRX scaled into a buffer allocated once; the GOP Blt buffer is always BGRX, so no R/B swap), `pointer()` (logical
 pixels; tablet first, then firmware absolute/simple pointer; `None` until a device reported), `key_poll()`, `close()` (whole framebuffer black,

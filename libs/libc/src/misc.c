@@ -95,7 +95,7 @@ long pathconf(const char *path, int name) {
 long fpathconf(int fd, int name) { if (fcntl(fd, F_GETFL) < 0) return -1; return pathconf("/", name); }
 size_t confstr(int name, char *buf, size_t n) {
     if (name != _CS_PATH) { errno = EINVAL; return 0; }
-    if (n) { strncpy(buf, "/apps:/", n); buf[n - 1] = 0; }
+    if (n) { strncpy(buf, "/bin:/", n); buf[n - 1] = 0; }
     return 8;
 }
 int getrlimit(int res, struct rlimit *r) {

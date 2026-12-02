@@ -55,8 +55,8 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
   compiler running *on* Nova (checklist in [TESTING.md](TESTING.md)).
 
 **Next**
-- **Applications as separate programs:** done (all of them, `PATH` lookup so typing `nc` runs `/apps/nc.efi`).
-- **Terminal app:** done (v1): `/apps/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
+- **Applications as separate programs:** done (all of them, `PATH` lookup so typing `nc` runs `/bin/nc.efi`).
+- **Terminal app:** done (v1): `/bin/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
   commands through the services protocol's captured `run_command`; programs that need the whole screen go through the
   service's `run_console`. Open: interrupting a running command, programs that read the keyboard while captured.
 - **Own text console:** the UEFI text console is tied to the firmware's 1280x800 grid, so text stays small and in the
@@ -92,7 +92,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | nrc compiler (Rust subset, replaced Quine) | yes (tests against rustc, emulator, fixed point) | yes: compiles and runs programs on Nova and compiles itself there (`fc` shows the result is byte-identical) |
 | Nova Realms (Rust), Minesweeper (a desktop window on `nova-gui::ui`) | yes (sims, UI, frame hashes; fake-GUI sessions for Minesweeper) | yes (Realms: Start Game, mouse; Minesweeper: play with the mouse, resize by level, best times) |
 | Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
-| Logging (`klog` ring buffer, levels, facilities, `/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/nova.log` and `/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from C apps, `log save-config` still to try** |
+| Logging (`klog` ring buffer, levels, facilities, `/var/log/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/var/log/nova.log` and `/var/log/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from C apps, `log save-config` still to try** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

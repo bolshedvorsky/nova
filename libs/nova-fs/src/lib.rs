@@ -1,7 +1,7 @@
 //! The file API Nova programs in Rust use, as traits, so the same program logic runs on the firmware (`nova-rt::fs`) and
 //! on the Mac against real temp directories (`std_fs::StdFs`, feature `std`, used by the host tests).
 //!
-//! Paths are `/`-separated strings, absolute ("/apps/edit.efi") or relative to the program's current directory.
+//! Paths are `/`-separated strings, absolute ("/bin/edit.efi") or relative to the program's current directory.
 //! Names are case-insensitive, like the FAT volume Nova lives on.
 #![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;

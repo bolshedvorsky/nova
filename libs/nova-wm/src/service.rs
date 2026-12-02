@@ -185,19 +185,19 @@ pub fn api_run_console(cmd: &str) -> i32 {
     status
 }
 
-/// Run a Nova menu command like Program Manager does: `@name` starts /apps/name as a window (one instance, console fallback),
+/// Run a Nova menu command like Program Manager does: `@name` starts /bin/name as a window (one instance, console fallback),
 /// `@exit` ends the desktop, anything else runs on the text console (full-screen graphical programs with the `!` prefix).
 fn nova_run(cmd: &str) {
     if cmd == "@exit" { with_wm(|w| w.shutting = true); return; }
     if let Some(name) = cmd.strip_prefix('@') {
-        let path = alloc::format!("/apps/{}", name);
+        let path = alloc::format!("/bin/{}", name);
         if api_launch(&path, name, LAUNCH_SINGLE) < 0 { api_run_console(&path); }
         return;
     }
     let graphical = ["winmine", "realms", "doom"].contains(&cmd);
     if graphical { api_run_console(&alloc::format!("!{}", cmd)); }
     else {                                                  // a plain command: run it in a Terminal window
-        if api_launch("/apps/terminal", &alloc::format!("terminal {}", cmd), 0) < 0 { api_run_console(cmd); }
+        if api_launch("/bin/terminal", &alloc::format!("terminal {}", cmd), 0) < 0 { api_run_console(cmd); }
     }
 }
 

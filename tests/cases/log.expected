@@ -38,8 +38,8 @@ Log thresholds: an entry is kept when its level is at or below the threshold
   gui      info
   posix    info
   app      info
-  file     info     (written to /nova.log)
-Change: log level <facility|all|default|file> <level>;  log save-config keeps it in nova.ini.
+  file     info     (written to /var/log/nova.log)
+Change: log level <facility|all|default|file> <level>;  log save-config keeps it in /etc/nova.ini.
 > log level disk debug
 disk = debug
 > log level gui verbose
@@ -74,11 +74,11 @@ Log thresholds: an entry is kept when its level is at or below the threshold
   gui      warning
   posix    warning
   app      warning
-  file     warning  (written to /nova.log)
-Change: log level <facility|all|default|file> <level>;  log save-config keeps it in nova.ini.
+  file     warning  (written to /var/log/nova.log)
+Change: log level <facility|all|default|file> <level>;  log save-config keeps it in /etc/nova.ini.
 > log stats
 11 of 1024 entries in the buffer, 12 written since boot, 0 lost (overwritten or refused)
-file /nova.log: on, threshold warning
+file /var/log/nova.log: on, threshold warning
 -- tail: shows the last entries, then follows --
 > log tail -n 2
 <08>[    0.077] V gui      gui verbose</>
@@ -91,8 +91,8 @@ log cleared
 (no log entries match)
 > log stats
 0 of 1024 entries in the buffer, 12 written since boot, 0 lost (overwritten or refused)
-file /nova.log: on, threshold warning
+file /var/log/nova.log: on, threshold warning
 > log save
-1 new entries written to /nova.log
+1 new entries written to /var/log/nova.log
 > log save-config
-log settings saved in nova.ini
+log settings saved in /etc/nova.ini

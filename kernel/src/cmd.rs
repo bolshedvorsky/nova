@@ -26,7 +26,7 @@ pub const KNOWN_MODULES: &[(&str, &str)] = &[
     ("exec", "run native ARM64 programs (.efi)"),
     ("display", "screen resolution: mode"),
     ("gui", "Program Manager desktop (mouse + keyboard)"),
-    ("log", "kernel log: log command, /nova.log"),
+    ("log", "kernel log: log command, /var/log/nova.log"),
 ];
 
 pub type CmdFn = fn(&mut Cx, &str);

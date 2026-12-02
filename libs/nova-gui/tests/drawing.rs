@@ -126,9 +126,9 @@ mod console_window {
     fn plain_console_programs_run_inside_a_terminal_window() {
         let mut g = FakeGui::new();
         assert!(launch_program(&mut g, "/apps/hello.efi", "hello a b") >= 0);
-        assert!(launch_program(&mut g, "/apps/edit", "edit x") >= 0);
+        assert!(launch_program(&mut g, "/bin/edit", "edit x") >= 0);
         launch_program(&mut g, "/apps/doom", "doom");
-        assert_eq!(g.launched, [("/apps/terminal".to_string(), "terminal hello a b".to_string(), 0), ("/apps/edit".to_string(), "edit x".to_string(), 0)]);
+        assert_eq!(g.launched, [("/bin/terminal".to_string(), "terminal hello a b".to_string(), 0), ("/bin/edit".to_string(), "edit x".to_string(), 0)]);
         assert_eq!(g.console, ["!doom"]);
     }
 

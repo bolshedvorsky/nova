@@ -14,7 +14,7 @@ static EXIT: AtomicBool = AtomicBool::new(false);
 pub fn request_exit() { EXIT.store(true, Ordering::Relaxed); }
 pub fn exit_requested() -> bool { EXIT.load(Ordering::Relaxed) }
 
-/// "nova:/apps> " with the name in green.
+/// "nova:/bin> " with the name in green.
 pub fn prompt(io: &mut dyn Io) {
     io.set_color(0x0A); io.write_str("nova"); io.reset_color();
     out!(io, ":{}> ", dos::cwd());

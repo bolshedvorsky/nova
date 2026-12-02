@@ -27,7 +27,7 @@ pub struct Config {
     pub hello_status: u64,
 }
 
-impl Default for Config { fn default() -> Self { Config { scratch: "rtest_d", hello: "/apps/hello", hello_status: 0x2b } } }
+impl Default for Config { fn default() -> Self { Config { scratch: "rtest_d", hello: "/bin/hello", hello_status: 0x2b } } }
 
 /// Run every group; returns the exit status (0 = all passed). `say` receives the output text.
 pub fn run_all<S: Sys, F: Fs>(sys: &mut S, fs: &mut F, cfg: &Config, say: &mut dyn FnMut(&str)) -> usize {

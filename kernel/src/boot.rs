@@ -43,8 +43,9 @@ pub fn run(image: Handle) -> usize {
     console::clear();
     let have_disk = disk::init(image);
     store::load();
+    store::ensure_layout();                                  // /bin /etc /root /tmp /usr /var/log: before the log file and nova.ini are used
     let ini = store::read_ini();
-    logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // nova.ini log keys, /nova.log rotation, first flush
+    logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // /etc/nova.ini log keys, /var/log/nova.log rotation, first flush
     store::seed();                                           // sample files (hello.rs, fib.rs, demo.bat ...), the user's versions win
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
@@ -61,8 +62,9 @@ pub fn run(image: Handle) -> usize {
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
     services::install();
     let mut fs = store::fs();
+    dos::set_cwd("/root"); dos::setenv("HOME", "/root"); dos::setenv("USER", "root");   // the one user is root: the shell starts in its home
     dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });        // runs autoexec.bat when it exists
-    dos::run_startup(&mut Cx { io: &mut io, fs: &mut fs, status: 0 }, &ini);   // nova.ini startup=<command>
+    dos::run_startup(&mut Cx { io: &mut io, fs: &mut fs, status: 0 }, &ini);   // /etc/nova.ini startup=<command>
     store::rescan();                                         // a startup program (the desktop) may have changed files
     klog_info!(Fac::Kernel, "boot complete after {} ms, shell ready", platform::ms64() - boot_t0);
     log.flush();

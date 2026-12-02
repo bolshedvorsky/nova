@@ -24,13 +24,14 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
   Log Console are its clients, all built on one standard shell and widget set (`nova-gui::ui`, [docs/PROGRAMMING.md](docs/PROGRAMMING.md)).
 - **Runtime**: our own Rust crates (UEFI and services bindings, allocator, software text console, GUI library; no third-party
   crates) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
-- **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.
+- **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/var/log/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.
 
 ## Documentation
 | Read | For |
 |---|---|
 | [docs/USING.md](docs/USING.md) | shell, files, keyboard, desktop, file manager, editors (incl. the code editor) |
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | Rust programs, the C library and POSIX layer (Doom), nrc |
+| [docs/FILESYSTEM.md](docs/FILESYSTEM.md) | the Linux-like directory layout of the disk (/bin /etc /root /var/log ...) |
 | [docs/GAMES.md](docs/GAMES.md) | Doom, Nova Realms, Minesweeper |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | source layout, build and test, versioning, adding a module |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | diagrams: layers, boot, program execution, files, GUI, Rust crates |

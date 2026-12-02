@@ -146,7 +146,7 @@ libraries generic over those traits, shared `Client` trait and run loop) and one
   golden files (state blocks, `|` text grids, console commands); calculator cases of `gui_calc` (mouse and keys), clock times of
   `gui_clock`; launching, `!` prefix for games, double-click timing, minimise/maximise/drag, dialogs, log filters/follow/clear.
 - `make test` runs 101 Rust tests in total (nova-gui 10, nova-clients 40, plus steps 1-2).
-- **Launch names**: `@clock`, `@calc`, `@terminal`, `@logwin` resolve to `/apps/<name>` (service tries `.efi`). The built-in default
+- **Launch names**: `@clock`, `@calc`, `@terminal`, `@logwin` resolve to `/bin/<name>` (service tries `.efi`). The built-in default
   desktop is an ini text (`nova_clients::ini::DEFAULT_INI`) with a `[Launch]` table; `/progman.ini` may contain
   `[Launch]` `clock=clock` (any `name=program`) to start the Rust twins; nothing changes by default.
 
@@ -175,7 +175,7 @@ libraries generic over those traits, shared `Client` trait and run loop) and one
   typed GOP `query_mode`/`set_mode` and `connect_controller`) and `nova-rt::devices` (all the firmware calls); the printed lines
   are pure functions in `diag-core` (unit-tested against the C printf formats).
 - `systest` (`systest-core` + `apps/systest`): the Rust runtime's conformance test: 13 groups (allocator, formatting,
-  collections, argv, services context/env, `run_command`, `spawn` of `/apps/hello`, kernel log, pointer/clock, files x4). It
+  collections, argv, services context/env, `run_command`, `spawn` of `/bin/hello`, kernel log, pointer/clock, files x4). It
   runs against the traits `Sys` (services protocol) and `Fs`; the host test plugs in `StdFs` + a fake kernel (176 checks).
 - Also: `nova-sys` services struct v4 (log functions, `LogEntry`) and `nova-rt::svc` (safe wrappers of every services call),
   `nova_fs::args::parse_args` (the argv rule, shared by `nova-rt` and tested on the host).
@@ -278,7 +278,7 @@ Verified on the owner's VM (disk updated with `./scripts/make-disk.sh`, 1920x120
 | MiniC | `run fib`, `cc fib` (ok: 538 instructions), `hello`; `gopmodes 99` -> exit 0x1 and `%ERRORLEVEL%` 1 |
 | Editor | `edit` created and saved a file, `type`/`del` work |
 | Quine | `apps/q/qcc qdemo.c -o qdemo.efi` compiled on Nova, `qdemo` runs, `[exit 0x7]` |
-| `mode` | `mode 1280x800` + real reboot: comes back at 1280x800 (desktop 2x); `mode 1920x1200` restores; nova.ini keeps `startup=gui` |
+| `mode` | `mode 1280x800` + real reboot: comes back at 1280x800 (desktop 2x); `mode 1920x1200` restores; /etc/nova.ini keeps `startup=gui` |
 | Doom | starts and runs on the Rust kernel at 1920x1200 |
 | Desktop, games, files, reboot | verified earlier on the same kernel (see the sections above); binaries unchanged by the swap except for their names |
 Not re-run after the swap: `FRESH=1 make disk` (fresh disk), Realms full game, `nc` tree copy.

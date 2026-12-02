@@ -45,12 +45,25 @@ RUST_OUT=target/aarch64-unknown-uefi/release
 [ -f "$RUST_OUT/nova-kernel.efi" ] || { echo "error: $RUST_OUT/nova-kernel.efi missing: run 'make' first" >&2; exit 1; }
 cp "$RUST_OUT/nova-kernel.efi" "$MNT/EFI/BOOT/BOOTAA64.EFI"
 rm -f "$MNT/EFI/BOOT/NOVAC.EFI"
-# /apps: the Rust programs (nc edit nano probe gopmodes hello systest logview clock calc terminal activity files logwin realms winmine),
+# The Linux-like layout (docs/FILESYSTEM.md): /bin programs, /etc configuration, /home the user's files, /tmp, /usr/share/games game data,
+# /usr/src sources, /var/log logs. Earlier disks kept these in the root and in /apps: move what is there (never overwriting).
+mkdir -p "$MNT/bin" "$MNT/etc" "$MNT/root" "$MNT/tmp" "$MNT/usr/share/games" "$MNT/usr/src" "$MNT/var/log"
+mv_new() { [ -e "$1" ] && [ ! -e "$2" ] && mv "$1" "$2"; true; }   # move $1 to $2 unless $2 exists
+mv_new "$MNT/nova.ini" "$MNT/etc/nova.ini"; mv_new "$MNT/autoexec.bat" "$MNT/etc/autoexec.bat"
+mv_new "$MNT/nova.log" "$MNT/var/log/nova.log"; mv_new "$MNT/nova.log.1" "$MNT/var/log/nova.log.1"
+rm -f "$MNT/nova.ini" "$MNT/nova.log" "$MNT/nova.log.1" "$MNT/autoexec.bat"   # a copy left over because the new place already had one
+# the one user is root, whose home is /root: the samples (from the root or the first /home) and every other loose file of the root
+# directory (demo programs, test outputs, game saves) go there, so the root holds only directories like on Linux
+for n in hello.rs fib.rs primes.rs strings.rs structs.rs demo.bat; do mv_new "$MNT/home/$n" "$MNT/root/$n"; rm -f "$MNT/home/$n"; done
+rmdir "$MNT/home" 2>/dev/null || true   # the first layout kept the samples in /home; there is no /home now
+for f in "$MNT"/* "$MNT"/.[!.]*; do [ -f "$f" ] && [ "$(basename "$f")" != freedoom1.wad ] && mv_new "$f" "$MNT/root/$(basename "$f")"; done
+mv_new "$MNT/proj" "$MNT/root/proj"; mv_new "$MNT/.savegame" "$MNT/root/.savegame"
+[ -d "$MNT/apps" ] && { for f in "$MNT"/apps/*; do mv_new "$f" "$MNT/bin/$(basename "$f")"; done; }   # the user's own programs in the old /apps
+# /bin: the Rust programs (nc edit nano probe gopmodes hello systest logview clock calc terminal activity files logwin realms winmine),
 # copied fresh on every update. Programs earlier builds shipped under other names are removed (ONLY these known names; nothing else
-# in /apps and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
-mkdir -p "$MNT/apps"
+# in /bin and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
 for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest; do
-  rm -f "$MNT/apps/$n.efi"
+  rm -f "$MNT/bin/$n.efi" "$MNT/apps/$n.efi"
 done
 # only programs the workspace builds today: the release directory also keeps the outputs of crates that were deleted (an old cc.efi
 # and run.efi kept coming back that way)
@@ -59,31 +72,33 @@ BINS=$(cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -c 'imp
 [ -n "$BINS" ] || { echo "error: cannot list the workspace programs (cargo metadata)" >&2; exit 1; }
 for n in $BINS; do
   [ "$n" = nova-kernel ] && continue
-  [ -f "$RUST_OUT/$n.efi" ] && cp "$RUST_OUT/$n.efi" "$MNT/apps/"
+  [ -f "$RUST_OUT/$n.efi" ] && cp "$RUST_OUT/$n.efi" "$MNT/bin/"; rm -f "$MNT/apps/$n.efi"
 done
 # C leftovers of the all-C system on the disk: its sample programs and the Quine compiler's outputs (only these known names)
 for n in fib.c hello.c primes.c strings.c structs.c t.c qdemo.c qcc2.efi qdemo.efi qtest.tmp; do rm -f "$MNT/$n"; done
 # the seeded demo.bat of the C era lists *.c files; the kernel seeds the Rust version at boot (a demo.bat the owner changed is kept)
-grep -q "dir \*.c" "$MNT/demo.bat" 2>/dev/null && rm -f "$MNT/demo.bat"
+grep -q "dir \*.c" "$MNT/root/demo.bat" 2>/dev/null && rm -f "$MNT/root/demo.bat"
 true
-# Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /apps, its game data to the disk root
-[ -f build/doom/doom.efi ] && cp build/doom/doom.efi "$MNT/apps/"
-# nrc, the Rust compiler (make nrc): the self-built compiler image goes to /apps, its sources and demos to /nrc (so it can compile
-# itself on Nova: nrc /nrc/src/main.rs -o /nrc2.efi). Quine, the old C compiler, is gone: remove its leftovers.
-rm -rf "$MNT/quine" "$MNT/apps/q" "$MNT/qdemo.c"
+# Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /bin, its game data to /usr/share/games
+[ -f build/doom/doom.efi ] && { cp build/doom/doom.efi "$MNT/bin/"; rm -f "$MNT/apps/doom.efi"; }
+# nrc, the Rust compiler (make nrc): the self-built compiler image goes to /bin, its sources and demos to /usr/src/nrc (so it can compile
+# itself on Nova: nrc /usr/src/nrc/src/main.rs -o /tmp/nrc2.efi). Quine, the old C compiler, is gone: remove its leftovers.
+rm -rf "$MNT/quine" "$MNT/bin/q" "$MNT/qdemo.c" "$MNT/nrc"
 if [ -f build/nrc/nrc2.efi ]; then
-  cp build/nrc/nrc2.efi "$MNT/apps/nrc.efi"
-  rm -rf "$MNT/nrc"; mkdir -p "$MNT/nrc"
-  cp -R tools/nrc/src tools/nrc/rt tools/nrc/demo "$MNT/nrc/"; mkdir -p "$MNT/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/nrc/tests/"
+  cp build/nrc/nrc2.efi "$MNT/bin/nrc.efi"; rm -f "$MNT/apps/nrc.efi"
+  rm -rf "$MNT/usr/src/nrc"; mkdir -p "$MNT/usr/src/nrc"
+  cp -R tools/nrc/src tools/nrc/rt tools/nrc/demo "$MNT/usr/src/nrc/"; mkdir -p "$MNT/usr/src/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/usr/src/nrc/tests/"
 fi
-if [ -f ports/doom/assets/freedoom1.wad ] && [ ! -f "$MNT/freedoom1.wad" ]; then
-  cp ports/doom/assets/freedoom1.wad "$MNT/" || echo "warning: could not copy freedoom1.wad (disk full?)"
+mv_new "$MNT/freedoom1.wad" "$MNT/usr/share/games/freedoom1.wad"; rm -f "$MNT/freedoom1.wad"
+if [ -f ports/doom/assets/freedoom1.wad ] && [ ! -f "$MNT/usr/share/games/freedoom1.wad" ]; then
+  cp ports/doom/assets/freedoom1.wad "$MNT/usr/share/games/" || echo "warning: could not copy freedoom1.wad (disk full?)"
 fi
-# `make run` should land on the desktop: add startup=gui to nova.ini unless the owner already set a startup= line
+rm -rf "$MNT/apps"   # everything of the user's in it was moved to /bin above; what is left are stale copies of our programs
+# `make run` should land on the desktop: add startup=gui to etc/nova.ini unless the owner already set a startup= line
 # (an empty value or `none` turns it off; the kernel runs the command after boot, the prompt follows when it ends)
-if ! grep -q '^startup=' "$MNT/nova.ini" 2>/dev/null; then
-  if [ -s "$MNT/nova.ini" ] && [ -n "$(tail -c1 "$MNT/nova.ini")" ]; then printf '\n' >> "$MNT/nova.ini"; fi
-  printf 'startup=gui\n' >> "$MNT/nova.ini"
+if ! grep -q '^startup=' "$MNT/etc/nova.ini" 2>/dev/null; then
+  if [ -s "$MNT/etc/nova.ini" ] && [ -n "$(tail -c1 "$MNT/etc/nova.ini")" ]; then printf '\n' >> "$MNT/etc/nova.ini"; fi
+  printf 'startup=gui\n' >> "$MNT/etc/nova.ini"
 fi
 sync
 hdiutil detach "$DEV" >/dev/null 2>&1

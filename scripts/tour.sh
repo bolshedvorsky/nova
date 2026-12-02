@@ -12,13 +12,13 @@ VBoxManage controlvm $VM poweroff >/dev/null 2>&1; sleep 3
 ./scripts/run-vbox.sh >/dev/null 2>&1; sleep 55
 shot 01-boot
 
-line "ver"; line "dir apps"; sleep 3; shot 02-shell-dir
+line "ver"; line "dir bin"; sleep 3; shot 02-shell-dir
 line "cls"; line "echo hello from nova > tour.txt"; line "nano tour.txt"; sleep 3; shot 03-nano
 key 1d 2d ad 9d; sleep 1                                    # Ctrl-X
 line "cls"; line "nc"; sleep 4; shot 04-file-manager
 key 44 c4; sleep 1                                          # F10 quits nc
 line "del tour.txt"; line "cls"; sleep 1
-line "cls"; line "apps/realms"; sleep 4; shot 08-realms-menu
+line "cls"; line "bin/realms"; sleep 4; shot 08-realms-menu
 key 1c 9c; sleep 4; shot 09-realms-game
 key 44 c4; sleep 1; key e0 50 e0 d0 e0 50 e0 d0 1c 9c; sleep 3   # F10 menu, Quit to Nova
 

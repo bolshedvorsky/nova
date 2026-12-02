@@ -101,7 +101,7 @@ pub fn with_context<R>(fs: &mut dyn nova_fs::Fs, cwd_arg: Option<&str>, env: Opt
     Ok(r)
 }
 
-/// The PATH to search for programs: the variable, or the default "/apps".
+/// The PATH to search for programs: the variable, or the default "/bin".
 pub fn path_var() -> String { getenv("PATH").unwrap_or_else(|| String::from(crate::exec::DEFAULT_PATH)) }
 
 /// Tests that touch the session (a process-wide global) hold this lock.
@@ -130,7 +130,7 @@ mod tests {
         assert_eq!(environ_block(), b"A=b\0C=two words\0\0");
         setenv("A", ""); setenv("C", ""); assert_eq!(environ_block(), b"\0\0");
         set_status(3); assert_eq!(status(), 3); set_status(0);
-        setenv("PATH", ""); assert_eq!(path_var(), "/apps");
+        setenv("PATH", ""); assert_eq!(path_var(), "/bin");
         set_cwd("/");
     }
     #[test]

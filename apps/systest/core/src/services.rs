@@ -79,7 +79,7 @@ pub fn spawning<S: Sys>(t: &mut Tester, sys: &mut S, cfg: &Config) {
         }
         Err(e) => { t.check_eq(e, 0, "spawn of the sample program", line!()); }
     }
-    match sys.spawn("/apps/does-not-exist", "x", true) { Err(e) => check_eq!(t, e, -2), Ok(_) => check!(t, false) }
+    match sys.spawn("/bin/does-not-exist", "x", true) { Err(e) => check_eq!(t, e, -2), Ok(_) => check!(t, false) }
     t.end();
 }
 

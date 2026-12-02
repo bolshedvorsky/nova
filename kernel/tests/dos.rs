@@ -77,7 +77,7 @@ fn boot(fs: MemFs) -> MemFs {
     dos::register();
     dos::set_runner(fake_runner);
     dos::set_cwd("/");
-    dos::import_environ(b"\0\0");
+    dos::import_environ(b"PATH=/apps\0\0");               // the golden scripts predate /bin: their programs live in /apps
     dos::set_status(0);
     VOL.with(|v| *v.borrow_mut() = Some(fs.clone()));
     SEEN.with(|s| s.borrow_mut().runs.clear());
@@ -125,7 +125,7 @@ fn services_checks_of_host_dos_c() {
     let mut io = Plain::default();
     let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
     shell::run_line(&mut cx, "set FOO=bar");
-    assert_eq!(dos::environ_block(), b"FOO=bar\0\0");
+    assert_eq!(dos::environ_block(), b"PATH=/apps\0FOO=bar\0\0");
     dos::import_environ(b"A=1\0b=two words\0\0");
     assert_eq!((dos::getenv("a").as_deref(), dos::getenv("B").as_deref(), dos::getenv("FOO")), (Some("1"), Some("two words"), None));
     dos::setenv("C", "3"); dos::setenv("A", "");
@@ -187,18 +187,18 @@ fn pipes_feed_native_programs_and_status_is_the_errorlevel() {
 fn path_resolution_order() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut fs = boot(volume());
-    fs.mkdir("/bin"); fs.mkdir("/work");
-    fs.put("/bin/hi.efi", b"B"); fs.put("/apps/hi.efi", b"AAA"); fs.put("/work/hi.efi", b"WW");
+    fs.mkdir("/bin"); fs.mkdir("/work"); dos::import_environ(b"\0\0");   // the default PATH
+    fs.put("/apps/hi.efi", b"B"); fs.put("/bin/hi.efi", b"AAA"); fs.put("/work/hi.efi", b"WW");
     fs.put("/apps/say.bat", b"echo from apps bat\n"); fs.put("/work/say.bat", b"echo from work bat\n");
     assert!(run(&mut fs, "hi").1.contains("1 bytes") == false);
-    assert!(run(&mut fs, "hi").1.contains("3 bytes"), "default PATH is /apps");
-    run(&mut fs, "set PATH=/bin;/apps");
+    assert!(run(&mut fs, "hi").1.contains("3 bytes"), "default PATH is /bin");
+    run(&mut fs, "set PATH=/apps;/bin");
     assert!(run(&mut fs, "HI").1.contains("1 bytes"), "PATH order, case-insensitive");
     run(&mut fs, "cd work");
     assert!(run(&mut fs, "hi").1.contains("2 bytes"), "the cwd comes before PATH");
     assert!(run(&mut fs, "hi.efi").1.contains("2 bytes"), "explicit extension");
-    assert!(run(&mut fs, "../bin/hi").1.contains("1 bytes"), "a name with a path is not searched");
-    assert!(run(&mut fs, "bin\\hi").1.contains("Bad command"), "relative to the cwd only");
+    assert!(run(&mut fs, "../apps/hi").1.contains("1 bytes"), "a name with a path is not searched");
+    assert!(run(&mut fs, "apps\\hi").1.contains("Bad command"), "relative to the cwd only");
     // .bat before a program of the same name; a batch file only in the cwd (like the C shell)
     assert_eq!(run(&mut fs, "say").1, "from work bat\n");
     run(&mut fs, "cd /");
@@ -253,7 +253,7 @@ fn autoexec_and_startup_commands() {
         dos::autoexec(&mut cx);                                                  // no autoexec.bat: nothing happens
     }
     assert_eq!(io.out, "");
-    fs.put("/autoexec.bat", b"set BOOTED=yes\necho autoexec ran\n");
+    fs.mkdir("/etc"); fs.put("/etc/autoexec.bat", b"set BOOTED=yes\necho autoexec ran\n");
     {
         let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
         dos::autoexec(&mut cx);
@@ -278,7 +278,7 @@ fn help_mods_and_core_commands() {
                  row("exec <program.efi> [args]", "run a native ARM64 UEFI program (or just type its name)")] {
         assert!(help.contains(&line), "missing {line:?} in\n{help}");
     }
-    assert!(help.ends_with("Programs in /apps run by name: edit, nano (editors), nc (file manager), hello, ...\n"));
+    assert!(help.ends_with("Programs in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n"));
     assert_eq!(run(&mut fs, "help DIR").1, "usage:  dir [/w] [pattern]\n        list files (wildcards * and ?)\nmodule: dos\n");
     assert_eq!(run(&mut fs, "help ls").1, "usage:  ls\n        (alias)\nmodule: dos\n");
     assert_eq!(run(&mut fs, "help zzz").1, "No such command: zzz\n");

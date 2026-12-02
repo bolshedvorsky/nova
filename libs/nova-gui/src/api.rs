@@ -73,7 +73,7 @@ pub trait Gui {
     fn resize_window(&mut self, win: i32, w: i32, h: i32);
     fn set_fullscreen(&mut self, win: i32, on: bool);
     fn screen_size(&mut self) -> (i32, i32);
-    /// Start another client program ("/apps/clock") as a task of the desktop; >= 0 or -errno.
+    /// Start another client program ("/bin/clock") as a task of the desktop; >= 0 or -errno.
     fn launch(&mut self, path: &str, cmdline: &str, flags: u32) -> i32;
     /// Leave the graphics, run a command line on the text console, come back; the shell's exit status.
     fn run_console(&mut self, cmdline: &str) -> i32;
@@ -160,7 +160,7 @@ pub enum ProgKind {
     Console,
 }
 
-/// Classify a program by its file name ("/apps/edit.efi", "edit", "Edit.EFI" -> `edit`).
+/// Classify a program by its file name ("/bin/edit.efi", "edit", "Edit.EFI" -> `edit`).
 pub fn program_kind(path: &str) -> ProgKind {
     let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let base = base.strip_suffix(".efi").or_else(|| base.strip_suffix(".EFI")).unwrap_or(base);
@@ -183,6 +183,6 @@ pub fn launch_program(gui: &mut dyn Gui, path: &str, cmdline: &str) -> i32 {
     match program_kind(path) {
         ProgKind::Window { single } => gui.launch(path, cmdline, if single { nova_sys::gui::LAUNCH_SINGLE } else { 0 }),
         ProgKind::Game => gui.run_console(&format!("!{}", cmdline)),
-        ProgKind::Console => gui.launch("/apps/terminal", &format!("terminal {}", cmdline), 0),
+        ProgKind::Console => gui.launch("/bin/terminal", &format!("terminal {}", cmdline), 0),
     }
 }

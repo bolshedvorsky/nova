@@ -8,6 +8,9 @@ pub const S_PRIMES: &str = include_str!("../../../tools/nrc/tests/cases/sample_p
 pub const S_STRINGS: &str = include_str!("../../../tools/nrc/tests/cases/sample_strings.rs");
 pub const S_STRUCTS: &str = include_str!("../../../tools/nrc/tests/cases/sample_structs.rs");
 
+/// Where the samples live (the home of root, the one user).
+pub const HOME: &str = "root";
+
 pub const S_DEMO: &str = concat!(
     "@echo off\n",
     "rem Nova demo batch file.  Try:  demo World\n",
