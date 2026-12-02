@@ -1,10 +1,10 @@
 # Nova
 
 A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a DOS-flavoured
-shell, an indigo Windows 2000 style desktop, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
+shell, an indigo desktop with a taskbar and a start menu, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
 Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 
-![The Nova desktop](docs/screenshots/v0.5.50-10-desktop.png)
+![The Nova desktop: nrc building and running an Advent of Code solution in the Terminal, with Clock and Calculator](docs/screenshots/v0.6.195-terminal-aoc.png)
 
 ## Quick start
     brew install lld          # one-time (needs llvm too; Rust: rustup + target aarch64-unknown-uefi)
@@ -17,13 +17,16 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 ## What is in it
 - **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
-- **Every application is a separate program** in `/apps`: `nc` (file manager), `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
-  (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (it compiles itself on Nova).
-- **Desktop**: an indigo, Windows 2000 style desktop (the GUI is a system service: windows, mouse, keyboard, a taskbar along the top
-  with a **Nova menu** that works like a start menu); Files (a file manager), Clock, Calculator, a windowed Terminal, the Code Editor, Minesweeper and the
-  Log Console are its clients, all built on one standard shell and widget set (`nova-gui::ui`, [docs/PROGRAMMING.md](docs/PROGRAMMING.md)).
+- **Every application is a separate program** in `/bin`: `nc` (file manager), `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
+  (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (below).
+- **Desktop** (its own program, `/bin/desktop`): windows, mouse, keyboard and a taskbar along the top with a **Nova menu** that
+  works like a start menu, in the Terminus 8x16 font; Files, Clock, Calculator, a windowed Terminal, the Code Editor, Minesweeper,
+  the Log Console and an Activity Monitor are its clients, all built on one standard shell and widget set (`nova-gui::ui`, [docs/PROGRAMMING.md](docs/PROGRAMMING.md)).
+- **nrc**: a compiler for a subset of Rust that compiles itself on Nova. It checks types, exhaustive `match`, `mut` and
+  initialisation (no borrow checker, no generics yet). Its test bench includes solutions to all 12 days of
+  [Advent of Code 2025](tools/nrc/examples/aoc2025/README.md).
 - **Runtime**: our own Rust crates (UEFI and services bindings, allocator, software text console, GUI library; no third-party
-  crates) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
+  crates; the one third-party piece in the tree is the [Terminus font](libs/nova-tui/OFL.TXT)) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
 - **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/var/log/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.
 
 ## Documentation

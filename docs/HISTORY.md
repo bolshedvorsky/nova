@@ -147,3 +147,10 @@ as clients; Nova Realms runs; shell finds programs through `PATH`. Known gap: th
 | ![libc](screenshots/v0.5.50-07-libc-selftest.png) **C library self-test, 212/212** | ![realms menu](screenshots/v0.5.50-08-realms-menu.png) **Nova Realms menu** |
 | ![realms](screenshots/v0.5.50-09-realms-game.png) **Nova Realms in game** | ![desktop](screenshots/v0.5.50-10-desktop.png) **Desktop (Program Manager client)** |
 | ![clock](screenshots/v0.5.50-11-desktop-clock.png) **Clock client window** | ![calc](screenshots/v0.5.50-12-desktop-calculator.png) **Calculator client, 7*6 = 42** |
+
+## v0.6.195 - Terminus font, desktop as its own program, a stricter nrc
+
+The whole system uses the Terminus 8x16 font; the window system moved out of the kernel into `/bin/desktop`; `nrc` gained type
+and flow checks and `for` over slices, and compiles solutions to Advent of Code 2025 on Nova itself.
+
+![desktop](screenshots/v0.6.195-terminal-aoc.png)
