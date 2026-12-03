@@ -91,6 +91,10 @@ The POSIX layer is therefore a *single-process POSIX-style API* on top of `libs/
 and run; what a single process cannot do is emulated, stubbed or refused, and the table below says which. Programs need no
 special setup: `#include <unistd.h>` etc. and link with the library as before (Doom is the example).
 
+**Threads (C programs).** `<pthread.h>` gives cooperative threads: they take turns only when one waits or yields
+(`sched_yield`, join, a held mutex, a condition variable, `sleep`/`usleep`/`nanosleep`, `poll`/`select`). `alarm` raises
+`SIGALRM` at those same points. A thread that only computes keeps the processor. Details in `libs/libc/include/pthread.h`.
+
 **Services protocol** (`libs/libc/include/nova/services.h`, kernel side `kernel/src/services.rs`). Programs are separate EFI
 images and cannot call the kernel, so at boot the kernel installs a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`)
 whose interface is `struct NovaServices {version, size, function pointers}`; a program finds it with `LocateProtocol` (boot

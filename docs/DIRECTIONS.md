@@ -48,8 +48,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 
 ## Roadmap
 What to do next, in order, is in [IDEAS.md](IDEAS.md#2-next-up); the rest of the open ideas are in its backlog.
-Direction beyond that: finish the POSIX layer (Tier 2 green threads, then a POSIX `sh` and utilities that replace the
-built-in tools), move full-screen programs onto the window service, and decide about preemption.
+Direction beyond that: move full-screen programs onto the window service, and decide about preemption.
 
 **Open questions**
 - Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
@@ -72,6 +71,7 @@ built-in tools), move full-screen programs onto the window service, and decide a
 | Memory, events and open files of an ended program are given back | yes (ledger) | yes (`crash leak`, `nrc` runs leave free memory unchanged) |
 | Preemption: Ctrl-C stops a computing program; a busy desktop client no longer freezes the desktop; `ps` | yes (decision, `ps`) | yes (`crash spin`; a looping Calculator, 16,000 rounds of checked integer and float work without an error while the desktop stayed usable) |
 | Kernel guard: kernel code, constants and page zero read-only (catches bugs, not hostile code) | yes (PE sections) | yes (`crash null`, `crash kernel`; Doom and Diablo still run) |
+| POSIX Tier 2: cooperative pthreads (mutex, condition, keys, once), `alarm`/`pause`, `poll`/`select`/`sleep` that let other threads run | yes (184 checks natively) | yes (`threadtest`; Doom still runs) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

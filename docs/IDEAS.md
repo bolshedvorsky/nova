@@ -34,7 +34,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | # | Task | Size | Why now |
 |---|---|---|---|
 | 1 | Networking: first check whether the VM firmware offers UEFI SNP | medium | the kernel groundwork (crashes, cleanup, preemption) is done |
-| 2 | POSIX Tier 2: cooperative pthreads, signals, `alarm`, blocking `select`/`poll` | medium | next step for ported software; sockets will plug into `poll` |
+| 2 | POSIX leftovers when ported software needs them: cancellation, semaphores, signals from Ctrl-C, `setitimer`; rebuild Diablo against the threaded libc | small | `libs/libc/src/thread.c` |
 
 ## 3. Backlog
 `later` = wanted, `maybe` = needs a decision or a spike, `check` = reported once, not re-tested.

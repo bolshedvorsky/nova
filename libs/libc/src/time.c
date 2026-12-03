@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <nova/uefi.h>
 #include "internal.h"
+#include "thread.h"
 
 long long __nova_days_from_civil(long long y, unsigned m, unsigned d);     /* timeconv.c */
 
@@ -66,7 +67,7 @@ int gettimeofday(struct timeval *tv, struct timezone *tz) {
 }
 int settimeofday(const struct timeval *tv, const struct timezone *tz) { (void)tv; (void)tz; errno = EPERM; return -1; }
 
-static void stall_us(unsigned long long us) {
+void __nova_stall_us(unsigned long long us) {
     while (us) {                                                   /* Stall takes a UINTN: do it in chunks */
         unsigned long long c = us > 1000000 ? 1000000 : us;
         ((EFI_STATUS (*)(u64))nova_st->bs->fn[BS_STALL])(c);
@@ -75,9 +76,14 @@ static void stall_us(unsigned long long us) {
 }
 int nanosleep(const struct timespec *req, struct timespec *rem) {
     if (!req || req->tv_sec < 0 || req->tv_nsec < 0 || req->tv_nsec >= 1000000000L) { errno = EINVAL; return -1; }
-    stall_us((unsigned long long)req->tv_sec * 1000000ULL + (unsigned long long)(req->tv_nsec + 999) / 1000);
-    if (rem) { rem->tv_sec = 0; rem->tv_nsec = 0; }
-    return 0;
+    unsigned long long us = (unsigned long long)req->tv_sec * 1000000ULL + (unsigned long long)(req->tv_nsec + 999) / 1000;
+    unsigned long long start = nova_ticks_ms();
+    int r = __nova_sleep_us(us);                                   /* the other threads run meanwhile */
+    if (rem) {
+        unsigned long long spent = (nova_ticks_ms() - start) * 1000, left = r && us > spent ? us - spent : 0;
+        rem->tv_sec = (time_t)(left / 1000000); rem->tv_nsec = (long)(left % 1000000) * 1000;
+    }
+    return r;
 }
 int clock_nanosleep(clockid_t id, int flags, const struct timespec *req, struct timespec *rem) {
     if (flags & 1) {                                               /* TIMER_ABSTIME */
@@ -89,8 +95,13 @@ int clock_nanosleep(clockid_t id, int flags, const struct timespec *req, struct 
     }
     return nanosleep(req, rem) ? errno : 0;
 }
-int usleep(useconds_t us) { stall_us(us); return 0; }
-unsigned sleep(unsigned s) { stall_us((unsigned long long)s * 1000000ULL); return 0; }
+int usleep(useconds_t us) { return __nova_sleep_us(us); }
+unsigned sleep(unsigned s) {                                       /* the seconds left if SIGALRM cut it short */
+    unsigned long long start = nova_ticks_ms();
+    if (!__nova_sleep_us((unsigned long long)s * 1000000ULL)) return 0;
+    unsigned long long spent = (nova_ticks_ms() - start) / 1000;
+    return s > spent ? (unsigned)(s - spent) : 0;
+}
 
 clock_t times(struct tms *b) {
     clock_t t = (clock_t)((nova_ticks_ms() - __nova_t0()) / 10);   /* 100 ticks per second */

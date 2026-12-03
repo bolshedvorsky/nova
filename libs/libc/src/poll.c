@@ -2,7 +2,7 @@
  * poll / select: files, directories and /dev/null are always ready; a pipe is readable when it holds data or has no
  * writer left; the console is readable when a key is waiting. With nothing ready the call waits (polling the keyboard
  * every 10 ms) until the timeout - but only if a console descriptor is being watched: nothing else could ever become
- * ready in a single-process world, so an infinite wait on pipes alone returns 0 instead of hanging.
+ * ready for a single thread, so an infinite wait on pipes alone returns 0 instead of hanging.
  */
 #include <errno.h>
 #include <poll.h>
@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <time.h>
 #include "posix.h"
+#include "thread.h"
 
 static long long now_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000; }
 
@@ -29,9 +30,9 @@ int poll(struct pollfd *fds, nfds_t n, int timeout_ms) {
             else if ((fds[i].events & POLLIN) && isatty(fds[i].fd)) console = 1;
         }
         if (ready || timeout_ms == 0) return ready;
-        if (timeout_ms < 0 && !console) return 0;                    /* would wait forever */
+        if (timeout_ms < 0 && !console && __nova_threads_alive() == 1) return 0;   /* nobody could ever make it ready */
         if (deadline >= 0 && now_ms() >= deadline) return 0;
-        usleep(10000);
+        if (usleep(10000)) return -1;                                /* SIGALRM */
     }
 }
 
@@ -52,13 +53,13 @@ int select(int nfds, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout) {
             if ((want & POLLOUT) && (rv & POLLOUT)) { FD_SET(fd, &ww); ready++; }
         }
         int expired = timeout && now_ms() >= deadline;
-        if (ready || expired || (timeout && timeout->tv_sec == 0 && timeout->tv_usec == 0) || (!timeout && !console)) {
+        if (ready || expired || (timeout && timeout->tv_sec == 0 && timeout->tv_usec == 0) || (!timeout && !console && __nova_threads_alive() == 1)) {
             if (r) *r = rr;
             if (w) *w = ww;
             if (e) FD_ZERO(e);
             return ready;
         }
-        usleep(10000);
+        if (usleep(10000)) return -1;                                /* SIGALRM */
     }
 }
 

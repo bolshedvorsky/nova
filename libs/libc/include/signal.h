@@ -5,10 +5,10 @@
 extern "C" {
 #endif
 /*
- * Minimal signal model (single process, no preemption, no timers): a handler runs only when the program itself calls
- * raise(), kill(getpid(), sig), or abort() (SIGABRT). Blocked signals stay pending until unblocked. The default action
- * of a signal that terminates (most of them) ends the program with status 128+signal; SIGCHLD/SIGURG/SIGWINCH/SIGCONT
- * are ignored by default.
+ * Signal model (one program, handlers never interrupt computing code): a handler runs when the program calls raise(),
+ * kill(getpid(), sig) or abort(), and for SIGALRM at the points where threads switch or the program sleeps. Blocked
+ * signals stay pending until unblocked. The default action of a terminating signal (most of them) ends the program with
+ * status 128+signal; SIGCHLD/SIGURG/SIGWINCH/SIGCONT are ignored by default.
  */
 typedef int sig_atomic_t;
 typedef unsigned long long sigset_t;                /* bit (sig - 1) */

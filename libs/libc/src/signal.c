@@ -1,8 +1,8 @@
 /*
- * Signals, the minimal model: there is one program and nothing can interrupt it, so a handler runs only when the
+ * Signals: nothing interrupts running code, so a handler runs only when the
  * program asks for it - raise(), kill(getpid(), sig), abort() (SIGABRT) - or when sigprocmask()/sigsuspend() unblocks a
- * signal that was raised while blocked. No timers (alarm is a no-op), no SIGINT from the keyboard, no SIGCHLD.
- * Tier 2 can add cooperative delivery points (e.g. at yields and blocking calls) without changing this interface.
+ * signal that was raised while blocked. SIGALRM (alarm, thread.c) arrives where threads switch and while the
+ * program sleeps. No SIGINT from the keyboard, no SIGCHLD.
  */
 #include <errno.h>
 #include <signal.h>
@@ -11,6 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "posix.h"
+#include "thread.h"
 
 static struct sigaction act[NSIG + 1];
 static sigset_t blocked, pending;
@@ -101,8 +102,7 @@ int kill(pid_t pid, int sig) {
     return -1;
 }
 int killpg(pid_t pg, int sig) { return kill(-pg, sig); }
-unsigned alarm(unsigned seconds) { (void)seconds; return 0; }     /* unsupported: no timer ever fires */
-int pause(void) { deliver_pending(); errno = EINTR; return -1; }
+int pause(void) { deliver_pending(); return __nova_wait_signal(); }        /* only alarm() can end the wait */
 
 void psignal(int sig, const char *msg) { fprintf(stderr, "%s%s%s\n", msg ? msg : "", msg && *msg ? ": " : "", strsignal(sig)); }
 

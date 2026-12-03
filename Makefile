@@ -47,7 +47,11 @@ LIBC_HDRS := $(wildcard libs/libc/include/*.h libs/libc/include/*/*.h libs/libc/
 LIBC      := $(BUILD)/libc/libc.a
 
 .PHONY: libc
-libc: $(LIBC)
+libc: $(LIBC) $(BUILD)/libc/threadtest.efi
+# a check of the threads on the real machine, installed as /bin/threadtest
+$(BUILD)/libc/threadtest.efi: libs/libc/tests/threadtest.c $(LIBC)
+	$(CLANG) $(LIBC_CFLAGS) -c $< -o $(BUILD)/libc/threadtest.obj
+	$(LLD) $(LDFLAGS) /out:$@ $(BUILD)/libc/threadtest.obj $(LIBC)
 
 $(BUILD)/libc/%.o: libs/libc/src/%.c $(LIBC_HDRS)
 	@mkdir -p $(@D)
@@ -78,6 +82,9 @@ test-libc: $(BUILD)/hostlibc/host_libc $(LIBC)
 	clang -O1 -ffreestanding -fno-builtin -Wall -DNOVA_REDZONE -idirafter libs/libc/include -Dmalloc=nova_malloc -Dfree=nova_free -Dcalloc=nova_calloc -Drealloc=nova_realloc -c libs/libc/src/malloc.c -o $(BUILD)/hostmalloc-rz.o
 	clang -O1 -Wall -Wextra -DNOVA_REDZONE -idirafter libs/libc/include libs/libc/tests/host_malloc.c $(BUILD)/hostmalloc-rz.o -o $(BUILD)/hostmalloc-rz
 	$(BUILD)/hostmalloc-rz
+	clang $(HOST_CFLAGS) -include libs/libc/tests/host_pthread_rename.h -c libs/libc/src/thread.c -o $(BUILD)/hostthread.o
+	clang -O1 -g -Wall -Ilibs/libc/tests libs/libc/tests/host_pthread.c $(BUILD)/hostthread.o -o $(BUILD)/hostpthread
+	$(BUILD)/hostpthread
 	$(BUILD)/hostlibc/host_libc
 	libs/libc/tests/check_libc_obj.sh $(dir $(CLANG))llvm-objdump $(BUILD)/libc
 	libs/libc/tests/check_headers_cxx.sh $(CLANG) $(LIBC_RES)
