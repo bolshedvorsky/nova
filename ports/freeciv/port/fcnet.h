@@ -18,3 +18,7 @@ void fc_start_server(void (*entry)(void), unsigned long stack_bytes);
 void fc_pump(void);                           /* let the server run until it waits for input again */
 void fc_console(const char *line);            /* a command typed at the server console */
 unsigned long fc_pending(int fd);             /* bytes waiting to be read */
+
+extern int fc_quiet;                          /* drop what the server and Freeciv print on the console */
+int fc_printf(const char *format, ...);
+int fc_fprintf(void *stream, const char *format, ...);     /* files are written as usual */

@@ -220,3 +220,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 207 | let's reset the session and start the Civilisation port | handoff written for a fresh session (`ports/freeciv/NOTES.md` "Next steps", memory note) |
 | 208 | start the Civilisation port: read ports/freeciv/NOTES.md and carry on from "Next steps" | Freeciv 1.7.2 server, AI and a headless client run as one program on the Mac and the Nova VM (in-memory network); client rewrite estimated (`ports/freeciv/NOTES.md`) |
 | 209 | I think we'll need to start working on networking soon, don't you think so? | opinion: worth doing as its own project, not needed for single-player Civ; first step is to check for firmware network support |
+| 210 | let's implement stages 1-3 one at a time | stage 1: `civ`, a Nova client with Freeciv's tiles, unit movement, turns, keys and mouse; host test `ports/freeciv/test.sh`; VM-verified |
+| 211 | the colors and graphic are a bit off, do they match original graphics? | colours checked against Freeciv 1.7.2's image files (exact on the VM screen); layout differences explained |

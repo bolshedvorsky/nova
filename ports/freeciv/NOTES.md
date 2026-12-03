@@ -1,6 +1,6 @@
 # Freeciv port: spike notes
 
-Status: **server + AI + a headless test client run as one program on Nova.** There is no playable client yet.
+Status: **client stage 1 of 3 works on Nova** (`civ`: map, units, turns). No cities, research or diplomacy yet.
 
     ports/freeciv/fetch.sh          # Freeciv 1.7.2 (GPL-2.0) into the gitignored src/, one line patched
     ports/freeciv/build.sh host     # build/freeciv/host/harness, runs on the Mac
@@ -26,7 +26,7 @@ the `aifill` setting.
   for ever. The harness fixes the seeds. A real client needs to handle defeat.
 - Long games, memory use on Nova, saving/loading and a clean exit are untested.
 
-## The client (step 3: waiting for the owner's decision)
+## The client (`client/`; the owner asked for stages 1-3, one at a time)
 The 1.7.2 client is about 16,900 lines: about 15,700 are tied to X11/Xaw (map view, dialogs, menus) and about 1,200 are
 not much tied to it (`packhand.c`, `civclient.c`, `climisc.c`); those still call into the UI. A new Nova client is
 needed. Rough estimates, not measured:
@@ -36,3 +36,8 @@ needed. Rough estimates, not measured:
 | 1 | full-screen map with tiles (`tiles.xpm`, `units.xpm`: XPM loader), move units, end turn | ~1,500 lines |
 | 2 | found cities, city screen, choose production and research, messages | ~2,000 lines |
 | 3 | diplomacy, reports, help, save/load menus, rates and government | ~3,000+ lines |
+
+Stage 1 is done: `civ` (about 600 lines), installed by `make-disk.sh` as `/bin/civ.efi` with its graphics in
+`/usr/share/games/freeciv/`. `ports/freeciv/test.sh` runs the harness and a scripted client on the Mac (fixed map).
+The colours on screen are exactly those of `tiles.xpm`/`units.xpm`; the layout is ours, not the X11 client's (no side
+panel or overview map).

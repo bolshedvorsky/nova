@@ -11,6 +11,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
+#include <stdio.h>
 #include "fcnet.h"
 #define socket(d, t, p) fc_socket(t)
 #define bind(s, a, l) 0
@@ -28,4 +29,9 @@
 #define read(f, b, n) fc_read(f, b, n)
 #define write(f, b, n) fc_write(f, b, n)
 #define close(f) fc_close(f)
+/* with a graphical client the server's console chatter must not scribble over the picture (fcnet.c) */
+#define printf(...) fc_printf(__VA_ARGS__)
+#define puts(s) fc_printf("%s\n", s)
+#define fprintf(f, ...) fc_fprintf(f, __VA_ARGS__)
+#define putchar(c) fc_printf("%c", c)
 #endif

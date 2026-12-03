@@ -1,4 +1,5 @@
 /* See fcnet.h. Not compiled with fcwrap.h: read/write/close here are the C library's. */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,3 +85,21 @@ void fc_start_server(void (*entry)(void), unsigned long stack_bytes) {
 void fc_pump(void) { fc_switch(&client_sp, server_sp); }
 void fc_console(const char *line) { put(&console, line, strlen(line)); }
 unsigned long fc_pending(int fd) { Pipe *p = incoming(fd); return p ? p->len : 0; }
+
+int fc_quiet;
+int fc_printf(const char *format, ...) {
+    if (fc_quiet) return 0;
+    va_list ap;
+    va_start(ap, format);
+    int n = vprintf(format, ap);
+    va_end(ap);
+    return n;
+}
+int fc_fprintf(void *stream, const char *format, ...) {
+    if (fc_quiet && (stream == stdout || stream == stderr)) return 0;
+    va_list ap;
+    va_start(ap, format);
+    int n = vfprintf(stream, format, ap);
+    va_end(ap);
+    return n;
+}

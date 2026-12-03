@@ -14,6 +14,13 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.212 - Freeciv, stage 1 (prompt 210)
+
+`civ` is Nova's own client for Freeciv 1.7.2, with the server and computer players in the same program: the map with
+Freeciv's tiles, moving units and ending turns.
+
+![Freeciv on Nova](screenshots/v0.6.212-freeciv-stage1.png)
+
 ## v0.6.199 - Nova's own console, Ctrl-C, a resident desktop, a write-back cache (prompts 194-197)
 
 The text console is now Nova's own and fills the screen at 1920x1200. Ctrl-C stops listings, batch files, pipes and printing

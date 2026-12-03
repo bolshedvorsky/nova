@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
     send_packet_req_join_game(&conn, &req);
     fc_pump();
     say("set randseed 1\n");
-    say("set mapseed 1\n");
+    say("set seed 1\n");
     say("set aifill 4\n");
     say("s\n");
 

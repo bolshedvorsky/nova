@@ -79,6 +79,12 @@ for n in fib.c hello.c primes.c strings.c structs.c t.c qdemo.c qcc2.efi qdemo.e
 # the seeded demo.bat of the C era lists *.c files; the kernel seeds the Rust version at boot (a demo.bat the owner changed is kept)
 grep -qE "dir \*\.(c|rs)" "$MNT/root/demo.bat" 2>/dev/null && rm -f "$MNT/root/demo.bat"
 true
+# Freeciv (optional: ports/freeciv/fetch.sh, make libc, ports/freeciv/build.sh nova): /bin/civ.efi and its tile graphics
+if [ -f build/freeciv/nova/civ.efi ] && [ -d ports/freeciv/src/data ]; then
+  cp build/freeciv/nova/civ.efi "$MNT/bin/"
+  mkdir -p "$MNT/usr/share/games/freeciv"
+  cp ports/freeciv/src/data/tiles.xpm ports/freeciv/src/data/units.xpm ports/freeciv/src/COPYING "$MNT/usr/share/games/freeciv/"
+fi
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /bin, its game data to /usr/share/games
 [ -f build/doom/doom.efi ] && { cp build/doom/doom.efi "$MNT/bin/"; rm -f "$MNT/apps/doom.efi"; }
 # nrc, the Rust compiler (make nrc): the self-built compiler image goes to /bin, its sources and examples to /usr/src/nrc (so it can compile

@@ -84,7 +84,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Nova Realms: more maps and units, save games; AI upgrade research (see known issues) | later | - |
 | Doom: sound, saves | later | - |
 | Package installer, `/apps` manifest | maybe | - |
-| Freeciv port: a Nova client (server and AI already run, `ports/freeciv/NOTES.md`) | maybe | owner decides after the spike |
+| Freeciv client stages 2 (cities, research) and 3 (diplomacy, reports, save/load) | later | `ports/freeciv/NOTES.md` |
 | Real Warcraft I via War1gus/Stratagus | maybe | user's own data, C++ runtime, SDL shim |
 
 ### Tooling
