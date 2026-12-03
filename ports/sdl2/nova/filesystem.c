@@ -7,7 +7,7 @@
 
 char *SDL_GetBasePath(void)
 {
-    return SDL_strdup("/usr/share/games/");
+    return SDL_strdup("/usr/share/games/diablo/");     /* the one SDL program with data so far */
 }
 char *SDL_GetPrefPath(const char *org, const char *app)
 {

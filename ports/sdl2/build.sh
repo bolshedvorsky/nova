@@ -27,7 +27,7 @@ n=0
 for f in $SRCS; do
   n=$((n+1)); o=$O/obj/$(echo ${f#$S/src/} | tr / _); $LL/clang $FLAGS -w -I$S/src -c $f -o ${o%.c}.obj
 done
-for f in video timer filesystem; do $LL/clang $FLAGS -Wall -I$S/src -I$S/src/video -c ports/sdl2/nova/$f.c -o $O/obj/nova_$f.obj; done
+for f in video timer filesystem audio; do $LL/clang $FLAGS -Wall -I$S/src -I$S/src/video -c ports/sdl2/nova/$f.c -o $O/obj/nova_$f.obj; done
 $LL/llvm-ar rcs $O/libSDL2.a $O/obj/*.obj
 $LL/clang $FLAGS -Wall -Wextra -c ports/sdl2/test/sdltest.c -o $O/sdltest.o
 lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /base:0 /filealign:512 /out:$O/sdltest.efi \

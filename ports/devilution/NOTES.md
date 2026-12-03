@@ -1,6 +1,7 @@
 # DevilutionX port: notes
 
-Status (2026-12-03): **steps 1-4 done (libc, C++ runtime, SDL, libraries); the game itself is not linked or run yet.**
+Status (2026-12-03): **the game runs on the VM**: intro video, menus, new warrior, town, walking by mouse, save, quit. Not yet tried: loading
+a save, the dungeon and combat, long play. Frame rate not measured. No sound.
 
     ports/devilution/fetch.sh               # DevilutionX 1.5.5 into src/, shareware spawn.mpq into assets/ (both gitignored)
     python3 ports/devilution/probe.py       # after the Mac build below: compile check for Nova's target
@@ -40,6 +41,16 @@ This says little about linking: exceptions are left on and the libraries (SDL, f
    libsmackerdec, SDL_image (PNG), libpng. `libtest` gives the same checksums on the VM as on the Mac. fmt needs
    `-DFMT_EXCEPTIONS=0 -DFMT_STATIC_THOUSANDS_SEPARATOR=','`; C and C++ need `-U_WIN64` too (the game compile must use these).
        ports/devilution/fetch.sh && ports/devilution/host.sh && make libc && ports/libcxx/build.sh && ports/sdl2/build.sh && python3 ports/devilution/build.py
-5. Link, then run with spawn.mpq. Sound and network stay off.
-6. Disk space: the Nova disk is 64 MB and Doom's data takes 27 MB, so `spawn.mpq` (25 MB) does not fit. Needs a bigger
-   disk (make-disk.sh must keep the user's files) before step 5 can run.
+5. ~~Link and run~~ done: `build.py` links `devilutionx.efi` (installed as `/bin/diablo.efi`, data and the source's assets in
+   `/usr/share/games/diablo`, saves and `diablo.ini` in `/root/.devilution`). Nova-specific settings: POSIX file code,
+   `-DDVL_NO_FILESYSTEM`, `-Dthread_local=` (one thread).
+6. ~~Disk~~ done: `make-disk.sh` grows the disk to 1 GB (VM memory 1 GB).
+
+## Data
+`make-disk.sh` installs `assets/DIABDAT.MPQ` if you put your own copy there, else the shareware `spawn.mpq`. Neither is in
+git, and screenshots of the game are not committed (Blizzard's art).
+
+## Left to do
+- Try loading, the dungeon, combat, a longer session; a save over 256 KB would exceed Nova's file limit (first one: 118 KB).
+- Shift/Ctrl/Alt alone are not reported by Nova's input (Shift+click does not work).
+- Frame rate; sound; a Nova menu entry.

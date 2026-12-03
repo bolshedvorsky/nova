@@ -118,10 +118,15 @@ fi
 [ -f build/libcxx/cxxtest.efi ] && cp build/libcxx/cxxtest.efi "$MNT/bin/"
 # SDL check (optional: ports/sdl2/fetch.sh, make libc, ports/sdl2/build.sh)
 [ -f build/sdl2/sdltest.efi ] && cp build/sdl2/sdltest.efi "$MNT/bin/"
-# DevilutionX library check (optional: ports/devilution/{fetch.sh,host.sh}, build.py)
-if [ -f build/devilution/nova/libtest.efi ]; then
-  cp build/devilution/nova/libtest.efi "$MNT/bin/"
-  mkdir -p "$MNT/usr/share/games/diablo" && cp ports/devilution/assets/devilutionx.mpq "$MNT/usr/share/games/diablo/" || echo "warning: could not copy devilutionx.mpq (disk full?)"
+# Diablo (optional: ports/devilution/{fetch.sh,host.sh}, build.py): DevilutionX as /bin/diablo.efi, its own assets and
+# the game data (your DIABDAT.MPQ if it is in assets/, else the shareware spawn.mpq) in /usr/share/games/diablo
+if [ -f build/devilution/nova/devilutionx.efi ]; then
+  DG_DIR="$MNT/usr/share/games/diablo"; mkdir -p "$DG_DIR"
+  cp build/devilution/nova/devilutionx.efi "$MNT/bin/diablo.efi"
+  rm -rf "$DG_DIR/assets" "$DG_DIR/devilutionx.mpq"; cp -RX ports/devilution/src/Packaging/resources/assets "$DG_DIR/assets"
+  data=ports/devilution/assets/DIABDAT.MPQ; [ -f "$data" ] || data=ports/devilution/assets/spawn.mpq
+  [ -f "$DG_DIR/$(basename "$data")" ] || cp -X "$data" "$DG_DIR/" || echo "warning: could not copy $data (disk full?)"
+  cp build/devilution/nova/libtest.efi "$MNT/bin/"; cp ports/devilution/assets/devilutionx.mpq "$MNT/usr/share/games/libtest.mpq"
 fi
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /bin, its game data to /usr/share/games
 [ -f build/doom/doom.efi ] && { cp build/doom/doom.efi "$MNT/bin/"; rm -f "$MNT/apps/doom.efi"; }

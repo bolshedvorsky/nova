@@ -125,5 +125,12 @@ empty (C read uninitialised stack there); entity fields that were `u8`/`u16` are
 names in `winmine.ini` keep printable ASCII only (C also let bytes >= 128 through); the 640x400 desktop surface and window
 surfaces are separate buffers as before.
 
-## Diablo (ports/devilution, spike)
-DevilutionX 1.5.5, not running on Nova yet. State, licence and plan: [ports/devilution/NOTES.md](../ports/devilution/NOTES.md).
+## Diablo (ports/devilution)
+DevilutionX 1.5.5 (non-commercial licence) on our SDL back end; needs your own `DIABDAT.MPQ` or the free shareware data.
+
+    ports/devilution/fetch.sh && ports/devilution/host.sh && ports/libcxx/fetch.sh && ports/sdl2/fetch.sh
+    make libc && ports/libcxx/build.sh && ports/sdl2/build.sh && python3 ports/devilution/build.py && ./scripts/make-disk.sh
+    diablo
+
+Mouse to move and act, Esc for the game menu. No sound; Shift+click does not work yet. Details:
+[ports/devilution/NOTES.md](../ports/devilution/NOTES.md).
