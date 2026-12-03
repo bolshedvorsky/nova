@@ -57,7 +57,7 @@ pub use imp::*;
 mod imp {
     use super::*;
     use crate::klog::Fac;
-    use crate::{console, disk, fault, interrupt, klog_debug, klog_err, klog_info, klog_warn, platform};
+    use crate::{console, disk, fault, interrupt, klog_err, klog_info, klog_warn, platform};
     use core::ffi::c_void;
     use core::ptr::null_mut;
     use nova_sys::*;
@@ -127,18 +127,19 @@ mod imp {
     }
 
     /// The shell's program runner (`dos::set_runner`): start the program, with its console output redirected into `io`
-    /// when `io.capturing()`. A big file (empty image, size > 0) is read from the disk. stdin cannot be delivered to a
-    /// native program (UEFI programs read ConIn): it is logged and dropped.
+    /// when `io.capturing()`. A big file (empty image, size > 0) is read from the disk. stdin is handed over
+    /// through the services protocol (`read_stdin`).
     pub fn device_runner(io: &mut dyn crate::io::Io, req: &crate::dos::RunRequest) -> Result<u64, String> {
-        if req.input.is_some() { klog_debug!(Fac::Exec, "stdin for {} dropped: native programs read ConIn", req.abs); }
         let capture = io.capturing();
         if capture { console::capture_begin(); }
+        let outer = crate::services::swap_stdin(req.input.map(|d| d.to_vec()));
         let r = if req.image.is_empty() && req.size > 0 { run_file(req.abs, req.cmdline) } else {
             match run_image(req.image, req.cmdline) {
                 Ran::Exited(s) => Ok(s),
                 Ran::NotLoaded(s) => Err(format!("not a valid ARM64 UEFI application (firmware status 0x{:x})", s)),
             }
         };
+        crate::services::swap_stdin(outer);
         if capture { let t = console::capture_end(); io.write_str(&String::from_utf8_lossy(&t)); }
         r
     }

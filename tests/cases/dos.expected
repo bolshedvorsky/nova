@@ -5,88 +5,68 @@ Nova [Version 0.5.0, arm64]  (0 prompts, git test)
 Hello World!
 > echo.
 
-> dir
- Volume in drive A is NOVA
- Directory of /
-
-apps                         <DIR>
-big.txt                     120000
-fib.c                          105
-hello.c                         53
-huge.efi                  70000000
-loop.bat                       106
-notes.txt                       22
-tool.efi                        17
-        7 file(s)  70120303 bytes
-        1 dir(s)
-> dir *.c
- Volume in drive A is NOVA
- Directory of /
-
-fib.c                          105
-hello.c                         53
-        2 file(s)       158 bytes
-        0 dir(s)
-> type hello.c | find /n main
-[1]int main() {
-> type notes.txt | sort
+> ls
+apps/      bin/       hello.c    loop.bat   tool.efi
+big.txt    fib.c      huge.efi   notes.txt
+> ls *.c
+fib.c    hello.c
+> cat hello.c | grep -n main
+1:int main() {
+> cat notes.txt | sort
 Apple
 banana
 fig
 pear
-> type notes.txt | sort /r
+> sort -r notes.txt
 pear
 fig
 banana
 Apple
-> type notes.txt | find /i /v A | wc
-      1 lines      1 words      4 bytes
-> copy hello.c+fib.c all.c
-        1 file(s) copied
-> dir /w
- Volume in drive A is NOVA
- Directory of /
-
-apps                      all.c                     big.txt                   
-fib.c                     hello.c                   huge.efi                  
-loop.bat                  notes.txt                 tool.efi                  
-        8 file(s)  70120461 bytes
-        1 dir(s)
-> ren all.c joined.c
-> fc hello.c joined.c
-Comparing files hello.c and joined.c
-***** line 5
-  hello.c: (end of file)
-  joined.c: int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
-***** line 6
-  hello.c: (end of file)
-  joined.c: int main() { print(fib(10)); return 0; }
-> hex notes.txt
-0000  70 65 61 72 0A 41 70 70  6C 65 0A 66 69 67 0A 62  pear.Apple.fig.b
-0010  61 6E 61 6E 61 0A                                 anana.
+> grep -iv a notes.txt | wc
+      1       1       4
+> cat hello.c fib.c > all.c
+> ls -l
+-       158 0000-00-00 00:00 all.c
+d         0 0000-00-00 00:00 apps/
+-    120000 0000-00-00 00:00 big.txt
+d         0 0000-00-00 00:00 bin/
+-       105 0000-00-00 00:00 fib.c
+-        53 0000-00-00 00:00 hello.c
+-  70000000 0000-00-00 00:00 huge.efi
+-       106 0000-00-00 00:00 loop.bat
+-        22 0000-00-00 00:00 notes.txt
+-        17 0000-00-00 00:00 tool.efi
+> mv all.c joined.c
+> cmp hello.c joined.c
+cmp: end of file on hello.c
+[exit 0x1]
+> xxd notes.txt
+00000000: 7065 6172 0a41 7070 6c65 0a66 6967 0a62  pear.Apple.fig.b
+00000010: 616e 616e 610a                           anana.
 > echo one > t.txt
 > echo two >> t.txt
-> type t.txt
+> cat t.txt
 one 
 two 
-> type t.txt | find /c o
+> cat t.txt | grep -c o
 2
-> del t.txt
-> type t.txt
-File not found - t.txt
+> rm t.txt
+> cat t.txt
+cat: t.txt: no such file
+[exit 0x1]
 > loop X
 N is a
 N is aa
 finished X
 > date
 Current date is Sat 2026-11-28
-> chkdsk
+> df
  Nova disk status
 
-  70120467 bytes in 9 file(s) and 1 dir(s)
-       502 entries free of 512
+  70120527 bytes in 39 file(s) and 2 dir(s)
+       471 entries free of 512
   67108864 bytes max per file
-> type joined.c | more
+> cat joined.c | more
 int main() {
     prints("Hello!\n");
     return 7;
@@ -95,27 +75,49 @@ int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
 int main() { print(fib(10)); return 0; }
 > nosuchcmd
 Bad command or file name
-> md src
-> md src/lib
+> mkdir -p src/lib
 > cd src
 > cd
 /src
-> copy ..\hello.c main.c
-        1 file(s) copied
-> copy ../notes.txt lib
-        1 file(s) copied
-> dir
- Volume in drive A is NOVA
- Directory of /src
-
-lib                          <DIR>
-main.c                          53
-        1 file(s)        53 bytes
-        1 dir(s)
+> cp ../hello.c main.c
+> cp ../notes.txt lib
+> ls
+lib/    main.c
 > tree /
 /
 +-- apps/
 |   `-- run.efi
++-- bin/
+|   +-- basename.efi
+|   +-- cat.efi
+|   +-- cmp.efi
+|   +-- cp.efi
+|   +-- cut.efi
+|   +-- dirname.efi
+|   +-- du.efi
+|   +-- find.efi
+|   +-- grep.efi
+|   +-- head.efi
+|   +-- ls.efi
+|   +-- mkdir.efi
+|   +-- mv.efi
+|   +-- nl.efi
+|   +-- pwd.efi
+|   +-- rev.efi
+|   +-- rm.efi
+|   +-- rmdir.efi
+|   +-- seq.efi
+|   +-- sleep.efi
+|   +-- sort.efi
+|   +-- tail.efi
+|   +-- tee.efi
+|   +-- touch.efi
+|   +-- tr.efi
+|   +-- uname.efi
+|   +-- uniq.efi
+|   +-- wc.efi
+|   +-- which.efi
+|   `-- xxd.efi
 +-- src/
 |   +-- lib/
 |   |   `-- notes.txt
@@ -129,29 +131,18 @@ main.c                          53
 +-- notes.txt
 `-- tool.efi
 > cd ..
-> dir src
- Volume in drive A is NOVA
- Directory of /src
-
-lib                          <DIR>
-main.c                          53
-        1 file(s)        53 bytes
-        1 dir(s)
-> dir src/*.c
- Volume in drive A is NOVA
- Directory of /src
-
-main.c                          53
-        1 file(s)        53 bytes
-        0 dir(s)
-> type src/lib/notes.txt | sort
+> ls src
+lib/    main.c
+> ls src/*.c
+src/main.c
+> sort src/lib/notes.txt
 Apple
 banana
 fig
 pear
-> ren src/main.c app.c
-> move src/lib/notes.txt src
-> xcopy src backup
+> mv src/main.c src/app.c
+> mv src/lib/notes.txt src
+> cp -r src backup
 > tree
 /
 +-- apps/
@@ -160,6 +151,37 @@ pear
 |   +-- lib/
 |   +-- app.c
 |   `-- notes.txt
++-- bin/
+|   +-- basename.efi
+|   +-- cat.efi
+|   +-- cmp.efi
+|   +-- cp.efi
+|   +-- cut.efi
+|   +-- dirname.efi
+|   +-- du.efi
+|   +-- find.efi
+|   +-- grep.efi
+|   +-- head.efi
+|   +-- ls.efi
+|   +-- mkdir.efi
+|   +-- mv.efi
+|   +-- nl.efi
+|   +-- pwd.efi
+|   +-- rev.efi
+|   +-- rm.efi
+|   +-- rmdir.efi
+|   +-- seq.efi
+|   +-- sleep.efi
+|   +-- sort.efi
+|   +-- tail.efi
+|   +-- tee.efi
+|   +-- touch.efi
+|   +-- tr.efi
+|   +-- uname.efi
+|   +-- uniq.efi
+|   +-- wc.efi
+|   +-- which.efi
+|   `-- xxd.efi
 +-- src/
 |   +-- lib/
 |   +-- app.c
@@ -172,161 +194,121 @@ pear
 +-- loop.bat
 +-- notes.txt
 `-- tool.efi
-> rd src
-Directory not empty - src
-> del src/*.c
-All files matching src/*.c will be deleted! Are you sure (Y/N)? y
+> rmdir src
+rmdir: src: directory not empty
+[exit 0x1]
+> rm src/*.c
 > cd src
 > cd..
-> rd src\lib
+> rmdir src/lib
 > cd
 /
 > cd /src
 > cd \
-> xcopy src src/lib/inside
-Cannot copy (bad destination, directory into itself, or disk full)
-> move backup bk
-> tree bk
-/bk
-+-- lib/
-+-- app.c
-`-- notes.txt
+> cp -r src src/inside
+cp: src: cannot copy a directory into itself
+[exit 0x1]
+> mv backup bk
+> find bk
+bk
+bk/app.c
+bk/lib
+bk/notes.txt
+> du bk
+0	bk/lib
+1	bk
+> rm -r bk
+> ls
+apps/      bin/       hello.c    joined.c   notes.txt  tool.efi
+big.txt    fib.c      huge.efi   loop.bat   src/
 > echo ---- bug probes ----
 ---- bug probes ----
-> copy hello.c HELLO.C
-The file cannot be copied onto itself
-> dir hello.c
- Volume in drive A is NOVA
- Directory of /
-
-hello.c                         53
-        1 file(s)        53 bytes
-        0 dir(s)
-> ren hello.c Hello.C
-> dir *.c
- Volume in drive A is NOVA
- Directory of /
-
-fib.c                          105
-Hello.C                         53
-joined.c                       158
-        3 file(s)       316 bytes
-        0 dir(s)
-> type HELLO.C | find /c main
+> cp hello.c HELLO.C
+cp: hello.c and HELLO.C are the same file
+[exit 0x1]
+> ls hello.c
+hello.c
+> mv hello.c Hello.C
+> ls *.c
+fib.c     Hello.C   joined.c
+> grep -c main HELLO.C
 1
-> md Proj
+> mkdir Proj
 > cd proj
 > cd
 /Proj
 > cd ..
-> md src
-Cannot create directory (exists, bad path or disk full) - src
-> dir/w src
- Volume in drive A is NOVA
- Directory of /src
-
-notes.txt                 
-        1 file(s)        22 bytes
-        0 dir(s)
+> mkdir src
+mkdir: src: already exists
+[exit 0x1]
 > echo ---- big files ----
 ---- big files ----
 > wc big.txt
-  12000 lines  24000 words 120000 bytes
-> type big.txt | find /c 9
+  12000   24000  120000 big.txt
+> grep -c 9 big.txt
 3981
-> type big.txt | sort | find /n 00000
-[1]row 00000
-> type big.txt | sort /r | find /n 11999
-[1]row 11999
-> copy big.txt big2.txt
-        1 file(s) copied
-> fc big.txt big2.txt
-Comparing files big.txt and big2.txt
-FC: no differences encountered
-> dir big*
- Volume in drive A is NOVA
- Directory of /
-
-big.txt                     120000
-big2.txt                    120000
-        2 file(s)    240000 bytes
-        0 dir(s)
-> type big.txt | find "row 06" | wc
-   1000 lines   2000 words  10000 bytes
-> del big2.txt
+> sort big.txt | head -2
+row 00000
+row 00001
+> sort -r big.txt | head -2
+row 11999
+row 11998
+> cp big.txt big2.txt
+> cmp big.txt big2.txt
+> ls -l big*
+-    120000 0000-00-00 00:00 big.txt
+-    120000 0000-00-00 00:00 big2.txt
+> grep "row 06" big.txt | wc -l
+1000
+> rm big2.txt
 > echo ---- native programs ----
 ---- native programs ----
 > tool alpha beta
 [native program: 17 bytes, command line "tool.efi alpha beta"]
-[exit 0x0]
 > tool.efi
 [native program: 17 bytes, command line "tool.efi"]
-[exit 0x0]
 > exec tool one two three
 [native program: 17 bytes, command line "tool.efi one two three"]
-[exit 0x0]
 > exec nothere
 no such program
-> copy tool.efi apps
-        1 file(s) copied
+> cp tool.efi apps
 > apps/tool gamma
 [native program: 17 bytes, command line "tool.efi gamma"]
-[exit 0x0]
 > echo ---- big files stay on disk ----
 ---- big files stay on disk ----
-> dir huge*
- Volume in drive A is NOVA
- Directory of /
-
-huge.efi                  70000000
-        1 file(s)  70000000 bytes
-        0 dir(s)
+> ls -l huge*
+-  70000000 0000-00-00 00:00 huge.efi
 > huge go
 [native program from disk: huge.efi, 70000000 bytes, command line "huge.efi go"]
-[exit 0x0]
-> type huge.efi
-File too large to display - huge.efi
+> cat huge.efi
+cat: huge.efi: too large
+[exit 0x1]
 > wc huge.efi
-File too large for this command - huge.efi
-> copy huge.efi x.efi
-File too large to copy - huge.efi
-> copy tool.efi huge.efi
-Destination is a large file: not overwritten
+wc: huge.efi: too large
+[exit 0x1]
+> cp huge.efi x.efi
+> cp tool.efi huge.efi
 > echo oops > huge.efi
-Output file is a large file: not overwritten
-> xcopy huge.efi apps
-Cannot copy (bad destination, directory into itself, or disk full)
-> ren huge.efi big.efi
-Cannot rename/move (bad destination, or a directory into itself)
-> dir *.efi
- Volume in drive A is NOVA
- Directory of /
-
-huge.efi                  70000000
-tool.efi                        17
-        2 file(s)  70000017 bytes
-        0 dir(s)
-> del huge.efi
-> dir *.efi
- Volume in drive A is NOVA
- Directory of /
-
-tool.efi                        17
-        1 file(s)        17 bytes
-        0 dir(s)
+> cp huge.efi apps
+> mv huge.efi big.efi
+> ls *.efi
+big.efi   tool.efi  x.efi
+> rm big.efi huge.efi
+rm: huge.efi: no such file or directory
+[exit 0x1]
+> ls *.efi
+tool.efi  x.efi
 > echo ---- PATH lookup ----
 ---- PATH lookup ----
 > cd src
 > tool via-path
 [native program: 17 bytes, command line "tool.efi via-path"]
-[exit 0x0]
 > set PATH=/nowhere
 > tool no-path
 Bad command or file name
-> set PATH=/apps
+> set PATH=/apps;/bin
 > tool again
 [native program: 17 bytes, command line "tool.efi again"]
-[exit 0x0]
 > apps/tool explicit
 Bad command or file name
 > cd ..

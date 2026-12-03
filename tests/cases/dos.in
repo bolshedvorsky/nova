@@ -2,103 +2,104 @@ VER
 set NAME=World
 echo Hello %NAME%!
 echo.
-dir
-dir *.c
-type hello.c | find /n main
-type notes.txt | sort
-type notes.txt | sort /r
-type notes.txt | find /i /v A | wc
-copy hello.c+fib.c all.c
-dir /w
-ren all.c joined.c
-fc hello.c joined.c
-hex notes.txt
+ls
+ls *.c
+cat hello.c | grep -n main
+cat notes.txt | sort
+sort -r notes.txt
+grep -iv a notes.txt | wc
+cat hello.c fib.c > all.c
+ls -l
+mv all.c joined.c
+cmp hello.c joined.c
+xxd notes.txt
 echo one > t.txt
 echo two >> t.txt
-type t.txt
-type t.txt | find /c o
-del t.txt
-type t.txt
+cat t.txt
+cat t.txt | grep -c o
+rm t.txt
+cat t.txt
 loop X
 date
-chkdsk
-type joined.c | more
+df
+cat joined.c | more
 nosuchcmd
-md src
-md src/lib
+mkdir -p src/lib
 cd src
 cd
-copy ..\hello.c main.c
-copy ../notes.txt lib
-dir
+cp ../hello.c main.c
+cp ../notes.txt lib
+ls
 tree /
 cd ..
-dir src
-dir src/*.c
-type src/lib/notes.txt | sort
-ren src/main.c app.c
-move src/lib/notes.txt src
-xcopy src backup
+ls src
+ls src/*.c
+sort src/lib/notes.txt
+mv src/main.c src/app.c
+mv src/lib/notes.txt src
+cp -r src backup
 tree
-rd src
-del src/*.c
+rmdir src
+rm src/*.c
 cd src
 cd..
-rd src\lib
+rmdir src/lib
 cd
 cd /src
 cd \
-xcopy src src/lib/inside
-move backup bk
-tree bk
+cp -r src src/inside
+mv backup bk
+find bk
+du bk
+rm -r bk
+ls
 echo ---- bug probes ----
-copy hello.c HELLO.C
-dir hello.c
-ren hello.c Hello.C
-dir *.c
-type HELLO.C | find /c main
-md Proj
+cp hello.c HELLO.C
+ls hello.c
+mv hello.c Hello.C
+ls *.c
+grep -c main HELLO.C
+mkdir Proj
 cd proj
 cd
 cd ..
-md src
-dir/w src
+mkdir src
 echo ---- big files ----
 wc big.txt
-type big.txt | find /c 9
-type big.txt | sort | find /n 00000
-type big.txt | sort /r | find /n 11999
-copy big.txt big2.txt
-fc big.txt big2.txt
-dir big*
-type big.txt | find "row 06" | wc
-del big2.txt
+grep -c 9 big.txt
+sort big.txt | head -2
+sort -r big.txt | head -2
+cp big.txt big2.txt
+cmp big.txt big2.txt
+ls -l big*
+grep "row 06" big.txt | wc -l
+rm big2.txt
 echo ---- native programs ----
 tool alpha beta
 tool.efi
 exec tool one two three
 exec nothere
-copy tool.efi apps
+cp tool.efi apps
 apps/tool gamma
 echo ---- big files stay on disk ----
-dir huge*
+ls -l huge*
 huge go
-type huge.efi
+cat huge.efi
 wc huge.efi
-copy huge.efi x.efi
-copy tool.efi huge.efi
+cp huge.efi x.efi
+cp tool.efi huge.efi
 echo oops > huge.efi
-xcopy huge.efi apps
-ren huge.efi big.efi
-dir *.efi
-del huge.efi
-dir *.efi
+cp huge.efi apps
+mv huge.efi big.efi
+ls *.efi
+rm big.efi huge.efi
+ls *.efi
 echo ---- PATH lookup ----
 cd src
 tool via-path
 set PATH=/nowhere
 tool no-path
-set PATH=/apps
+set PATH=/apps;/bin
 tool again
 apps/tool explicit
 cd ..

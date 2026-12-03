@@ -26,7 +26,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `console` | ConOut/ConIn layer: puts, colours, clear, cursor, keys, **capture**, ConOut proxy, `Console: Io` | skeleton (done) | firmware |
 | `cmd` | command registry, `Cx`, `Command`, module table for `mods` | shell/DOS (done) | pure |
 | `shell` | prompt, loop, nested `command` prompt; `run_line` = `dos::execute` | shell/DOS (done) | pure |
-| `builtins` | module `core`: `help mods about time mem color clear command reboot shutdown calc ed cat` | shell/DOS (done) | pure |
+| `builtins` | module `core`: `help mods about time mem color clear command reboot shutdown calc ed` | shell/DOS (done) | pure |
 | `dos` | the DOS layer: session (cwd, env, status), `engine` (expansion, pipes, `>`, batch, lookup, `run_ex`, `autoexec`, `startup=`), `files`, `filters`, `misc`, `vol` | shell/DOS (done) | pure |
 | `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | shell/DOS | pure |
 | `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
@@ -187,6 +187,11 @@ is a move (copy + delete, case-only change in place, never overwrites). `store::
 Boot order: `disk::init` -> `store::load` -> `store::read_ini` -> logfile -> `store::seed` -> tablet ...
 
 ## The DOS layer (phase 5A)
+
+**Since prompt 230 the DOS file tools are gone** (`dir type copy ren del md rd move xcopy find sort wc hex fc cat chkdsk`): Unix
+programs in `apps/coreutils` replace them; the shell keeps `cd tree df more` and the batch words. Piped input reaches a program
+through services v6 (`read_stdin`, `stdout_captured`), and the `[exit ..]` marker appears only for failures outside pipes and files.
+The text below that names a removed command describes the earlier shell.
 Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `MemFs`/`StdFs` in host tests).
 * **Line**: `dos::execute(cx, line)`: `%VAR%`, `%1..%9` (batch), `%%`, `%ERRORLEVEL%` expansion; split on an unquoted `|`
   (left side captured with `CaptureIo`, becomes stdin of the right: `dos::stdin()` for filters, `RunRequest::input` for

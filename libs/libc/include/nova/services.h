@@ -26,7 +26,7 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 5        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct */
+#define NOVA_SERVICES_VERSION 6        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams */
 
 struct NovaGui;
 
@@ -111,6 +111,12 @@ typedef struct NovaServices {
     /* version 5: resource accounting for the Activity Monitor. acct: the calling program reports `bytes` of traffic of one
      * kind (0 disk read, 1 disk write, 2 network received, 3 network sent); the kernel adds it to the running task. */
     void (*acct)(unsigned int kind, unsigned long long bytes);
+
+    /* version 6: the calling program's standard streams. read_stdin: copy up to `max` bytes of the text piped into the
+     * program, starting at `offset`; returns the number copied (0 at the end) or -1 when nothing is piped in.
+     * stdout_captured: 1 when the output goes to a pipe, a file or a caller instead of the screen. */
+    long long (*read_stdin)(unsigned long long offset, char *buf, unsigned long long max);
+    int (*stdout_captured)(void);
 } NovaServices;
 
 #endif

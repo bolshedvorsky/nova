@@ -187,7 +187,7 @@ pub struct LoadedImage {
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 5;
+pub const SERVICES_VERSION: u32 = 6;
 
 #[repr(C)]
 pub struct Services {
@@ -218,6 +218,10 @@ pub struct Services {
     // ---- version 5: resource accounting ----
     /// Report `bytes` of traffic for the running task: kind 0 disk read, 1 disk write, 2 network received, 3 network sent.
     pub acct: unsafe extern "efiapi" fn(kind: u32, bytes: u64),
+    // ---- version 6: standard streams ----
+    /// Bytes of the piped-in text from `offset` (0 at the end), -1 when nothing is piped in.
+    pub read_stdin: unsafe extern "efiapi" fn(offset: u64, buf: *mut u8, max: u64) -> i64,
+    pub stdout_captured: unsafe extern "efiapi" fn() -> i32,
 }
 
 /// One kernel log record (NovaLogEntry, 128 bytes). Level 0 critical .. 5 verbose.

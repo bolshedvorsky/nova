@@ -1,10 +1,12 @@
-//! The DOS layer against the C shell's golden file (tests/cases/dos.in -> dos.expected, port of tests/host_dos.c) plus the
+//! The shell against its golden file (tests/cases/dos.in -> dos.expected; Unix tools run for real from coreutils-core) plus the
 //! behaviour the Rust kernel adds: pipes into native programs, stdin for `run_command`, batch flow control, `%ERRORLEVEL%`,
 //! `startup=`, PATH resolution, `help`/`mods`.
 //!
 //! The volume is a `MemFs` laid out like host_dos.c's store. The fake firmware runs programs by printing the line the C harness printed. The tests share the
 //! shell session (a global), so they take `LOCK`.
 use nova_kernel::cmd::Cx;
+use nova_kernel::global::Global;
+use nova_kernel::store::{Store, StoreFs};
 use nova_kernel::dos::{self, RunRequest};
 use nova_kernel::io::Io;
 use nova_kernel::keys::Key;
@@ -36,6 +38,22 @@ struct Seen { runs: Vec<(String, Option<Vec<u8>>)> }
 thread_local! {
     static VOL: RefCell<Option<MemFs>> = const { RefCell::new(None) };
     static SEEN: RefCell<Seen> = RefCell::new(Seen::default());
+    static STORE: RefCell<Option<&'static Global<Store>>> = const { RefCell::new(None) };
+}
+
+/// A utility of /bin run for real, on the volume (or on the RAM store when a test set one).
+fn utility(io: &mut dyn Io, name: &str, req: &RunRequest) -> u64 {
+    let args = nova_fs::args::parse_args(req.cmdline);
+    let (mut mem, mut ram);
+    let fs: &mut dyn nova_fs::Fs = match STORE.with(|s| *s.borrow()) {
+        Some(store) => { ram = StoreFs::on(store, &dos::cwd()); &mut ram }
+        None => { mem = VOL.with(|v| v.borrow().clone()).unwrap(); mem.set_cwd(&dos::cwd()); &mut mem }
+    };
+    let mut env = coreutils_core::Env { fs, stdin: req.input, out: Vec::new(), piped_out: io.capturing() };
+    let status = coreutils_core::run(name, &args[1..], &mut env);
+    io.write_str(&String::from_utf8_lossy(&env.out));
+    if let Some(mem) = VOL.with(|v| v.borrow().clone()) { mem.set_cwd("/"); }
+    status as u64
 }
 
 fn fake_runner(io: &mut dyn Io, req: &RunRequest) -> Result<u64, String> {
@@ -47,6 +65,8 @@ fn fake_runner(io: &mut dyn Io, req: &RunRequest) -> Result<u64, String> {
         return Ok(0);
     }
     let base = req.abs.rsplit('/').next().unwrap();
+    let tool = base.trim_end_matches(".efi");
+    if req.abs.starts_with("/bin/") && coreutils_core::NAMES.contains(&tool) { return Ok(utility(io, tool, req)); }
     if req.size > nova_kernel::dos::vol::FILE_MAX {
         io.write_str(&format!("[native program from disk: {}, {} bytes, command line \"{}\"]\n", base, req.size, req.cmdline));
     } else {
@@ -68,6 +88,8 @@ fn volume() -> MemFs {
     fs.put("/loop.bat", b"@echo off\nset N=a\n:again\nif %N%==aaa goto done\necho N is %N%\nset N=%N%a\ngoto again\n:done\necho finished %1\n");
     let big: String = (0..12000).rev().map(|i| format!("row {:05}\n", i)).collect();
     fs.put("/big.txt", big.as_bytes());
+    fs.mkdir("/bin");
+    for n in coreutils_core::NAMES { fs.put(&format!("/bin/{n}.efi"), b"MZ"); }
     fs
 }
 
@@ -77,7 +99,7 @@ fn boot(fs: MemFs) -> MemFs {
     dos::register();
     dos::set_runner(fake_runner);
     dos::set_cwd("/");
-    dos::import_environ(b"PATH=/apps\0\0");               // the golden scripts predate /bin: their programs live in /apps
+    dos::import_environ(b"PATH=/apps;/bin\0\0");          // the scripts' own programs live in /apps, the tools in /bin
     dos::set_status(0);
     VOL.with(|v| *v.borrow_mut() = Some(fs.clone()));
     SEEN.with(|s| s.borrow_mut().runs.clear());
@@ -100,7 +122,7 @@ fn run(fs: &mut MemFs, line: &str) -> (i32, String) {
 }
 
 #[test]
-fn golden_dos_script_matches_the_c_shell_byte_for_byte() {
+fn golden_shell_script() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut fs = boot(volume());
     let input = include_str!("../../tests/cases/dos.in");
@@ -125,7 +147,7 @@ fn services_checks_of_host_dos_c() {
     let mut io = Plain::default();
     let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
     shell::run_line(&mut cx, "set FOO=bar");
-    assert_eq!(dos::environ_block(), b"PATH=/apps\0FOO=bar\0\0");
+    assert_eq!(dos::environ_block(), b"PATH=/apps;/bin\0FOO=bar\0\0");
     dos::import_environ(b"A=1\0b=two words\0\0");
     assert_eq!((dos::getenv("a").as_deref(), dos::getenv("B").as_deref(), dos::getenv("FOO")), (Some("1"), Some("two words"), None));
     dos::setenv("C", "3"); dos::setenv("A", "");
@@ -134,7 +156,7 @@ fn services_checks_of_host_dos_c() {
     assert_eq!((st, out.as_slice()), (0, &b"two words\n"[..]));
     let (_, out) = dos::run_ex(&mut cx, "sort", Some(b"pear\napple\nfig\n"), true);       // input acts like the left side of a pipe
     assert_eq!(out, b"apple\nfig\npear\n");
-    let (_, out) = dos::run_ex(&mut cx, "type notes.txt | find /i \"an\"", None, true);
+    let (_, out) = dos::run_ex(&mut cx, "cat notes.txt | grep -i \"an\"", None, true);
     assert!(String::from_utf8_lossy(&out).contains("banana") && !String::from_utf8_lossy(&out).contains("pear"));
     let (st, out) = dos::run_ex(&mut cx, "no_such_command", None, true);
     assert_eq!(st, 127);
@@ -142,7 +164,7 @@ fn services_checks_of_host_dos_c() {
     let (st, _) = dos::run_ex(&mut cx, "tool", None, true);                              // a native program: status from the program
     assert_eq!(st, 0);
     dos::run_ex(&mut cx, "echo to-file> svc.txt", None, false);
-    let (_, out) = dos::run_ex(&mut cx, "type svc.txt", None, true);
+    let (_, out) = dos::run_ex(&mut cx, "cat svc.txt", None, true);
     assert_eq!(out, b"to-file\n");
     // not captured: goes to the console
     let (_, none) = dos::run_ex(&mut cx, "echo visible", None, false);
@@ -155,15 +177,15 @@ fn pipes_feed_native_programs_and_status_is_the_errorlevel() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut fs = boot(volume());
     fs.put("/apps/echoin.efi", b"MZ"); fs.put("/apps/exit5.efi", b"MZ"); fs.put("/apps/fail.efi", b"MZ");
-    let (st, out) = run(&mut fs, "type notes.txt | find /i an | echoin");
-    assert_eq!((st, out.as_str()), (0, "banana\n[exit 0x0]\n"));
+    let (st, out) = run(&mut fs, "cat notes.txt | grep -i an | echoin");
+    assert_eq!((st, out.as_str()), (0, "banana\n"));
     SEEN.with(|s| { let s = s.borrow(); assert_eq!(s.runs.last().unwrap().1.as_deref(), Some(&b"banana\n"[..])); });
     // the left side of a pipe may be a native program too (its output is captured)
     let (_, out) = run(&mut fs, "tool x | wc");
-    assert!(out.contains("2 lines"), "{out}");
-    // redirection of a native program's output (the marker is part of it, as in the C shell)
+    assert!(out.split_whitespace().next() == Some("1"), "{out}");
+    // redirection of a native program's output (a success leaves no marker in it)
     run(&mut fs, "tool y > out.txt");
-    assert_eq!(fs.text("/out.txt").unwrap(), "[native program: 17 bytes, command line \"tool.efi y\"]\n[exit 0x0]\n");
+    assert_eq!(fs.text("/out.txt").unwrap(), "[native program: 17 bytes, command line \"tool.efi y\"]\n");
     // %ERRORLEVEL%: statuses of the last command
     assert_eq!(run(&mut fs, "exit5").0, 5);
     assert_eq!(run(&mut fs, "echo level %ERRORLEVEL%").1, "level 5\n");
@@ -173,8 +195,8 @@ fn pipes_feed_native_programs_and_status_is_the_errorlevel() {
     let (st, out) = run(&mut fs, "fail");
     assert_eq!(st, 126);
     assert!(out.starts_with("cannot start program: not a valid ARM64 UEFI application"), "{out}");
-    assert_eq!(run(&mut fs, "type missing.txt").0, 1);
-    assert_eq!(run(&mut fs, "dir").0, 0);
+    assert_eq!(run(&mut fs, "cat missing.txt").0, 1);
+    assert_eq!(run(&mut fs, "ls").0, 0);
     dos::setenv("ERRORLEVEL", "mine");                                                   // a real variable wins
     assert_eq!(run(&mut fs, "echo %ERRORLEVEL%").1, "mine\n");
     dos::setenv("ERRORLEVEL", "");
@@ -276,17 +298,16 @@ fn help_mods_and_core_commands() {
     let help = run(&mut fs, "help").1;
     assert!(help.starts_with("Nova commands (case-insensitive; Up/Down recall history; 'help <cmd>' for details)\n\nSystem\n"), "{help}");
     let row = |u: &str, h: &str| format!("  {:<38}{}\n", u, h);          // the C help: usage padded to 38, no gap after longer ones
-    for line in [row("help [command]", "list commands, or explain one"), row("dir [/w] [pattern]", "list files (wildcards * and ?)"),
-                 row("find [/i /n /v /c] \"text\" [files]", "search for text"),
+    for line in [row("help [command]", "list commands, or explain one"), row("cd [directory]", "change / show the current directory"),
+                 row("more [file]", "show text a page at a time"),
                  row("exec <program.efi> [args]", "run a native ARM64 UEFI program (or just type its name)")] {
         assert!(help.contains(&line), "missing {line:?} in\n{help}");
     }
     assert!(help.ends_with("Programs in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n"));
-    assert_eq!(run(&mut fs, "help DIR").1, "usage:  dir [/w] [pattern]\n        list files (wildcards * and ?)\nmodule: dos\n");
-    assert_eq!(run(&mut fs, "help ls").1, "usage:  ls\n        (alias)\nmodule: dos\n");
+    assert_eq!(run(&mut fs, "help CD").1, "usage:  cd [directory]\n        change / show the current directory\nmodule: dos\n");
     assert_eq!(run(&mut fs, "help zzz").1, "No such command: zzz\n");
     let mods = run(&mut fs, "mods").1;
-    assert!(mods.starts_with("  core    13 cmds   kernel built-ins: help, ed, color, calc, system control\n  dos     "), "{mods}");
+    assert!(mods.starts_with("  core    12 cmds   kernel built-ins: help, ed, color, calc, system control\n  dos     "), "{mods}");
     assert!(mods.contains("  exec    1 cmds   run native ARM64 programs (.efi)\n"), "{mods}");
     // calc, time, ed, cat, color, ver
     assert_eq!(run(&mut fs, "calc 6 * -7").1, "-42\n");
@@ -298,8 +319,8 @@ fn help_mods_and_core_commands() {
     { let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 }; shell::run_line(&mut cx, "ed note.txt"); }
     assert!(io.out.starts_with("Writing note.txt. Type lines; a single '.' on its own line saves and exits.\none\n.\nsaved to disk.\n"), "{}", io.out);
     assert_eq!(fs.text("/note.txt").unwrap(), "one\n");
-    assert_eq!(run(&mut fs, "cat note.txt").1, " 1  one\n");
-    assert_eq!(run(&mut fs, "cat nothing").1, "no such file\n");
+    assert_eq!(run(&mut fs, "cat note.txt").1, "one\n");
+    assert_eq!(run(&mut fs, "cat nothing").1, "cat: nothing: no such file\n[exit 0x1]\n");
     assert!(run(&mut fs, "color 11").1.starts_with("usage: color"));
     assert_eq!(run(&mut fs, "ver").1.lines().count(), 1);
 }
@@ -309,8 +330,6 @@ fn help_mods_and_core_commands() {
 #[test]
 fn golden_dos_script_on_the_ram_store() {
     use nova_fs::Fs;
-    use nova_kernel::global::Global;
-    use nova_kernel::store::{Store, StoreFs};
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mem = boot(volume());                               // runner + session; the fake runner reads sources from `mem`
     let store: &'static Global<Store> = Box::leak(Box::new(Global::new(Store::new())));
@@ -323,6 +342,7 @@ fn golden_dos_script_on_the_ram_store() {
             else { let i = s.create(rel, false).unwrap(); s.put(i, &String::from_utf8_lossy(&mem.get(&p).unwrap())).unwrap(); }
         }
     });
+    STORE.with(|s| *s.borrow_mut() = Some(store));
     let mut fs = StoreFs::on(store, "/");
     let mut io = Plain::default();
     let input = include_str!("../../tests/cases/dos.in");
@@ -336,6 +356,7 @@ fn golden_dos_script_on_the_ram_store() {
                  &format!("Nova [Version {}, arm64]  ({} prompts, git {})", nova_kernel::version::string(), nova_kernel::version::PROMPTS, nova_kernel::version::GIT));
     let (a, b): (Vec<&str>, Vec<&str>) = (io.out.lines().collect(), expected.lines().collect());
     for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() { if x != y { panic!("first difference at line {}:\n  got:      {:?}\n  expected: {:?}", i + 1, x, y); } }
+    STORE.with(|s| *s.borrow_mut() = None);
     assert_eq!(a.len(), b.len());
 }
 
@@ -349,12 +370,10 @@ fn ctrl_c_stops_listings_batches_and_pipes() {
         let st = { let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 }; shell::run_line(&mut cx, line) };
         (st, io.out)
     };
-    assert_eq!(go("type notes.txt", 2), (130, "pear\nApple\n^C\n".to_string()));
-    assert_eq!(go("sort notes.txt", 1), (130, "Apple\n^C\n".to_string()));
     let (st, out) = go("tree /", 1);
     assert!(st == 130 && out.lines().count() == 3 && out.ends_with("^C\n"), "{out}");
     let (_, out) = go("loop.bat x", 0);                            // would loop and then say "finished x"
     assert!(out.contains("^C") && !out.contains("finished"), "{out}");
-    let (_, out) = go("type notes.txt | sort", 0);
+    let (_, out) = go("cat notes.txt | sort", 0);
     assert!(out.ends_with("^C\n") && !out.contains("Apple"), "{out}");  // the right side never runs
 }

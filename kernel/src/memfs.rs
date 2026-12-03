@@ -40,6 +40,8 @@ impl MemFs {
     pub fn exists(&self, abs: &str) -> bool { abs == "/" || self.0.borrow().nodes.contains_key(&key(abs)) }
     /// Stored (case-preserved) paths of everything, sorted.
     pub fn all_paths(&self) -> Vec<String> { self.0.borrow().nodes.values().map(|n| n.name.clone()).collect() }
+    /// What relative paths resolve against (a program's current directory).
+    pub fn set_cwd(&self, abs: &str) { self.0.borrow_mut().cwd = path::resolve("/", abs); }
     pub fn rescans(&self) -> usize { self.0.borrow().rescans }
 }
 

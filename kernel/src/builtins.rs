@@ -1,12 +1,11 @@
 //! The "core" module: the kernel built-ins of the C kernel (src/kernel/kernel.c): help mods about time mem color clear
-//! command reboot shutdown calc ed cat; `log` registers itself (`logcmd`). The DOS commands live in `dos`.
+//! command reboot shutdown calc ed; `log` registers itself (`logcmd`). The DOS commands live in `dos`.
 //! Add a command: see docs/KERNEL.md.
 use crate::cmd::{self, Command, Cx};
-use crate::dos::vol::{self, lookup, token};
+use crate::dos::vol::{self, token};
 use crate::{out, platform, version};
 use alloc::string::String;
 use alloc::vec::Vec;
-use nova_fs::path;
 
 const MODULE: &str = "core";
 const CYAN: u8 = 0x0B;
@@ -25,7 +24,6 @@ pub const COMMANDS: &[Command] = &[
     Command { name: "shutdown", group: Some("System"), usage: "shutdown", help: "power off", run: c_shutdown },
     Command { name: "calc", group: Some("Tools"), usage: "calc a op b", help: "integer math: + - * / %", run: c_calc },
     Command { name: "ed", group: Some("Files"), usage: "ed [-a] <file>", help: "simple line editor; a single '.' line saves", run: c_ed },
-    Command { name: "cat", group: Some("Files"), usage: "cat <file>", help: "show a file with line numbers", run: c_cat },
 ];
 
 /// Register the core commands (`log` registers through `logcmd::register`, called by boot last, as in the C kernel).
@@ -61,9 +59,9 @@ fn c_help(cx: &mut Cx, args: &str) {
         cx.io.set_color(CYAN); out!(cx.io, "\n{}\n", g); cx.io.reset_color();
         for (c, _) in all.iter().filter(|(c, _)| c.group == Some(g)) { out!(cx.io, "  {:<38}{}\n", c.usage, c.help); }
     }
-    cx.io.write_str("\nPipes and redirection: type big.txt | find /i main | sort     dir > list.txt\n\
-                     Typing the name of a .bat or .c file runs it. autoexec.bat runs at boot.\n\
-                     Programs in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n");
+    cx.io.write_str("\nPipes and redirection: cat big.txt | grep -i main | sort      ls -l > list.txt\n\
+                     Typing the name of a .bat file runs it. autoexec.bat runs at boot.\n\
+                     Unix tools (programs in /bin): ls cat cp mv rm mkdir rmdir touch find grep head tail wc sort uniq cut tr du cmp xxd\nPrograms in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n");
 }
 
 fn c_mods(cx: &mut Cx, _: &str) {
@@ -144,20 +142,6 @@ fn c_ed(cx: &mut Cx, args: &str) {
     }
     if nova_fs::write_file(cx.fs, &abs, &text).is_ok() { cx.io.write_str("saved to disk.\n"); }
     else { cx.io.set_color(YELLOW); cx.io.write_str("warning: could not save to disk (kept in RAM only)\n"); cx.io.reset_color(); cx.status = 1; }
-}
-
-fn c_cat(cx: &mut Cx, args: &str) {
-    let (name, _) = token(args);
-    let Some(f) = lookup(cx.fs, name) else { cx.io.write_str("no such file\n"); cx.status = 1; return };
-    if f.is_dir { cx.io.write_str("is a directory\n"); cx.status = 1; return; }
-    if f.big() { out!(cx.io, "File too large to display - {}\n", path::base_of(&f.abs)); cx.status = 1; return; }
-    let data = vol::read_small(cx.fs, &f.abs).unwrap_or_default();
-    let mut ln = 1;
-    for chunk in data.split_inclusive(|&c| c == b'\n') {
-        cx.io.set_color(CYAN); out!(cx.io, "{:>2}  ", ln); cx.io.reset_color();
-        cx.io.write_str(&vol::text(chunk));
-        ln += 1;
-    }
 }
 
 #[cfg(test)]

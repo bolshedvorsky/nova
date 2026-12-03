@@ -1,0 +1,10 @@
+[package]
+name = "coreutils"
+version = "0.1.0"
+edition = "2021"
+description = "Nova's Unix utilities, one program per file in src/bin"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-fs = { path = "../../libs/nova-fs" }
+coreutils-core = { path = "core" }

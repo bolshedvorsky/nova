@@ -73,8 +73,9 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Idea | Status | Notes |
 |---|---|---|
 | nrc: function pointers, then generics; build more of Nova's own programs on Nova | later | [NRC.md](NRC.md) |
-| POSIX Tier 3: `sh` and core utilities as programs | later | after Tier 2 |
-| A stdin protocol so UEFI programs can read pipes | later | `RunRequest::input` |
+| POSIX Tier 3: `sh` | later | after Tier 2; the core utilities exist (`apps/coreutils`) |
+| More tools: `sed`, `awk`, `diff`, `less`, `xargs`, `date -u` | maybe | `apps/coreutils` |
+| C programs reading piped input (`read_stdin`) | later | libc stdin |
 | One file API for C and Rust programs | maybe | - |
 | Trim unused libc modules, or rewrite libc in Rust | maybe | owner decides; Doom is the only C user |
 | Editors: Unicode, block select, logging; log viewer colours per facility | maybe | - |

@@ -150,7 +150,7 @@ pub fn rescan<S: Sys, F: Fs>(t: &mut Tester, sys: &mut S, fs: &mut F, cfg: &Conf
     check!(t, write_file(fs, &join(d, "seen.txt"), b"visible to the shell").is_ok());
     fs.rescan();
     sys.disk_rescan();
-    let line = format!("type {}/seen.txt", d);
+    let line = format!("cat {}/seen.txt", d);
     match sys.run_command(&line, None, None, true) {
         Some(o) => { check_eq!(t, o.status, 0); check!(t, String::from_utf8_lossy(&o.out).contains("visible to the shell")); }
         None => check!(t, false),

@@ -2,13 +2,13 @@
 //! `libs/libc/include/nova/services.h` (shared with the C library) and published on a new handle with the same GUID
 //! (`NOVA_SERVICES_GUID`), so C and Rust programs work unchanged against this kernel.
 //!
-//! The whole table is in this one file: the `#[repr(C)]` struct (version 5), its field list, and below it the
+//! The whole table is in this one file: the `#[repr(C)]` struct (version 6), its field list, and below it the
 //! functions. To add a service function: append a field to `Services` (never reorder, bump `VERSION` if the C header
 //! does), add its name to `FIELD_NAMES`, implement it in `imp`, put it in `build()`; the test `layout_matches_header`
 //! parses the C header and fails until both agree. Functions that wait for phase 5 return `-ENOSYS` (38) and carry a
 //! `TODO(phase5)` marker. Return convention (as in the C kernel): 0 / a count on success, `-errno` on failure.
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 pub const E_NOENT: i32 = 2;
 pub const E_NOEXEC: i32 = 8;
 pub const E_INVAL: i32 = 22;
@@ -21,13 +21,14 @@ pub const ENV_BLOCK: usize = 10240;
 pub use nova_sys::Services;
 
 /// The field names in order, as declared in services.h (checked against the header by the tests).
-pub const FIELD_NAMES: [&str; 21] = [
+pub const FIELD_NAMES: [&str; 23] = [
     "version", "size", "get_context", "run_command", "shell_getcwd", "shell_chdir", "shell_getenv", "shell_setenv",
     "shell_environ", "disk_rescan", "spawn", "ms", "gui", "pointer", "log_write", "log_read", "log_get_level",
     "log_set_level", "log_facility", "log_clear", "acct",
+    "read_stdin", "stdout_captured",
 ];
 
-/// Where every field must sit (the C struct: two u32, then nineteen 8-byte slots).
+/// Where every field must sit (the C struct: two u32, then twenty-one 8-byte slots).
 pub fn expected_offset(index: usize) -> usize { if index == 0 { 0 } else if index == 1 { 4 } else { 8 + 8 * (index - 2) } }
 
 /// Copy `s` plus NUL into a caller buffer of `max` bytes; `-ERANGE` when it was cut.
@@ -226,12 +227,31 @@ mod imp {
         console::stop_if_interrupted();
     }
 
+    // ---- standard streams of the running program
+    static STDIN: Global<Option<Vec<u8>>> = Global::new(None);
+
+    /// Give the next program this stdin; returns the previous one, to be restored when the program has ended.
+    pub fn swap_stdin(new: Option<Vec<u8>>) -> Option<Vec<u8>> { STDIN.with(|s| core::mem::replace(s, new)) }
+
+    unsafe extern "efiapi" fn read_stdin(offset: u64, out: *mut u8, max: u64) -> i64 {
+        STDIN.with(|s| match s {
+            None => -1,
+            Some(d) => {
+                let from = (offset as usize).min(d.len());
+                let n = (d.len() - from).min(max as usize);
+                if !out.is_null() { core::ptr::copy_nonoverlapping(d[from..].as_ptr(), out, n); }
+                n as i64
+            }
+        })
+    }
+    unsafe extern "efiapi" fn stdout_captured() -> i32 { console::capturing() as i32 }
+
     fn build() -> Services {
         Services {
             version: VERSION, size: core::mem::size_of::<Services>() as u32,
             get_context, run_command, shell_getcwd, shell_chdir, shell_getenv, shell_setenv, shell_environ, disk_rescan, spawn, ms,
             gui: null_mut(), pointer,               // set while the desktop runs (`set_gui`)
-            log_write, log_read, log_get_level, log_set_level, log_facility, log_clear, acct,
+            log_write, log_read, log_get_level, log_set_level, log_facility, log_clear, acct, read_stdin, stdout_captured,
         }
     }
 
@@ -288,9 +308,10 @@ mod tests {
             offset_of!(Services, shell_getcwd), offset_of!(Services, shell_chdir), offset_of!(Services, shell_getenv), offset_of!(Services, shell_setenv),
             offset_of!(Services, shell_environ), offset_of!(Services, disk_rescan), offset_of!(Services, spawn), offset_of!(Services, ms),
             offset_of!(Services, gui), offset_of!(Services, pointer), offset_of!(Services, log_write), offset_of!(Services, log_read),
-            offset_of!(Services, log_get_level), offset_of!(Services, log_set_level), offset_of!(Services, log_facility), offset_of!(Services, log_clear), offset_of!(Services, acct)];
+            offset_of!(Services, log_get_level), offset_of!(Services, log_set_level), offset_of!(Services, log_facility), offset_of!(Services, log_clear), offset_of!(Services, acct),
+            offset_of!(Services, read_stdin), offset_of!(Services, stdout_captured)];
         for (i, o) in offs.iter().enumerate() { assert_eq!(*o, expected_offset(i), "offset of {}", FIELD_NAMES[i]); }
-        assert_eq!(core::mem::size_of::<Services>(), 8 + 19 * 8);
+        assert_eq!(core::mem::size_of::<Services>(), 8 + 21 * 8);
         assert_eq!(core::mem::size_of::<Services>(), expected_offset(FIELD_NAMES.len()));
     }
 

@@ -51,6 +51,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "coreutils"
+version = "0.1.0"
+dependencies = [
+ "coreutils-core",
+ "nova-fs",
+ "nova-rt",
+]
+
+[[package]]
+name = "coreutils-core"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+]
+
+[[package]]
 name = "crash"
 version = "0.1.0"
 dependencies = [
@@ -199,6 +215,7 @@ version = "0.1.0"
 name = "nova-kernel"
 version = "0.1.0"
 dependencies = [
+ "coreutils-core",
  "nova-clients",
  "nova-fs",
  "nova-gui",

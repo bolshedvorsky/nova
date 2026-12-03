@@ -6,8 +6,8 @@ How to use the system: the shell, files, keyboard, the desktop, the file manager
 `help` lists everything (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
 Up/Down recall command history. Examples:
 
-    dir *.rs | sort /r                type big.txt | find /i /n main | more
-    echo hello > a.txt                copy a.txt+b.txt joined.txt
+    ls -l *.rs | sort -r              grep -in main big.txt | head -5
+    echo hello > a.txt                cat a.txt b.txt > joined.txt
     set NAME=World  &  echo Hello %NAME%
     demo Sergey                       (runs demo.bat)       fib   (runs fib.efi, after `nrc /usr/src/nrc/examples/fib.rs -o fib.efi`)
 
@@ -40,7 +40,19 @@ any shell command works there, e.g. `startup=nc`.
 Files and directories live on the boot disk (`disk/nova.vdi`, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary and `/apps` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
 relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 64 MB per file (the editors and `nc`: 256 KB),
-paths up to 95 characters, 12 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
+paths up to 95 characters, 12 levels deep. Tools: see below.
+
+## Unix tools
+Programs in `/bin` (`apps/coreutils`):
+
+| For | Tools |
+|---|---|
+| Files | `ls [-la1hRd]`, `cp [-r]`, `mv`, `rm [-rf]`, `mkdir [-p]`, `rmdir`, `touch`, `du [-sh]`, `find [-name] [-type]`, `cmp` |
+| Text | `cat [-n]`, `head`/`tail [-n]`, `grep [-ivnclrF]`, `wc [-lwc]`, `sort [-rnuf]`, `uniq [-cdu]`, `cut -f/-c [-d]`, `tr [-d]`, `nl`, `rev`, `xxd`, `tee [-a]` |
+| Other | `pwd`, `which`, `basename`, `dirname`, `seq`, `sleep`, `uname` |
+
+Built into the shell: `cd tree df more echo set` and the batch words. Wildcards (`*`, `?`) work in the last part of a path.
+`grep` patterns know `. * ^ $ [..]`. Quote an argument that contains spaces; a quoted `*` is still expanded.
 
 ## Keyboard
 The ARM UEFI firmware has no PS/2 driver, so the VM must use a **USB keyboard** (`scripts/run-vbox.sh` sets

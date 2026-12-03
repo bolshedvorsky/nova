@@ -41,7 +41,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
 | Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol, service registry, own text console, Ctrl-C, display/mode, USB tablet | use the cooperative threads (`nova-kbase`) for pipes and `select`/`poll` |
 | File store (`nova-kernel::store`) | RAM store mirrored to FAT through a write-back cache; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
-| Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
+| Shell (`nova-kernel::dos`) | DOS-flavoured prompt and batch files, pipes, redirects, env, `PATH` lookup of `/bin`; the file and text tools are Unix programs (`apps/coreutils`) | POSIX `sh` |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Files, Clock, Calculator, Terminal, Log Console and others are clients; resident image `/bin/desktop` | native-resolution surfaces, games as exclusive-surface clients |
 | Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
@@ -58,7 +58,7 @@ built-in tools), move full-screen programs onto the window service, and decide a
 ## Status (what is verified where)
 | Area | Host tests | Real VM |
 |---|---|---|
-| Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
+| Shell, Unix tools, pipes into programs, batch, directories, big files | yes | yes |
 | Editors (`edit`, `nano`) and file manager (`nc`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
 | C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
 | Native programs (`exec`), Doom | yes | yes (Doom plays on the Rust kernel; Rust programs) |

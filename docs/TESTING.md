@@ -13,7 +13,7 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 ## 2. Checklist inside the VM (type at the `nova:/>` prompt)
 | What | Command | Expect |
 |---|---|---|
-| Shell / DOS tools | `help`, `dir`, `tree`, `type /usr/src/nrc/examples/hello.rs \| find main`, `echo hi > a.txt`, `copy a.txt b.txt`, `md x`, `cd x` | commands work, prompt shows the directory |
+| Shell and tools | `help`, `ls -l`, `tree`, `cat /usr/src/nrc/examples/hello.rs \| grep main`, `echo hi > a.txt`, `cp a.txt b.txt`, `mkdir x`, `cd x`, `crash read` | commands work, prompt shows the directory |
 | Editors (programs `/bin/nano.efi`, `/bin/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
 | File manager (program `/bin/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
 | Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |
@@ -226,8 +226,8 @@ pipes into native programs, `%ERRORLEVEL%`, PATH order, batch flow, `startup=`, 
 On the VM (then at the prompt):
 1. `help` lists System / Tools / Files / Filters / Batch / Programs groups like the C kernel; `help dir`; `mods` shows core, dos, exec, display, gui, log with counts.
 2. `ver`, `date`, `time`, `mem`, `about`, `color 1f` (then `color` resets), `calc 6 * 7`, `cls`.
-3. `dir`, `dir /w`, `dir *.c`, `md t`, `cd t`, `echo hi > a.txt`, `echo more >> a.txt`, `type a.txt`, `copy a.txt b.txt`, `ren b.txt c.txt`, `xcopy t t2`, `tree /`, `del c.txt`, `rd`, `chkdsk`.
-4. Pipes: `type big.txt | find /i main | sort`, `dir | find /c .c`, `type notes.txt | wc`.
+3. `ls`, `ls -l /bin`, `ls *.rs`, `mkdir -p t/u`, `cd t`, `echo hi > a.txt`, `echo more >> a.txt`, `cat a.txt`, `cp a.txt b.txt`, `mv b.txt B.TXT`, `cd ..`, `cp -r t t2`, `find t2`, `du t2`, `rm -r t t2`, `df`.
+4. Pipes: `cat big.txt | grep -i main | sort`, `ls /bin | wc -l`, `seq 20 | tail -3`, `echo abc | tr a-z A-Z`.
 5. Programs: `hello` (the `.c` through `run`: prints and `[exit 0x7]`), `nc`, `hello | find H` (output of a native program is captured), `exec hello`, `nosuch` (Bad command or file name).
 6. Batch: `ed t.bat` with `@echo off` / `echo args %1` / `if exist notes.txt echo yes` / `exit`, run `t X`; `echo %ERRORLEVEL%` after a failing and a succeeding command; `demo` (the seeded demo.bat).
 7. `/etc/autoexec.bat`: create one with `echo autoexec ran`, reboot: the line appears before the prompt (`log` shows `running /etc/autoexec.bat`).

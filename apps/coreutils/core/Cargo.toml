@@ -1,0 +1,11 @@
+[package]
+name = "coreutils-core"
+version = "0.1.0"
+edition = "2021"
+description = "The logic of Nova's Unix utilities (ls, rm, cp, grep, head...), generic over the file system"
+
+[dependencies]
+nova-fs = { path = "../../../libs/nova-fs" }
+
+[dev-dependencies]
+nova-fs = { path = "../../../libs/nova-fs", features = ["std"] }

@@ -107,6 +107,8 @@ done
 for n in fib.c hello.c primes.c strings.c structs.c t.c qdemo.c qcc2.efi qdemo.efi qtest.tmp; do rm -f "$MNT/$n"; done
 # the seeded demo.bat of the C era lists *.c files; the kernel seeds the Rust version at boot (a demo.bat the owner changed is kept)
 grep -qE "dir \*\.(c|rs)" "$MNT/root/demo.bat" 2>/dev/null && rm -f "$MNT/root/demo.bat"
+# the demo.bat seeded before the Unix tools replaced `dir` (an unchanged copy only)
+printf '@echo off\nrem Nova demo batch file.  Try:  demo World\necho Hello, %%1!\ndate\necho.\necho Example Rust programs (build one with: nrc /usr/src/nrc/examples/fib.rs -o fib.efi):\ndir /usr/src/nrc/examples\n' | cmp -s - "$MNT/root/demo.bat" && rm -f "$MNT/root/demo.bat"
 true
 # Freeciv (optional: ports/freeciv/fetch.sh, make libc, ports/freeciv/build.sh nova): /bin/civ.efi and its tile graphics
 if [ -f build/freeciv/nova/civ.efi ] && [ -d ports/freeciv/src/data ]; then

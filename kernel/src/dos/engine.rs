@@ -253,7 +253,7 @@ fn find_native(fs: &mut dyn Fs, name: &str) -> Option<String> {
     None
 }
 
-/// Start a native program and print the `[exit 0x..]` marker; status 126 when it cannot start.
+/// Start a native program, printing an `[exit 0x..]` marker when it fails; status 126 when it cannot start.
 pub fn run_native(cx: &mut Cx, abs: &str, args: &str) {
     let size = vol::canon(cx.fs, abs).map_or(0, |f| f.size);
     // a program over the boot-load size is read from the disk by the runner itself, not through the store
@@ -266,7 +266,8 @@ pub fn run_native(cx: &mut Cx, abs: &str, args: &str) {
     match run(&mut *cx.io, &RunRequest { abs, image: &image, size, cmdline: &cmdline, input: input.as_ref().map(|v| v.as_slice()) }) {
         Ok(st) => {
             cx.status = (st & 0xFF) as i32;
-            cx.io.set_color(0x0E); cx.io.write_str(&exec::exit_marker(st)); cx.io.write_str("\n"); cx.io.reset_color();
+            // only failures are marked, and never inside a pipe or a file: it would become part of the data
+            if st != 0 && !cx.io.capturing() { cx.io.set_color(0x0E); cx.io.write_str(&exec::exit_marker(st)); cx.io.write_str("\n"); cx.io.reset_color(); }
         }
         Err(why) => {
             cx.status = 126;

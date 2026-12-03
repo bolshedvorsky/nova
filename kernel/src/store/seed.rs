@@ -11,7 +11,7 @@ pub const S_DEMO: &str = concat!(
     "date\n",
     "echo.\n",
     "echo Example Rust programs (build one with: nrc /usr/src/nrc/examples/fib.rs -o fib.efi):\n",
-    "dir /usr/src/nrc/examples\n"
+    "ls /usr/src/nrc/examples\n"
 );
 
 /// (name, text) in seeding order.

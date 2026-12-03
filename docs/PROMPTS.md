@@ -239,3 +239,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 227 | sometimes the mouse disappears in the Diablo window | SDL back end now refuses hardware cursors, so the game draws its own pointer; verified in the menu on the VM |
 | 228 | commit these changes and take screenshots for history | HISTORY.md section for the Diablo port with screenshots of Nova's side; game screenshots (Blizzard art) kept locally in ports/devilution/screenshots, not committed |
 | 229 | let's carry on and improve kernel before we attempt to add networking | crash handling: a faulting program is ended with a report (exit 139) and Nova carries on; `/bin/crash` tests it; verified on the VM (console and desktop Command Prompt) |
+| 230 | let's also implement some of the most common unix utilities so it's easier to work with the system | 30 tools as programs in `/bin` (`apps/coreutils`); pipes now reach programs (services v6) |
+| 231 | I don't need to preserve dos versions of tools, lets make these pure unix style commands | DOS file and filter commands removed from the shell; exit marker only on failure; shell golden file rewritten |

@@ -1,6 +1,6 @@
 # Nova
 
-A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a DOS-flavoured
+A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a Unix-flavoured
 shell, an indigo desktop with a taskbar and a start menu, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
 Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 

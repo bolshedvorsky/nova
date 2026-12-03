@@ -33,7 +33,7 @@ impl Sys for FakeKernel {
             }
             return ok(format!("{}\n", s));
         }
-        if let Some(p) = line.strip_prefix("type ") {
+        if let Some(p) = line.strip_prefix("cat ") {
             if self.rescans == 0 { return Some(Output { status: 1, out: Vec::new() }); }
             return match std::fs::read(self.root.join(p)) { Ok(b) => Some(Output { status: 0, out: b }), Err(_) => Some(Output { status: 1, out: Vec::new() }) };
         }

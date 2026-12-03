@@ -90,7 +90,8 @@ fn services_v4_log_functions_match_services_h() {
     for w in rust.windows(2) { assert_eq!(w[1].1, w[0].1 + 8, "{} follows {}", w[1].0, w[0].0); }
     for (n, _) in rust { assert!(names.iter().any(|x| x == n), "{} in services.h", n); }
     assert_eq!(at("log_clear") + 1, at("acct"), "version 5 appends acct right after the log functions");
-    assert_eq!(at("acct") + 1, names.len());
+    assert_eq!(at("acct") + 1, at("read_stdin"), "version 6 appends the standard streams");
+    assert_eq!(at("read_stdin") + 2, names.len());
     assert_eq!(offset_of!(Services, acct), offset_of!(Services, log_clear) + 8);
     assert!(at("pointer") < at("log_write"));
     assert_eq!(rust[0].1, offset_of!(Services, gui) + 8);
