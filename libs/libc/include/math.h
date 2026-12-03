@@ -26,6 +26,25 @@ double pow(double x, double y);
 double ldexp(double x, int e);
 double frexp(double x, int *e);
 double modf(double x, double *ip);
+/* fpclassify() values */
+#define FP_NAN       0
+#define FP_INFINITE  1
+#define FP_ZERO      2
+#define FP_SUBNORMAL 3
+#define FP_NORMAL    4
+/* float versions: the exact ones in hardware, the rest through the double functions */
+float fabsf(float x);
+float sqrtf(float x);
+float floorf(float x);
+float ceilf(float x);
+float truncf(float x);
+float roundf(float x);
+float fmodf(float x, float y);
+float sinf(float x);
+float cosf(float x);
+float powf(float x, float y);
+double nextafter(double x, double y);
+float nextafterf(float x, float y);
 int isnan(double x);
 int isinf(double x);
 #endif

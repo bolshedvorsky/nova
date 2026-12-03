@@ -233,6 +233,7 @@ long labs(long x) { return x < 0 ? -x : x; }
 long long llabs(long long x) { return x < 0 ? -x : x; }
 div_t div(int a, int b) { div_t r = { a / b, a % b }; return r; }
 ldiv_t ldiv(long a, long b) { ldiv_t r = { a / b, a % b }; return r; }
+lldiv_t lldiv(long long a, long long b) { lldiv_t r = { a / b, a % b }; return r; }
 
 static unsigned long long rand_state = 1;
 void srand(unsigned seed) { rand_state = seed; }

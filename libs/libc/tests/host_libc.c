@@ -554,6 +554,7 @@ static void test_rand(void) {
 }
 
 #include "host_libc_posix.inc"
+#include "host_libc_wchar.inc"
 
 int main(void) {
     test_printf();
@@ -564,6 +565,8 @@ int main(void) {
     test_string();
     test_math();
     test_rand();
+    test_wchar();
+    test_float_extras();
     test_strerror_table();
     test_time();
     test_getopt();

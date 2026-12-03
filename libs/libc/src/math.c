@@ -162,3 +162,38 @@ double atan2(double y, double x) {
     if (x > 0) return a;
     return y >= 0 ? a + M_PI : a - M_PI;
 }
+
+float fabsf(float x) { return __builtin_fabsf(x); }
+float sqrtf(float x) {
+#if defined(__aarch64__)
+    float r; __asm__("fsqrt %s0, %s1" : "=w"(r) : "w"(x)); return r;
+#else
+    return __builtin_sqrtf(x);
+#endif
+}
+float floorf(float x) { return __builtin_floorf(x); }
+float ceilf(float x) { return __builtin_ceilf(x); }
+float truncf(float x) { return __builtin_truncf(x); }
+float roundf(float x) { return __builtin_roundf(x); }
+float fmodf(float x, float y) { return (float)fmod(x, y); }
+float sinf(float x) { return (float)sin(x); }
+float cosf(float x) { return (float)cos(x); }
+float powf(float x, float y) { return (float)pow(x, y); }
+
+/* The next representable value after x towards y: one step of the bit pattern, away from or towards zero. */
+double nextafter(double x, double y) {
+    if (x != x || y != y) return x + y;
+    if (x == y) return y;
+    bits_t b = { x };
+    if (x == 0) { b.u = 1; return y > 0 ? b.d : -b.d; }
+    if ((y > x) == (x > 0)) b.u++; else b.u--;
+    return b.d;
+}
+float nextafterf(float x, float y) {
+    if (x != x || y != y) return x + y;
+    if (x == y) return y;
+    union { float f; uint32_t u; } b = { x };
+    if (x == 0) { b.u = 1; return y > 0 ? b.f : -b.f; }
+    if ((y > x) == (x > 0)) b.u++; else b.u--;
+    return b.f;
+}

@@ -61,10 +61,12 @@ $(LIBC): $(LIBC_OBJS)
 # time conversion, environment, setjmp, ...) are compiled natively. libs/libc/tests/libc_rename.h gives every public name a nova_
 # prefix (the list is generated from the modules' own symbols, see rename_gen.h) so they can be compared with the host's
 # C library; the file system under the fd layer is a fake in-memory backend (libs/libc/tests/host_posix.c).
-HOST_LIBC_MODS := string ctype strconv sort printf scanf math errno path fd dir env timeconv getopt setjmp
+HOST_LIBC_MODS := string ctype strconv sort printf scanf math errno path fd dir env timeconv getopt setjmp wchar
 HOST_LIBC_OBJS := $(patsubst %,$(BUILD)/hostlibc/%.o,$(HOST_LIBC_MODS))
 HOST_LIBC_RAW  := $(patsubst %,$(BUILD)/hostlibc/raw/%.o,$(HOST_LIBC_MODS))
 HOST_CFLAGS    := -O1 -g -Wall -Wextra -ffreestanding -fno-builtin -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -Ilibs/libc/src
+# wchar_t is 16 bits on the target
+$(BUILD)/hostlibc/raw/wchar.o $(BUILD)/hostlibc/wchar.o: HOST_CFLAGS += -fshort-wchar
 .PHONY: test-libc
 test: test-libc
 test-libc: $(BUILD)/hostlibc/host_libc $(LIBC)
@@ -89,7 +91,7 @@ $(BUILD)/hostlibc/%.o: libs/libc/src/%.c $(LIBC_HDRS) libs/libc/tests/libc_renam
 	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include libs/libc/tests/libc_rename.h -c $< -o $@
 $(BUILD)/hostlibc/host_posix.o: libs/libc/tests/host_posix.c libs/libc/tests/libc_rename.h $(BUILD)/hostlibc/rename_gen.h $(LIBC_HDRS)
 	clang $(HOST_CFLAGS) -I$(BUILD)/hostlibc -include libs/libc/tests/libc_rename.h -c $< -o $@
-$(BUILD)/hostlibc/host_libc: libs/libc/tests/host_libc.c libs/libc/tests/host_libc_posix.inc libs/libc/tests/libc_nova.h $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
+$(BUILD)/hostlibc/host_libc: libs/libc/tests/host_libc.c libs/libc/tests/host_libc_posix.inc libs/libc/tests/host_libc_wchar.inc libs/libc/tests/libc_nova.h $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
 	bash libs/libc/tests/check_symbols.sh $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o
 	clang -O1 -g -Wall -Wno-format -Wno-format-security -Wno-deprecated-declarations -o $@ libs/libc/tests/host_libc.c $(HOST_LIBC_OBJS) $(BUILD)/hostlibc/host_posix.o -lm
 

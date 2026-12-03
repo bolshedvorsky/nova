@@ -14,7 +14,7 @@ def run(e):
     keep+=['-I'+a[i+1] for i,x in enumerate(a) if x=='-isystem' and 'MacOSX' not in a[i+1]]
     cmd=[L+'/bin/clang++','--target=aarch64-unknown-windows-msvc','-std=c++20','-fsyntax-only','-ffreestanding','-fshort-wchar','-fno-rtti',
          '-nostdinc','-nostdinc++','-U_WIN32','-U_MSC_VER','-ferror-limit=0','-w',
-         '-isystem','build/devilution/probe/cfg','-isystem',L+'/include/c++/v1','-isystem','ports/devilution/shim','-isystem',res+'/include','-isystem','libs/libc/include','-include','bits/types/mbstate_t.h','-include','new']+keep+[e['file']]
+         '-isystem','build/devilution/probe/cfg','-isystem',L+'/include/c++/v1','-isystem',res+'/include','-isystem','libs/libc/include','-include','new']+keep+[e['file']]
     p=subprocess.run(cmd,cwd=root,capture_output=True,text=True)
     return e['file'].split('/Source/')[1],p.returncode,p.stderr
 out=list(cf.ThreadPoolExecutor(10).map(run,src))
