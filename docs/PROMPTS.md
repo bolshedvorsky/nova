@@ -225,3 +225,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 213 | let's carry on with stage 2 | stage 2 of `civ`: found cities, city screen, choose and buy production, research, messages; visible pointer; host test extended; VM-verified |
 | 214 | don't forget to commit changes and take screenshots for history | VM screenshots added to HISTORY.md; stage 2 committed and pushed |
 | 215 | can we commit the current state and remember where we've left off, I need to do another project | handoff in `ports/freeciv/NOTES.md` and memory; committed and pushed |
+| 216 | let's kick off a new game for Nova, lets make a Diablo game, it would be great to port one if it's there | looked at porting options (DevilutionX, FLARE, an original game in Rust); recommendation given, choice pending |
+| 217 | can we go with deilution? where can I download DIABDAT.MPQ? | DevilutionX chosen; data sources given (GOG, original CD, free shareware spawn.mpq); source cloned into gitignored ports/devilution/src and sized for a compile spike |
+| 218 | let's kick off migration to nova | DevilutionX 1.5.5 pinned (fetch.sh, shareware data), Mac reference build, compile check for Nova's target: 162 of 166 files pass with probe stubs; notes in ports/devilution/NOTES.md |

@@ -124,3 +124,6 @@ Differences from the C games (all deliberate or unobservable): Realms: the build
 empty (C read uninitialised stack there); entity fields that were `u8`/`u16` are `i32` (no value ever wraps). Minesweeper:
 names in `winmine.ini` keep printable ASCII only (C also let bytes >= 128 through); the 640x400 desktop surface and window
 surfaces are separate buffers as before.
+
+## Diablo (ports/devilution, spike)
+DevilutionX 1.5.5, not running on Nova yet. State, licence and plan: [ports/devilution/NOTES.md](../ports/devilution/NOTES.md).

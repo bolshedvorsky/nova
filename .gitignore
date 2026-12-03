@@ -9,3 +9,5 @@ ports/doom/assets/
 .claude/settings.local.json
 target/
 ports/freeciv/src/
+ports/devilution/src/
+ports/devilution/assets/
