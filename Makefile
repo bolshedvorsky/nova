@@ -23,6 +23,11 @@ everything: all libc nrc
 disk: all nrc
 	./scripts/make-disk.sh
 
+# every low-level feature checked inside the VM (powers the VM off and on)
+.PHONY: smoke
+smoke: all libc nrc
+	./scripts/smoke.py
+
 run: disk
 	./scripts/run-vbox.sh
 
@@ -47,7 +52,10 @@ LIBC_HDRS := $(wildcard libs/libc/include/*.h libs/libc/include/*/*.h libs/libc/
 LIBC      := $(BUILD)/libc/libc.a
 
 .PHONY: libc
-libc: $(LIBC) $(BUILD)/libc/threadtest.efi
+libc: $(LIBC) $(BUILD)/libc/threadtest.efi $(BUILD)/libc/posixcheck.efi
+$(BUILD)/libc/posixcheck.efi: libs/libc/tests/posixcheck.c $(LIBC)
+	$(CLANG) $(LIBC_CFLAGS) -c $< -o $(BUILD)/libc/posixcheck.obj
+	$(LLD) $(LDFLAGS) /out:$@ $(BUILD)/libc/posixcheck.obj $(LIBC)
 # a check of the threads on the real machine, installed as /bin/threadtest
 $(BUILD)/libc/threadtest.efi: libs/libc/tests/threadtest.c $(LIBC)
 	$(CLANG) $(LIBC_CFLAGS) -c $< -o $(BUILD)/libc/threadtest.obj

@@ -40,12 +40,26 @@ static struct ofd *new_ofd(int kind, int flags) {
     return o;
 }
 
+static void release(struct ofd *o);
 static void init(void) {
     if (inited) return;
     inited = 1;
     struct ofd *con = new_ofd(OF_CON, O_RDWR);          /* one description shared by 0, 1 and 2, like a real tty */
     if (!con) return;
     for (int i = 0; i < 3; i++) { tab[i].o = con; con->refs++; }
+}
+
+/* Descriptor 0 holds `n` bytes that were piped into the program (`data` from malloc, may be NULL when n is 0): a pipe
+ * with no writer left, so it reads to its end, polls as ready and is not a terminal. */
+void __nova_stdin_piped(char *data, size_t n) {
+    init();
+    struct pipebuf *p = calloc(1, sizeof *p);
+    struct ofd *r = new_ofd(OF_PIPE, O_RDONLY);
+    if (!p || !r) { free(p); free(r); return; }
+    p->buf = (unsigned char *)data; p->cap = p->len = n; p->readers = 1;
+    r->pipe = p;
+    if (tab[0].o) release(tab[0].o);
+    tab[0].o = r; r->refs = 1;
 }
 
 static void release(struct ofd *o) {

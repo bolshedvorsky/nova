@@ -288,6 +288,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sertx"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+]
+
+[[package]]
 name = "systest"
 version = "0.1.0"
 dependencies = [

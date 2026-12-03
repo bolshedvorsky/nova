@@ -73,6 +73,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Kernel guard: kernel code, constants and page zero read-only (catches bugs, not hostile code) | yes (PE sections) | yes (`crash null`, `crash kernel`; Doom and Diablo still run) |
 | POSIX Tier 2: cooperative pthreads (mutex, condition, keys, once), `alarm`/`pause`, `poll`/`select`/`sleep` that let other threads run | yes (184 checks natively) | yes (`threadtest`; Doom still runs) |
 | Desktop stays live: commands give way; a crashing desktop program is dropped; 4096 files | yes | yes (clock runs during a command; a crash and a panic in an older program) |
+| Smoke test on the VM (`make smoke`), random numbers (seeded from timer jitter only if there is no hardware source), piped input for C programs | yes (RFC 8439 block, piped stdin) | yes (27 checks) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

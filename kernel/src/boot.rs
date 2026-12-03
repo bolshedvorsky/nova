@@ -47,6 +47,11 @@ pub fn run(image: Handle) -> usize {
     let ini = store::read_ini();
     logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // /etc/nova.ini log keys, /var/log/nova.log rotation, first flush
     store::seed();                                           // sample files (hello.rs, fib.rs, demo.bat ...), the user's versions win
+    // the firmware reads the serial port as a second keyboard: whatever the Mac sends (the clipboard daemon's pings) would
+    // be typed into the shell. Take the port for good; the desktop's bridge and `sertx` use it directly.
+    if let Some(port) = nova_rt::devices::serial_ports().into_iter().next() {
+        if port.take_over() == 0 { klog_info!(Fac::Kernel, "serial port taken from the firmware console"); }
+    }
     console::install_ctrl_c();
     crate::fault::install();                                 // a faulting program ends, the system stays
     crate::guard::install();                                 // stray writes into the kernel fault instead of breaking it
@@ -71,6 +76,7 @@ pub fn run(image: Handle) -> usize {
     store::apply_cache_setting(&ini);
     dos::set_runner(crate::exec::device_runner);
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
+    crate::entropy::install();
     services::install();
     crate::reclaim::install();                               // what a killed program held is given back
     let mut fs = store::fs();

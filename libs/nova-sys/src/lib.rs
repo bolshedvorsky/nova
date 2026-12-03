@@ -190,7 +190,7 @@ pub struct LoadedImage {
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 6;
+pub const SERVICES_VERSION: u32 = 7;
 
 #[repr(C)]
 pub struct Services {
@@ -225,6 +225,9 @@ pub struct Services {
     /// Bytes of the piped-in text from `offset` (0 at the end), -1 when nothing is piped in.
     pub read_stdin: unsafe extern "efiapi" fn(offset: u64, buf: *mut u8, max: u64) -> i64,
     pub stdout_captured: unsafe extern "efiapi" fn() -> i32,
+    // ---- version 7 ----
+    /// Random bytes: 0 hardware seeded, 1 timing only.
+    pub entropy: unsafe extern "efiapi" fn(buf: *mut u8, len: u64) -> i32,
 }
 
 /// One kernel log record (NovaLogEntry, 128 bytes). Level 0 critical .. 5 verbose.

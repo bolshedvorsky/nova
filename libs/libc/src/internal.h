@@ -33,4 +33,5 @@ void __nova_start_context(void);                     /* crt0: cwd and environmen
 /* exit.c */
 void __nova_fclose_all(void);                         /* file.c: flush and close every open stream */
 void __nova_run_exit(void);                           /* atexit handlers + flush files */
+void __nova_stdin_piped(char *data, __SIZE_TYPE__ n);   /* fd.c */
 #endif

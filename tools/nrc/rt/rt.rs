@@ -230,6 +230,20 @@ unsafe fn open_root() -> usize {
     root
 }
 
+// The current directory from the Nova services protocol, NUL terminated; empty under another loader.
+unsafe fn current_dir(out: *mut u8, max: usize) {
+    *out = 0;
+    let mut g = [0usize; 2];
+    g[0] = 0x727653654E6F7661;
+    g[1] = 0x765361766F4E0BA1;
+    let mut nova: usize = 0;
+    if __call(bs_fn(37), g.as_ptr() as usize, 0, &mut nova as *mut usize as usize) != 0 || nova == 0 {
+        return;
+    }
+    let mut env = [0u8; 4];
+    __call(ld64(nova + 8), out as usize, max, env.as_mut_ptr() as usize, 4);
+}
+
 // opens a path (UTF-8 -> UCS-2, '/' -> '\') with the given UEFI mode; returns the handle or 0
 unsafe fn efi_open(path0: *const u8, mode: usize) -> usize {
     let root = open_root();
@@ -240,6 +254,27 @@ unsafe fn efi_open(path0: *const u8, mode: usize) -> usize {
     while *path == 46 && *path.add(1) == 47 {
         path = path.add(2);
     }
+    let mut full = [0u8; 512];
+    let mut n: usize = 0;
+    if *path != 47 {
+        // a relative name starts in the current directory
+        current_dir(full.as_mut_ptr(), 256);
+        while full[n] != 0 {
+            n += 1;
+        }
+        if n > 0 && full[n - 1] != 47 {
+            full[n] = 47;
+            n += 1;
+        }
+    }
+    let mut k: usize = 0;
+    while *path.add(k) != 0 && n < 511 {
+        full[n] = *path.add(k);
+        n += 1;
+        k += 1;
+    }
+    full[n] = 0;
+    path = full.as_ptr();
     while *path == 47 {
         path = path.add(1);
     }

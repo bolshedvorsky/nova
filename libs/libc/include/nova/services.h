@@ -26,7 +26,7 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 6        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams */
+#define NOVA_SERVICES_VERSION 7        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams; 7: entropy */
 
 struct NovaGui;
 
@@ -117,6 +117,10 @@ typedef struct NovaServices {
      * stdout_captured: 1 when the output goes to a pipe, a file or a caller instead of the screen. */
     long long (*read_stdin)(unsigned long long offset, char *buf, unsigned long long max);
     int (*stdout_captured)(void);
+
+    /* version 7: fill buf with len random bytes. 0: the generator has a hardware seed; 1: seeded from timing only (not
+     * for secrets); -EINVAL for a bad buffer. */
+    int (*entropy)(void *buf, unsigned long long len);
 } NovaServices;
 
 #endif

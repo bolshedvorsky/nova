@@ -59,7 +59,7 @@ unsafe extern "efiapi" fn host_attach() -> u32 {
     SERIAL.with(|s| *s = Some(p));
     1
 }
-unsafe extern "efiapi" fn host_detach() { SERIAL.with(|s| if let Some(p) = s.take() { p.give_back(); }); }
+unsafe extern "efiapi" fn host_detach() { SERIAL.with(|s| *s = None); }      // the kernel keeps the port (see boot)
 unsafe extern "efiapi" fn host_read(buf: *mut u8, cap: usize) -> usize {
     let b = core::slice::from_raw_parts_mut(buf, cap);
     SERIAL.with(|s| s.as_ref().and_then(|p| p.read(b).ok()).unwrap_or(0))

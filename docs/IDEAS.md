@@ -49,7 +49,6 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |
 | System trace: binary event ring streamed to the serial port, address-to-symbol script (prompt 240) | later | hangs lose the in-memory log |
-| Automated VM smoke test before the network work | later | `scripts/vmmouse.py`, screenshots |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
 | Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompts 110, 209; first step: check whether the VM firmware offers UEFI SNP |
 
@@ -77,7 +76,6 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | nrc: function pointers, then generics; build more of Nova's own programs on Nova | later | [NRC.md](NRC.md) |
 | Shell: line editing across lines, tab completion, `read`, here-documents | later | `libs/nova-sh` has none of these |
 | More tools: `sed`, `awk`, `diff`, `less`, `xargs`, `date -u` | maybe | `apps/coreutils` |
-| C programs reading piped input (`read_stdin`) | later | libc stdin |
 | One file API for C and Rust programs | maybe | - |
 | Trim unused libc modules, or rewrite libc in Rust | maybe | owner decides; Doom is the only C user |
 | Editors: Unicode, block select, logging; log viewer colours per facility | maybe | - |
@@ -94,11 +92,12 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 ### Tooling
 | Idea | Status |
 |---|---|
-| Automated VM smoke test (boot, checklist, compare screenshots) | later |
+| Smoke test: also drive the desktop and compare screenshots | later |
 
 ### Known issues
 | Issue | Notes |
 |---|---|
+| Rarely the console takes no keys after leaving the desktop (once in about 12 `make smoke` runs, prompt 243) | the CPU sat at the normal idle address, so not a crash. Cause unknown; suspects: USB keyboard polling, or the clipboard daemon being stopped while the desktop session ends. A reboot clears it. A system trace over the serial port would help |
 | Realms: the AI does not research upgrades in the window the old C test expected; the Rust port pins the same behaviour (`games/realms/core/tests/sim.rs`) | decide whether to tune the AI or the test |
 | A write-back failure is only reported when the cache is flushed, after the command reported success | `cache=writethrough` opts out |
 

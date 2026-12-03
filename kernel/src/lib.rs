@@ -19,6 +19,7 @@ pub mod interrupt;
 pub mod fault;
 pub mod preempt;
 pub mod turn;
+pub mod entropy;
 pub mod guard;
 pub mod ps;
 pub mod reclaim;

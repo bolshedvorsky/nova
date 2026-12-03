@@ -91,6 +91,9 @@ The POSIX layer is therefore a *single-process POSIX-style API* on top of `libs/
 and run; what a single process cannot do is emulated, stubbed or refused, and the table below says which. Programs need no
 special setup: `#include <unistd.h>` etc. and link with the library as before (Doom is the example).
 
+**Pipes and random numbers (C).** Text piped into a program is its standard input. `getrandom`/`getentropy`
+(`<sys/random.h>`) come from the kernel; without a hardware source they are not good enough for secrets.
+
 **Threads (C programs).** `<pthread.h>` gives cooperative threads: they take turns only when one waits or yields
 (`sched_yield`, join, a held mutex, a condition variable, `sleep`/`usleep`/`nanosleep`, `poll`/`select`). `alarm` raises
 `SIGALRM` at those same points. A thread that only computes keeps the processor. Details in `libs/libc/include/pthread.h`.

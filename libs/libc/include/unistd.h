@@ -93,6 +93,7 @@ int __nova_vfork_begin(void);
 long long *__nova_vfork_jmpbuf(void);
 pid_t __nova_vfork_result(void);
 #define vfork() (__nova_vfork_begin() ? (pid_t)-1 : (setjmp(__nova_vfork_jmpbuf()) ? __nova_vfork_result() : (pid_t)0))
+int getentropy(void *buf, size_t len);
 unsigned alarm(unsigned seconds);                    /* SIGALRM, delivered when the program sleeps or yields */
 int pause(void);                                     /* EINTR immediately (nothing could ever wake it) */
 

@@ -120,6 +120,8 @@ if [ -f build/freeciv/nova/civ.efi ] && [ -d ports/freeciv/src/data ]; then
 fi
 # threads check (make libc)
 [ -f build/libc/threadtest.efi ] && cp build/libc/threadtest.efi "$MNT/bin/"
+[ -f build/libc/posixcheck.efi ] && cp build/libc/posixcheck.efi "$MNT/bin/"
+cp scripts/smoke.sh "$MNT/usr/share/smoke.sh"   # make smoke
 # C++ runtime check (optional: ports/libcxx/fetch.sh, make libc, ports/libcxx/build.sh)
 [ -f build/libcxx/cxxtest.efi ] && cp build/libcxx/cxxtest.efi "$MNT/bin/"
 # SDL check (optional: ports/sdl2/fetch.sh, make libc, ports/sdl2/build.sh)

@@ -14,6 +14,22 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.244 - a sturdier kernel before networking (prompts 229-243)
+
+* A faulting program is ended with a report and Nova carries on; what any program held is given back; kernel code and page
+  zero are read-only.
+* Preemption: Ctrl-C stops a program that only computes, a busy or crashing desktop program no longer takes the desktop
+  with it, and a command in the Command Prompt lets the other windows run. `ps` and `kill`.
+* The DOS tools and prompt are gone: Unix utilities in `/bin` and a POSIX-style shell with scripts.
+* Cooperative pthreads, piped input and random numbers for C programs; 4096 files; `make smoke` checks it all on the VM.
+
+![The new shell](screenshots/v0.6.244-shell.png)
+![Programs that fault are contained, and their memory comes back](screenshots/v0.6.244-crashes.png)
+![A command running while Clock and Calculator stay live](screenshots/v0.6.244-desktop-command-and-apps.png)
+![ps in the desktop's Command Prompt](screenshots/v0.6.244-ps.png)
+![Threads, a piped C program and random bytes](screenshots/v0.6.244-threads-pipes-random.png)
+![Doom still runs](screenshots/v0.6.244-doom.png)
+
 ## v0.6.227 - Diablo (DevilutionX), C++ and SDL (prompts 216-227)
 
 DevilutionX 1.5.5 runs as `diablo` (Nova menu > Diablo): menus, the town, walking by mouse and saving were tried. On the way

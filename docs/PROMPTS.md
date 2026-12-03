@@ -250,3 +250,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 238 | let's fix these (the three above) | a desktop command gives way (`turn.rs`); a crashing or panicking older desktop program is dropped, not a restart; 4096 files |
 | 239 | let's also test doom that it runs properly | new game, walk, turn, fire, quit from the menu, twice: works; memory returned |
 | 240 | do we have a low level instrument, something like system trace that would allow to debug low level issues | no: kernel log and fault reports only; proposed an event ring streamed to the serial port plus symbol lookup |
+| 241 | is there anything else worth fixing before networking support, let's fix few more issues | `make smoke` (the checks on the real VM, over the serial port); random numbers (services v7, `getrandom`); piped input for C programs. Found and fixed on the way: C programs built earlier had lost the kernel services, the Mac's clipboard pings were typed into the shell, `nrc` programs ignored the current directory |
+| 242 | let's carry on | finished the above; Diablo rebuilt against the fixed C library |
+| 243 | don't forget to take screenshots and log history | HISTORY.md section for prompts 229-243 |

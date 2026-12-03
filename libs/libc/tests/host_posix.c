@@ -924,8 +924,23 @@ static void t_errno(void) {
     CHECK_STR(strsignal(999), "Unknown signal 999");
 }
 
+void __nova_stdin_piped(char *data, __SIZE_TYPE__ n);
+static void t_piped_stdin(void) {
+    group = "piped stdin";
+    __nova_fd_reset();
+    char *d = malloc(6), buf[16];
+    memcpy(d, "piped\n", 6);
+    __nova_stdin_piped(d, 6);
+    CHECK(!isatty(0) && isatty(1));
+    CHECK(read(0, buf, 4) == 4 && read(0, buf + 4, 12) == 2 && !memcmp(buf, "piped\n", 6));
+    CHECK(read(0, buf, 4) == 0);
+    __nova_stdin_piped(NULL, 0);                           /* an empty pipe is at its end at once */
+    CHECK(!isatty(0) && read(0, buf, 4) == 0);
+    __nova_fd_reset();
+}
+
 int nova_posix_tests(long *total_checks) {
-    t_fd_basic(); t_dup_fcntl(); t_pipes(); t_stat_names(); t_paths(); t_dirs(); t_glob(); t_setjmp(); t_poll(); t_env(); t_errno();
+    t_fd_basic(); t_dup_fcntl(); t_pipes(); t_stat_names(); t_paths(); t_dirs(); t_glob(); t_setjmp(); t_poll(); t_env(); t_errno(); t_piped_stdin();
     *total_checks = checks;
     return (int)fails;
 }
