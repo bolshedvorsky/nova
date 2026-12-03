@@ -19,6 +19,8 @@ C++20, SDL2, no Lua. The development branch needs SDL3, Lua with sol2, and newer
       -DDEVILUTIONX_SYSTEM_BZIP2=OFF -DDEVILUTIONX_SYSTEM_ZLIB=ON -DDEVILUTIONX_SYSTEM_LIBPNG=ON -DCMAKE_CXX_FLAGS='-DFMT_CONSTEVAL='
     cmake --build build/devilution/host -j10
 
+`make clean` deletes it (it is under build/), and `probe.py` needs it.
+
 ## Compile check
 162 of 166 files (game and its bundled sources in the compile database under Source/) pass `-fsyntax-only` for
 `aarch64-unknown-windows-msvc`, using Homebrew LLVM's libc++ headers over `libs/libc` (no stubs since step 1; `<new>` is force-included). The other 4: `windows.h` (2),
@@ -32,7 +34,10 @@ This says little about linking: exceptions are left on and the libraries (SDL, f
 2. ~~C++ runtime~~ done (`ports/libcxx/`): pinned libc++ 23.1.6, our own `new`/`delete`, global constructors in libc's
    crt0, no exceptions or RTTI (the game does not need them: add `-DFMT_EXCEPTIONS=0` for fmt). `cxxtest` passes on the VM.
    `ports/libcxx/fetch.sh && make libc && ports/libcxx/build.sh`; `build.sh flags` prints the compile flags.
-3. SDL: the game calls about 170 SDL functions (surfaces, palettes, events, timer, files, threads, mutexes). Either our own
-   subset on Nova's graphics and input, or SDL's own software code with a Nova back end.
+3. ~~SDL~~ done (`ports/sdl2/`): SDL 2.32.0 compiled unchanged, with Nova screen, keyboard, mouse, timer and folder back
+   ends. `sdltest` runs on the VM (8-bit palette blit, typed text, mouse clicks). Frame rate not measured.
+   `ports/sdl2/fetch.sh && make libc && ports/sdl2/build.sh`.
+   Limits: no sound or threads (SDL_CreateThread fails: check what the game needs); key releases are synthesised and bare
+   Shift/Ctrl/Alt are never reported, which the game uses (e.g. Shift+click).
 4. Bundled libraries for Nova: fmt, libmpq, bzip2, zlib, libpng, and others the link shows.
 5. Link, then run with spawn.mpq. Sound and network stay off.

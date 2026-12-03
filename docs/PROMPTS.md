@@ -231,3 +231,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 219 | let's start solving these one step at the time | port step 1: libc gained wchar.h (UTF-16/UTF-8), lldiv, FP_* and float math, alloca.h, mbstate_t, with host tests; the probe stubs are gone (162 of 166 files pass) |
 | 220 | go for step 2 | port step 2: C++ runtime in ports/libcxx (pinned libc++, new/delete, global constructors, no exceptions); libc gained extern "C" guards, growable atexit, fenv.h, strtold, wcsto*, swprintf; cxxtest and Doom run on the VM |
 | 221 | let's also download missign resources | fetch.sh also downloads the free fonts.mpq; the full game's DIABDAT.MPQ has to come from a purchased copy |
+| 222 | carry on | port step 3: SDL 2.32.0 for Nova in ports/sdl2 (unchanged source, Nova video, input, timer and folder back ends); sdltest verified on the VM |

@@ -87,6 +87,8 @@ if [ -f build/freeciv/nova/civ.efi ] && [ -d ports/freeciv/src/data ]; then
 fi
 # C++ runtime check (optional: ports/libcxx/fetch.sh, make libc, ports/libcxx/build.sh)
 [ -f build/libcxx/cxxtest.efi ] && cp build/libcxx/cxxtest.efi "$MNT/bin/"
+# SDL check (optional: ports/sdl2/fetch.sh, make libc, ports/sdl2/build.sh)
+[ -f build/sdl2/sdltest.efi ] && cp build/sdl2/sdltest.efi "$MNT/bin/"
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /bin, its game data to /usr/share/games
 [ -f build/doom/doom.efi ] && { cp build/doom/doom.efi "$MNT/bin/"; rm -f "$MNT/apps/doom.efi"; }
 # nrc, the Rust compiler (make nrc): the self-built compiler image goes to /bin, its sources and examples to /usr/src/nrc (so it can compile
