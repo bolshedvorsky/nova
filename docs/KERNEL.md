@@ -172,7 +172,7 @@ and exit marker, version, tablet report parsing, resolution parsing, shell sessi
 can only be exercised on the VM.
 
 ## The RAM store and the disk (phase 5B)
-`store::STORE` holds every file and directory (limits of the C store: 512 entries, 256 KB per file, paths under 96
+`store::STORE` holds every file and directory (limits: 512 entries, 64 MB per file (files over 256 KB are loaded only when opened), paths under 96
 characters; bigger files on the disk are listed as size-only "big" stubs: deletable and executable, nothing else).
 Writes go to the disk when a file is closed (`StoreFs::close`/drop), directories and deletes at once.
 `rescan` (after every program, and the `disk_rescan` service) re-reads the volume with a FRESH directory handle per
@@ -206,10 +206,10 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
 * **Differences from the C shell**: `exit` at the prompt leaves the kernel (inside a batch file it stops the batch file,
   in the nested `command` prompt it returns); a directory named like a program gives `Bad command or file name` instead of
   `no such program`; environment names are upper case but longer than 15 characters work; lines are not cut at 255 bytes and
-  pipe/redirect buffers are not limited to 256 KB (the written file still is); `cd` failure, `type` of a missing file ... set a non-zero
+  pipe/redirect buffers are not limited to 64 MB (the written file still is); `cd` failure, `type` of a missing file ... set a non-zero
   status; `date`/`time`/`mem` use `platform::{now, memory}` (fixed values on the host). `chkdsk` counts the volume through
-  `Fs` (512 entries and 256 KB per file are the store's limits, `dos::vol::{MAX_ENTRIES, FILE_MAX}`).
-  Big files (above 256 KB) are listed, run and deleted by the shell but refused by type/copy/xcopy/ren/redirect, as in C.
+  `Fs` (512 entries and 64 MB per file are the store's limits, `dos::vol::{MAX_ENTRIES, FILE_MAX}`).
+  Big files (above 64 MB) are listed, run and deleted by the shell but refused by type/copy/xcopy/ren/redirect, as in C.
 
 ## What is not in the skeleton
 `mode`, the GUI service (their agents). `exec` of a native program with stdin (UEFI has no stdin pipe).

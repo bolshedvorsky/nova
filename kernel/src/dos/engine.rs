@@ -256,7 +256,8 @@ fn find_native(fs: &mut dyn Fs, name: &str) -> Option<String> {
 /// Start a native program and print the `[exit 0x..]` marker; status 126 when it cannot start.
 pub fn run_native(cx: &mut Cx, abs: &str, args: &str) {
     let size = vol::canon(cx.fs, abs).map_or(0, |f| f.size);
-    let image = if size > vol::FILE_MAX { Ok(Vec::new()) } else { nova_fs::read_file(cx.fs, abs, vol::FILE_MAX as usize) };
+    // a program over the boot-load size is read from the disk by the runner itself, not through the store
+    let image = if size > crate::store::LOAD_MAX as u64 { Ok(Vec::new()) } else { nova_fs::read_file(cx.fs, abs, vol::FILE_MAX as usize) };
     let Ok(image) = image else { cx.status = 126; cx.io.write_str("cannot start program: cannot read the file\n"); return };
     let cmdline = exec::command_line(abs, args);
     let input = stdin();

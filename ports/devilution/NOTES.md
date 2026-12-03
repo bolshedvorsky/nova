@@ -51,6 +51,6 @@ This says little about linking: exceptions are left on and the libraries (SDL, f
 git, and screenshots of the game are not committed (Blizzard's art).
 
 ## Left to do
-- Try loading, the dungeon, combat, a longer session; a save over 256 KB would exceed Nova's file limit (first one: 118 KB).
+- Try loading, the dungeon, combat, a longer session; (saves are written straight through the firmware by libc, so no kernel file limit applies to them).
 - Shift/Ctrl/Alt alone are not reported by Nova's input (Shift+click does not work).
-- Frame rate; sound; a Nova menu entry.
+- Frame rate; sound. (Nova menu > Diablo starts it.)

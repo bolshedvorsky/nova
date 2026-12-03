@@ -14,9 +14,10 @@ use nova_sys::gui::{ev, wf, GuiEvent, GuiInfo, MAXIMIZED, MINIMIZED, NORMAL};
 /// Height of the taskbar along the top edge.
 pub const TB_H: i32 = 32;
 /// The Nova menu: (label, command in Program Manager's convention: `@name` = client window, else console; `-` = separator).
-pub const NOVA_ITEMS: [(&str, &str); 14] = [
+pub const NOVA_ITEMS: [(&str, &str); 15] = [
     ("Files", "@files"), ("Command Prompt", "@terminal"), ("Text Editor", "@edit"), ("Code Editor", "@code"), ("Calculator", "@calc"), ("Clock", "@clock"),
-    ("Log Console", "@logwin"), ("Activity Monitor", "@activity"), ("-", ""), ("Minesweeper", "@winmine"), ("Realms", "realms"), ("Doom", "doom"), ("-", ""),
+    ("Log Console", "@logwin"), ("Activity Monitor", "@activity"), ("-", ""), ("Minesweeper", "@winmine"), ("Realms", "realms"), ("Doom", "doom"), ("Diablo", "diablo"),
+    ("-", ""),
     ("Exit Nova", "@exit"),
 ];
 /// Icons on the desktop background: (label, command in the Nova menu's convention). Double click runs the command.

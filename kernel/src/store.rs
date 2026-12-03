@@ -3,9 +3,9 @@
 //!
 //! * `Store`: files and directories in RAM. Entries are named by their full path, '/'-separated, no leading slash, "" is
 //!   the root (`"src/a.c"`), exactly like the C store; names are case-insensitive and keep the case they were created
-//!   with. Limits are the C store's: 512 entries, 256 KB per file, paths shorter than 96 characters. Files bigger than the
-//!   limit on the disk are "big": listed with their real size, never loaded (empty content), deletable and executable,
-//!   nothing else. `mtime`: 0 = exists only in RAM, 1 = written by the kernel (time unknown), else a fingerprint of the
+//!   with. Limits: 512 entries, 64 MB per file, paths shorter than 96 characters. Files over 256 KB on the disk are not
+//!   loaded until opened (`load_big`) and are dropped again by the next rescan. Over 64 MB they are only listed (with their
+//!   real size), deletable and executable. `mtime`: 0 = exists only in RAM, 1 = written by the kernel (time unknown), else a fingerprint of the
 //!   disk's modification time (`disk::time_key`) used by `rescan` to notice changes behind the kernel's back.
 //! * Write-through: changes go to the disk at once through a `disk::Backend` (none = RAM only, e.g. host tests).
 //! * `rescan` (also `load`, which is a scan of an empty store): add what is new on the disk, reload what changed, forget
@@ -34,7 +34,10 @@ use alloc::vec::Vec;
 use nova_fs::{path, FsError, Time, ATTR_ARCHIVE, ATTR_DIRECTORY, ATTR_READ_ONLY};
 
 pub const MAXFILES: usize = 512;
-pub const FILESZ: usize = 256 * 1024;
+/// Files up to this size are read into RAM at boot and on a rescan; bigger ones are loaded only when something opens them.
+pub const LOAD_MAX: usize = 256 * 1024;
+/// The largest file the store holds (an open file lives in RAM). Bigger ones are "big": listed, run and deleted only.
+pub const FILESZ: usize = 64 * 1024 * 1024;
 pub const PATHMAX: usize = 96;
 const MAX_DEPTH: usize = 12;
 
@@ -165,6 +168,22 @@ impl Store {
         Ok(i)
     }
 
+    /// Read a file that was left on the disk into RAM. Nothing to do for a loaded one; `NoSpace` above `FILESZ`.
+    pub fn load_big(&mut self, i: usize) -> Res<()> {
+        let e = &self.entries[i];
+        if !e.big { return Ok(()); }
+        if e.disksize > FILESZ as u64 { return Err(FsError::NoSpace); }
+        let (name, size) = (e.name.clone(), e.disksize as usize);
+        let Some(be) = self.backend.as_mut() else { return Err(FsError::Unsupported) };
+        let Some(data) = be.read(&name, size).filter(|d| d.len() == size) else {
+            klog_err!(Fac::Disk, "read of /{} failed ({} bytes)", name, size);
+            return Err(FsError::Io);
+        };
+        let e = &mut self.entries[i];
+        e.data = data; e.big = false; e.disksize = 0;
+        Ok(())
+    }
+
     /// A new directory, also on the disk. `Exists` when the name is taken.
     pub fn mkdir(&mut self, rel: &str) -> Res<usize> {
         if self.find(rel).is_some() { return Err(FsError::Exists); }
@@ -181,9 +200,10 @@ impl Store {
 
     /// Write `data` at `pos` (zero filled gap). Returns how many bytes fit under the file size limit.
     pub fn write_at(&mut self, i: usize, pos: usize, data: &[u8]) -> Res<usize> {
+        if self.entries[i].is_dir { return Err(FsError::IsDir); }
+        if self.entries[i].read_only() { return Err(FsError::Denied); }
+        self.load_big(i)?;
         let e = &mut self.entries[i];
-        if e.is_dir { return Err(FsError::IsDir); }
-        if e.big || e.read_only() { return Err(FsError::Denied); }
         let n = data.len().min(FILESZ.saturating_sub(pos));
         if n == 0 && !data.is_empty() { return Err(FsError::NoSpace); }
         if e.data.len() < pos + n { e.data.resize(pos + n, 0); }
@@ -193,10 +213,12 @@ impl Store {
 
     /// Truncate or zero-extend a file.
     pub fn set_len(&mut self, i: usize, len: usize) -> Res<()> {
-        let e = &mut self.entries[i];
-        if e.is_dir { return Err(FsError::IsDir); }
-        if e.big || e.read_only() { return Err(FsError::Denied); }
+        if self.entries[i].is_dir { return Err(FsError::IsDir); }
+        if self.entries[i].read_only() { return Err(FsError::Denied); }
         if len > FILESZ { return Err(FsError::NoSpace); }
+        if len == 0 { let e = &mut self.entries[i]; e.big = false; e.disksize = 0; }   // nothing to read first
+        self.load_big(i)?;
+        let e = &mut self.entries[i];
         e.data.resize(len, 0);
         Ok(())
     }
@@ -262,7 +284,7 @@ impl Store {
         let si = self.find(src).ok_or(FsError::NotFound)?;
         if depth >= MAX_DEPTH { return Err(FsError::TooLong); }
         if src == dst { return Err(FsError::Invalid); }
-        if self.entries[si].big { return Err(FsError::Unsupported); }
+        self.load_big(si)?;                                                           // directories are never big
         if self.find(dst) == Some(si) { return self.rename_case(si, dst); }       // only the letter case changes
         if !self.entries[si].is_dir { return self.copy_file(si, dst, mv, overwrite); }
         if inside(dst, src) { return Err(FsError::Invalid); }                       // a directory into itself
@@ -290,12 +312,12 @@ impl Store {
         let di = match self.find(dst) {
             Some(d) if self.entries[d].is_dir => return Err(FsError::IsDir),
             Some(_) if !overwrite => return Err(FsError::Exists),
-            Some(d) if self.entries[d].big || self.entries[d].read_only() => return Err(FsError::Denied),
+            Some(d) if self.entries[d].read_only() => return Err(FsError::Denied),
             Some(d) => d,
             None => self.create(dst, false)?,
         };
         let data = self.entries[si].data.clone();
-        self.entries[di].data = data;
+        { let e = &mut self.entries[di]; e.data = data; e.big = false; e.disksize = 0; }
         if !self.save(di) && self.backend.is_some() { return Err(FsError::Io); }
         if mv { if let Some(s) = self.find(&self.entries[si].name.clone()) { self.remove(s); } }
         Ok(())
@@ -365,7 +387,7 @@ impl Store {
         let p = join(dir, &it.name);
         if p.len() >= PATHMAX { return; }
         let key = time_key(&it.modified);
-        let big = !it.is_dir && it.size > FILESZ as u64;
+        let big = !it.is_dir && it.size > LOAD_MAX as u64;
         let mut old = self.find(&p);
         if let Some(o) = old {                                                                   // a file became a directory, or crossed the size limit
             if self.entries[o].is_dir != it.is_dir || (!it.is_dir && self.entries[o].big != big) { self.entries.remove(o); old = None; }

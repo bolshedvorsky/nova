@@ -83,8 +83,10 @@ impl Fs for StoreFs {
                     if s.get(i).is_dir { return Err(FsError::IsDir); }
                     match mode {
                         OpenMode::CreateNew => Err(FsError::Exists),
-                        OpenMode::Read | OpenMode::Create => Ok((s.get(i).name.clone(), false)),
-                        OpenMode::Write => if s.get(i).big || s.get(i).read_only() { Err(FsError::Denied) } else { Ok((s.get(i).name.clone(), false)) },
+                        // above FILESZ a file cannot be loaded: it opens for reading (empty) but not for writing
+                        OpenMode::Read => { let _ = s.load_big(i); Ok((s.get(i).name.clone(), false)) }
+                        OpenMode::Create => Ok((s.get(i).name.clone(), false)),
+                        OpenMode::Write => if s.get(i).read_only() { Err(FsError::Denied) } else { s.load_big(i)?; Ok((s.get(i).name.clone(), false)) },
                         OpenMode::Truncate => { s.set_len(i, 0)?; Ok((s.get(i).name.clone(), true)) }
                     }
                 }

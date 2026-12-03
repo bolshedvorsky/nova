@@ -13,11 +13,11 @@ apps                         <DIR>
 big.txt                     120000
 fib.c                          105
 hello.c                         53
-huge.efi                   5000000
+huge.efi                  70000000
 loop.bat                       106
 notes.txt                       22
 tool.efi                        17
-        7 file(s)   5120303 bytes
+        7 file(s)  70120303 bytes
         1 dir(s)
 > dir *.c
  Volume in drive A is NOVA
@@ -50,7 +50,7 @@ Apple
 apps                      all.c                     big.txt                   
 fib.c                     hello.c                   huge.efi                  
 loop.bat                  notes.txt                 tool.efi                  
-        8 file(s)   5120461 bytes
+        8 file(s)  70120461 bytes
         1 dir(s)
 > ren all.c joined.c
 > fc hello.c joined.c
@@ -83,9 +83,9 @@ Current date is Sat 2026-11-28
 > chkdsk
  Nova disk status
 
-   5120467 bytes in 9 file(s) and 1 dir(s)
+  70120467 bytes in 9 file(s) and 1 dir(s)
        502 entries free of 512
-    262144 bytes max per file
+  67108864 bytes max per file
 > type joined.c | more
 int main() {
     prints("Hello!\n");
@@ -278,11 +278,11 @@ no such program
  Volume in drive A is NOVA
  Directory of /
 
-huge.efi                   5000000
-        1 file(s)   5000000 bytes
+huge.efi                  70000000
+        1 file(s)  70000000 bytes
         0 dir(s)
 > huge go
-[native program from disk: huge.efi, 5000000 bytes, command line "huge.efi go"]
+[native program from disk: huge.efi, 70000000 bytes, command line "huge.efi go"]
 [exit 0x0]
 > type huge.efi
 File too large to display - huge.efi
@@ -302,9 +302,9 @@ Cannot rename/move (bad destination, or a directory into itself)
  Volume in drive A is NOVA
  Directory of /
 
-huge.efi                   5000000
+huge.efi                  70000000
 tool.efi                        17
-        2 file(s)   5000017 bytes
+        2 file(s)  70000017 bytes
         0 dir(s)
 > del huge.efi
 > dir *.efi

@@ -60,7 +60,7 @@ fn volume() -> MemFs {
     let fs = MemFs::new();
     fs.put("/hello.c", b"int main() {\n    prints(\"Hello!\\n\");\n    return 7;\n}\n");
     fs.put("/fib.c", b"int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }\nint main() { print(fib(10)); return 0; }\n");
-    fs.put_virtual("/huge.efi", 5_000_000);
+    fs.put_virtual("/huge.efi", 70_000_000);
     fs.mkdir("/apps");
     fs.put("/apps/run.efi", b"MZ-run");
     fs.put("/tool.efi", b"MZ-pretend-binary");
@@ -319,7 +319,7 @@ fn golden_dos_script_on_the_ram_store() {
             let rel = p.trim_start_matches('/');
             let st = mem.clone().stat(&p).unwrap();
             if st.is_dir { s.mkdir(rel).unwrap(); }
-            else if st.size > 262144 { s.create_big(rel, st.size).unwrap(); }
+            else if st.size > nova_kernel::store::FILESZ as u64 { s.create_big(rel, st.size).unwrap(); }
             else { let i = s.create(rel, false).unwrap(); s.put(i, &String::from_utf8_lossy(&mem.get(&p).unwrap())).unwrap(); }
         }
     });

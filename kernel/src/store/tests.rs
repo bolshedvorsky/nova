@@ -245,28 +245,40 @@ fn the_fake_handle_keeps_its_position() {
 }
 
 #[test]
-fn big_files_are_listed_but_never_loaded_or_overwritten() {
+fn large_files_stay_on_the_disk_until_needed() {
     let disk: Shared = Rc::new(RefCell::new(Disk::new()));
-    let big = "x".repeat(FILESZ + 1);
-    disk.borrow_mut().put("huge.bin", Some(&big)); disk.borrow_mut().put("ok.txt", Some("ok"));
+    let big = "x".repeat(LOAD_MAX + 1);
+    disk.borrow_mut().put("large.bin", Some(&big)); disk.borrow_mut().put("ok.txt", Some("ok"));
     let mut s = Store::new();
     s.set_backend(Box::new(VolBackend(Fake(disk.clone()))));
     s.load();
-    let i = s.find("huge.bin").unwrap();
-    assert!(s.get(i).big && s.get(i).size() == FILESZ as u64 + 1 && s.get(i).data.is_empty());
-    assert!(!s.save(i));
-    assert_eq!(s.write_at(i, 0, b"x"), Err(FsError::Denied));
-    assert_eq!(s.copy("huge.bin", "h2.bin", false), Err(FsError::Unsupported));
-    assert_eq!(disk.borrow().text("huge.bin").unwrap().len(), FILESZ + 1);
-    s.remove(i);                                                  // deletable
-    assert!(!disk.borrow().exists("huge.bin"));
-    // a file that grows past the limit behind our back becomes a stub; one that shrinks is loaded again
+    let i = s.find("large.bin").unwrap();
+    assert!(s.get(i).big && s.get(i).size() == LOAD_MAX as u64 + 1 && s.get(i).data.is_empty());
+    assert!(!s.save(i));                                          // the empty stub is never written over the file
+    s.copy("large.bin", "copy.bin", false).unwrap();              // loaded to be copied
+    assert_eq!(disk.borrow().text("copy.bin").unwrap(), big);
+    let i = s.find("large.bin").unwrap();
+    assert_eq!(s.write_at(i, LOAD_MAX + 1, b"y"), Ok(1));         // and can be written past the old limit
+    assert!(s.save(i));
+    assert_eq!(disk.borrow().text("large.bin").unwrap().len(), LOAD_MAX + 2);
+    s.rescan();                                                   // the next rescan drops the contents again
+    let i = s.find("large.bin").unwrap();
+    assert!(s.get(i).big && s.get(i).data.is_empty() && s.get(i).size() == LOAD_MAX as u64 + 2);
+    s.load_big(i).unwrap();
+    assert!(!s.get(i).big && s.get(i).data.len() == LOAD_MAX + 2);
+    // a file that grows behind our back becomes a stub; one that shrinks is loaded again
     disk.borrow_mut().put("ok.txt", Some(&big));
     s.rescan();
     assert!(s.get(s.find("ok.txt").unwrap()).big);
     disk.borrow_mut().put("ok.txt", Some("small"));
     s.rescan();
     assert!(!s.get(s.find("ok.txt").unwrap()).big && text(&s, "ok.txt") == "small");
+    // above FILESZ: listed and deletable, never loaded or overwritten
+    let h = s.create_big("huge.bin", FILESZ as u64 + 1).unwrap();
+    assert_eq!(s.load_big(h), Err(FsError::NoSpace));
+    assert_eq!(s.write_at(h, 0, b"x"), Err(FsError::NoSpace));
+    assert_eq!(s.copy("huge.bin", "h2.bin", false), Err(FsError::NoSpace));
+    s.remove(h);
 }
 
 #[test]
@@ -362,9 +374,9 @@ fn copy_and_move_trees() {
     s.move_("w/apps2", "moved", false).unwrap();
     assert!(!has(&s, "w/apps2") && !has(&s, "w/apps2/hello.efi") && has(&s, "moved/probe.efi"));
     assert!(!d.borrow().exists("w/apps2") && d.borrow().text("moved/hello.efi").as_deref() == Some("MZhello"));
-    // a failing child keeps the source directory (big file cannot move)
-    s.create_big("moved/huge.bin", 99).unwrap();
-    assert_eq!(s.move_("moved", "m2", false), Err(FsError::Unsupported));
+    // a failing child keeps the source directory (a file over the limit cannot move)
+    s.create_big("moved/huge.bin", FILESZ as u64 + 1).unwrap();
+    assert_eq!(s.move_("moved", "m2", false), Err(FsError::NoSpace));
     assert!(has(&s, "moved") && has(&s, "moved/huge.bin") && !has(&s, "moved/hello.efi") && has(&s, "m2/hello.efi"));
     // letter case only: rename in place, disk follows
     s.move_("a.txt", "A.TXT", false).unwrap();
@@ -404,7 +416,7 @@ fn chkdsk_counts_big_files_by_their_real_size() {
     s.mkdir("d").unwrap();
     let f = s.create("d/a", false).unwrap(); s.put(f, "12345").unwrap();
     s.create_big("huge.efi", 5_000_000).unwrap();
-    assert_eq!(s.chkdsk(), Chkdsk { bytes: 5_000_005, files: 2, dirs: 1, free: MAXFILES - 3, max_entries: 512, max_file: 256 * 1024 });
+    assert_eq!(s.chkdsk(), Chkdsk { bytes: 5_000_005, files: 2, dirs: 1, free: MAXFILES - 3, max_entries: 512, max_file: FILESZ });
 }
 
 #[test]
@@ -493,13 +505,12 @@ fn storefs_set_len_limits_and_big_files() {
     assert_eq!(nova_fs::read_file(&mut fs, "a.txt", 10).unwrap(), b"alp");
     let big = alloc::vec![b'q'; FILESZ + 10];
     assert!(nova_fs::write_file(&mut fs, "toobig", &big).is_err());     // fills up to the limit, then NoSpace
-    // a big stub reads empty, cannot be opened for writing, can be deleted
+    // a file over the limit reads empty, cannot be opened for writing, can be deleted
     let st = fs.store;
-    st.with(|s| { s.create_big("huge.efi", 5_000_000).unwrap(); });
-    assert_eq!(fs.stat("huge.efi").unwrap().size, 5_000_000);
+    st.with(|s| { s.create_big("huge.efi", FILESZ as u64 + 1).unwrap(); });
+    assert_eq!(fs.stat("huge.efi").unwrap().size, FILESZ as u64 + 1);
     assert_eq!(nova_fs::read_file(&mut fs, "huge.efi", 10).unwrap(), b"");
-    assert_eq!(fs.open("huge.efi", OpenMode::Write), Err(FsError::Denied));
-    assert_eq!(fs.open("huge.efi", OpenMode::Truncate), Err(FsError::Denied));
+    assert_eq!(fs.open("huge.efi", OpenMode::Write), Err(FsError::NoSpace));
     fs.remove_file("huge.efi").unwrap();
 }
 

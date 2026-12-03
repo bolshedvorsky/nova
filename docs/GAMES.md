@@ -130,7 +130,7 @@ DevilutionX 1.5.5 (non-commercial licence) on our SDL back end; needs your own `
 
     ports/devilution/fetch.sh && ports/devilution/host.sh && ports/libcxx/fetch.sh && ports/sdl2/fetch.sh
     make libc && ports/libcxx/build.sh && ports/sdl2/build.sh && python3 ports/devilution/build.py && ./scripts/make-disk.sh
-    diablo
+    diablo               (or Nova menu > Diablo)
 
 Mouse to move and act, Esc for the game menu. No sound; Shift+click does not work yet. Details:
 [ports/devilution/NOTES.md](../ports/devilution/NOTES.md).
