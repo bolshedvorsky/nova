@@ -1,5 +1,8 @@
 #ifndef NOVA_ERRNO_H
 #define NOVA_ERRNO_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 /*
  * errno: every POSIX error code, numbered as on Linux (so the numbers mean the same thing as in most documentation).
  * `errno` is an lvalue (*__errno_location()): today one global int, but programs never see that, so Tier 2 can make
@@ -100,4 +103,7 @@ int *__errno_location(void);
 #define EOWNERDEAD     130
 #define ENOTRECOVERABLE 131
 #define __NOVA_EMAX    132           /* one past the highest code */
+#ifdef __cplusplus
+}
+#endif
 #endif

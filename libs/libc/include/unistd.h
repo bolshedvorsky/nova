@@ -4,6 +4,9 @@
 #include <sys/types.h>
 #include <stdint.h>
 #include <setjmp.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define STDIN_FILENO  0
 #define STDOUT_FILENO 1
 #define STDERR_FILENO 2
@@ -147,4 +150,7 @@ int getopt(int argc, char *const argv[], const char *optstring);   /* permutes l
 
 /* environment (also in <stdlib.h>) */
 extern char **environ;
+#ifdef __cplusplus
+}
+#endif
 #endif

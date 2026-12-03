@@ -11,6 +11,9 @@
  */
 #ifndef NOVA_UEFI_H
 #define NOVA_UEFI_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef unsigned long long u64;
 typedef unsigned int       u32;
 typedef unsigned short     u16;
@@ -108,4 +111,7 @@ static const EFI_GUID NOVA_FILE_INFO_GUID    = { 0x09576e92, 0x6d3f, 0x11d2, { 0
 extern EFI_SYSTEM_TABLE *nova_st;       /* the firmware's system table */
 extern EFI_HANDLE        nova_image;    /* this program's image handle */
 unsigned long long nova_ticks_ms(void); /* milliseconds on the ARM generic timer (monotonic, since power-on) */
+#ifdef __cplusplus
+}
+#endif
 #endif

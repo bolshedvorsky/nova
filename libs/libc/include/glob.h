@@ -1,6 +1,9 @@
 #ifndef NOVA_GLOB_H
 #define NOVA_GLOB_H
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define GLOB_ERR      (1 << 0)
 #define GLOB_MARK     (1 << 1)
 #define GLOB_NOSORT   (1 << 2)
@@ -16,4 +19,7 @@ typedef struct { size_t gl_pathc; char **gl_pathv; size_t gl_offs; } glob_t;
 /* '*' '?' '[...]' per path component (no braces, no ~); matches are sorted unless GLOB_NOSORT */
 int glob(const char *pattern, int flags, int (*errfunc)(const char *, int), glob_t *g);
 void globfree(glob_t *g);
+#ifdef __cplusplus
+}
+#endif
 #endif

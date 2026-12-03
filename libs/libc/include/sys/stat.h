@@ -2,6 +2,9 @@
 #define NOVA_SYS_STAT_H
 #include <sys/types.h>
 #include <time.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define S_IFMT   0170000
 #define S_IFSOCK 0140000
 #define S_IFLNK  0120000
@@ -50,4 +53,7 @@ int chmod(const char *path, mode_t mode);           /* accepted, no effect */
 int fchmod(int fd, mode_t mode);                    /* accepted, no effect */
 mode_t umask(mode_t mask);                          /* remembers the mask, never applied */
 int mkfifo(const char *path, mode_t mode);          /* ENOSYS */
+#ifdef __cplusplus
+}
+#endif
 #endif

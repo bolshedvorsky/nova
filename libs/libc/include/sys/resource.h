@@ -2,6 +2,9 @@
 #define NOVA_SYS_RESOURCE_H
 #include <sys/types.h>
 #include <sys/time.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef unsigned long long rlim_t;
 #define RLIM_INFINITY (~0ULL)
 #define RLIMIT_CPU 0
@@ -20,4 +23,7 @@ int setrlimit(int resource, const struct rlimit *r);   /* accepted, no effect */
 int getrusage(int who, struct rusage *u);        /* user time = ms since start */
 int getpriority(int which, id_t who);
 int setpriority(int which, id_t who, int prio);
+#ifdef __cplusplus
+}
+#endif
 #endif

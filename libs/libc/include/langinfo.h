@@ -1,5 +1,8 @@
 #ifndef NOVA_LANGINFO_H
 #define NOVA_LANGINFO_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef int nl_item;
 #define CODESET   0
 #define RADIXCHAR 1
@@ -17,4 +20,7 @@ typedef int nl_item;
 #define YESEXPR 70
 #define NOEXPR  71
 char *nl_langinfo(nl_item item);                    /* the "C" locale; CODESET is "ANSI_X3.4-1968" */
+#ifdef __cplusplus
+}
+#endif
 #endif

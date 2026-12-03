@@ -7,12 +7,21 @@
 #include "internal.h"
 #include "posix.h"
 
-#define MAX_ATEXIT 32
-static void (*handlers[MAX_ATEXIT])(void);
-static int nhandlers;
+/* The first 32 handlers (the minimum C promises) need no memory; C++ programs register one per global object, so the
+ * list grows on the heap after that. */
+#define FIXED_ATEXIT 32
+static void (*fixed[FIXED_ATEXIT])(void);
+static void (**handlers)(void) = fixed;
+static int nhandlers, capacity = FIXED_ATEXIT;
 
 int atexit(void (*fn)(void)) {
-    if (nhandlers >= MAX_ATEXIT) return -1;
+    if (nhandlers == capacity) {
+        void (**more)(void) = malloc((size_t)capacity * 2 * sizeof *more);
+        if (!more) return -1;
+        for (int i = 0; i < nhandlers; i++) more[i] = handlers[i];
+        if (handlers != fixed) free(handlers);
+        handlers = more; capacity *= 2;
+    }
     handlers[nhandlers++] = fn;
     return 0;
 }

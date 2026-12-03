@@ -3,6 +3,9 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <sys/types.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef struct NOVA_FILE FILE;
 typedef long long fpos_t;
 extern FILE *stdin, *stdout, *stderr;       /* stdout/stderr: the text console; stdin: the keyboard (line-edited) */
@@ -91,4 +94,7 @@ int scanf(const char *fmt, ...);
 int fscanf(FILE *f, const char *fmt, ...);
 int vscanf(const char *fmt, va_list ap);
 int vfscanf(FILE *f, const char *fmt, va_list ap);
+#ifdef __cplusplus
+}
+#endif
 #endif

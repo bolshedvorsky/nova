@@ -2,6 +2,8 @@
 #include <wchar.h>
 #include <errno.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 size_t wcslen(const wchar_t *s) { size_t n = 0; while (s[n]) n++; return n; }
 wchar_t *wcscpy(wchar_t *d, const wchar_t *s) { size_t i = 0; while ((d[i] = s[i])) i++; return d; }
@@ -184,4 +186,62 @@ size_t wcsrtombs(char *d, const wchar_t **src, size_t len, mbstate_t *st) {
         out += n;
         s += units;
     }
+}
+
+/* ---- numbers and formatting, through the narrow functions ------------------------------------------------------- */
+/* A number is plain ASCII, so the leading ASCII part of the wide string is copied and parsed as bytes: the offset the
+ * narrow parser stops at is then the offset in the wide string too. */
+#define PARSE(type, name, call)                                                          \
+    type name {                                                                          \
+        size_t n = 0;                                                                    \
+        while (s[n] && (uint16_t)s[n] < 0x80) n++;                                       \
+        char fixed[128], *a = n < sizeof fixed ? fixed : malloc(n + 1), *stop;           \
+        if (!a) { errno = ENOMEM; if (end) *end = (wchar_t *)s; return 0; }              \
+        for (size_t i = 0; i < n; i++) a[i] = (char)s[i];                                \
+        a[n] = 0;                                                                        \
+        type r = call;                                                                   \
+        if (end) *end = (wchar_t *)s + (stop - a);                                       \
+        if (a != fixed) free(a);                                                         \
+        return r;                                                                        \
+    }
+PARSE(long, wcstol(const wchar_t *s, wchar_t **end, int base), strtol(a, &stop, base))
+PARSE(unsigned long, wcstoul(const wchar_t *s, wchar_t **end, int base), strtoul(a, &stop, base))
+PARSE(long long, wcstoll(const wchar_t *s, wchar_t **end, int base), strtoll(a, &stop, base))
+PARSE(unsigned long long, wcstoull(const wchar_t *s, wchar_t **end, int base), strtoull(a, &stop, base))
+PARSE(float, wcstof(const wchar_t *s, wchar_t **end), strtof(a, &stop))
+PARSE(double, wcstod(const wchar_t *s, wchar_t **end), strtod(a, &stop))
+long double wcstold(const wchar_t *s, wchar_t **end) { return wcstod(s, end); }
+
+/* The format is converted to UTF-8, formatted by vsnprintf and converted back. Widths and precisions of %s / %ls
+ * therefore count bytes, not characters. Returns -1 if the result does not fit in n wide characters. */
+int vswprintf(wchar_t *d, size_t n, const wchar_t *fmt, va_list ap) {
+    const wchar_t *w = fmt;
+    size_t flen = wcsrtombs(NULL, &w, 0, NULL);
+    if (flen == (size_t)-1) return -1;
+    char *f = malloc(flen + 1), *text = NULL;
+    int result = -1;
+    if (!f) return -1;
+    w = fmt;
+    wcsrtombs(f, &w, flen + 1, NULL);
+    va_list again;
+    va_copy(again, ap);
+    int len = vsnprintf(NULL, 0, f, ap);
+    if (len >= 0 && (text = malloc((size_t)len + 1))) {
+        vsnprintf(text, (size_t)len + 1, f, again);
+        const char *t = text;
+        size_t units = mbsrtowcs(NULL, &t, 0, NULL);
+        if (units != (size_t)-1 && units < n) { t = text; mbsrtowcs(d, &t, n, NULL); result = (int)units; }
+        else if (n) d[0] = 0;
+    }
+    va_end(again);
+    free(text);
+    free(f);
+    return result;
+}
+int swprintf(wchar_t *d, size_t n, const wchar_t *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int r = vswprintf(d, n, fmt, ap);
+    va_end(ap);
+    return r;
 }

@@ -225,6 +225,7 @@ double strtod(const char *s, char **end) {
     return neg ? -v : v;
 }
 float strtof(const char *s, char **end) { return (float)strtod(s, end); }
+long double strtold(const char *s, char **end) { return strtod(s, end); }
 double atof(const char *s) { return strtod(s, NULL); }
 
 /* ---- arithmetic ---- */

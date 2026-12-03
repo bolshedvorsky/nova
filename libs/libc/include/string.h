@@ -1,6 +1,9 @@
 #ifndef NOVA_STRING_H
 #define NOVA_STRING_H
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 void *memcpy(void *d, const void *s, size_t n);
 void *memmove(void *d, const void *s, size_t n);
 void *memset(void *d, int c, size_t n);
@@ -35,4 +38,7 @@ void *memrchr(const void *s, int c, size_t n);
 char *strerror(int err);                            /* every POSIX errno (see errno.h) */
 int   strerror_r(int err, char *buf, size_t n);     /* the POSIX (int-returning) variant */
 char *strsignal(int sig);
+#ifdef __cplusplus
+}
+#endif
 #endif

@@ -20,6 +20,9 @@
 enum { NOVA_LOG_CRITICAL = 0, NOVA_LOG_ERROR, NOVA_LOG_WARNING, NOVA_LOG_INFO, NOVA_LOG_DEBUG, NOVA_LOG_VERBOSE, NOVA_LOG_LEVELS };
 
 /* Write a message (printf style; cut after about 110 characters). facility NULL = "app". */
+#ifdef __cplusplus
+extern "C" {
+#endif
 void nova_log(const char *facility, int level, const char *fmt, ...);
 void nova_vlog(const char *facility, int level, const char *fmt, va_list ap);
 /* The name put in front of every message of this program ("cc: ..."); default: none. openlog() sets it as well. */
@@ -40,4 +43,7 @@ int         nova_log_set_level(const char *facility, int level);   /* "all" = de
 int         nova_log_clear(void);                         /* forget every entry; 0, or -ENOSYS */
 const char *nova_log_level_name(int level);               /* "critical" .. "verbose" */
 char        nova_log_level_letter(int level);             /* 'C' 'E' 'W' 'I' 'D' 'V' */
+#ifdef __cplusplus
+}
+#endif
 #endif

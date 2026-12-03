@@ -1,6 +1,9 @@
 #ifndef NOVA_DIRENT_H
 #define NOVA_DIRENT_H
 #include <sys/types.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define DT_UNKNOWN 0
 #define DT_FIFO    1
 #define DT_CHR     2
@@ -24,4 +27,7 @@ int scandir(const char *path, struct dirent ***list, int (*filter)(const struct 
             int (*compar)(const struct dirent **, const struct dirent **));
 int alphasort(const struct dirent **a, const struct dirent **b);
 int versionsort(const struct dirent **a, const struct dirent **b);
+#ifdef __cplusplus
+}
+#endif
 #endif

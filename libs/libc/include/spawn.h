@@ -2,6 +2,9 @@
 #define NOVA_SPAWN_H
 #include <sys/types.h>
 #include <signal.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 /*
  * posix_spawn runs a native program synchronously (there is one process): the call returns after the program has
  * exited, with its status ready for waitpid(). File actions on fds 1 and 2 (dup2/open onto them) are honoured by
@@ -37,4 +40,7 @@ int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *
                 char *const argv[], char *const envp[]);
 int posix_spawnp(pid_t *pid, const char *file, const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
                  char *const argv[], char *const envp[]);
+#ifdef __cplusplus
+}
+#endif
 #endif

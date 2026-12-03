@@ -29,7 +29,9 @@ This says little about linking: exceptions are left on and the libraries (SDL, f
 ## Work left
 1. ~~libc~~ done: `<wchar.h>` (UTF-16/UTF-8, no wide stdio), `lldiv`, `FP_*`, some float math, `<alloca.h>`, `mbstate_t`.
    Host-tested; not yet run on the VM. The link may show more missing functions.
-2. C++ runtime: a pinned, fetched libc++, `operator new`, static constructors, and exceptions (unwinder) or a build without them.
+2. ~~C++ runtime~~ done (`ports/libcxx/`): pinned libc++ 23.1.6, our own `new`/`delete`, global constructors in libc's
+   crt0, no exceptions or RTTI (the game does not need them: add `-DFMT_EXCEPTIONS=0` for fmt). `cxxtest` passes on the VM.
+   `ports/libcxx/fetch.sh && make libc && ports/libcxx/build.sh`; `build.sh flags` prints the compile flags.
 3. SDL: the game calls about 170 SDL functions (surfaces, palettes, events, timer, files, threads, mutexes). Either our own
    subset on Nova's graphics and input, or SDL's own software code with a Nova back end.
 4. Bundled libraries for Nova: fmt, libmpq, bzip2, zlib, libpng, and others the link shows.

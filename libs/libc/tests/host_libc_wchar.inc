@@ -11,6 +11,9 @@ size_t nova_mbrtowc(uint16_t *, const char *, size_t, nova_mbstate *);
 size_t nova_wcrtomb(char *, uint16_t, nova_mbstate *);
 size_t nova_mbsrtowcs(uint16_t *, const char **, size_t, nova_mbstate *);
 size_t nova_wcsrtombs(char *, const uint16_t **, size_t, nova_mbstate *);
+long long nova_wcstoll(const uint16_t *, uint16_t **, int);
+double nova_wcstod(const uint16_t *, uint16_t **);
+int nova_swprintf(uint16_t *, size_t, const uint16_t *, ...);
 nova_lldiv_t nova_lldiv(long long, long long);
 float nova_sqrtf(float), nova_floorf(float), nova_nextafterf(float, float);
 double nova_nextafter(double, double);
@@ -59,6 +62,16 @@ static void test_wchar(void) {
     uint16_t line[] = { ' ', 'x', ' ', 'y', 0 }, sp[] = { ' ', 0 }, *save;
     uint16_t *a = nova_wcstok(line, sp, &save), *b = nova_wcstok(NULL, sp, &save);
     if (a != line + 1 || b != line + 3 || nova_wcstok(NULL, sp, &save)) FAILMSG("wcstok");
+    static const uint16_t num[] = { ' ', '-', '1', '2', '3', 0x20AC, 0 }, real[] = { '2', '.', '5', 'x', 0 };
+    uint16_t *stop;
+    CHECKS(2);
+    if (nova_wcstoll(num, &stop, 10) != -123 || stop != num + 5) FAILMSG("wcstoll");
+    if (nova_wcstod(real, &stop) != 2.5 || stop != real + 3) FAILMSG("wcstod");
+    static const uint16_t fmt[] = { '%', 'd', 0x20AC, '%', 's', 0 };
+    uint16_t made[8];
+    CHECKS(2);
+    if (nova_swprintf(made, 8, fmt, 42, "ok") != 5 || made[1] != '2' || made[2] != 0x20AC || made[4] != 'k' || made[5]) FAILMSG("swprintf");
+    if (nova_swprintf(made, 3, fmt, 42, "ok") != -1) FAILMSG("swprintf overflow");
     group_end("wchar", before);
 }
 

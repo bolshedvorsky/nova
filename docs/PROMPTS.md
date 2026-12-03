@@ -229,3 +229,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 217 | can we go with deilution? where can I download DIABDAT.MPQ? | DevilutionX chosen; data sources given (GOG, original CD, free shareware spawn.mpq); source cloned into gitignored ports/devilution/src and sized for a compile spike |
 | 218 | let's kick off migration to nova | DevilutionX 1.5.5 pinned (fetch.sh, shareware data), Mac reference build, compile check for Nova's target: 162 of 166 files pass with probe stubs; notes in ports/devilution/NOTES.md |
 | 219 | let's start solving these one step at the time | port step 1: libc gained wchar.h (UTF-16/UTF-8), lldiv, FP_* and float math, alloca.h, mbstate_t, with host tests; the probe stubs are gone (162 of 166 files pass) |
+| 220 | go for step 2 | port step 2: C++ runtime in ports/libcxx (pinned libc++, new/delete, global constructors, no exceptions); libc gained extern "C" guards, growable atexit, fenv.h, strtold, wcsto*, swprintf; cxxtest and Doom run on the VM |
+| 221 | let's also download missign resources | fetch.sh also downloads the free fonts.mpq; the full game's DIABDAT.MPQ has to come from a purchased copy |

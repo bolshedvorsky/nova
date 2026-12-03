@@ -2,6 +2,9 @@
 #ifndef SYSLOG_H
 #define SYSLOG_H
 #include <stdarg.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define LOG_EMERG   0     /* -> critical */
 #define LOG_ALERT   1     /* -> critical */
@@ -49,4 +52,7 @@ void closelog(void);
 int  setlogmask(int mask);                 /* returns the previous mask; 0 leaves it unchanged */
 void syslog(int priority, const char *format, ...);
 void vsyslog(int priority, const char *format, va_list ap);
+#ifdef __cplusplus
+}
+#endif
 #endif

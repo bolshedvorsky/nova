@@ -1,5 +1,8 @@
 #ifndef NOVA_MATH_H
 #define NOVA_MATH_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* double only (long double == double on this target); software versions, accurate to a few ulp. */
 #define M_PI   3.14159265358979323846
 #define M_PI_2 1.57079632679489661923
@@ -47,4 +50,7 @@ double nextafter(double x, double y);
 float nextafterf(float x, float y);
 int isnan(double x);
 int isinf(double x);
+#ifdef __cplusplus
+}
+#endif
 #endif

@@ -1,6 +1,9 @@
 #ifndef NOVA_TIME_H
 #define NOVA_TIME_H
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #ifndef NOVA_TIME_T
 #define NOVA_TIME_T
 typedef long long time_t;
@@ -52,4 +55,7 @@ int clock_gettime(clockid_t id, struct timespec *ts);   /* REALTIME: RTC (1 s re
 int clock_getres(clockid_t id, struct timespec *ts);
 int nanosleep(const struct timespec *req, struct timespec *rem);   /* Stall(); never interrupted */
 int clock_nanosleep(clockid_t id, int flags, const struct timespec *req, struct timespec *rem);
+#ifdef __cplusplus
+}
+#endif
 #endif

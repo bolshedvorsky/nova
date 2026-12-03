@@ -2,6 +2,9 @@
 #define NOVA_FCNTL_H
 #include <sys/types.h>
 #include <sys/stat.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Flag values as on Linux. */
 #define O_RDONLY    0
 #define O_WRONLY    1
@@ -38,4 +41,7 @@ struct flock { short l_type, l_whence; off_t l_start, l_len; pid_t l_pid; };
 int open(const char *path, int flags, ...);          /* the optional third argument (mode) is ignored */
 int creat(const char *path, mode_t mode);
 int fcntl(int fd, int cmd, ...);                     /* F_DUPFD F_DUPFD_CLOEXEC F_GETFD F_SETFD F_GETFL F_SETFL; locks succeed */
+#ifdef __cplusplus
+}
+#endif
 #endif

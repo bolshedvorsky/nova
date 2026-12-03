@@ -10,3 +10,5 @@ if [ ! -d src ]; then
 fi
 mkdir -p assets
 [ -f assets/spawn.mpq ] || curl -fL -o assets/spawn.mpq https://github.com/diasurgical/devilutionx-assets/releases/latest/download/spawn.mpq
+# Free extra from the same project: fonts for Chinese, Japanese and Korean.
+[ -f assets/fonts.mpq ] || curl -fL -o assets/fonts.mpq https://github.com/diasurgical/devilutionx-assets/releases/latest/download/fonts.mpq

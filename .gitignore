@@ -11,3 +11,4 @@ target/
 ports/freeciv/src/
 ports/devilution/src/
 ports/devilution/assets/
+ports/libcxx/src/

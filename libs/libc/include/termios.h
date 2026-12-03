@@ -1,5 +1,8 @@
 #ifndef NOVA_TERMIOS_H
 #define NOVA_TERMIOS_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Terminal attributes are remembered per program and succeed on the console (fd 0/1/2); they do not change how the
  * firmware console works, except that clearing ICANON/ECHO switches read(0) to raw single-key mode. */
 typedef unsigned int tcflag_t;
@@ -72,4 +75,7 @@ int tcflush(int fd, int q);
 int tcdrain(int fd);
 int tcflow(int fd, int action);
 int tcsendbreak(int fd, int duration);
+#ifdef __cplusplus
+}
+#endif
 #endif

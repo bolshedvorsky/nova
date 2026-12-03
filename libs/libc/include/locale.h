@@ -1,5 +1,8 @@
 #ifndef NOVA_LOCALE_H
 #define NOVA_LOCALE_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define LC_CTYPE    0
 #define LC_NUMERIC  1
 #define LC_TIME     2
@@ -14,4 +17,7 @@ struct lconv {
 };
 char *setlocale(int category, const char *locale);   /* only "C" / "POSIX" / "" / NULL succeed; always returns "C" */
 struct lconv *localeconv(void);
+#ifdef __cplusplus
+}
+#endif
 #endif

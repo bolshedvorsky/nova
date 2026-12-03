@@ -1,5 +1,8 @@
 #ifndef NOVA_CTYPE_H
 #define NOVA_CTYPE_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* ASCII / "C" locale only. */
 int isalnum(int c);
 int isalpha(int c);
@@ -16,4 +19,7 @@ int isxdigit(int c);
 int isascii(int c);
 int toupper(int c);
 int tolower(int c);
+#ifdef __cplusplus
+}
+#endif
 #endif

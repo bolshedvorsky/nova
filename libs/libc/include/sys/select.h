@@ -3,6 +3,9 @@
 #include <sys/types.h>
 #include <time.h>
 #include <signal.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #ifndef NOVA_TIMEVAL
 #define NOVA_TIMEVAL
 struct timeval;
@@ -17,4 +20,7 @@ typedef struct { unsigned int fds_bits[FD_SETSIZE / 32]; } fd_set;
  * timeout (it waits by polling the keyboard). */
 int select(int nfds, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout);
 int pselect(int nfds, fd_set *r, fd_set *w, fd_set *e, const struct timespec *timeout, const sigset_t *mask);
+#ifdef __cplusplus
+}
+#endif
 #endif

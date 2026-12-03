@@ -49,6 +49,16 @@ static int parse_args(const u16 *w, char **argv) {
 
 extern int main(int argc, char **argv);
 
+/* C++ global constructors (and C __attribute__((constructor))): the compiler puts pointers to them in .CRT$XC*
+ * sections, which the linker sorts by suffix and merges, so they all lie between these two markers. */
+typedef void (*ctor_t)(void);
+__attribute__((section(".CRT$XCA"), used)) static const ctor_t ctors_begin = 0;
+__attribute__((section(".CRT$XCZ"), used)) static const ctor_t ctors_end = 0;
+static void run_ctors(void) {
+    /* volatile: the compiler must not conclude from the two markers' own values that the range is empty */
+    for (const ctor_t *volatile p = &ctors_begin; p < &ctors_end; p++) if (*p) (*p)();
+}
+
 EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     nova_image = image; nova_st = st;
     ((EFI_STATUS (*)(u64, u64, u64, void *))st->bs->fn[BS_WATCHDOG])(0, 0, 0, NULL);
@@ -62,6 +72,7 @@ EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     if (argc == 0) { argvec[0] = "nova"; argc = 1; }
     argvec[argc] = NULL;
 
+    run_ctors();
     int r = main(argc, argvec);
     __nova_run_exit();
     return (EFI_STATUS)(long long)r;

@@ -1,6 +1,9 @@
 #ifndef NOVA_SIGNAL_H
 #define NOVA_SIGNAL_H
 #include <sys/types.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 /*
  * Minimal signal model (single process, no preemption, no timers): a handler runs only when the program itself calls
  * raise(), kill(getpid(), sig), or abort() (SIGABRT). Blocked signals stay pending until unblocked. The default action
@@ -80,4 +83,7 @@ int sigpending(sigset_t *set);
 int sigsuspend(const sigset_t *mask);               /* delivers pending signals, then EINTR (nothing else can wake it) */
 char *strsignal(int sig);
 void psignal(int sig, const char *msg);
+#ifdef __cplusplus
+}
+#endif
 #endif
