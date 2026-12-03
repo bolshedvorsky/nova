@@ -53,7 +53,7 @@ built-in tools), move full-screen programs onto the window service, and decide a
 
 **Open questions**
 - Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
-- Sound (none today), networking (none yet), and real preemption (needs a scheduler design).
+- Sound (none today), networking (none yet).
 
 ## Status (what is verified where)
 | Area | Host tests | Real VM |
@@ -70,6 +70,7 @@ built-in tools), move full-screen programs onto the window service, and decide a
 | Logging (`klog` ring buffer, levels, facilities, `/var/log/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/var/log/nova.log` and `/var/log/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from a C program and `log save-config` verified too** |
 | Program faults (bad access, bad jump, undefined instruction, `brk`) end the program, not the system | yes (blame and report) | yes (`crash`, from the console and the desktop Command Prompt) |
 | Memory, events and open files of an ended program are given back | yes (ledger) | yes (`crash leak`, `nrc` runs leave free memory unchanged) |
+| Preemption: Ctrl-C stops a computing program; a busy desktop client no longer freezes the desktop; `ps` | yes (decision, `ps`) | yes (`crash spin`; a looping Calculator, 16,000 rounds of checked integer and float work without an error while the desktop stayed usable) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
@@ -77,7 +78,7 @@ The service is the `nova-wm` crate (`wm.rs`, `service.rs`; coroutines in `nova-k
 (`apps/desktop`), not inside the kernel: the kernel's `gui` command loads it, and it reaches the platform only through the versioned
 hook table `nova_sys::desktop::Host` (`kernel/src/gui/host.rs`). While a session runs it publishes the window table through the
 services protocol. It is a **resident** boot service driver: loaded at the first `gui`, it registers a `desktop` service in the
-kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory, so the clipboard survives Exit Nova. This is a code boundary, not memory protection: one address space, no preemption. The clients are separate EFI programs that find it as `NovaServices.gui`
+kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory, so the clipboard survives Exit Nova. This is a code boundary, not memory protection: one address space. The clients are separate EFI programs that find it as `NovaServices.gui`
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the
@@ -89,13 +90,12 @@ kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory
   service; keys go to the focused window, the pointer to the window under it (captured by the window where a button went down).
 - **Presentation:** everything is composed into the 640x400 logical frame and scaled by the kernel (`display::gfx`) as before.
 - **Multi-client scheme (cooperative tasks):** programs run synchronously under UEFI `StartImage`, so the service gives each client
-  its own 2 MiB stack (`nova-kbase::thread`: a kernel thread per client with a 2 MiB stack, resumed in slot order by the session loop, no preemption). The session loop polls input, composes when
+  its own 2 MiB stack (`nova-kbase::thread`: a kernel thread per client with a 2 MiB stack, resumed in slot order by the session loop, taken back after 30 ms). The session loop polls input, composes when
   something changed, then resumes every client task, which runs until it calls `wait_event` (or `present` after a while) and yields back.
   `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Files, Clock, Calculator and
   Terminal really run side by side. The session ends with Exit Nova in the Nova menu (or when an optional shell client exits): all clients get a close request and are given 2 s.
-- **Limits (honest list):** (1) no preemption: a client that never waits freezes everything; (2) `run_console` (editors, nc, games, the
-  nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile (Ctrl-C stops a command that prints or
-  does file I/O, not one that only computes); (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
+- **Limits (honest list):** (1) preemption covers a client's own code only (30 ms slices): time spent inside a kernel or firmware call is not taken away; (2) `run_console` (editors, nc, games, the
+  nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile (Ctrl-C stops it); (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
   that is not the most recently started image would fail; our clients return from `main` instead) - **unverified on the VM**;
   (4) clients that ignore the close request at session end are abandoned (leaked), not killed; (5) games (Realms, Minesweeper, Doom)
   are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.

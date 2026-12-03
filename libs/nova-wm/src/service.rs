@@ -62,6 +62,8 @@ pub trait Env {
     fn log(&self, _level: Level, _msg: core::fmt::Arguments) {}
     /// Push buffered log records out (to the log file) after a console command or the end of a session.
     fn log_flush(&self) {}
+    /// The thread about to be resumed may be preempted (`true`), or has given the processor back (`false`).
+    fn slice(&self, _on: bool) {}
 }
 
 /// Severity of a log record from the window system.
@@ -121,6 +123,12 @@ fn task_reap(i: usize) {
     drop(t);
     with_wm(|w| w.free_owned(i as i32));
 }
+/// Run a client until it waits, or until its time slice is over.
+fn resume(h: &JoinHandle) {
+    if let Some(e) = env() { e.slice(true); }
+    thread::resume(h);                                     // no `with` is open here
+    if let Some(e) = env() { e.slice(false); }
+}
 /// Milliseconds the clients ran in the current session iteration (what is left of the iteration is the kernel's own time).
 static TASK_MS: Global<u64> = Global::new(0);
 /// Let every client run until it waits again, in slot order (the order the goldens depend on); finished clients are cleaned
@@ -130,14 +138,14 @@ fn run_tasks() {
     for i in 0..MAXTASK {
         let Some(h) = TASKS.with(|t| t[i].as_ref().map(|k| k.th.clone())) else { continue };
         let t0 = env().map_or(0, |e| e.ms());
-        thread::resume(&h);                                // no `with` is open here
+        resume(&h);
         let dt = env().map_or(0, |e| e.ms().wrapping_sub(t0)) as u64;
         nova_kbase::acct::add_cpu(i as i32, dt);
         TASK_MS.with(|t| *t += dt);
         if h.finished() { task_reap(i); reaped = true; }
     }
     if reaped {                                            // focus moved: tell the others now
-        for i in 0..MAXTASK { if let Some(h) = TASKS.with(|t| t[i].as_ref().map(|k| k.th.clone())) { thread::resume(&h); } }
+        for i in 0..MAXTASK { if let Some(h) = TASKS.with(|t| t[i].as_ref().map(|k| k.th.clone())) { resume(&h); } }
     }
 }
 fn tasks_alive() -> usize { TASKS.with(|t| t.iter().flatten().count()) }

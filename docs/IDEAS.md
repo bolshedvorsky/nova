@@ -12,6 +12,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 | Command registry | commands register `{name, help, fn}` in `cmd.rs`; modules group registrations (`mods` lists them) | `kernel/src/cmd.rs`, `builtins.rs` |
 | Apps are separate programs | nc, edit/nano, Doom, nrc, Realms, Minesweeper, Clock, Calculator, Terminal are `/bin/*.efi`; no kernel-module exceptions | `docs/DIRECTIONS.md` principle 1 |
 | GUI = system service | display, windows, pointer, focus, event routing live close to the kernel; apps are clients | principle 2, GUI-service design |
+| Preemption | the timer interrupt can take the processor back from a program's own code (never from kernel or firmware code) | `kernel/src/preempt.rs` |
 | Single-process model | programs run synchronously via `LoadImage/StartImage`; POSIX is emulated on top (vfork emulation, posix_spawn, no real fork) | `libs/libc` (C programs), `kernel/src/exec.rs` |
 | Services protocol | a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`) the kernel installs so programs can call back: run command, capture output, fs rescan, GUI | `kernel/src/services.rs`, `libs/libc/include/nova/services.h` |
 | RAM file store mirrored to FAT | the store keeps files in RAM; `disk` syncs with the FAT volume through the UEFI file protocol; programs write through UEFI directly, then the kernel rescans | `kernel/src/store`, `disk.rs` |
@@ -32,8 +33,8 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 
 | # | Task | Size | Why now |
 |---|---|---|---|
-| 1 | POSIX Tier 2: cooperative pthreads, signals at yield points, `alarm`, blocking `select`/`poll` | medium | next step for ported software |
-| 2 | Decide on timer-driven preemption (UEFI timer event) | design | Ctrl-C cannot stop a compute-only program and one busy client freezes the desktop; priorities and interrupt levels depend on it |
+| 1 | Networking: first check whether the VM firmware offers UEFI SNP | medium | the kernel groundwork (crashes, cleanup, preemption) is done |
+| 2 | POSIX Tier 2: cooperative pthreads, signals, `alarm`, blocking `select`/`poll` | medium | next step for ported software; sockets will plug into `poll` |
 
 ## 3. Backlog
 `later` = wanted, `maybe` = needs a decision or a spike, `check` = reported once, not re-tested.
@@ -67,7 +68,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Context menus on the desktop background and taskbar; Ctrl-C/V in the text editors; files and images on the clipboard | later | prompt 119 |
 | Console programs in windows: resize; `nc` running a plain program prints to the hidden console; edit's exit message is lost | later | prompts 108, 109 |
 | Windows larger than 640x400 logical; damage rectangles for `present` | later | the frame is recomposed whole |
-| Kill, not abandon, clients that ignore the close request; kill a task from Activity Monitor; real per-task heap | later | stacks are leaked today |
+| Kill, not abandon, clients that ignore the close request (preemption makes it possible); kill a task from Activity Monitor or a `kill` command; real per-task heap | later | stacks are leaked today |
 
 ### Languages, libraries and POSIX
 | Idea | Status | Notes |

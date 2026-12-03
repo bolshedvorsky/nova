@@ -3,8 +3,8 @@
 //! (pointer, length) UTF-8. Add fields at the end only and raise `VERSION` when you do.
 use crate::{gui::Gui, Guid};
 
-/// 2: `register_service`; the desktop is a resident driver that registers a `Desktop` service.
-pub const VERSION: u32 = 2;
+/// 2: `register_service`; the desktop is a resident driver that registers a `Desktop` service. 3: `slice`.
+pub const VERSION: u32 = 3;
 /// `key_poll` sets this bit in the scan code when Alt was held.
 pub const KEY_ALT: u16 = 0x8000;
 /// The name the desktop registers its `Desktop` table under.
@@ -57,4 +57,7 @@ pub struct Host {
     pub log_flush: unsafe extern "efiapi" fn(),
     /// Add `table` to the kernel's service registry under a name; 0, or -1 when the name is taken or invalid.
     pub register_service: unsafe extern "efiapi" fn(name: *const u8, name_len: usize, version: u32, table: *const core::ffi::c_void) -> i32,
+    /// Preemption: the client about to run gets `ms` milliseconds, then `yield_now` is called from inside its own code;
+    /// None ends the slice.
+    pub slice: unsafe extern "efiapi" fn(yield_now: Option<unsafe extern "efiapi" fn()>, ms: u32),
 }

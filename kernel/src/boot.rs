@@ -49,6 +49,7 @@ pub fn run(image: Handle) -> usize {
     store::seed();                                           // sample files (hello.rs, fib.rs, demo.bat ...), the user's versions win
     console::install_ctrl_c();
     crate::fault::install();                                 // a faulting program ends, the system stays
+    crate::preempt::install();                               // a program that never lets go can still be stopped
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
     crate::textcon::install(&ini);                           // our own ConOut: the whole screen at any resolution
@@ -63,6 +64,7 @@ pub fn run(image: Handle) -> usize {
     crate::gui::register();
     crate::logcmd::register();
     crate::registry::register_command();
+    crate::ps::register_command();
     store::register_command();
     store::apply_cache_setting(&ini);
     dos::set_runner(crate::exec::device_runner);
@@ -83,5 +85,6 @@ pub fn run(image: Handle) -> usize {
     log.flush();
     store::sync();
     crate::textcon::uninstall();
+    crate::preempt::uninstall();
     0
 }

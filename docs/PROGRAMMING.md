@@ -86,7 +86,7 @@ accuracy beyond |x| ~ 1e5. Processes, descriptors, directories, signals, environ
 (`libs/libc/tests/host_libc.c`: printf, sscanf, strtol/strtod, qsort, string, ctype, math, plus the POSIX layer below). The on-Nova C self-tests (`libctest`, `posixtest`) were removed with the C example programs; Doom running is the on-VM check of the library, and `systest` checks the Rust runtime.
 
 ## POSIX layer (libs/libc, Tier 1)
-Nova runs **one native program at a time in one address space** (no MMU processes, no preemption, no sockets, no users).
+Nova runs **one native program at a time in one address space** (no MMU processes, no sockets, no users; the desktop's programs take turns, preempted if they do not wait).
 The POSIX layer is therefore a *single-process POSIX-style API* on top of `libs/libc`, so that ordinary POSIX programs build
 and run; what a single process cannot do is emulated, stubbed or refused, and the table below says which. Programs need no
 special setup: `#include <unistd.h>` etc. and link with the library as before (Doom is the example).

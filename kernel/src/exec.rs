@@ -94,10 +94,12 @@ mod imp {
         let swapped = console::proxy_begin();
         interrupt::enter(h as usize);
         fault::enter(h as usize, base, size);
+        crate::ps::started(h as usize, cmdline);
         let (mut xs, mut xd): (usize, *mut u16) = (0, null_mut());
         let status = unsafe { start(h, &mut xs, &mut xd) } as u64;
         interrupt::leave(h as usize);
         fault::leave(h as usize);
+        crate::ps::ended(h as usize);
         if swapped { console::proxy_end(); }
         let (crash, stopped) = (fault::take(h as usize), interrupt::take_stopped(h as usize));
         // an application is unloaded when it ends, so what it still holds is lost to everybody; a driver stays and keeps it

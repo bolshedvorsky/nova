@@ -241,4 +241,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 229 | let's carry on and improve kernel before we attempt to add networking | crash handling: a faulting program is ended with a report (exit 139) and Nova carries on; `/bin/crash` tests it; verified on the VM (console and desktop Command Prompt) |
 | 230 | let's also implement some of the most common unix utilities so it's easier to work with the system | 30 tools as programs in `/bin` (`apps/coreutils`); pipes now reach programs (services v6) |
 | 231 | I don't need to preserve dos versions of tools, lets make these pure unix style commands | DOS file and filter commands removed from the shell; exit marker only on failure; shell golden file rewritten |
-| 232 | let's finish off cleanup and then do timers and preemption | cleanup: memory, events and files of every ended application are given back (it also fixes leaks on normal exit) |
+| 232 | let's finish off cleanup and then do timers and preemption | cleanup: memory, events and files of every ended application are given back (it also fixes leaks on normal exit). Preemption from the timer interrupt: Ctrl-C stops computing programs, busy desktop clients take 30 ms turns |
+| 233 | did you add a ps command? | there was none; added `ps` (running programs, run time, memory held) |

@@ -1,11 +1,12 @@
 //! Ctrl-C: the sticky "interrupt requested" flag and the stack of running program images.
 //!
 //! The flag is set by a firmware key notification (`console::install_ctrl_c`), so it is noticed while a program owns the
-//! processor, without taking the keystroke away from it. Nova has no preemption, so nothing happens at that moment:
+//! processor, without taking the keystroke away from it. It is acted on as follows:
 //! * built-in commands and batch files see it through `Io::interrupted` and stop;
 //! * a program is ended (BootServices `Exit`, status `STATUS`) at its next console output or file-traffic report;
 //! * a program that reads the Ctrl-C itself (an editor) takes the request with it (`consumed`).
-//! The desktop and its client programs are `protect`ed. A program that neither prints nor does file I/O cannot be stopped.
+//! The desktop and its client programs are `protect`ed. A program that neither prints nor does file I/O is stopped from the
+//! timer interrupt (`preempt`).
 use crate::global::Global;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +42,8 @@ pub fn enter(image: usize) {
 }
 /// The image returned (or was stopped).
 pub fn leave(image: usize) { STACK.with(|s| if let Some(i) = s.iter().rposition(|e| e.0 == image) { s.remove(i); }); }
+/// Is `image` a running program that may not be stopped (a desktop client)?
+pub fn is_protected(image: usize) -> bool { STACK.with(|s| s.iter().any(|e| e.0 == image && !e.1)) }
 /// Is the innermost running program one that may be stopped? (False when no program runs.)
 pub fn in_killable_program() -> bool { STACK.with(|s| s.last().is_some_and(|e| e.1)) }
 /// The image to stop now, if a request is pending and the innermost program may be stopped.

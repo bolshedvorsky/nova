@@ -82,6 +82,10 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 7. **Resources** (`reclaim.rs`): UEFI frees nothing when a program ends, so the boot services `AllocatePool/Pages`,
    `CreateEvent` and the file protocol are hooked; what code inside an application's image took is given back when it ends.
    Resident drivers keep theirs. Protocols and key notifications a program installs are not tracked.
+8. **Preemption** (`preempt.rs`): Nova's vector table sits in front of the firmware's. On a timer interrupt taken in a
+   program's own code, the return goes to a trampoline that saves every register and then either ends the program (Ctrl-C)
+   or, for a desktop client past its 30 ms slice, yields its thread. The kernel, firmware and desktop are never preempted,
+   because none of them is reentrant. `ps` lists the running programs.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces
@@ -153,7 +157,7 @@ Port of src/gui/{wm,task,gfx,gui}.c; clients (C and Rust) run unchanged. Layers:
   or `!` + status 0, reopen), the `gui` command. Clients are started with `services::run_client` (= spawn through `exec::run_file`) on the task stack.
 * `Env` (trait) is the seam: `gui::kenv::KernelEnv` uses `display::gfx::{open,close,present,pointer,key_poll}` and the console; tests install a
   scripted fake. While the desktop owns the screen `gui::screen_owned()` is true and `exec` does not blank/recolour the console after a client.
-* Limits (as C): 24 windows, 8 tasks, 64 events/window, 2 MiB stacks, clients must wait for events (cooperative), no preemption.
+* Limits (as C): 24 windows, 8 tasks, 64 events/window, 2 MiB stacks; a client that does not wait is preempted after 30 ms (`preempt.rs`).
 Differences from C: windows are `Vec`s (allocation failure gives -ENOMEM, not a crash); a destroyed window also clears drag/capture/menu state that C left dangling.
 
 ## Extension points for phase 5 (the contract)

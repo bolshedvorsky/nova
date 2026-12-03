@@ -33,6 +33,11 @@ fn timed<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// How long a client may run without waiting before the others get their turn.
+const SLICE_MS: u32 = 30;
+/// Called from inside a client that used its slice up (on that client's own thread).
+unsafe extern "efiapi" fn preempted() { nova_kbase::thread::yield_to_parent(); }
+
 struct HostEnv;
 static ENV: HostEnv = HostEnv;
 
@@ -72,6 +77,7 @@ impl Env for HostEnv {
         unsafe { (host().log)(n, s.as_ptr(), s.len()) }
     }
     fn log_flush(&self) { unsafe { (host().log_flush)() } }
+    fn slice(&self, on: bool) { unsafe { (host().slice)(on.then_some(preempted as unsafe extern "efiapi" fn()), SLICE_MS) } }
 }
 
 unsafe extern "efiapi" fn traffic(kind: u32, bytes: u64) { if let Some(k) = acct::Kind::from_u32(kind) { acct::add(k, bytes); } }

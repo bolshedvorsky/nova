@@ -26,6 +26,8 @@ impl Ledger {
         for e in &v { self.0.remove(&(e.0, e.1)); }
         v
     }
+    /// Bytes of memory `image` holds.
+    pub fn bytes(&self, image: usize) -> usize { self.0.values().filter(|o| o.0 == image).map(|o| o.1).sum() }
     pub fn len(&self) -> usize { self.0.len() }
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
 }
@@ -33,7 +35,9 @@ impl Ledger {
 static LEDGER: Global<Ledger> = Global::new(Ledger::new());
 
 #[cfg(target_os = "uefi")]
-pub use imp::{install, release};
+pub use imp::{held_bytes, install, release};
+#[cfg(not(target_os = "uefi"))]
+pub fn held_bytes(image: usize) -> usize { LEDGER.with(|l| l.bytes(image)) }
 
 #[cfg(target_os = "uefi")]
 mod imp {
@@ -194,6 +198,9 @@ mod imp {
         klog_info!(Fac::Kernel, "resource tracking installed");
     }
 
+    /// Memory `image` holds right now.
+    pub fn held_bytes(image: usize) -> usize { let mut n = 0; with(|l| n = l.bytes(image)); n }
+
     /// `image` has ended: give back what it held (`free`), or only forget the records.
     pub fn release(image: usize, free: bool) {
         let mut held = Vec::new();
@@ -227,6 +234,7 @@ mod tests {
         l.record(1, Kind::Event, 0x99, 0);
         l.record(2, Kind::Pool, 0x20, 7);
         l.record(1, Kind::Pool, 0x30, 1);
+        assert_eq!((l.bytes(1), l.bytes(2)), (6, 7));
         l.forget(Kind::Pool, 0x30);
         assert_eq!(l.take(1), [(Kind::Event, 0x99, 0), (Kind::Pool, 0x10, 5)]);
         assert_eq!((l.len(), l.take(1).len()), (1, 0));

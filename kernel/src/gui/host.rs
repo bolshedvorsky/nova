@@ -83,11 +83,13 @@ unsafe extern "efiapi" fn register_service(name: *const u8, len: usize, version:
     if registry::register(text(name, len), version, table as usize) { klog_info!(Fac::Gui, "service \"{}\" registered", text(name, len)); 0 } else { -1 }
 }
 
+unsafe extern "efiapi" fn slice(yield_now: Option<unsafe extern "efiapi" fn()>, ms: u32) { crate::preempt::slice(yield_now, ms); }
+
 static HOST: Host = Host {
     version: VERSION, size: core::mem::size_of::<Host>() as u32,
     publish, screen_owned, ms, sleep, heap_kb, gfx_open, gfx_close, desktop_size, present, pointer, wheel, key_poll,
     host_attach, host_detach, host_read, host_write, run_program, console_run, console_print, console_wait_key, log, log_flush,
-    register_service,
+    register_service, slice,
 };
 
 /// Publish the hook table on a handle of its own (boot step).
