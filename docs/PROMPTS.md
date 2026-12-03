@@ -224,3 +224,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 211 | the colors and graphic are a bit off, do they match original graphics? | colours checked against Freeciv 1.7.2's image files (exact on the VM screen); layout differences explained |
 | 213 | let's carry on with stage 2 | stage 2 of `civ`: found cities, city screen, choose and buy production, research, messages; visible pointer; host test extended; VM-verified |
 | 214 | don't forget to commit changes and take screenshots for history | VM screenshots added to HISTORY.md; stage 2 committed and pushed |
+| 215 | can we commit the current state and remember where we've left off, I need to do another project | handoff in `ports/freeciv/NOTES.md` and memory; committed and pushed |

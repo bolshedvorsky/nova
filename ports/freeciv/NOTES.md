@@ -45,3 +45,18 @@ panel or overview map).
 Stage 2 is done: `client/screens.c` (city, research, message log). Not covered by any stage so far: settlers' road,
 irrigation and mine orders, fortify/sentry, moving workers inside a city, naming a city (Freeciv's suggestion is used).
 Add them to stage 3.
+
+## Where we left off (2026-12-03)
+Stages 1 and 2 are committed and pushed. **Next: stage 3** (diplomacy, reports, help, save/load menus, rates and
+government, plus the orders listed above). Nothing of stage 3 is started.
+
+To resume:
+
+    ports/freeciv/fetch.sh && ports/freeciv/test.sh                      # Mac checks
+    make libc && ports/freeciv/build.sh nova && ./scripts/make-disk.sh    # then run-vbox.sh and type: civ
+
+For each stage: verify on the VM, add screenshots to `docs/HISTORY.md` (newest first), commit and push (mind the weekday
+commit window in CLAUDE.md). Open: the owner's remark that the graphics look "a bit off" (prompt 211) got an answer but
+no reply; the layout differs from the X11 client (no side panel or overview map).
+
+Also raised, not started: networking (`docs/IDEAS.md`; first step is checking for UEFI SNP in the VM firmware).
