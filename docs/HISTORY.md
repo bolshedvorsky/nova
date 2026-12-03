@@ -14,6 +14,18 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.227 - Diablo (DevilutionX), C++ and SDL (prompts 216-227)
+
+DevilutionX 1.5.5 runs as `diablo` (Nova menu > Diablo): menus, the town, walking by mouse and saving were tried. On the way
+Nova got a C++ runtime, SDL, more of libc, files over 256 KB, a 1 GB disk and 1 GB of memory. The game's own screens are
+not shown here: the artwork is Blizzard's.
+
+![Diablo in the Nova menu](screenshots/v0.6.227-nova-menu-diablo.png)
+![The C++ runtime check](screenshots/v0.6.227-cxxtest.png)
+![The SDL check: palette, keys, mouse](screenshots/v0.6.227-sdltest.png)
+![The game's libraries reading an archive](screenshots/v0.6.227-libtest.png)
+![Copying a file over 256 KB](screenshots/v0.6.227-large-file-copy.png)
+
 ## v0.6.214 - Freeciv, stage 2: cities and research (prompt 213)
 
 `civ` can found cities, show a city (worked squares, food, shields, trade, buildings), choose or buy production, pick
