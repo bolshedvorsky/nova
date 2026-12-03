@@ -10,6 +10,7 @@
 #include "SDL_timer.h"
 #include "SDL_sysvideo.h"
 #include "events/SDL_events_c.h"
+#include "events/SDL_mouse_c.h"
 #include <nova/uefi.h>
 #include <nova/pointer.h>
 
@@ -176,6 +177,15 @@ static void show_window(_THIS, SDL_Window *window)
     SDL_SetMouseFocus(window);
 }
 
+/* There is no cursor drawn by the system. Without this SDL pretends to create one, and a program that relies on it (a
+ * "hardware cursor") shows no pointer at all; refusing makes it draw its own. */
+static SDL_Cursor *no_cursor(SDL_Surface *surface, int hot_x, int hot_y)
+{
+    (void)surface; (void)hot_x; (void)hot_y;
+    SDL_Unsupported();
+    return NULL;
+}
+
 static int video_init(_THIS)
 {
     SDL_DisplayMode mode;
@@ -191,6 +201,7 @@ static int video_init(_THIS)
         return -1;
     }
     SDL_AddDisplayMode(&_this->displays[0], &mode);
+    SDL_GetMouse()->CreateCursor = no_cursor;
     nova_st->cout->EnableCursor(nova_st->cout, 0);
     return 0;
 }

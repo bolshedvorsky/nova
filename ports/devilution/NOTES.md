@@ -52,5 +52,7 @@ git, and screenshots of the game are not committed (Blizzard's art).
 
 ## Left to do
 - Try loading, the dungeon, combat, a longer session; (saves are written straight through the firmware by libc, so no kernel file limit applies to them).
+- The back end refuses hardware cursors (SDL would otherwise pretend, and the pointer vanished); the game then draws its
+  own and logs `SDL_CreateColorCursor` errors.
 - Shift/Ctrl/Alt alone are not reported by Nova's input (Shift+click does not work).
 - Frame rate; sound. (Nova menu > Diablo starts it.)
