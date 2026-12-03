@@ -80,6 +80,7 @@ test-libc: $(BUILD)/hostlibc/host_libc $(LIBC)
 	$(BUILD)/hostmalloc-rz
 	$(BUILD)/hostlibc/host_libc
 	libs/libc/tests/check_libc_obj.sh $(dir $(CLANG))llvm-objdump $(BUILD)/libc
+	libs/libc/tests/check_headers_cxx.sh $(CLANG) $(LIBC_RES)
 
 $(BUILD)/hostlibc/raw/%.o: libs/libc/src/%.c $(LIBC_HDRS)
 	@mkdir -p $(@D)

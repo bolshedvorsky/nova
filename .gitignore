@@ -13,3 +13,5 @@ ports/devilution/src/
 ports/devilution/assets/
 ports/libcxx/src/
 ports/sdl2/src/
+ports/devilution/host/
+ports/devilution/deps/

@@ -1,7 +1,7 @@
 import json, subprocess, re, collections, shlex, os, concurrent.futures as cf
 root=os.getcwd(); L='/opt/homebrew/opt/llvm'
 res=subprocess.check_output([L+'/bin/clang','-print-resource-dir'],text=True).strip()
-db=json.load(open('build/devilution/host/compile_commands.json'))
+db=json.load(open('ports/devilution/host/compile_commands.json'))
 src=[e for e in db if '/ports/devilution/src/Source/' in e['file']]
 # a minimal libc++ configuration: no threads, locale, filesystem
 base=open(L+'/include/c++/v1/__config_site').read()

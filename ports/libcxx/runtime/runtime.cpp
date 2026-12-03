@@ -43,3 +43,9 @@ void operator delete(void *p, size_t, std::align_val_t) noexcept { aligned_free(
 void operator delete[](void *p, size_t, std::align_val_t) noexcept { aligned_free(p); }
 void operator delete(void *p, std::align_val_t, const std::nothrow_t &) noexcept { aligned_free(p); }
 void operator delete[](void *p, std::align_val_t, const std::nothrow_t &) noexcept { aligned_free(p); }
+
+// Reached only if a pure virtual function is called (during construction or after destruction of an object).
+extern "C" int _purecall() {
+    fputs("pure virtual function called\n", stderr);
+    abort();
+}

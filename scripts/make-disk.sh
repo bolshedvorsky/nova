@@ -89,6 +89,11 @@ fi
 [ -f build/libcxx/cxxtest.efi ] && cp build/libcxx/cxxtest.efi "$MNT/bin/"
 # SDL check (optional: ports/sdl2/fetch.sh, make libc, ports/sdl2/build.sh)
 [ -f build/sdl2/sdltest.efi ] && cp build/sdl2/sdltest.efi "$MNT/bin/"
+# DevilutionX library check (optional: ports/devilution/{fetch.sh,host.sh}, build.py)
+if [ -f build/devilution/nova/libtest.efi ]; then
+  cp build/devilution/nova/libtest.efi "$MNT/bin/"
+  mkdir -p "$MNT/usr/share/games/diablo" && cp ports/devilution/assets/devilutionx.mpq "$MNT/usr/share/games/diablo/" || echo "warning: could not copy devilutionx.mpq (disk full?)"
+fi
 # Doom (optional: ports/doom/fetch.sh, then make everything / make doom): the program goes to /bin, its game data to /usr/share/games
 [ -f build/doom/doom.efi ] && { cp build/doom/doom.efi "$MNT/bin/"; rm -f "$MNT/apps/doom.efi"; }
 # nrc, the Rust compiler (make nrc): the self-built compiler image goes to /bin, its sources and examples to /usr/src/nrc (so it can compile
