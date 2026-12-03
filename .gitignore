@@ -8,3 +8,4 @@ ports/doom/assets/
 .claude/worktrees/
 .claude/settings.local.json
 target/
+ports/freeciv/src/
