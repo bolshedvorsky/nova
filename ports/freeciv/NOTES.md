@@ -1,6 +1,6 @@
 # Freeciv port: spike notes
 
-Status: **client stage 1 of 3 works on Nova** (`civ`: map, units, turns). No cities, research or diplomacy yet.
+Status: **client stages 1 and 2 of 3 work on Nova** (`civ`: map, units, turns, cities, research, messages).
 
     ports/freeciv/fetch.sh          # Freeciv 1.7.2 (GPL-2.0) into the gitignored src/, one line patched
     ports/freeciv/build.sh host     # build/freeciv/host/harness, runs on the Mac
@@ -41,3 +41,7 @@ Stage 1 is done: `civ` (about 600 lines), installed by `make-disk.sh` as `/bin/c
 `/usr/share/games/freeciv/`. `ports/freeciv/test.sh` runs the harness and a scripted client on the Mac (fixed map).
 The colours on screen are exactly those of `tiles.xpm`/`units.xpm`; the layout is ours, not the X11 client's (no side
 panel or overview map).
+
+Stage 2 is done: `client/screens.c` (city, research, message log). Not covered by any stage so far: settlers' road,
+irrigation and mine orders, fortify/sentry, moving workers inside a city, naming a city (Freeciv's suggestion is used).
+Add them to stage 3.

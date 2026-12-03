@@ -84,7 +84,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Nova Realms: more maps and units, save games; AI upgrade research (see known issues) | later | - |
 | Doom: sound, saves | later | - |
 | Package installer, `/apps` manifest | maybe | - |
-| Freeciv client stages 2 (cities, research) and 3 (diplomacy, reports, save/load) | later | `ports/freeciv/NOTES.md` |
+| Freeciv client stage 3: diplomacy, reports, help, save/load, rates and government, unit orders | later | `ports/freeciv/NOTES.md` |
 | Real Warcraft I via War1gus/Stratagus | maybe | user's own data, C++ runtime, SDL shim |
 
 ### Tooling

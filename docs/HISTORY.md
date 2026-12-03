@@ -14,6 +14,15 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.214 - Freeciv, stage 2: cities and research (prompt 213)
+
+`civ` can found cities, show a city (worked squares, food, shields, trade, buildings), choose or buy production, pick
+research and list the game's messages. The mouse pointer is visible on black now.
+
+![A city](screenshots/v0.6.214-freeciv-city.png)
+![Choosing research](screenshots/v0.6.214-freeciv-research.png)
+![Messages](screenshots/v0.6.214-freeciv-messages.png)
+
 ## v0.6.212 - Freeciv, stage 1 (prompt 210)
 
 `civ` is Nova's own client for Freeciv 1.7.2, with the server and computer players in the same program: the map with

@@ -26,8 +26,10 @@ A Civilization-like game: Freeciv 1.7.2's server and computer players with Nova'
     civ                  (civ --seed N for a repeatable map)
 
 Arrows and Home/PgUp/End/PgDn move the unit with the focus, Tab picks the next, Space skips, C centres, Enter ends the
-turn, a click selects a unit or centres the map, Esc leaves (the game is not saved from the client yet). Stage 1 of 3:
-no cities, research or diplomacy yet. Details: [ports/freeciv/NOTES.md](../ports/freeciv/NOTES.md).
+turn, a click selects a unit or centres the map. **B** founds a city with settlers, **O** (or a click) opens a city,
+**R** chooses research, **M** lists the messages; in a list, arrows and Enter or a click choose, and **U** twice buys
+what the city is building. Esc closes a screen; Esc twice on the map leaves (the game is not saved from the client yet).
+Stage 2 of 3: no diplomacy, government or rates, reports, save/load, or road and irrigation orders yet. Details: [ports/freeciv/NOTES.md](../ports/freeciv/NOTES.md).
 
 ## Nova Realms (games/realms/core, games/realms)
 

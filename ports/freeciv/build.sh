@@ -33,7 +33,7 @@ $NM "$O"/client/*.o | awk '$2 ~ /^[TDBSCR]$/ {print $3}' | sed "$strip" | grep -
 for f in $S/common/*.c; do $CC $COMMON -include $P/fcwrap.h -include "$O/rename.h" -c "$f" -o "$O/client/$(basename "${f%.c}").o"; done
 C=ports/freeciv/client
 $PORTCC $COMMON -include $P/fcwrap.h -include "$O/rename.h" -c $P/harness.c -o "$O/port/harness.o"
-for f in world view civ; do $PORTCC $COMMON -I$C -include $P/fcwrap.h -include "$O/rename.h" -c $C/$f.c -o "$O/port/ui_$f.o"; done
+for f in world view screens civ; do $PORTCC $COMMON -I$C -include $P/fcwrap.h -include "$O/rename.h" -c $C/$f.c -o "$O/port/ui_$f.o"; done
 $PORTCC $COMMON -I$C -c $C/platform_$T.c -o "$O/port/ui_platform.o"
 $PORTCC $COMMON -c $P/server_side.c -o "$O/port/server_side.o"
 $PORTCC $COMMON -c $P/fcnet.c -o "$O/port/fcnet.o"

@@ -59,6 +59,8 @@ int plat_input(int *x, int *y) {
         switch (k.Unicode) {
         case 13: return K_ENTER; case 9: return K_NEXT; case ' ': return K_SKIP; case 'c': case 'C': return K_CENTRE;
         case 'q': case 'Q': return K_ESC;
+        case 'b': case 'B': return K_BUILD;  case 'o': case 'O': return K_CITY;   case 'r': case 'R': return K_RESEARCH;
+        case 'm': case 'M': return K_LOG;    case 'u': case 'U': return K_BUY;
         }
         return K_NONE;
     }

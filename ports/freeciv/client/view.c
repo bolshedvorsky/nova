@@ -88,10 +88,12 @@ static void blit(unsigned *out, const Image *im, int n, int dx, int dy) {
 }
 #define T(row, col) ((row) * 20 + (col))
 
-static void fill(unsigned *out, int x, int y, int w, int h, unsigned c) {
+static void fill(unsigned *out, int x, int y, int w, int h, unsigned c);
+void view_fill(unsigned *out, int x, int y, int w, int h, unsigned c) {
     for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++)
         if (i >= 0 && i < VIEW_W && j >= 0 && j < VIEW_H) out[j * VIEW_W + i] = c;
 }
+static void fill(unsigned *out, int x, int y, int w, int h, unsigned c) { view_fill(out, x, y, w, h, c); }
 void view_text(unsigned *out, int x, int y, const char *s, unsigned colour) {
     for (; *s; s++, x += 12) {
         const unsigned char *g = glyph(*s);
@@ -200,11 +202,19 @@ void view_draw(unsigned *out, int focus_id, int x0, int y0, int blink, int mx, i
     } else if (!world_waiting()) view_text(out, 8, top + 24, "NO UNIT TO MOVE: ENTER ENDS THE TURN", 0xFFFFFF);
     if (world_defeated()) view_text(out, 8, top + 42, "YOUR CIVILIZATION IS DESTROYED. ESC LEAVES.", 0xFF6060);
     else if (*world_message()) { snprintf(line, 79, "%s", world_message()); view_text(out, 8, top + 42, line, 0xA0C0FF); }
-    else view_text(out, 8, top + 42, "ARROWS HOME PGUP END PGDN MOVE  TAB NEXT  SPACE SKIP  C CENTRE  ENTER TURN", 0x808090);
+    else view_text(out, 8, top + 42, "ARROWS MOVE  B CITY  O OPEN  R RESEARCH  M MESSAGES  SPACE SKIP  ENTER TURN", 0x808090);
 
-    if (mx >= 0)
-        for (int i = 0; i < 16; i++) {
-            fill(out, mx, my + i, i * 2 / 3 + 1, 1, 0);
-            if (i > 1 && i < 14) fill(out, mx + 1, my + i, i * 2 / 3 - 1, 1, 0xFFFFFF);
-        }
+    view_pointer(out, mx, my);
+}
+
+void view_tile(unsigned *out, int x, int y, int px, int py) { draw_tile(out, x, y, px, py, NULL, 0); }
+void view_sheet(unsigned *out, int row, int col, int px, int py) { blit(out, &tiles, T(row, col), px, py); }
+
+void view_pointer(unsigned *out, int x, int y) {
+    static const char *arrow[] = { "#", "##", "#.#", "#..#", "#...#", "#....#", "#.....#", "#......#", "#.......#",
+                                   "#....####", "#..#..#", "#.# #..#", "##  #..#", "     #..#", "     ####" };
+    if (x < 0) return;
+    for (int j = 0; j < 15; j++)
+        for (int i = 0; arrow[j][i]; i++)
+            if (arrow[j][i] != ' ') fill(out, x + i, y + j, 1, 1, arrow[j][i] == '#' ? 0xFFFFFF : 0x000000);
 }

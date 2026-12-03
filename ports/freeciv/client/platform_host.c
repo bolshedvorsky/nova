@@ -1,6 +1,7 @@
 /* A test run on the Mac: input comes from a script, the last picture is written as a PPM file.
  *   civ --data DIR [--seed N] [--script WORDS] [--shot FILE]
- * Script words, comma separated: up down left right ul ur dl dr enter tab space c esc click:X:Y */
+ * Script words, comma separated: up down left right ul ur dl dr enter esc tab space c build city research log buy
+ * click:X:Y */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,7 +23,7 @@ int plat_init(int argc, char **argv) {
 }
 void plat_present(const unsigned *pixels) { last = pixels; }
 int plat_input(int *x, int *y) {
-    static const char *names[] = { "up", "down", "left", "right", "ul", "ur", "dl", "dr", "enter", "esc", "tab", "space", "c" };
+    static const char *names[] = { "up", "down", "left", "right", "ul", "ur", "dl", "dr", "enter", "esc", "tab", "space", "c", "build", "city", "research", "log", "buy" };
     char word[32];
     int n = 0;
     if (!*script) return K_END;
@@ -30,7 +31,7 @@ int plat_input(int *x, int *y) {
     word[n] = 0;
     script += n + (script[n] == ',');
     if (sscanf(word, "click:%d:%d", x, y) == 2) return K_CLICK;
-    for (int i = 0; i < 13; i++) if (!strcmp(word, names[i])) return K_UP + i;
+    for (int i = 0; i < 18; i++) if (!strcmp(word, names[i])) return K_UP + i;
     fprintf(stderr, "civ: unknown script word %s\n", word);
     exit(2);
 }
