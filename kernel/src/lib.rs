@@ -18,6 +18,7 @@ pub mod keys;
 pub mod interrupt;
 pub mod fault;
 pub mod preempt;
+pub mod guard;
 pub mod ps;
 pub mod reclaim;
 pub mod lineedit;

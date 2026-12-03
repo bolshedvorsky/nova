@@ -13,7 +13,7 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 ## 2. Checklist inside the VM (type at the `nova:/>` prompt)
 | What | Command | Expect |
 |---|---|---|
-| Shell and tools | `help`, `ls -l`, `tree`, `cat /usr/src/nrc/examples/hello.rs \| grep main`, `echo hi > a.txt`, `cp a.txt b.txt`, `mkdir x`, `cd x`, `crash read`, `crash leak` then `mem` (unchanged), `crash spin` then Ctrl-C, `ps` | commands work, prompt shows the directory |
+| Shell and tools | `help`, `ls -l`, `tree`, `cat /usr/src/nrc/examples/hello.rs \| grep main`, `echo hi > a.txt`, `cp a.txt b.txt`, `mkdir x`, `cd x`, `crash read`, `crash leak` then `mem` (unchanged), `crash spin` then Ctrl-C, `ps`, `crash null`, `crash kernel` | commands work, prompt shows the directory |
 | Editors (programs `/bin/nano.efi`, `/bin/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
 | File manager (program `/bin/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
 | Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |

@@ -45,7 +45,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Track protocols and key notifications a program installs, and undo them | maybe | `reclaim.rs` |
 | A faulting desktop client that is not the newest one restarts the machine: abandon its thread instead | later | `fault.rs`, `nova-wm` tasks |
 | Reload `desktop.efi` without a reboot | later | service registry |
-| Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project |
+| Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project; until then `guard.rs` protects only the kernel's code and constants (owner chose this over user processes) |
 | Intrusive list helpers in libc; walk and print all threads | later | Pintos |
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |

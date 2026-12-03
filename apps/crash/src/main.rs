@@ -1,6 +1,7 @@
 //! crash: fault on purpose, to check that the kernel ends the program and carries on (docs/TESTING.md).
 //! `crash read|write|jump|undef|abort|panic`, `crash leak` (take memory, a file and a timer, then fault),
-//! `crash spin` (compute for ever, printing nothing)
+//! `crash spin` (compute for ever, printing nothing),
+//! `crash null` (write through a null pointer), `crash kernel` (write into the kernel's code)
 #![no_std]
 #![no_main]
 extern crate alloc;
@@ -45,8 +46,13 @@ fn main(args: &[String]) -> usize {
             "abort" => core::arch::asm!("brk #1"),
             "panic" => panic!("on purpose"),
             "leak" => { leak(); core::ptr::write_volatile(NOWHERE as *mut u32, 1) }
+            "null" => core::ptr::write_volatile(core::hint::black_box(0usize) as *mut u32, 1),
+            "kernel" => match nova_rt::services() {
+                Some(s) => core::ptr::write_volatile(s.ms as usize as *mut u32, 0),
+                None => return 1,
+            },
             "spin" => loop { core::hint::spin_loop() },
-            _ => { println!("usage: crash read|write|jump|undef|abort|panic|leak|spin"); return 1; }
+            _ => { println!("usage: crash read|write|jump|undef|abort|panic|leak|spin|null|kernel"); return 1; }
         }
     }
     println!("crash: still alive, the processor did not object");

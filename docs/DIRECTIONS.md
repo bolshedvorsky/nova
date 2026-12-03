@@ -71,6 +71,7 @@ built-in tools), move full-screen programs onto the window service, and decide a
 | Program faults (bad access, bad jump, undefined instruction, `brk`) end the program, not the system | yes (blame and report) | yes (`crash`, from the console and the desktop Command Prompt) |
 | Memory, events and open files of an ended program are given back | yes (ledger) | yes (`crash leak`, `nrc` runs leave free memory unchanged) |
 | Preemption: Ctrl-C stops a computing program; a busy desktop client no longer freezes the desktop; `ps` | yes (decision, `ps`) | yes (`crash spin`; a looping Calculator, 16,000 rounds of checked integer and float work without an error while the desktop stayed usable) |
+| Kernel guard: kernel code, constants and page zero read-only (catches bugs, not hostile code) | yes (PE sections) | yes (`crash null`, `crash kernel`; Doom and Diablo still run) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

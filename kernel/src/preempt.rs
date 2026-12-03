@@ -206,6 +206,7 @@ mod imp {
             FIRMWARE_VBAR.store(old, Relaxed);
             core::arch::asm!("msr daifset, #2", "msr vbar_el1, {0}", "isb", "msr daifclr, #2", in(reg) page);
         }
+        crate::guard::read_only(page, 4096, true);
         klog_info!(Fac::Kernel, "preemption: vector table at 0x{:x} (firmware's at 0x{:x})", page, old);
     }
 

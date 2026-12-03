@@ -86,6 +86,8 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    program's own code, the return goes to a trampoline that saves every register and then either ends the program (Ctrl-C)
    or, for a desktop client past its 30 ms slice, yields its thread. The kernel, firmware and desktop are never preempted,
    because none of them is reentrant. `ps` lists the running programs.
+9. **Guard** (`guard.rs`): the kernel's code and constants, the vector table and page zero are read-only
+   (`SetMemoryAttributes`), so a stray or null write faults the program that made it. Kernel data stays writable.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces
