@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2021"
 description = "Runtime for Nova programs in Rust: entry, panic handler, allocator, console, arguments, services, files"
 
+[features]
+# red zones around every heap block (`make DEBUG=1`)
+redzone = []
+
 [dependencies]
 nova-sys = { path = "../nova-sys" }
 nova-fs = { path = "../nova-fs" }

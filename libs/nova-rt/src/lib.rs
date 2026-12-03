@@ -16,6 +16,7 @@ use core::fmt::{self, Write};
 use core::ptr::{null_mut, NonNull};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use nova_sys::*;
+use nova_sys::guard;
 
 static mut IMAGE: Handle = null_mut();
 static mut TABLE: *mut SystemTable = null_mut();
@@ -46,11 +47,37 @@ pub fn heap_stats() -> (usize, usize) { (HEAP_USED.load(Ordering::Relaxed), HEAP
 
 unsafe impl GlobalAlloc for PoolAlloc {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        let p = self.alloc_raw(l);
+        let p = self.alloc_block(l);
         if !p.is_null() { let u = HEAP_USED.fetch_add(l.size(), Ordering::Relaxed) + l.size(); HEAP_PEAK.fetch_max(u, Ordering::Relaxed); }
         p
     }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) { self.dealloc_raw(p, l); HEAP_USED.fetch_sub(l.size(), Ordering::Relaxed); }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        self.dealloc_block(p, l);
+        HEAP_USED.fetch_sub(l.size(), Ordering::Relaxed);
+    }
+}
+
+impl PoolAlloc {
+    #[cfg(not(feature = "redzone"))]
+    unsafe fn alloc_block(&self, l: Layout) -> *mut u8 { self.alloc_raw(l) }
+    #[cfg(not(feature = "redzone"))]
+    unsafe fn dealloc_block(&self, p: *mut u8, l: Layout) {
+        guard::poison(p, l.size());                           // a use after free reads 0xCC.., not the old data
+        self.dealloc_raw(p, l);
+    }
+    // debug build: red zones around every block, checked when it is freed
+    #[cfg(feature = "redzone")]
+    unsafe fn alloc_block(&self, l: Layout) -> *mut u8 {
+        let raw = self.alloc_raw(Layout::from_size_align_unchecked(guard::total(l.size(), l.align()), 8));
+        if raw.is_null() { raw } else { guard::wrap(raw, l.size(), l.align()) }
+    }
+    #[cfg(feature = "redzone")]
+    unsafe fn dealloc_block(&self, p: *mut u8, l: Layout) {
+        match guard::unwrap(p, l.size()) {
+            Ok(raw) => { guard::poison(p, l.size()); self.dealloc_raw(raw, Layout::from_size_align_unchecked(1, 8)); }
+            Err(f) => panic!("heap {:?} on a block of {} bytes at {:p}", f, l.size(), p),
+        }
+    }
 }
 
 impl PoolAlloc {

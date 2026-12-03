@@ -570,3 +570,54 @@ fn write_back_queues_coalesces_and_keeps_the_order_for_moves() {
     s.rescan();
     assert_eq!(text(&s, "full.txt"), "ram");
 }
+
+// ------------------------------------------------------------------ `log save-config` writes past the store
+/// The log's view of the same fake volume: straight to the disk, as the firmware file protocol does.
+struct Direct(Shared);
+struct DirectFile { d: Shared, node: usize }
+impl crate::logfile::VolFile for DirectFile {
+    fn read(&mut self, buf: &mut [u8]) -> Option<usize> {
+        // each handle is read once from the start, then reports the end
+        let d = self.d.borrow();
+        let data = &d.nodes[self.node].data;
+        let n = if buf.len() >= data.len() { data.len() } else { return None };
+        buf[..n].copy_from_slice(data);
+        self.node = 0;
+        Some(n)
+    }
+    fn write(&mut self, data: &[u8]) -> bool { H { d: self.d.clone(), node: self.node, pos: 0 }.write_all(data) }
+    fn seek_end(&mut self) {}
+    fn delete(self: Box<Self>) { self.d.borrow_mut().nodes[self.node].used = false; }
+}
+impl crate::logfile::Volume for Direct {
+    fn available(&self) -> bool { true }
+    fn open(&self, name: &str, mode: crate::logfile::Mode) -> Option<Box<dyn crate::logfile::VolFile>> {
+        let mut d = self.0.borrow_mut();
+        let node = match d.path(name) {
+            Some(n) => n,
+            None if mode == crate::logfile::Mode::Create => { d.put(name, Some("")); d.path(name)? }
+            None => return None,
+        };
+        Some(Box::new(DirectFile { d: self.0.clone(), node }))
+    }
+}
+
+#[test]
+fn log_save_config_is_visible_in_the_store_at_once() {
+    let (mut s, d) = boot();
+    d.borrow_mut().put("etc", None);
+    d.borrow_mut().put("etc/nova.ini", Some("startup=gui\n"));
+    s.rescan();
+    let store = leak(s);
+    let log = crate::klog::Klog::new();
+    log.set_level(crate::klog::Target::Fac(crate::klog::Fac::Disk), Some(crate::klog::Level::Debug));
+    let file = crate::logfile::Logfile::new();
+    let env = crate::logcmd::LogEnv { log: &log, file: &file, vol: &Direct(d.clone()) };
+    let mut io = crate::io::testing::TestIo::default();
+    crate::logcmd::run_with_store(&env, &mut io, "save-config", store);
+    assert!(d.borrow().text("etc/nova.ini").unwrap().contains("log.disk=debug"), "{}", io.out);
+    store.with(|s| {
+        let seen = text(s, "etc/nova.ini");
+        assert!(seen.contains("log.disk=debug") && seen.contains("startup=gui"), "stale: {}", seen);
+    });
+}

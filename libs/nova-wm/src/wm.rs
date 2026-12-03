@@ -31,6 +31,9 @@ const NM_BANNER: i32 = 22;
 const NM_ITEM: i32 = 22;
 const NM_SEP: i32 = 6;
 pub const GW: i32 = 640;
+/// Set in the scan code of a key typed with Alt held (the kernel's `key_poll` hook).
+pub use nova_sys::desktop::KEY_ALT as ALT;
+const SCAN_F4: u16 = 0x0E;
 pub const GH: i32 = 400;
 /// Window slots (handles are slot + 1).
 pub const MAXW: usize = 24;
@@ -742,6 +745,14 @@ impl Wm {
     }
     /// A key goes to the full-screen window, else to the active one (or the system menu while it is open).
     pub fn on_key(&mut self, sc: u16, c: u16) {
+        let (alt, sc) = (sc & ALT != 0, sc & !ALT);
+        if alt && (sc == SCAN_F4 || c == 32) {                  // Alt+F4 closes, Alt+Space opens the system menu
+            let Some(w) = self.fullscreen_win().or_else(|| self.active_win()) else { return };
+            self.nova_open = false; self.dirty = true;
+            if sc == SCAN_F4 { self.sys_win = None; self.request_close(w); }
+            else if self.wins[w].framed() { self.sys_win = Some(w); self.sys_sel = 0; }
+            return;
+        }
         if self.sys_win.is_some() { self.key_sysmenu(sc, c); return; }
         let a = self.fullscreen_win().or_else(|| self.active_win());
         if let Some(a) = a { self.post(a, ev::KEY, sc as i32, c as i32, 0, 0); }

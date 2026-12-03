@@ -14,7 +14,7 @@ verifiability matter more than completeness.
 
 ## Principles
 1. **Every application is its own program; the GUI is a system service.** `nc`, the editors, Doom, the compilers,
-   the calculator/clock, Minesweeper, Realms and the other games are native programs in `/apps`, started the same
+   the calculator/clock, Minesweeper, Realms and the other games are native programs in `/bin`, started the same
    way, with no kernel-module exceptions. The **display and window system is different: it is a system service close
    to the kernel**, not an app. It owns the screen, the pointer and keyboard focus, composes windows, and exposes a
    client API through the services protocol (create a window/surface, draw into it, receive input events). The
@@ -39,45 +39,21 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Layer | Today | Target |
 |---|---|---|
 | Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
-| Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol v4, display/mode, USB tablet | + more services; **cooperative threads, semaphore/lock/condvar done** (`thread.rs`), next: use them for GUI event waits, pipes, `select/poll` |
-| File store (`nova-kernel::store`) | RAM store mirrored to FAT; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
+| Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol, service registry, own text console, Ctrl-C, display/mode, USB tablet | use the cooperative threads (`nova-kbase`) for pipes and `select`/`poll` |
+| File store (`nova-kernel::store`) | RAM store mirrored to FAT through a write-back cache; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
 | Shell (`nova-kernel::dos`) | DOS-style commands, pipes, redirects, batch files, env, `PATH` lookup of `/apps` | POSIX `sh`; tools become programs |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
-| GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Program Manager, Clock, Calculator, Terminal, Log Console are clients | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/apps`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`; C: Doom, Quine `qcc` | **all separate programs** in `/apps`; windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Files, Clock, Calculator, Terminal, Log Console and others are clients; resident image `/bin/desktop` | native-resolution surfaces, games as exclusive-surface clients |
+| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
-**Now**
-- POSIX Tier 1 (done, verified on the VM): kernel services protocol, file descriptors, pipes, stat/dirent, cwd/env, time, `errno`,
-  `popen`/`system`, `posix_spawn`, `vfork`+`exec` emulation via `setjmp`/`longjmp`, minimal signals, a conformance
-  self-test program.
-- Rust migration (phase 6, the swap): **done**; verify on the VM after the swap: Doom on the shared C library and nrc
-  compiler running *on* Nova (checklist in [TESTING.md](TESTING.md)).
-
-**Next**
-- **Applications as separate programs:** done (all of them, `PATH` lookup so typing `nc` runs `/bin/nc.efi`).
-- **Terminal app:** done (v1): `/bin/terminal.efi` is a GUI client (resizable window, own text grid, scrollback, history) that runs
-  commands through the services protocol's captured `run_command`; programs that need the whole screen go through the
-  service's `run_console`. Ctrl-C stops a running command that prints or does file I/O (also at the shell prompt). Open: programs that read the keyboard while captured.
-- **Own text console:** done: the kernel installs a software console (`textcon.rs`) as ConOut, so the shell and every
-  program's text fill the screen at any resolution. Open: scrollback.
-- **GUI service, next steps:** port Realms/Minesweeper to exclusive full-screen surfaces (the API exists: `NGUI_WF_FULLSCREEN`;
-  today they still draw through the GOP directly and Program Manager starts them with `run_console`), native-resolution
-  surfaces, keyboard system menu for client windows.
-- nrc (replaced Quine): the compiler for a Rust subset compiles itself (fixed point on the Mac and in the emulator). Verified on the VM. The subset has enums, slices, tuples, `impl` and `match` guards and nested patterns. It type-checks, and has `for` over slices. Next: function pointers, generics; and build Nova's own small programs on Nova ([NRC.md](NRC.md)).
-- Add Nova Realms (and other apps) to the desktop's groups.
-
-**Later**
-- POSIX Tier 2: cooperative pthreads (green threads), signals delivered at safe points, `select`/`poll`, `termios`.
-- POSIX Tier 3: a POSIX `sh` and standard utilities (`ls`, `cat`, `cp`, `grep`, `sed`, `awk`, ...), then retire the
-  built-in shell tools.
-- Programs the system should be able to host: a larger set of ported software once the POSIX layer is solid.
+What to do next, in order, is in [IDEAS.md](IDEAS.md#2-next-up); the rest of the open ideas are in its backlog.
+Direction beyond that: finish the POSIX layer (Tier 2 green threads, then a POSIX `sh` and utilities that replace the
+built-in tools), move full-screen programs onto the window service, and decide about preemption.
 
 **Open questions**
-- Real Warcraft I via the War1gus/Stratagus engine: needs a freestanding C++ runtime and an SDL shim plus the user's own
-  game data. A feasibility spike would decide; the original game "Nova Realms" is the delivered alternative.
 - Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
-- Sound (none today), networking (none, out of scope for now), and real preemption (needs an MMU/scheduler design).
+- Sound (none today), networking (none yet), and real preemption (needs a scheduler design).
 
 ## Status (what is verified where)
 | Area | Host tests | Real VM |
@@ -85,13 +61,13 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Shell, DOS tools, pipes, batch, directories, big files | yes | yes |
 | Editors (`edit`, `nano`) and file manager (`nc`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
 | C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
-| Native programs (`exec`), Doom | yes | Doom: re-check on the Rust kernel after the swap; Rust programs: yes |
+| Native programs (`exec`), Doom | yes | yes (Doom plays on the Rust kernel; Rust programs) |
 | GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
 | Code Editor (`code`, a GUI client: Rust colours, Run = nrc build + run, output panel, mouse) + `nova-gui::ui` widgets | yes (syntax tests, fake-GUI sessions: keys, mouse, pixels, a canned compiler) | yes (Run button on an untitled buffer: builds and runs, output in the panel) |
 | nrc compiler (Rust subset, replaced Quine) | yes (tests against rustc, emulator, fixed point) | yes: compiles and runs programs on Nova and compiles itself there (`fc` shows the result is byte-identical) |
 | Nova Realms (Rust), Minesweeper (a desktop window on `nova-gui::ui`) | yes (sims, UI, frame hashes; fake-GUI sessions for Minesweeper) | yes (Realms: Start Game, mouse; Minesweeper: play with the mouse, resize by level, best times) |
 | Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
-| Logging (`klog` ring buffer, levels, facilities, `/var/log/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/var/log/nova.log` and `/var/log/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from C apps, `log save-config` still to try** |
+| Logging (`klog` ring buffer, levels, facilities, `/var/log/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/var/log/nova.log` and `/var/log/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from a C program and `log save-config` verified too** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
@@ -127,7 +103,7 @@ kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory
 - At each major milestone run `scripts/tour.sh` and add the screenshots to `docs/HISTORY.md`; update the diagrams in `docs/ARCHITECTURE.md` when the design changes.
 - Work in small commits; keep `make` warning-free and `make test` at exit code 0.
 - **Log every owner prompt** as a new numbered row in [PROMPTS.md](PROMPTS.md) and commit it with the work: the row count is the
-  prompt number in the version (`Nova 0.5.<prompts>`), so the running system shows how many prompts built it.
+  prompt number in the version (`Nova 0.6.<prompts>`), so the running system shows how many prompts built it.
 - Use isolated agent worktrees for parallel features; one owner of the VM for verification at a time.
 - Record decisions here (name: **Nova**, chosen over MiniOS; target: ARM64 UEFI because the host is Apple Silicon;
   USB keyboard because the ARM firmware has no PS/2 driver; original game and art instead of porting proprietary titles).
@@ -139,16 +115,16 @@ the concepts, not the code (originality principle).
 
 | Pintos idea | Fit for Nova | Plan |
 |---|---|---|
-| Thread = control block + own stack, `schedule()` only from block/yield/exit, new threads start through a faked stack frame | **High** (needed for POSIX Tier 2 green threads and GUI multi-client scheme) | cooperative threads reusing the setjmp register layout; fake first frame that calls the entry then `thread_exit` |
-| Semaphore, lock, condition variable (Mesa semantics), built on block/unblock | **High**, but cheap: cooperative scheduling means no interrupt masking, only run-queue handling | add after threads; used by pipes, `select/poll`, GUI event waits |
+| Thread = control block + own stack, `schedule()` only from block/yield/exit, new threads start through a faked stack frame | **High** (needed for POSIX Tier 2 green threads and GUI multi-client scheme) | done (`nova-kbase::thread`) |
+| Semaphore, lock, condition variable (Mesa semantics), built on block/unblock | **High**, but cheap: cooperative scheduling means no interrupt masking, only run-queue handling | done; still to be used by pipes and `select`/`poll` |
 | Interrupt level (`intr_disable/restore`) and `intr_yield_on_return` for time slices | **Medium**: UEFI gives us a timer event (`CreateEvent` + `SetTimer`) at TPL level, not raw IRQs | later: optional preemption via timer event; start cooperative |
-| Page allocator + size-class block allocator, poison freed memory | **Medium**: libc has malloc; a debug mode that poisons freed blocks (0xcc) and red zones is cheap | add to libs/libc malloc debug option |
-| Stack-overflow canary (`magic` field last in `struct thread`) | **High**, trivial | canary in every thread stack, checked on switch |
+| Page allocator + size-class block allocator, poison freed memory | **Medium**: libc has malloc; a debug mode that poisons freed blocks (0xcc) and red zones is cheap | poisoning and red zones done; size-class allocator not |
+| Stack-overflow canary (`magic` field last in `struct thread`) | **High**, trivial | done |
 | Intrusive lists / hash table (`list_elem`, `hash_elem`) | **Medium**: tidy for run queues, window lists, fd tables | small `libs/libc` intrusive list when threads land |
 | Two-level page tables with accessed/dirty bits, user/kernel split, syscalls via interrupts | **Low for now**: UEFI runs everything at EL2/EL1 with firmware page tables, programs are not isolated | revisit only if we ever leave UEFI boot services (own MMU setup, real processes, `fork`) |
 | Loader/boot sequence, init order in `main()` | **Low**: UEFI loads us; but a documented init order is useful | already roughly `efi_main`; keep documenting |
 | 4.4BSD scheduler (priorities, nice, recent_cpu, load_avg) | **Low now**, interesting once preemptive threads exist | later |
-| File system / buffer cache (other chapters of the guide) | **Medium**: our FS is FAT through UEFI with a RAM mirror | a write-back cache with explicit sync is the natural next step |
+| File system / buffer cache (other chapters of the guide) | **Medium**: our FS is FAT through UEFI with a RAM mirror | done (`store/cache.rs`) |
 
 **Review against the appendix (prompt 196).** Sections A.3.5 to A.8 were read only as a summary (the fetch was cut).
 
@@ -162,7 +138,7 @@ the concepts, not the code (originality principle).
 | A.1 loader and init order | the firmware loads us; init order is in KERNEL.md |
 | A.4 IDT and handlers, A.6 virtual addresses, A.7 page tables | **missing by design** while Nova runs on UEFI boot services |
 | A.5 page and block allocators | the firmware pool does it |
-| A.5 freed memory poisoned with 0xcc | **missing** (kernel allocator and libc `malloc`) |
+| A.5 freed memory poisoned with 0xcc | **done** (kernel and Rust programs in `nova-rt`, C in libc `free`, nrc runtime; red zones with `make DEBUG=1`) |
 | A.8 hash table | Rust's collections; nothing in libc |
 
 Not covered on that page (links to other chapters): the 4.4BSD scheduler details, virtual memory/page-fault handling,

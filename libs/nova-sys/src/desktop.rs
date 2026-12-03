@@ -5,6 +5,8 @@ use crate::{gui::Gui, Guid};
 
 /// 2: `register_service`; the desktop is a resident driver that registers a `Desktop` service.
 pub const VERSION: u32 = 2;
+/// `key_poll` sets this bit in the scan code when Alt was held.
+pub const KEY_ALT: u16 = 0x8000;
 /// The name the desktop registers its `Desktop` table under.
 pub const SERVICE_NAME: &str = "desktop";
 pub const SERVICE_VERSION: u32 = 1;

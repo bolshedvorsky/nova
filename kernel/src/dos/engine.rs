@@ -284,7 +284,7 @@ fn find_label(text: &str, label: &str) -> Option<usize> {
     for line in text.split_inclusive('\n') {
         let t = line.trim_start_matches([' ', '\t']);
         if let Some(l) = t.strip_prefix(':') {
-            let name = l.split([' ', '\r', '\n']).next().unwrap_or("");
+            let name = l.split([' ', '\t', '\r', '\n']).next().unwrap_or("");
             if path::eq_ci(name, label) { return Some(pos + line.len()); }
         }
         pos += line.len();

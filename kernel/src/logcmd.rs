@@ -11,6 +11,8 @@
 use crate::io::Io;
 use crate::klog::{self, Entry, Fac, Klog, Level, Target, FAC_COUNT, SLOTS};
 use crate::logfile::{Logfile, Volume};
+use crate::global::Global;
+use crate::store::Store;
 use crate::{klog_at, out};
 use alloc::string::String;
 
@@ -152,12 +154,21 @@ pub fn run(env: &LogEnv, io: &mut dyn Io, args: &str) {
     if do_tail { tail(env, io, &f); } else { show(env, io, &f); }
 }
 
+/// `run` for the kernel: `save` and `save-config` write to the disk past the file store, so queued writes go out first
+/// and the store re-reads the disk afterwards.
+pub fn run_with_store(env: &LogEnv, io: &mut dyn Io, args: &str, store: &Global<Store>) {
+    let writes = matches!(args.split_whitespace().next(), Some("save" | "save-config"));
+    if writes { store.with(|s| s.sync()); }
+    run(env, io, args);
+    if writes { store.with(|s| s.rescan()); }
+}
+
 /// The registry entries (`log`, `dmesg`) acting on the kernel's globals.
 pub fn register() {
     use crate::cmd::{register_all, Command, Cx};
     fn c_log(cx: &mut Cx, args: &str) {
         let env = LogEnv { log: klog::global(), file: crate::logfile::global(), vol: crate::platform::system_volume() };
-        run(&env, cx.io, args);
+        run_with_store(&env, cx.io, args, &crate::store::STORE);
     }
     register_all("log", &[
         Command { name: "log", group: Some("System"), usage: "log [-n N] [-l lvl] [-f fac] | tail | level | save", help: "kernel log: show, filter, follow, thresholds, save to /var/log/nova.log", run: c_log },

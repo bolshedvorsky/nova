@@ -100,7 +100,7 @@ pub unsafe fn memcmp(x: *const u8, y: *const u8, n: usize) -> i32 {
     0
 }
 
-// ---- heap: bump allocation from 4 MB UEFI pool chunks; big blocks come straight from the pool; free only returns big blocks ----
+// ---- heap: bump allocation from 4 MB UEFI pool chunks; big blocks come straight from the pool; free only returns big blocks; freed blocks are filled with 0xCC ----
 pub unsafe fn malloc(n0: usize) -> *mut u8 {
     let mut n = n0;
     if n < 1 {
@@ -136,6 +136,7 @@ pub unsafe fn free(p: *mut u8) {
         return;
     }
     let blk = p as usize - 16;
+    memset(p, 0xCC, ld64(blk)); // a use after free reads 0xCC.., not the old data
     if ld64(blk + 8) == 1 {
         __call(bs_fn(6), blk);
     }

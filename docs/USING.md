@@ -117,6 +117,7 @@ Start menu; the Nova menu does that job. The desktop is as large as the screen a
     Windows     drag the title bar, buttons at the right minimise / maximise / close, double click the title bar to maximise,
                 click the small icon at the left for the system menu (double click closes), resizable ones (Files, Terminal)
                 resize at the border; windows stay below the taskbar
+                Keyboard: Alt+F4 closes the active window, Alt+Space opens its system menu (Up/Down, Enter, Esc)
     Files       the file manager: a folder tree on the left (starts at /; +/- expand, click shows a folder), Up button, address, Name / Size / Type columns (click a header to sort), folders first.
                 Double click or Enter opens a folder, `.efi` programs run, other files open in the editor, Backspace = up,
                 Up/Down/PgUp/PgDn/Home/End select, a letter jumps to the next name, F5 refreshes; right click a row: Open, Copy Path, Copy Name

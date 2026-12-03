@@ -3,6 +3,7 @@
 #
 #   make              build the Rust kernel and all Rust programs (cargo, target aarch64-unknown-uefi)
 #   make everything   also libc, Doom (after ports/doom/fetch.sh) and the nrc Rust compiler
+#   make DEBUG=1      the same with heap red zones (Rust and libc); `make clean` when switching to or from it
 #   make test         Rust host tests + libc host tests + nrc tests (self-hosting compiler); must exit 0
 #   make disk / run   update disk/nova.vdi / boot it in VirtualBox
 CLANG ?= /opt/homebrew/opt/llvm/bin/clang
@@ -36,6 +37,10 @@ LIBC_RES  := $(shell $(CLANG) -print-resource-dir 2>/dev/null)/include
 LIBC_INC  := libs/libc/include
 LIBC_CFLAGS := --target=aarch64-unknown-windows-msvc -ffreestanding -fno-math-errno -fno-stack-protector -fno-builtin -fshort-wchar -mno-red-zone \
                -nostdinc -isystem $(LIBC_RES) -I$(LIBC_INC) -U_WIN32 -U_MSC_VER -Wall -Wextra -O2 -std=c11
+ifdef DEBUG
+LIBC_CFLAGS += -DNOVA_REDZONE
+RUST_FEATURES := --features nova-rt/redzone
+endif
 LIBC_SRCS := $(wildcard libs/libc/src/*.c)
 LIBC_OBJS := $(patsubst libs/libc/src/%.c,$(BUILD)/libc/%.o,$(LIBC_SRCS))
 LIBC_HDRS := $(wildcard libs/libc/include/*.h libs/libc/include/*/*.h libs/libc/src/*.h)
@@ -65,6 +70,12 @@ test: test-libc
 test-libc: $(BUILD)/hostlibc/host_libc $(LIBC)
 	clang -O1 -Wall -Wextra -idirafter libs/libc/include -Ilibs/libc/src -o $(BUILD)/hostlibclog libs/libc/tests/host_libclog.c libs/libc/src/log.c
 	$(BUILD)/hostlibclog
+	clang -O1 -ffreestanding -fno-builtin -Wall -idirafter libs/libc/include -Dmalloc=nova_malloc -Dfree=nova_free -Dcalloc=nova_calloc -Drealloc=nova_realloc -c libs/libc/src/malloc.c -o $(BUILD)/hostmalloc.o
+	clang -O1 -Wall -Wextra -idirafter libs/libc/include libs/libc/tests/host_malloc.c $(BUILD)/hostmalloc.o -o $(BUILD)/hostmalloc
+	$(BUILD)/hostmalloc
+	clang -O1 -ffreestanding -fno-builtin -Wall -DNOVA_REDZONE -idirafter libs/libc/include -Dmalloc=nova_malloc -Dfree=nova_free -Dcalloc=nova_calloc -Drealloc=nova_realloc -c libs/libc/src/malloc.c -o $(BUILD)/hostmalloc-rz.o
+	clang -O1 -Wall -Wextra -DNOVA_REDZONE -idirafter libs/libc/include libs/libc/tests/host_malloc.c $(BUILD)/hostmalloc-rz.o -o $(BUILD)/hostmalloc-rz
+	$(BUILD)/hostmalloc-rz
 	$(BUILD)/hostlibc/host_libc
 	libs/libc/tests/check_libc_obj.sh $(dir $(CLANG))llvm-objdump $(BUILD)/libc
 
@@ -119,7 +130,7 @@ rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	P=$$(grep -cE '^\| [0-9]+ \|' docs/PROMPTS.md); \
 	G=$$(git rev-parse --short HEAD 2>/dev/null || echo nogit); git diff --quiet 2>/dev/null || G="$$G+"; \
-	if command -v cargo >/dev/null 2>&1; then NOVA_VERSION_BASE="$$(cat VERSION)" NOVA_PROMPTS=$$P NOVA_GIT="$$G" cargo build --release --target aarch64-unknown-uefi; \
+	if command -v cargo >/dev/null 2>&1; then NOVA_VERSION_BASE="$$(cat VERSION)" NOVA_PROMPTS=$$P NOVA_GIT="$$G" cargo build --release --target aarch64-unknown-uefi $(RUST_FEATURES); \
 	else echo "rust: cargo not found, skipping (see docs/RUST.md)"; fi
 
 # Host tests of the Rust crates (run on the Mac, not on the UEFI target): the software console, the GUI library and clients, the file API and the

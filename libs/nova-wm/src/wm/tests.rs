@@ -363,3 +363,21 @@ fn the_files_icon_on_the_desktop_selects_on_click_and_runs_on_double_click() {
     assert_eq!(w.desk_sel, None);
 }
 
+
+#[test]
+fn alt_f4_closes_and_alt_space_opens_the_system_menu() {
+    let mut w = wm();
+    let a = w.api_create(0, "A", 200, 100, wf::RESIZABLE);
+    drain(&mut w);
+    w.on_key(ALT | 0x0E, 0);
+    let ev = drain(&mut w);
+    assert_eq!(kinds(&ev), [ev::CLOSE]);
+    w.on_key(ALT, 32);
+    assert!(w.has_sysmenu());
+    w.on_key(2, 0); w.on_key(2, 0); w.on_key(0, 13);                // Down, Down, Enter = Maximize
+    assert_eq!(w.api_get_info(a).unwrap().state, MAXIMIZED);
+    drain(&mut w);
+    w.on_key(0x0E, 0); w.on_key(ALT, 120);                          // plain F4 and other Alt keys reach the client
+    let keys: alloc::vec::Vec<_> = drain(&mut w).iter().map(|e| (e.a, e.b)).collect();
+    assert_eq!(keys, [(0x0E, 0), (0, 120)]);
+}

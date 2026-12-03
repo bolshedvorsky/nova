@@ -52,7 +52,8 @@ fn c_exit(_: &mut Cx, _: &str) {
 fn c_goto(cx: &mut Cx, a: &str) {
     if !engine::in_batch() { cx.io.write_str("goto only works inside a batch file\n"); cx.status = 1; return; }
     let l = a.trim_start();
-    engine::request_goto(l.strip_prefix(':').unwrap_or(l));
+    let l = l.strip_prefix(':').unwrap_or(l);
+    engine::request_goto(l.split([' ', '\t']).next().unwrap_or(""));
 }
 
 /// `if [not] exist FILE cmd` and `if [not] A==B cmd`.

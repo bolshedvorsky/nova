@@ -9,7 +9,7 @@ use core::ffi::c_void;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use nova_kbase::{acct, Global};
-use nova_sys::desktop::{AcctSink, Desktop, Host, HOST_GUID, SERVICE_NAME, SERVICE_VERSION, VERSION};
+use nova_sys::desktop::{KEY_ALT, AcctSink, Desktop, Host, HOST_GUID, SERVICE_NAME, SERVICE_VERSION, VERSION};
 use nova_sys::{gui::Gui, Guid, Handle, Status, SUCCESS};
 
 /// The serial port while the desktop session owns it (the host clipboard bridge).
@@ -48,7 +48,10 @@ unsafe extern "efiapi" fn pointer(x: *mut i32, y: *mut i32, b: *mut u32) -> u32 
 }
 unsafe extern "efiapi" fn wheel() -> i32 { crate::tablet::take_wheel() }
 unsafe extern "efiapi" fn key_poll(scan: *mut u16, ch: *mut u16) -> u32 {
-    match gfx::key_poll() { Some(k) => { (*scan, *ch) = k; 1 } None => 0 }
+    match console::key_poll_alt() {
+        Some((k, alt)) => { *scan = if alt { k.scan | KEY_ALT } else { k.scan }; *ch = k.ch; 1 }
+        None => 0,
+    }
 }
 unsafe extern "efiapi" fn host_attach() -> u32 {
     let Some(p) = nova_rt::devices::serial_ports().into_iter().next() else { return 0 };

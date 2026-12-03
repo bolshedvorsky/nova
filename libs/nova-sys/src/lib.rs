@@ -7,6 +7,7 @@ use core::ffi::c_void;
 
 pub mod desktop;
 pub mod gui;
+pub mod guard;
 
 pub type Status = usize;
 pub type Handle = *mut c_void;

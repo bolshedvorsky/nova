@@ -227,6 +227,9 @@ fn batch_flow_control() {
     fs.put("/d.bat", b"goto nowhere\n");
     assert_eq!(run(&mut fs, "d").1, "Label not found: nowhere\n");
     assert_eq!(run(&mut fs, "goto x").1, "goto only works inside a batch file\n");
+    // blanks after the goto target or the label are not part of the name
+    fs.put("/t.bat", b"goto hit \necho missed\n:hit\t\necho hit\ngoto :end\t \necho missed\n:end \n");
+    assert_eq!(run(&mut fs, "t").1, "hit\n");
     fs.put("/r.bat", b"call r\n");
     assert!(run(&mut fs, "r").1.contains("Batch files nested too deeply"));
     // if syntax, == compares case-sensitively, whole words

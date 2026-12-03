@@ -14,6 +14,10 @@ files do not change.
     make everything           # also libc, Doom (after ports/doom/fetch.sh) and nrc
     make run                  # build, update disk/nova.vdi (keeps your files), create the VM "Nova", boot it
     make test                 # Rust host tests (RUST_TEST_THREADS=1) + libc host tests + nrc tests; must exit 0
+`make DEBUG=1 ...` builds the kernel, Rust programs and libc with heap **red zones**: 16 guard bytes on each side of a
+block, checked when it is freed (a Rust program panics, a C program aborts with `heap overrun`/`underrun`). Run
+`make clean` when switching to or from it. Freed memory is filled with `0xCC` in every build, nrc programs included.
+
 `make rust` is an alias of `make`; `make test-rust`, `make test-libc`, `make test-nrc` run one group. Testing on the VM: [TESTING.md](TESTING.md).
 
 ## Source layout

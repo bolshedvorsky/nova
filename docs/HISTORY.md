@@ -14,6 +14,19 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.199 - Nova's own console, Ctrl-C, a resident desktop, a write-back cache (prompts 194-197)
+
+The text console is now Nova's own and fills the screen at 1920x1200. Ctrl-C stops listings, batch files, pipes and printing
+programs. The desktop is loaded once and registered as a service (`svc`). File writes go through a write-back cache, which has
+nothing to show on screen.
+
+![ver, svc and dir /bin on the full-screen console](screenshots/v0.6.199-02-shell-dir.png)
+![Ctrl-C stops a looping batch file](screenshots/v0.6.199-02b-ctrl-c.png)
+![nano](screenshots/v0.6.199-03-nano.png)
+![nc](screenshots/v0.6.199-04-file-manager.png)
+![Realms](screenshots/v0.6.199-09-realms-game.png)
+![the desktop's Nova menu](screenshots/v0.6.199-11-desktop-nova-menu.png)
+
 ## v0.6.195 - Terminus font, desktop as its own program, a stricter nrc
 
 The whole system uses the Terminus 8x16 font; the window system moved out of the kernel into `/bin/desktop`; `nrc` gained type

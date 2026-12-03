@@ -94,6 +94,17 @@ fn raw_poll() -> Option<Key> {
 }
 /// Non-blocking key read: type-ahead queue first, then the firmware.
 pub fn key_poll() -> Option<Key> { CON.with(|c| c.keys.pop()).or_else(raw_poll) }
+/// `key_poll` that also tells whether Alt was held (only the extended input protocol knows; type-ahead has forgotten).
+pub fn key_poll_alt() -> Option<(Key, bool)> {
+    if let Some(k) = CON.with(|c| c.keys.pop()) { return Some((k, false)); }
+    let ex = INPUT_EX.load(Ordering::Relaxed);
+    if ex.is_null() { return raw_poll().map(|k| (k, false)); }
+    let mut d = KeyData { key: InputKey::default(), shift_state: 0, toggle_state: 0 };
+    // SAFETY: ReadKeyStrokeEx on the protocol found at boot.
+    if unsafe { ((*ex).read_key_stroke_ex)(ex, &mut d) } != SUCCESS { return None; }
+    let alt = d.shift_state & SHIFT_VALID != 0 && d.shift_state & SHIFT_ALT != 0;
+    Some((Key { scan: d.key.scan_code, ch: d.key.unicode }, alt))
+}
 /// Blocking key read.
 pub fn read_key() -> Key {
     loop {
@@ -211,9 +222,15 @@ type NotifyFn = unsafe extern "efiapi" fn(*mut KeyData) -> Status;
 /// EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL up to RegisterKeyNotify.
 #[repr(C)]
 struct TextInputEx {
-    slots: [*mut c_void; 4],
+    reset: *mut c_void,
+    read_key_stroke_ex: unsafe extern "efiapi" fn(*mut TextInputEx, *mut KeyData) -> Status,
+    slots: [*mut c_void; 2],
     register_key_notify: unsafe extern "efiapi" fn(*mut TextInputEx, *const KeyData, NotifyFn, *mut *mut c_void) -> Status,
 }
+static INPUT_EX: AtomicPtr<TextInputEx> = AtomicPtr::new(null_mut());
+const SHIFT_VALID: u32 = 0x8000_0000;
+/// Right Alt, left Alt.
+const SHIFT_ALT: u32 = 0x10 | 0x20;
 unsafe extern "efiapi" fn ctrl_c(_: *mut KeyData) -> Status { interrupt::raise(); SUCCESS }
 
 /// Ask the firmware to tell us when Ctrl-C is typed (boot step). The keystroke still reaches whoever reads the keyboard.
@@ -224,6 +241,7 @@ pub fn install_ctrl_c() {
     let mut registered = 0;
     if found {
         let ex = p as *mut TextInputEx;
+        INPUT_EX.store(ex, Ordering::Relaxed);
         // The match is exact: 'c' or the control character, with the left or the right Ctrl (SHIFT_STATE_VALID set).
         for ch in [b'c' as u16, CTRL_C] {
             for ctrl in [0x8000_0008u32, 0x8000_0004] {
