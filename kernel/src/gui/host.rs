@@ -132,6 +132,9 @@ fn loaded() -> Option<&'static Desktop> {
 pub fn current_task() -> i32 { loaded().map_or(-1, |d| unsafe { (d.current_task)() }) }
 pub fn kill_task(slot: i32) -> bool { loaded().is_some_and(|d| unsafe { (d.kill_task)(slot) } == 0) }
 
+/// Abandon the client task that is running (returns only when there is none).
+pub fn abort_current() { if let Some(d) = loaded() { unsafe { (d.abort_current)() } } }
+
 /// Run a desktop session until the user leaves it, then take back whatever it still held.
 pub fn run_desktop() -> Result<(), String> {
     if RUNNING.load(Ordering::Relaxed) { return Err(String::from("the desktop is already running")); }
@@ -144,6 +147,7 @@ pub fn run_desktop() -> Result<(), String> {
     // SAFETY: the same calls the desktop makes itself on a clean exit.
     unsafe { publish(null_mut(), None); host_detach(); }
     SCREEN_OWNED.store(false, Ordering::Relaxed);
+    crate::turn::reset();                          // commands abandoned with their windows
     gfx::close();
     RUNNING.store(false, Ordering::Relaxed);
     crate::store::rescan();                       // programs of the session wrote files through UEFI

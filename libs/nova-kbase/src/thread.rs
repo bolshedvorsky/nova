@@ -133,6 +133,13 @@ extern "C" fn thread_entry() -> ! {
     exit()
 }
 
+/// End the running thread where it stands, keeping its stack (something may still refer to it): for a client that crashed.
+pub fn abort() -> ! {
+    // SAFETY: the running thread.
+    unsafe { (*sched().cur).keep_stack = true; }
+    exit()
+}
+
 /// End the running thread. The last runnable thread must not be the one exiting (thread 0 is the owner of the system).
 pub fn exit() -> ! {
     let cur = sched().cur;

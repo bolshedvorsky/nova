@@ -3,7 +3,7 @@
 //!
 //! * `Store`: files and directories in RAM. Entries are named by their full path, '/'-separated, no leading slash, "" is
 //!   the root (`"src/a.c"`), exactly like the C store; names are case-insensitive and keep the case they were created
-//!   with. Limits: 512 entries, 64 MB per file, paths shorter than 96 characters. Files over 256 KB on the disk are not
+//!   with. Limits: 4096 entries, 64 MB per file, paths shorter than 96 characters. Files over 256 KB on the disk are not
 //!   loaded until opened (`load_big`) and are dropped again by the next rescan. Over 64 MB they are only listed (with their
 //!   real size), deletable and executable. `mtime`: 0 = exists only in RAM, 1 = written by the kernel (time unknown), else a fingerprint of the
 //!   disk's modification time (`disk::time_key`) used by `rescan` to notice changes behind the kernel's back.
@@ -33,7 +33,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use nova_fs::{path, FsError, Time, ATTR_ARCHIVE, ATTR_DIRECTORY, ATTR_READ_ONLY};
 
-pub const MAXFILES: usize = 512;
+pub const MAXFILES: usize = 4096;
 /// Files up to this size are read into RAM at boot and on a rescan; bigger ones are loaded only when something opens them.
 pub const LOAD_MAX: usize = 256 * 1024;
 /// The largest file the store holds (an open file lives in RAM). Bigger ones are "big": listed, run and deleted only.

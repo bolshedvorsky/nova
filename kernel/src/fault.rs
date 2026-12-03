@@ -3,9 +3,9 @@
 //! The firmware's `EFI_CPU_ARCH_PROTOCOL` lets us hook synchronous exceptions. The handler runs in exception context, so it
 //! only records the registers and points the return address at a trampoline; that runs as ordinary code on the program's
 //! stack and ends the image with BootServices `Exit` (the same way Ctrl-C does). `exec::run_image` then prints the report.
-//! Only a fault whose PC or link register lies in the most recently started program is recovered. Anything else (the
-//! kernel, the firmware on its behalf, an older GUI client) cannot be unwound safely: the report is printed and the machine
-//! restarts. There is no memory protection: a program that overwrote kernel memory before faulting is not repaired.
+//! A fault whose PC or link register lies in a program is recovered. The firmware lets only the most recently started
+//! program `Exit`; an older desktop client is abandoned with its task instead. A fault elsewhere (the kernel, the firmware
+//! on its behalf) cannot be unwound safely: the report is printed and the machine restarts. There is no memory protection: a program that overwrote kernel memory before faulting is not repaired.
 use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -37,11 +37,11 @@ pub fn owner(address: u64) -> Option<usize> {
     IMAGES.iter().filter(|s| (s.base.load(Relaxed) as u64..s.end.load(Relaxed) as u64).contains(&address)).map(|s| s.image.load(Relaxed)).find(|&i| i != 0)
 }
 
-/// The image to end for a fault at `pc` called from `lr`: the most recently started one, if either lies inside it.
-pub fn culprit(pc: u64, lr: u64) -> Option<usize> {
-    let s = IMAGES.iter().filter(|s| s.image.load(Relaxed) != 0).max_by_key(|s| s.seq.load(Relaxed))?;
-    let inside = |a: u64| (s.base.load(Relaxed) as u64..s.end.load(Relaxed) as u64).contains(&a);
-    (inside(pc) || inside(lr)).then(|| s.image.load(Relaxed))
+/// The image to end for a fault at `pc` called from `lr`: the program whose code either lies in.
+pub fn culprit(pc: u64, lr: u64) -> Option<usize> { owner(pc).or_else(|| owner(lr)) }
+/// Is `image` the most recently started one (the only one Ctrl-C can `Exit`)?
+pub fn newest(image: usize) -> bool {
+    IMAGES.iter().filter(|s| s.image.load(Relaxed) != 0).max_by_key(|s| s.seq.load(Relaxed)).is_some_and(|s| s.image.load(Relaxed) == image)
 }
 
 /// What the processor said about a fault.
@@ -138,7 +138,14 @@ mod imp {
         crate::interrupt::leave(image);
         // SAFETY: `image` is the most recently started image and we are on its stack: Exit returns from its StartImage.
         unsafe { (nova_rt::boot_services().exit)(image as Handle, STATUS, 0, null_mut()); }
-        halt()                                                    // Exit refused: nothing left to return to
+        // Exit refused: not the newest program. A desktop client is dropped together with its task.
+        if crate::gui::host::current_task() >= 0 {
+            VICTIM.store(0, Relaxed);
+            klog_warn!(Fac::Exec, "program crashed: {}", report(&recorded()));
+            crate::ps::abandon(image);
+            crate::gui::host::abort_current();                    // does not return
+        }
+        halt()
     }
 
     /// A fault we cannot recover from: say so and restart.
@@ -178,13 +185,14 @@ mod imp {
 mod tests {
     use super::*;
     #[test]
-    fn only_the_latest_image_is_blamed() {
+    fn the_program_whose_code_it_is_gets_the_blame() {
         assert_eq!(culprit(0x1000, 0), None);
         enter(1, 0x1000, 0x100);
         enter(2, 0x2000, 0x100);
         assert_eq!(culprit(0x2010, 0), Some(2));
         assert_eq!(culprit(0x9000, 0x20ff), Some(2));   // a firmware routine called by the program
-        assert_eq!(culprit(0x1010, 0x1020), None);      // an older image cannot be ended
+        assert_eq!(culprit(0x1010, 0x1020), Some(1));   // an older one too
+        assert!(newest(2) && !newest(1));
         assert_eq!((owner(0x1010), owner(0x20ff), owner(0x9000)), (Some(1), Some(2), None));
         leave(2);
         assert_eq!(culprit(0x1010, 0), Some(1));

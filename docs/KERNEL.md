@@ -77,8 +77,8 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 4. **Programs** are started only through `exec::run_image/run_file` (it handles the capture proxy, rescan, flush).
 5. **Panics** end the kernel (nova-rt's handler returns to the firmware): prefer `Option`/`Result`.
 6. **Faults** (`fault.rs`): a processor exception in the most recently started program ends it (status 139) and the report goes
-   to the console and the log; the hook is `EFI_CPU_ARCH_PROTOCOL`. A fault anywhere else (kernel, firmware, an older desktop
-   client) prints the report and restarts the machine after 10 s. There is no memory protection.
+   to the console and the log; the hook is `EFI_CPU_ARCH_PROTOCOL`. A fault in the kernel or firmware prints the report and restarts the machine
+   after 10 s. There is no memory protection.
 7. **Resources** (`reclaim.rs`): UEFI frees nothing when a program ends, so the boot services `AllocatePool/Pages`,
    `CreateEvent` and the file protocol are hooked; what code inside an application's image took is given back when it ends.
    Resident drivers keep theirs. Protocols and key notifications a program installs are not tracked.
@@ -88,6 +88,9 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    because none of them is reentrant. `ps` lists the running programs.
 9. **Guard** (`guard.rs`): the kernel's code and constants, the vector table and page zero are read-only
    (`SetMemoryAttributes`), so a stray or null write faults the program that made it. Kernel data stays writable.
+10. **Turns** (`turn.rs`): a desktop task running a command gives way on a used-up slice, in a program's `Stall` (hooked),
+   between shell commands and in kernel waits. Its directory, environment, status, captures and piped input are set aside
+   meanwhile. A crashing desktop program that is not the newest (so it cannot `Exit`) has its task abandoned.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces

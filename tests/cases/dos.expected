@@ -62,7 +62,7 @@ Current date is Sat 2026-11-28
  Nova disk status
 
   70120527 bytes in 39 file(s) and 2 dir(s)
-       471 entries free of 512
+      4055 entries free of 4096
   67108864 bytes max per file
 > cat joined.c | more
 int main() {

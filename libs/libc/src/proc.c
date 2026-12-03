@@ -97,7 +97,7 @@ void _exit(int status) {
     if (vfork_active) vfork_return(W_EXITED(status));
     __nova_fd_closeall();
     ((EFI_STATUS (*)(EFI_HANDLE, EFI_STATUS, u64, void *))nova_st->bs->fn[BS_EXIT])(nova_image, (EFI_STATUS)(long long)status, 0, NULL);
-    for (;;) {}
+    for (;;) __asm__ volatile("brk #2");           /* Exit refused (an older desktop program): the kernel abandons us */
 }
 void _Exit(int status) { _exit(status); }
 

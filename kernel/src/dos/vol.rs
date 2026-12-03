@@ -9,7 +9,7 @@ use nova_fs::{path, DirEntry, Fs};
 /// Largest file the shell commands work on (the store's `FILESZ`); bigger files are "big": listed, run, deleted, never read.
 pub const FILE_MAX: u64 = crate::store::FILESZ as u64;
 /// Entries `chkdsk` reports the volume can hold (the C store's `MAXFILES`).
-pub const MAX_ENTRIES: usize = 512;
+pub const MAX_ENTRIES: usize = crate::store::MAXFILES;
 /// Longest path the commands accept.
 pub const PATH_MAX: usize = 260;
 const LIST_MAX: usize = 4096;

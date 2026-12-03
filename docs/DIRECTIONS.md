@@ -72,6 +72,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Preemption: Ctrl-C stops a computing program; a busy desktop client no longer freezes the desktop; `ps` | yes (decision, `ps`) | yes (`crash spin`; a looping Calculator, 16,000 rounds of checked integer and float work without an error while the desktop stayed usable) |
 | Kernel guard: kernel code, constants and page zero read-only (catches bugs, not hostile code) | yes (PE sections) | yes (`crash null`, `crash kernel`; Doom and Diablo still run) |
 | POSIX Tier 2: cooperative pthreads (mutex, condition, keys, once), `alarm`/`pause`, `poll`/`select`/`sleep` that let other threads run | yes (184 checks natively) | yes (`threadtest`; Doom still runs) |
+| Desktop stays live: commands give way; a crashing desktop program is dropped; 4096 files | yes | yes (clock runs during a command; a crash and a panic in an older program) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
@@ -95,8 +96,7 @@ kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory
   something changed, then resumes every client task, which runs until it calls `wait_event` (or `present` after a while) and yields back.
   `launch(path)` creates a new task whose body is `LoadImage/StartImage` of the program, so Files, Clock, Calculator and
   Terminal really run side by side. The session ends with Exit Nova in the Nova menu (or when an optional shell client exits): all clients get a close request and are given 2 s.
-- **Limits (honest list):** (1) preemption covers a client's own code only (30 ms slices): time spent inside a kernel or firmware call is not taken away; (2) `run_console` (editors, nc, games, the
-  nested prompt) and a Terminal command that is running are modal, all clients are paused meanwhile (Ctrl-C stops it); (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
+- **Limits (honest list):** (1) preemption covers a client's own code only (30 ms slices): time spent inside a kernel or firmware call is not taken away; (2) `run_console` (editors, nc, games, the nested prompt) is modal, all clients are paused meanwhile; a Command Prompt command gives way (`turn.rs`), but not in the middle of a kernel or firmware call such as a large file copy; (3) the firmware's `StartImage` bookkeeping is not designed for interleaved images (UEFI `Exit()` called by a client
   that is not the most recently started image would fail; our clients return from `main` instead) - **unverified on the VM**;
   (4) clients that ignore the close request at session end are abandoned (leaked), not killed; (5) games (Realms, Minesweeper, Doom)
   are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.

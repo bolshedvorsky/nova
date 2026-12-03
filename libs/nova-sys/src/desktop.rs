@@ -9,8 +9,8 @@ pub const VERSION: u32 = 3;
 pub const KEY_ALT: u16 = 0x8000;
 /// The name the desktop registers its `Desktop` table under.
 pub const SERVICE_NAME: &str = "desktop";
-/// 2: `current_task`, `kill_task`.
-pub const SERVICE_VERSION: u32 = 2;
+/// 2: `current_task`, `kill_task`. 3: `abort_current`.
+pub const SERVICE_VERSION: u32 = 3;
 
 /// What the resident desktop offers the kernel.
 #[repr(C)]
@@ -23,6 +23,8 @@ pub struct Desktop {
     pub current_task: unsafe extern "efiapi" fn() -> i32,
     /// End another client task: it never runs again and its windows go. 0, or -1 (no such task, or the running one).
     pub kill_task: unsafe extern "efiapi" fn(slot: i32) -> i32,
+    /// End the running client task from inside it; returns only when none is running.
+    pub abort_current: unsafe extern "efiapi" fn(),
 }
 /// "NovaDsk": 4e6f7661-4465-736b-a10b-4e6f76614473
 pub const HOST_GUID: Guid = Guid { a: 0x4e6f7661, b: 0x4465, c: 0x736b, d: [0xa1, 0x0b, 0x4e, 0x6f, 0x76, 0x61, 0x44, 0x73] };

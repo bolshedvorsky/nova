@@ -50,6 +50,7 @@ pub fn run(image: Handle) -> usize {
     console::install_ctrl_c();
     crate::fault::install();                                 // a faulting program ends, the system stays
     crate::guard::install();                                 // stray writes into the kernel fault instead of breaking it
+    crate::turn::install();                                  // a program that sleeps in the desktop lets the others run
     crate::preempt::install();                               // a program that never lets go can still be stopped
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn

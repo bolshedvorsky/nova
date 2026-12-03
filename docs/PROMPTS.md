@@ -246,3 +246,7 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 234 | what else do we need to sort out before networking support? | list: network card/SNP spike (the VM has no adapter), receive timer, blocking calls, socket cleanup, randomness, where the stack lives, socket API |
 | 235 | let's fix these (POSIX Tier 2, a real sh, kill, memory protection) | decided: guard the kernel (not user processes), sh replaces the prompt. `kill` for desktop programs; kernel code, constants and page zero read-only; a POSIX-style shell (`libs/nova-sh`) replaced the DOS prompt and batch files; POSIX Tier 2 in libc (cooperative threads, `alarm`, `poll`/`select` that wait) |
 | 236 | what is a golden script? | explained: saved correct output that tests compare against (`tests/cases/*.in` / `*.expected`) |
+| 237 | what else do we need to fix before networking support? | list: a command froze the desktop, some app crashes restarted the machine, the 512-file limit; then the network items; suggested a VM smoke test |
+| 238 | let's fix these (the three above) | a desktop command gives way (`turn.rs`); a crashing or panicking older desktop program is dropped, not a restart; 4096 files |
+| 239 | let's also test doom that it runs properly | new game, walk, turn, fire, quit from the menu, twice: works; memory returned |
+| 240 | do we have a low level instrument, something like system trace that would allow to debug low level issues | no: kernel log and fault reports only; proposed an event ring streamed to the serial port plus symbol lookup |

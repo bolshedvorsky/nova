@@ -103,7 +103,10 @@ pub fn key_poll_alt() -> Option<(Key, bool)> {
     // SAFETY: ReadKeyStrokeEx on the protocol found at boot.
     if unsafe { ((*ex).read_key_stroke_ex)(ex, &mut d) } != SUCCESS { return None; }
     let alt = d.shift_state & SHIFT_VALID != 0 && d.shift_state & SHIFT_ALT != 0;
-    Some((Key { scan: d.key.scan_code, ch: d.key.unicode }, alt))
+    // the extended protocol reports Ctrl-C as 'c' with a flag: make it the control character everybody expects
+    let ctrl = d.shift_state & SHIFT_VALID != 0 && d.shift_state & SHIFT_CTRL != 0;
+    let ch = if ctrl && !alt && (d.key.unicode | 0x20) >= b'a' as u16 && (d.key.unicode | 0x20) <= b'z' as u16 { d.key.unicode & 0x1f } else { d.key.unicode };
+    Some((Key { scan: d.key.scan_code, ch }, alt))
 }
 /// Blocking key read.
 pub fn read_key() -> Key {
@@ -127,7 +130,13 @@ pub fn interrupt_reset() {
     interrupted();
     interrupt::clear();
 }
-pub fn sleep_ms(ms: u32) { unsafe { (nova_rt::boot_services().stall)(ms as usize * 1000); } }
+pub fn sleep_ms(ms: u32) {
+    crate::turn::pass_if_due();                             // a kernel command that waits lets the desktop run
+    unsafe { (nova_rt::boot_services().stall)(ms as usize * 1000); }
+}
+/// Take the captured output aside, and put it back (`turn`).
+pub fn take_captures() -> Vec<Vec<u8>> { CON.with(|c| core::mem::take(&mut c.captures)) }
+pub fn put_captures(v: Vec<Vec<u8>>) { CON.with(|c| c.captures = v); }
 
 // ---------------------------------------------------------------- capture
 pub fn capture_begin() { CON.with(|c| c.captures.push(Vec::new())); }
@@ -230,6 +239,8 @@ struct TextInputEx {
 }
 static INPUT_EX: AtomicPtr<TextInputEx> = AtomicPtr::new(null_mut());
 const SHIFT_VALID: u32 = 0x8000_0000;
+/// Right Ctrl, left Ctrl.
+const SHIFT_CTRL: u32 = 0x04 | 0x08;
 /// Right Alt, left Alt.
 const SHIFT_ALT: u32 = 0x10 | 0x20;
 unsafe extern "efiapi" fn ctrl_c(_: *mut KeyData) -> Status { interrupt::raise(); SUCCESS }

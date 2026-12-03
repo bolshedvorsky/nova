@@ -134,7 +134,8 @@ macro_rules! println { () => { $crate::print!("\n") }; ($($t:tt)*) => { $crate::
 fn panic(info: &core::panic::PanicInfo) -> ! {
     println!("\npanic: {}", info);
     unsafe { (boot().exit)(IMAGE, 101, 0, null_mut()); }
-    loop {}
+    // Exit is refused to a desktop program that is not the newest: trap, and the kernel abandons it
+    loop { unsafe { core::arch::asm!("brk #2") } }
 }
 
 // ---------------------------------------------------------------- startup

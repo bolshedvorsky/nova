@@ -99,6 +99,8 @@ impl Host for KernelHost<'_, '_> {
     }
     fn print(&mut self, text: &[u8]) { self.cx.io.write_str(&vol::text(text)); }
     fn interrupted(&mut self) -> bool {
+        #[cfg(target_os = "uefi")]
+        crate::turn::pass_if_due();                            // a shell loop in a desktop window lets the others run
         let hit = self.cx.io.interrupted();
         if hit { self.cx.io.write_str("^C\n"); }
         hit
@@ -154,7 +156,6 @@ pub fn execute(cx: &mut Cx, line: &str) -> i32 {
 /// `run_command` of the services protocol: run `line` for a program, optionally with stdin text, optionally capturing the
 /// output. It gets a shell of its own, so the prompt's shell is untouched.
 pub fn run_ex(cx: &mut Cx, line: &str, input: Option<&[u8]>, capture: bool) -> (i32, Vec<u8>) {
-    let saved = SHELL.with(|s| s.take());
     let mut sh = Shell::new();
     let r = {
         let mut host = KernelHost { cx };
@@ -169,7 +170,6 @@ pub fn run_ex(cx: &mut Cx, line: &str, input: Option<&[u8]>, capture: bool) -> (
     };
     dos::set_status(r.0);
     cx.status = r.0;
-    SHELL.with(|s| *s = saved);
     r
 }
 

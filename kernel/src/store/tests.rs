@@ -416,7 +416,7 @@ fn chkdsk_counts_big_files_by_their_real_size() {
     s.mkdir("d").unwrap();
     let f = s.create("d/a", false).unwrap(); s.put(f, "12345").unwrap();
     s.create_big("huge.efi", 5_000_000).unwrap();
-    assert_eq!(s.chkdsk(), Chkdsk { bytes: 5_000_005, files: 2, dirs: 1, free: MAXFILES - 3, max_entries: 512, max_file: FILESZ });
+    assert_eq!(s.chkdsk(), Chkdsk { bytes: 5_000_005, files: 2, dirs: 1, free: MAXFILES - 3, max_entries: MAXFILES, max_file: FILESZ });
 }
 
 #[test]

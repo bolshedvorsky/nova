@@ -6,7 +6,8 @@
 //! then handles its interrupt as usual and returns into the trampoline, which runs as ordinary code on the program's
 //! stack with every register preserved. Two reasons:
 //! * Ctrl-C is pending: the program is ended (a program that only computes could not be stopped before);
-//! * the desktop gave a client a time slice and it ran out: the client's thread yields, as if it had waited.
+//! * the desktop gave a task a time slice and it ran out: the task yields, whether the code is a window's program or a
+//!   command it runs (`turn` keeps their shell state apart).
 //!
 //! Only a program's own code is ever interrupted this way: never the kernel, the firmware or the desktop, which are not
 //! reentrant. A program that spends its time inside firmware calls is stopped at its next console output instead.
@@ -15,14 +16,14 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action { None, Kill, Yield }
 
-/// What to do with the program whose code was interrupted. `kill`: Ctrl-C wants this very image. `client`: it is a
-/// desktop client (protected). `deadline`: end of the running slice (0 = none), `now` in the same clock.
-pub fn decide(kill: bool, client: bool, deadline: u64, now: u64) -> Action {
-    if kill { Action::Kill } else if client && deadline != 0 && now >= deadline { Action::Yield } else { Action::None }
+/// What to do with the program whose code was interrupted. `kill`: Ctrl-C wants this very image. `deadline`: end of the
+/// running slice (0 = none; one only runs while a desktop task does), `now` in the same clock.
+pub fn decide(kill: bool, deadline: u64, now: u64) -> Action {
+    if kill { Action::Kill } else if deadline != 0 && now >= deadline { Action::Yield } else { Action::None }
 }
 
 #[cfg(target_os = "uefi")]
-pub use imp::{install, slice, uninstall};
+pub use imp::{give_way, in_task, install, slice, uninstall};
 
 #[cfg(target_os = "uefi")]
 mod imp {
@@ -40,9 +41,22 @@ mod imp {
     static BACK: AtomicU64 = AtomicU64::new(0);
     static FIRMWARE_VBAR: AtomicU64 = AtomicU64::new(0);
 
+    static IN_TASK: AtomicUsize = AtomicUsize::new(0);
+    /// Is a desktop task running (as opposed to the shell or the desktop itself)?
+    pub fn in_task() -> bool { IN_TASK.load(Relaxed) != 0 }
+    /// Hand the processor back to the desktop now. Call it only in a task and with nothing borrowed.
+    pub fn give_way() {
+        let f = YIELD.load(Relaxed);
+        if !in_task() || f == 0 { return; }
+        DEADLINE.store(0, Relaxed);
+        // SAFETY: the function the desktop passed to `slice`; it returns when the desktop resumes this task.
+        unsafe { core::mem::transmute::<usize, unsafe extern "efiapi" fn()>(f)() }
+    }
+
     /// Give the running thread `ms` milliseconds, then call `yield_now` from its own code; `None` ends the slice.
     pub fn slice(yield_now: Option<unsafe extern "efiapi" fn()>, ms: u32) {
         DEADLINE.store(0, Relaxed);
+        IN_TASK.store(yield_now.is_some() as usize, Relaxed);
         if let Some(f) = yield_now { YIELD.store(f as usize, Relaxed); DEADLINE.store(platform::ms64() + ms as u64, Relaxed); }
     }
 
@@ -50,8 +64,7 @@ mod imp {
     /// program: the kernel is then not in the middle of anything.
     fn wanted(pc: u64) -> Action {
         let Some(image) = fault::owner(pc) else { return Action::None };
-        decide(interrupt::victim() == Some(image) && fault::culprit(pc, 0) == Some(image),
-               interrupt::is_protected(image), DEADLINE.load(Relaxed), platform::ms64())
+        decide(interrupt::victim() == Some(image) && fault::newest(image), DEADLINE.load(Relaxed), platform::ms64())
     }
 
     /// Called by the stub inside the interrupt: the new return address, or 0 to leave things as they are.
@@ -76,12 +89,7 @@ mod imp {
         if level != 4 { return; }                              // a notification function of the program: leave it be
         match wanted(pc) {
             Action::Kill => console::stop_if_interrupted(),    // does not return
-            Action::Yield => {
-                DEADLINE.store(0, Relaxed);
-                let f = YIELD.load(Relaxed);
-                // SAFETY: the function the desktop passed to `slice`.
-                if f != 0 { unsafe { core::mem::transmute::<usize, unsafe extern "efiapi" fn()>(f)() } }
-            }
+            Action::Yield => crate::turn::pass(),
             Action::None => {}
         }
     }
@@ -223,10 +231,9 @@ mod tests {
     use super::*;
     #[test]
     fn who_is_interrupted_and_why() {
-        assert_eq!(decide(true, false, 0, 5), Action::Kill);
-        assert_eq!(decide(false, true, 10, 9), Action::None);
-        assert_eq!(decide(false, true, 10, 10), Action::Yield);
-        assert_eq!(decide(false, false, 10, 99), Action::None);    // only desktop clients take turns
-        assert_eq!(decide(false, true, 0, 99), Action::None);      // no slice running
+        assert_eq!(decide(true, 0, 5), Action::Kill);
+        assert_eq!(decide(false, 10, 9), Action::None);
+        assert_eq!(decide(false, 10, 10), Action::Yield);
+        assert_eq!(decide(false, 0, 99), Action::None);           // no slice running: nobody to give way to
     }
 }

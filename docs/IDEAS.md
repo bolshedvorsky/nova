@@ -43,12 +43,13 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Idea | Status | Depends on / notes |
 |---|---|---|
 | Track protocols and key notifications a program installs, and undo them | maybe | `reclaim.rs` |
-| A faulting desktop client that is not the newest one restarts the machine: abandon its thread instead | later | `fault.rs`, `nova-wm` tasks |
 | Reload `desktop.efi` without a reboot | later | service registry |
 | Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project; until then `guard.rs` protects only the kernel's code and constants (owner chose this over user processes) |
 | Intrusive list helpers in libc; walk and print all threads | later | Pintos |
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |
+| System trace: binary event ring streamed to the serial port, address-to-symbol script (prompt 240) | later | hangs lose the in-memory log |
+| Automated VM smoke test before the network work | later | `scripts/vmmouse.py`, screenshots |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
 | Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompts 110, 209; first step: check whether the VM firmware offers UEFI SNP |
 

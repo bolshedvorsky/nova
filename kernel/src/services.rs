@@ -103,7 +103,10 @@ mod imp {
 
     /// Run `f` with the shell's cwd/env temporarily replaced (a program's own context), restoring them afterwards.
     fn in_context<R>(cwd: Option<&str>, env: Option<&str>, f: impl FnOnce() -> R) -> Result<R, i32> {
-        crate::boot::with_fs(|fs| dos::with_context(fs, cwd, env.map(|e| e.as_bytes()), |_| f())).map_err(|_| -E_NOENT)
+        crate::turn::begin();
+        let r = crate::boot::with_fs(|fs| dos::with_context(fs, cwd, env.map(|e| e.as_bytes()), |_| f())).map_err(|_| -E_NOENT);
+        crate::turn::end();
+        r
     }
 
     /// Copy captured output into the caller's buffer.
@@ -244,6 +247,10 @@ mod imp {
             }
         })
     }
+    /// The context the running program was given (swapped out while another desktop task runs).
+    pub fn take_context() -> (String, Vec<u8>) { CTX.with(|c| (c.cwd.clone(), c.env.clone())) }
+    pub fn put_context(c: (String, Vec<u8>)) { CTX.with(|x| { x.cwd = c.0; x.env = c.1; }); }
+
     unsafe extern "efiapi" fn stdout_captured() -> i32 { console::capturing() as i32 }
 
     fn build() -> Services {

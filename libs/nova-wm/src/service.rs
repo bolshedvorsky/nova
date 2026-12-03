@@ -140,6 +140,16 @@ pub fn kill_task(slot: i32) -> bool {
     with_wm(|w| w.free_owned(slot));
     true
 }
+/// End the running client task from inside it (it crashed). Returns only when no client task is running.
+pub fn abort_current_task() {
+    let slot = cur_owner();
+    if slot < 0 { return; }
+    let Some(t) = TASKS.with(|t| t[slot as usize].take()) else { return };
+    wm_log!(Warn, "client task {} aborted: {}", slot, t.path);
+    drop(t);
+    with_wm(|w| w.free_owned(slot));
+    thread::abort();
+}
 /// Milliseconds the clients ran in the current session iteration (what is left of the iteration is the kernel's own time).
 static TASK_MS: Global<u64> = Global::new(0);
 /// Let every client run until it waits again, in slot order (the order the goldens depend on); finished clients are cleaned

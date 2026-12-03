@@ -6,7 +6,7 @@ use crate::{interrupt, out, platform, reclaim, registry};
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// `task`: the desktop client slot it runs in (-1: not a client).
+/// `task`: the desktop client slot it runs in (-1: none).
 struct Running { image: usize, pid: u32, name: String, start: u64, task: i32 }
 struct Table { list: Vec<Running>, next: u32 }
 static TABLE: Global<Table> = Global::new(Table { list: Vec::new(), next: 1 });
@@ -35,6 +35,15 @@ fn c_ps(cx: &mut Cx, _: &str) {
     if registry::lookup("desktop").is_some() { out!(cx.io, "resident: /bin/desktop (the window system)\n"); }
 }
 
+/// End the records of one image and give back what it held (it will never run again).
+#[cfg(target_os = "uefi")]
+pub fn abandon(image: usize) {
+    crate::reclaim::release(image, true);
+    crate::fault::leave(image);
+    interrupt::leave(image);
+    ended(image);
+}
+
 /// (image, task) of a process id.
 fn find(pid: u32) -> Option<(usize, i32)> { TABLE.with(|t| t.list.iter().find(|r| r.pid == pid).map(|r| (r.image, r.task))) }
 
@@ -56,15 +65,13 @@ fn c_kill(cx: &mut Cx, args: &str) {
     cx.status = status;
 }
 
-/// End a desktop client and give back what it held. Its image and stack stay: the firmware only lets the program it
-/// started last exit.
+/// End a desktop client, with whatever it is running. Images and stacks stay: the firmware only lets the newest exit.
 #[cfg(target_os = "uefi")]
-fn end(image: usize, task: i32) -> bool {
+fn end(_: usize, task: i32) -> bool {
     if task < 0 || !crate::gui::host::kill_task(task) { return false; }
-    crate::reclaim::release(image, true);
-    crate::fault::leave(image);
-    interrupt::leave(image);
-    ended(image);
+    let all: Vec<usize> = TABLE.with(|t| t.list.iter().filter(|r| r.task == task).map(|r| r.image).collect());
+    for image in all { abandon(image); }
+    crate::turn::forget(task);
     crate::klog_info!(crate::klog::Fac::Exec, "process killed");
     true
 }
