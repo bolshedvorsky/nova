@@ -57,7 +57,7 @@ pub use imp::*;
 mod imp {
     use super::*;
     use crate::klog::Fac;
-    use crate::{console, disk, interrupt, klog_debug, klog_err, klog_info, klog_warn, platform};
+    use crate::{console, disk, fault, interrupt, klog_debug, klog_err, klog_info, klog_warn, platform};
     use core::ffi::c_void;
     use core::ptr::null_mut;
     use nova_sys::*;
@@ -84,18 +84,26 @@ mod imp {
         if r != SUCCESS { klog_err!(Fac::Exec, "{}: the firmware refused to load the image (status 0x{:x})", name, r); return Ran::NotLoaded(r as u64); }
         let opts: Vec<u16> = cmdline.encode_utf16().chain(core::iter::once(0)).collect();   // must outlive StartImage
         let mut li: *mut c_void = null_mut();
+        let (mut base, mut size) = (0usize, 0usize);
         if unsafe { (bs.handle_protocol)(h, &LOADED_IMAGE_GUID, &mut li) } == SUCCESS && !li.is_null() {
             // SAFETY: li is the loaded-image protocol of the image we just loaded.
-            unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; }
+            unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; base = li.image_base as usize; size = li.image_size as usize; }
         }
         crate::store::sync();                                 // programs read the disk directly
         crate::services::child_begin();                       // snapshot of cwd + environment for the program
         let swapped = console::proxy_begin();
         interrupt::enter(h as usize);
+        fault::enter(h as usize, base, size);
         let (mut xs, mut xd): (usize, *mut u16) = (0, null_mut());
         let status = unsafe { start(h, &mut xs, &mut xd) } as u64;
         interrupt::leave(h as usize);
+        fault::leave(h as usize);
         if swapped { console::proxy_end(); }
+        if let Some(f) = fault::take(h as usize) {
+            let text = fault::report(&f);
+            klog_err!(Fac::Exec, "{} crashed: {}", name, text);
+            console::puts(&alloc::format!("\n{}: crashed: {}\n", name, text));
+        }
         if status != 0 { klog_warn!(Fac::Exec, "{} exited with status 0x{:x} after {} ms", name, status, platform::ms64() - t0); }
         else { klog_info!(Fac::Exec, "{} exited with status 0 after {} ms", name, platform::ms64() - t0); }
         // (an application that returned or called Exit is already unloaded: UnloadImage then just says so)

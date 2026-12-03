@@ -48,6 +48,7 @@ pub fn run(image: Handle) -> usize {
     logfile::global().init(log, platform::system_volume(), &ini, logfile::sink);   // /etc/nova.ini log keys, /var/log/nova.log rotation, first flush
     store::seed();                                           // sample files (hello.rs, fib.rs, demo.bat ...), the user's versions win
     console::install_ctrl_c();
+    crate::fault::install();                                 // a faulting program ends, the system stays
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
     crate::textcon::install(&ini);                           // our own ConOut: the whole screen at any resolution

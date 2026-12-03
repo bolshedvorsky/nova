@@ -76,6 +76,9 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    it follows `dos::cwd()`); `Volume` stays for `/var/log/nova.log` and programs are read straight from the firmware (written through on purpose).
 4. **Programs** are started only through `exec::run_image/run_file` (it handles the capture proxy, rescan, flush).
 5. **Panics** end the kernel (nova-rt's handler returns to the firmware): prefer `Option`/`Result`.
+6. **Faults** (`fault.rs`): a processor exception in the most recently started program ends it (status 139) and the report goes
+   to the console and the log; the hook is `EFI_CPU_ARCH_PROTOCOL`. A fault anywhere else (kernel, firmware, an older desktop
+   client) prints the report and restarts the machine after 10 s. There is no memory protection.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces

@@ -51,6 +51,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "crash"
+version = "0.1.0"
+dependencies = [
+ "nova-rt",
+]
+
+[[package]]
 name = "desktop"
 version = "0.1.0"
 dependencies = [
