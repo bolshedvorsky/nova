@@ -184,6 +184,9 @@ pub struct LoadedImage {
     pub load_options: *mut c_void,
     pub image_base: *mut c_void,
     pub image_size: u64,
+    /// EfiLoaderCode (1) for an application, EfiBootServicesCode (3) for a driver that stays in memory.
+    pub image_code_type: u32,
+    pub image_data_type: u32,
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----

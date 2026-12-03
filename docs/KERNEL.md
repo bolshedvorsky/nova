@@ -79,6 +79,9 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 6. **Faults** (`fault.rs`): a processor exception in the most recently started program ends it (status 139) and the report goes
    to the console and the log; the hook is `EFI_CPU_ARCH_PROTOCOL`. A fault anywhere else (kernel, firmware, an older desktop
    client) prints the report and restarts the machine after 10 s. There is no memory protection.
+7. **Resources** (`reclaim.rs`): UEFI frees nothing when a program ends, so the boot services `AllocatePool/Pages`,
+   `CreateEvent` and the file protocol are hooked; what code inside an application's image took is given back when it ends.
+   Resident drivers keep theirs. Protocols and key notifications a program installs are not tracked.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces

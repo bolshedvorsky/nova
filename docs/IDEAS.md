@@ -41,7 +41,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 ### Kernel and system
 | Idea | Status | Depends on / notes |
 |---|---|---|
-| Reclaim the memory and open files of a program stopped by Ctrl-C or ended by a fault | later | per-program allocation tracking |
+| Track protocols and key notifications a program installs, and undo them | maybe | `reclaim.rs` |
 | A faulting desktop client that is not the newest one restarts the machine: abandon its thread instead | later | `fault.rs`, `nova-wm` tasks |
 | Reload `desktop.efi` without a reboot | later | service registry |
 | Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project |

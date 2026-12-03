@@ -57,7 +57,7 @@ pub use imp::*;
 mod imp {
     use super::*;
     use crate::klog::Fac;
-    use crate::{console, disk, fault, interrupt, klog_err, klog_info, klog_warn, platform};
+    use crate::{console, disk, fault, interrupt, reclaim, klog_err, klog_info, klog_warn, platform};
     use core::ffi::c_void;
     use core::ptr::null_mut;
     use nova_sys::*;
@@ -84,10 +84,10 @@ mod imp {
         if r != SUCCESS { klog_err!(Fac::Exec, "{}: the firmware refused to load the image (status 0x{:x})", name, r); return Ran::NotLoaded(r as u64); }
         let opts: Vec<u16> = cmdline.encode_utf16().chain(core::iter::once(0)).collect();   // must outlive StartImage
         let mut li: *mut c_void = null_mut();
-        let (mut base, mut size) = (0usize, 0usize);
+        let (mut base, mut size, mut application) = (0usize, 0usize, false);
         if unsafe { (bs.handle_protocol)(h, &LOADED_IMAGE_GUID, &mut li) } == SUCCESS && !li.is_null() {
             // SAFETY: li is the loaded-image protocol of the image we just loaded.
-            unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; base = li.image_base as usize; size = li.image_size as usize; }
+            unsafe { let li = &mut *(li as *mut LoadedImage); li.load_options = opts.as_ptr() as *mut c_void; li.load_options_size = (opts.len() * 2) as u32; base = li.image_base as usize; size = li.image_size as usize; application = li.image_code_type == 1; }
         }
         crate::store::sync();                                 // programs read the disk directly
         crate::services::child_begin();                       // snapshot of cwd + environment for the program
@@ -99,7 +99,10 @@ mod imp {
         interrupt::leave(h as usize);
         fault::leave(h as usize);
         if swapped { console::proxy_end(); }
-        if let Some(f) = fault::take(h as usize) {
+        let (crash, stopped) = (fault::take(h as usize), interrupt::take_stopped(h as usize));
+        // an application is unloaded when it ends, so what it still holds is lost to everybody; a driver stays and keeps it
+        reclaim::release(h as usize, application || crash.is_some() || stopped);
+        if let Some(f) = crash {
             let text = fault::report(&f);
             klog_err!(Fac::Exec, "{} crashed: {}", name, text);
             console::puts(&alloc::format!("\n{}: crashed: {}\n", name, text));

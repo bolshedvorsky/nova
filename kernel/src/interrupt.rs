@@ -18,6 +18,12 @@ static PROTECT_NEXT: AtomicBool = AtomicBool::new(false);
 /// (image handle, may be stopped), innermost last: UEFI `Exit` works only for the most recently started image.
 static STACK: Global<Vec<(usize, bool)>> = Global::new(Vec::new());
 
+/// The image Ctrl-C ended last (0 = none), so that its resources are given back.
+static STOPPED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+pub fn stopped(image: usize) { STOPPED.store(image, Ordering::Relaxed); }
+/// Was `image` ended by Ctrl-C? (Asked once.)
+pub fn take_stopped(image: usize) -> bool { STOPPED.compare_exchange(image, 0, Ordering::Relaxed, Ordering::Relaxed).is_ok() }
+
 /// Ctrl-C was typed. Only stores an atomic: callable from a firmware notification.
 pub fn raise() { PENDING.store(true, Ordering::Relaxed); }
 pub fn pending() -> bool { PENDING.load(Ordering::Relaxed) }

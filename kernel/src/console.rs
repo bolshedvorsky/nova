@@ -142,6 +142,7 @@ pub fn stop_if_interrupted() {
     if capturing() { capture_push("^C\n"); } else { puts("^C\n"); }
     klog_warn!(Fac::Exec, "program stopped by Ctrl-C");
     interrupt::leave(image);
+    interrupt::stopped(image);
     // SAFETY: `image` is the innermost started image and this call runs on its stack: Exit returns from its StartImage.
     unsafe { (nova_rt::boot_services().exit)(image as Handle, interrupt::STATUS, 0, null_mut()); }
 }

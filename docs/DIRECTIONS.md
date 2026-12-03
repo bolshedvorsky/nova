@@ -69,6 +69,7 @@ built-in tools), move full-screen programs onto the window service, and decide a
 | Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
 | Logging (`klog` ring buffer, levels, facilities, `/var/log/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/var/log/nova.log` and `/var/log/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from a C program and `log save-config` verified too** |
 | Program faults (bad access, bad jump, undefined instruction, `brk`) end the program, not the system | yes (blame and report) | yes (`crash`, from the console and the desktop Command Prompt) |
+| Memory, events and open files of an ended program are given back | yes (ledger) | yes (`crash leak`, `nrc` runs leave free memory unchanged) |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

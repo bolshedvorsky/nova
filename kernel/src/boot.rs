@@ -68,6 +68,7 @@ pub fn run(image: Handle) -> usize {
     dos::set_runner(crate::exec::device_runner);
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
     services::install();
+    crate::reclaim::install();                               // what a killed program held is given back
     let mut fs = store::fs();
     dos::set_cwd("/root"); dos::setenv("HOME", "/root"); dos::setenv("USER", "root");   // the one user is root: the shell starts in its home
     dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });        // runs autoexec.bat when it exists

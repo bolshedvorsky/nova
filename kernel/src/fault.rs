@@ -32,6 +32,11 @@ pub fn enter(image: usize, base: usize, size: usize) {
 /// The image returned (or was ended).
 pub fn leave(image: usize) { for s in &IMAGES { if s.image.load(Relaxed) == image { s.image.store(0, Relaxed); } } }
 
+/// The running image whose code contains `address`.
+pub fn owner(address: u64) -> Option<usize> {
+    IMAGES.iter().filter(|s| (s.base.load(Relaxed) as u64..s.end.load(Relaxed) as u64).contains(&address)).map(|s| s.image.load(Relaxed)).find(|&i| i != 0)
+}
+
 /// The image to end for a fault at `pc` called from `lr`: the most recently started one, if either lies inside it.
 pub fn culprit(pc: u64, lr: u64) -> Option<usize> {
     let s = IMAGES.iter().filter(|s| s.image.load(Relaxed) != 0).max_by_key(|s| s.seq.load(Relaxed))?;
@@ -180,6 +185,7 @@ mod tests {
         assert_eq!(culprit(0x2010, 0), Some(2));
         assert_eq!(culprit(0x9000, 0x20ff), Some(2));   // a firmware routine called by the program
         assert_eq!(culprit(0x1010, 0x1020), None);      // an older image cannot be ended
+        assert_eq!((owner(0x1010), owner(0x20ff), owner(0x9000)), (Some(1), Some(2), None));
         leave(2);
         assert_eq!(culprit(0x1010, 0), Some(1));
         leave(1);

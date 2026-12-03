@@ -70,6 +70,7 @@ dependencies = [
 name = "crash"
 version = "0.1.0"
 dependencies = [
+ "nova-fs",
  "nova-rt",
 ]
 
