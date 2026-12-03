@@ -10,8 +10,8 @@ if VBoxManage showvminfo "$VM" >/dev/null 2>&1; then
   VBoxManage storageattach "$VM" --storagectl SATA --port 0 --device 0 --medium none 2>/dev/null || true
 else
   VBoxManage createvm --name "$VM" --ostype Other_arm64 --register >/dev/null
-  VBoxManage modifyvm "$VM" --memory 512 --cpus 1 --firmware efi --graphicscontroller qemuramfb --nic1 none 2>/dev/null \
-    || VBoxManage modifyvm "$VM" --memory 512 --cpus 1 --firmware efi --nic1 none
+  VBoxManage modifyvm "$VM" --memory 1024 --cpus 1 --firmware efi --graphicscontroller qemuramfb --nic1 none 2>/dev/null \
+    || VBoxManage modifyvm "$VM" --memory 1024 --cpus 1 --firmware efi --nic1 none
   VBoxManage storagectl "$VM" --name SATA --add sata --controller IntelAhci >/dev/null
 fi
 # The ARM UEFI firmware has no PS/2 keyboard driver: without a USB keyboard nothing can be typed.

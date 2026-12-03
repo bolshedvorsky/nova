@@ -2,15 +2,19 @@
 # Maintain disk/nova.vdi: GPT disk with one FAT32 partition.
 #  - first run (or FRESH=1): create the disk from scratch
 #  - otherwise: keep the disk (and the user's saved files) and only replace EFI/BOOT/BOOTAA64.EFI
+#  - a disk smaller than DISK_MB (default 1024) is first grown: a new one is made and every file copied and compared;
+#    the old disk is kept as disk/nova-<size>m-backup.vdi
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VM=Nova
 VDI="$PWD/disk/nova.vdi"
+DISK_MB=${DISK_MB:-1024}
 TMP="$PWD/build/disk-work-$$"   # unique per run: a stale VirtualBox registration can never collide
 mkdir -p disk build
 mkdir -p "$TMP"
 cleanup() {  # VirtualBox registers every clone it makes: always unregister the scratch images
-  for img in "$TMP/work.img" "$TMP/work.cdr"; do VBoxManage closemedium disk "$img" >/dev/null 2>&1 || true; done
+  for img in "$TMP/work.img" "$TMP/work.cdr" "$TMP/old.img"; do VBoxManage closemedium disk "$img" >/dev/null 2>&1 || true; done
+  for d in ${OLDDEV:-}; do hdiutil detach "$d" >/dev/null 2>&1 || true; done
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -28,14 +32,39 @@ attach() {  # $1 = image file; sets DEV and MNT
   MNT=$(echo "$out" | grep -o '/Volumes/.*' | head -1)
 }
 
-if [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ]; then
+new_image() {  # an empty DISK_MB image, attached
+  hdiutil create -size ${DISK_MB}m -layout GPTSPUD -fs "MS-DOS FAT32" -volname NOVA "$TMP/work.img" >/dev/null 2>&1
+  attach "$TMP/work.img.dmg"
+}
+have_mb=0
+if [ -f "$VDI" ]; then
+  have_mb=$(VBoxManage showmediuminfo disk "$VDI" | awk '/^Capacity:/{print $2}')
+  VBoxManage closemedium disk "$VDI" >/dev/null 2>&1 || true
+  [ -n "$have_mb" ] || { echo "error: cannot read the size of $VDI" >&2; exit 1; }
+fi
+
+if [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ] && [ "$have_mb" -lt "$DISK_MB" ]; then
+  backup="$PWD/disk/nova-${have_mb}m-backup.vdi"
+  [ ! -e "$backup" ] || { echo "error: $backup already exists; move it away first" >&2; exit 1; }
+  cp "$VDI" "$backup"
+  echo "growing the disk from $have_mb MB to $DISK_MB MB (the old one is kept as $backup)"
+  VBoxManage clonemedium disk "$VDI" "$TMP/old.img" --format RAW >/dev/null
+  attach "$TMP/old.img"; OLDDEV=$DEV; OLDMNT=$MNT
+  [ -n "$OLDMNT" ] || { echo "error: cannot mount the old disk" >&2; exit 1; }
+  new_image
+  [ -n "$MNT" ] && [ "$MNT" != "$OLDMNT" ] || { echo "error: cannot mount the new disk" >&2; exit 1; }
+  rm -rf "$OLDMNT/.fseventsd"
+  cp -RpX "$OLDMNT"/. "$MNT"/    # -X: no macOS extended attributes, FAT32 does not keep them
+  diff -r -x .fseventsd -x .Spotlight-V100 -x .Trashes "$OLDMNT" "$MNT" || { echo "error: the copy differs; disk not replaced" >&2; exit 1; }
+  echo "copied and compared $(find "$MNT" -type f -not -path '*/.*' | wc -l | tr -d ' ') files"
+  hdiutil detach "$OLDDEV" >/dev/null; OLDDEV=
+elif [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ]; then
   VBoxManage clonemedium disk "$VDI" "$TMP/work.img" --format RAW >/dev/null
   attach "$TMP/work.img"
   echo "updating OS on existing disk (your files are kept)"
 else
   rm -f "$VDI"
-  hdiutil create -size 64m -layout GPTSPUD -fs "MS-DOS FAT32" -volname NOVA "$TMP/work.img" >/dev/null 2>&1
-  attach "$TMP/work.img.dmg"
+  new_image
   echo "creating a new disk"
 fi
 mkdir -p "$MNT/EFI/BOOT"

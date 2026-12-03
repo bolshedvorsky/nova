@@ -233,3 +233,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 221 | let's also download missign resources | fetch.sh also downloads the free fonts.mpq; the full game's DIABDAT.MPQ has to come from a purchased copy |
 | 222 | carry on | port step 3: SDL 2.32.0 for Nova in ports/sdl2 (unchanged source, Nova video, input, timer and folder back ends); sdltest verified on the VM |
 | 223 | go | port step 4: DevilutionX's libraries build for Nova (fmt, libmpq, bzip2, zlib, libpng, PKWare, smacker, SDL_image); libtest matches the Mac on the VM; fixed an unbalanced extern "C" in assert.h and added a C++ header check to make test |
+| 224 | go (1 GB disk, then step 5), plus 1 GB of RAM | make-disk.sh grows a smaller disk (backup kept, copy compared); disk is 1 GB and the VM has 1 GB RAM; full-game data from a torrent or repack declined, the port uses the free shareware data |
