@@ -48,7 +48,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
-| Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompt 110 |
+| Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompts 110, 209; first step: check whether the VM firmware offers UEFI SNP |
 
 ### Console
 | Idea | Status | Notes |
@@ -84,6 +84,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Nova Realms: more maps and units, save games; AI upgrade research (see known issues) | later | - |
 | Doom: sound, saves | later | - |
 | Package installer, `/apps` manifest | maybe | - |
+| Freeciv port: a Nova client (server and AI already run, `ports/freeciv/NOTES.md`) | maybe | owner decides after the spike |
 | Real Warcraft I via War1gus/Stratagus | maybe | user's own data, C++ runtime, SDL shim |
 
 ### Tooling
