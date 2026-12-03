@@ -73,8 +73,8 @@ pub fn run(image: Handle) -> usize {
     services::install();
     crate::reclaim::install();                               // what a killed program held is given back
     let mut fs = store::fs();
-    dos::set_cwd("/root"); dos::setenv("HOME", "/root"); dos::setenv("USER", "root");   // the one user is root: the shell starts in its home
-    dos::autoexec(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });        // runs autoexec.bat when it exists
+    dos::set_cwd("/root"); dos::setenv("HOME", "/root"); dos::setenv("USER", "root"); dos::setenv("PATH", "/bin");   // the one user is root: the shell starts in its home
+    dos::profile(&mut Cx { io: &mut io, fs: &mut fs, status: 0 });         // runs /etc/profile when it exists
     dos::run_startup(&mut Cx { io: &mut io, fs: &mut fs, status: 0 }, &ini);   // /etc/nova.ini startup=<command>
     store::sync();
     store::rescan();                                         // a startup program (the desktop) may have changed files

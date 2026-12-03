@@ -74,7 +74,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Idea | Status | Notes |
 |---|---|---|
 | nrc: function pointers, then generics; build more of Nova's own programs on Nova | later | [NRC.md](NRC.md) |
-| POSIX Tier 3: `sh` | later | after Tier 2; the core utilities exist (`apps/coreutils`) |
+| Shell: line editing across lines, tab completion, `read`, here-documents | later | `libs/nova-sh` has none of these |
 | More tools: `sed`, `awk`, `diff`, `less`, `xargs`, `date -u` | maybe | `apps/coreutils` |
 | C programs reading piped input (`read_stdin`) | later | libc stdin |
 | One file API for C and Rust programs | maybe | - |

@@ -15,9 +15,7 @@ shot 01-boot
 ./scripts/mouse.sh 80 30 click; sleep 2; ./scripts/mouse.sh 140 600 click; sleep 5
 
 line "cls"; line "ver"; line "svc"; line "dir /bin"; sleep 3; shot 02-shell-dir
-line "cls"; line "echo :a> loop.bat"; line "echo echo still going>> loop.bat"; line "echo goto a>> loop.bat"
-line "loop.bat"; sleep 2; key 1d 2e ae 9d; sleep 2; shot 02b-ctrl-c                  # Ctrl-C stops the batch loop
-line "del loop.bat"
+line "cls"; line "while true; do echo still going; done"; sleep 2; key 1d 2e ae 9d; sleep 2; shot 02b-ctrl-c   # Ctrl-C stops the loop
 line "cls"; line "echo hello from nova > tour.txt"; line "nano tour.txt"; sleep 3; shot 03-nano
 key 1d 2d ad 9d; sleep 1                                    # Ctrl-X
 line "cls"; line "nc"; sleep 4; shot 04-file-manager

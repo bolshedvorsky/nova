@@ -16,7 +16,7 @@ flowchart TB
   end
   FW["UEFI firmware<br/>boot services: console, GOP, pointer, file protocol, LoadImage/StartImage"]
   subgraph K["Rust kernel nova-kernel.efi = BOOTAA64.EFI (kernel)"]
-    SH["Shell + DOS layer<br/>pipes, batch, PATH lookup"]
+    SH["Shell (nova-sh)<br/>pipes, scripts, PATH lookup"]
     REG["Command registry (cmd, builtins)"]
     FS["RAM file store + disk mirror"]
     SVC["Services protocol v4<br/>(run, capture, rescan, gui, log, pointer)"]

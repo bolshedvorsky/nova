@@ -400,14 +400,14 @@ fn seed_files_and_user_versions_win() {
     let mut s = Store::new();
     s.ensure_layout();
     for d in LAYOUT_DIRS { assert!(s.is_dir_path(d), "{}", d); }
-    let h = s.create("root/demo.bat", false).unwrap();
+    let h = s.create("root/demo.sh", false).unwrap();
     s.put(h, "mine").unwrap();
     s.seed();
-    assert_eq!(text(&s, "root/demo.bat"), "mine");
+    assert_eq!(text(&s, "root/demo.sh"), "mine");
     assert_eq!(s.entries().len(), LAYOUT_DIRS.len() + 1, "no sample programs are seeded");
     let (mut s, d) = boot();
     s.seed();
-    assert!(d.borrow().text("root/demo.bat").unwrap().starts_with("@echo off\nrem Nova demo batch file.  Try:  demo World\n"));   // saved on the disk
+    assert!(d.borrow().text("root/demo.sh").unwrap().starts_with("# Nova demo shell script.  Try:  ./demo.sh World\n"));   // saved on the disk
 }
 
 #[test]

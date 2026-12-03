@@ -59,8 +59,8 @@ fn c_help(cx: &mut Cx, args: &str) {
         cx.io.set_color(CYAN); out!(cx.io, "\n{}\n", g); cx.io.reset_color();
         for (c, _) in all.iter().filter(|(c, _)| c.group == Some(g)) { out!(cx.io, "  {:<38}{}\n", c.usage, c.help); }
     }
-    cx.io.write_str("\nPipes and redirection: cat big.txt | grep -i main | sort      ls -l > list.txt\n\
-                     Typing the name of a .bat file runs it. autoexec.bat runs at boot.\n\
+    cx.io.write_str("\nPipes and redirection: cat big.txt | grep -i main | sort      for f in *.rs; do wc -l $f; done\n\
+                     Scripts: sh file, or ./name.sh. /etc/profile runs at boot. Words: if for while case test [ cd echo export set exit\n\
                      Unix tools (programs in /bin): ls cat cp mv rm mkdir rmdir touch find grep head tail wc sort uniq cut tr du cmp xxd\nPrograms in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n");
 }
 

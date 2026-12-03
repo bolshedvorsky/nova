@@ -9,7 +9,7 @@ use nova_fs::{path, Fs};
 
 pub fn register() {
     cmd::register_all("dos", &[
-        Command { name: "cd", group: Some("Files"), usage: "cd [directory]", help: "change / show the current directory", run: c_cd },
+        Command { name: "cd", group: Some("Files"), usage: "cd [directory]", help: "change the current directory (no argument: home)", run: c_cd },
         Command { name: "tree", group: Some("Files"), usage: "tree [directory]", help: "show the directory tree", run: c_tree },
         Command { name: "df", group: Some("Files"), usage: "df", help: "disk usage summary", run: c_df },
     ]);
@@ -46,10 +46,11 @@ pub(super) fn stopped(cx: &mut Cx) -> bool {
 // ---------------------------------------------------------------- directories
 fn c_cd(cx: &mut Cx, args: &str) {
     let (a, _) = token(args);
-    if a.is_empty() { out!(cx.io, "{}\n", dos::cwd()); return; }
+    let home = dos::getenv("HOME").unwrap_or_else(|| alloc::string::String::from("/"));
+    let a = if a.is_empty() { home.as_str() } else { a };
     match lookup(cx.fs, a) {
         Some(d) if d.is_dir => dos::set_cwd(&d.abs),
-        _ => { cx.io.write_str("The system cannot find the path specified\n"); cx.status = 1; }
+        _ => { out!(cx.io, "cd: {}: no such directory\n", a); cx.status = 1; }
     }
 }
 

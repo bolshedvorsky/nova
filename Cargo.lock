@@ -222,6 +222,7 @@ dependencies = [
  "nova-gui",
  "nova-kbase",
  "nova-rt",
+ "nova-sh",
  "nova-sys",
  "nova-tui",
  "nova-wm",
@@ -234,6 +235,10 @@ dependencies = [
  "nova-fs",
  "nova-sys",
 ]
+
+[[package]]
+name = "nova-sh"
+version = "0.1.0"
 
 [[package]]
 name = "nova-sys"

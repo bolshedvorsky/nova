@@ -1,9 +1,9 @@
 > VER
 Nova [Version 0.5.0, arm64]  (0 prompts, git test)
-> set NAME=World
-> echo Hello %NAME%!
+> NAME=World
+> echo "Hello $NAME!"
 Hello World!
-> echo.
+> echo
 
 > ls
 apps/      bin/       hello.c    loop.bat   tool.efi
@@ -39,22 +39,20 @@ d         0 0000-00-00 00:00 bin/
 > mv all.c joined.c
 > cmp hello.c joined.c
 cmp: end of file on hello.c
-[exit 0x1]
 > xxd notes.txt
 00000000: 7065 6172 0a41 7070 6c65 0a66 6967 0a62  pear.Apple.fig.b
 00000010: 616e 616e 610a                           anana.
 > echo one > t.txt
 > echo two >> t.txt
 > cat t.txt
-one 
-two 
+one
+two
 > cat t.txt | grep -c o
 2
 > rm t.txt
 > cat t.txt
 cat: t.txt: no such file
-[exit 0x1]
-> loop X
+> for n in a aa; do echo N is $n; done; echo finished X
 N is a
 N is aa
 finished X
@@ -74,10 +72,10 @@ int main() {
 int fib(int n) { if (n<2) return n; return fib(n-1)+fib(n-2); }
 int main() { print(fib(10)); return 0; }
 > nosuchcmd
-Bad command or file name
+sh: nosuchcmd: not found
 > mkdir -p src/lib
 > cd src
-> cd
+> pwd
 /src
 > cp ../hello.c main.c
 > cp ../notes.txt lib
@@ -196,18 +194,16 @@ pear
 `-- tool.efi
 > rmdir src
 rmdir: src: directory not empty
-[exit 0x1]
 > rm src/*.c
 > cd src
-> cd..
+> cd ..
 > rmdir src/lib
-> cd
+> pwd
 /
 > cd /src
-> cd \
+> cd /
 > cp -r src src/inside
 cp: src: cannot copy a directory into itself
-[exit 0x1]
 > mv backup bk
 > find bk
 bk
@@ -225,7 +221,6 @@ big.txt    fib.c      huge.efi   loop.bat   src/
 ---- bug probes ----
 > cp hello.c HELLO.C
 cp: hello.c and HELLO.C are the same file
-[exit 0x1]
 > ls hello.c
 hello.c
 > mv hello.c Hello.C
@@ -235,12 +230,11 @@ fib.c     Hello.C   joined.c
 1
 > mkdir Proj
 > cd proj
-> cd
+> pwd
 /Proj
 > cd ..
 > mkdir src
 mkdir: src: already exists
-[exit 0x1]
 > echo ---- big files ----
 ---- big files ----
 > wc big.txt
@@ -282,10 +276,8 @@ no such program
 [native program from disk: huge.efi, 70000000 bytes, command line "huge.efi go"]
 > cat huge.efi
 cat: huge.efi: too large
-[exit 0x1]
 > wc huge.efi
 wc: huge.efi: too large
-[exit 0x1]
 > cp huge.efi x.efi
 > cp tool.efi huge.efi
 > echo oops > huge.efi
@@ -295,7 +287,6 @@ wc: huge.efi: too large
 big.efi   tool.efi  x.efi
 > rm big.efi huge.efi
 rm: huge.efi: no such file or directory
-[exit 0x1]
 > ls *.efi
 tool.efi  x.efi
 > echo ---- PATH lookup ----
@@ -303,12 +294,46 @@ tool.efi  x.efi
 > cd src
 > tool via-path
 [native program: 17 bytes, command line "tool.efi via-path"]
-> set PATH=/nowhere
+> PATH=/nowhere
 > tool no-path
-Bad command or file name
-> set PATH=/apps;/bin
+sh: tool: not found
+> PATH='/apps;/bin'
 > tool again
 [native program: 17 bytes, command line "tool.efi again"]
 > apps/tool explicit
-Bad command or file name
+sh: apps/tool: not found
 > cd ..
+> echo ---- the language ----
+---- the language ----
+> cd /
+> x='a  b'; echo "$x" $x
+a  b a b
+> echo $((6 * 7)) $(grep -c . notes.txt)
+42 4
+> for f in *.c; do echo "source: $f"; done
+source: fib.c
+source: Hello.C
+source: joined.c
+> if [ -d src -a ! -f nothing ]; then echo there; else echo missing; fi
+there
+> case notes.txt in *.txt) echo text;; *) echo other;; esac
+text
+> i=0; while [ $i -lt 3 ]; do i=$((i+1)); echo -n $i; done; echo
+123
+> false && echo no || echo yes
+yes
+> { echo c; echo a; echo b; } | sort > abc.txt; cat < abc.txt
+a
+b
+c
+> echo "$(cat abc.txt | tr a-z A-Z)"
+A
+B
+C
+> echo *.nothing '*.txt' \*
+*.nothing *.txt *
+> nosuch 2>/dev/null; echo $?
+sh: nosuch: not found
+127
+> fi
+sh: syntax error: unexpected 'fi'

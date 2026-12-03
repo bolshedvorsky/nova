@@ -4,15 +4,23 @@ How to use the system: the shell, files, keyboard, the desktop, the file manager
 
 ## Using it
 `help` lists everything (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
-Up/Down recall command history. Examples:
+Up/Down recall command history. The prompt is a POSIX-style shell (`libs/nova-sh`):
 
     ls -l *.rs | sort -r              grep -in main big.txt | head -5
-    echo hello > a.txt                cat a.txt b.txt > joined.txt
-    set NAME=World  &  echo Hello %NAME%
-    demo Sergey                       (runs demo.bat)       fib   (runs fib.efi, after `nrc /usr/src/nrc/examples/fib.rs -o fib.efi`)
+    name=World; echo "Hello $name"    n=$(ls /bin | wc -l); echo $((n * 2))
+    [ -f a.txt ] && cat a.txt || echo missing
+    for f in *.rs; do wc -l $f; done  ./demo.sh Sergey       sh script.sh arg
 
-Batch files support `rem echo pause set if exist / if A==B goto :label call exit` and `%1`..`%9`.
-Create `/etc/autoexec.bat` to run commands at every boot.
+* Quoting `' " \`, variables `$x ${x:-default} $? $# $1 "$@"`, `$(command)`, `$((arithmetic))`, globs `* ? [a-z]`, `~`.
+* `; && || !`, pipes, `> >> <`, `{ }`, `if/elif/else`, `while`, `until`, `for`, `case`, functions.
+* Built in: `cd echo export unset set shift test [ true false exit return break continue eval . sh`, plus the kernel's
+  commands (`help`).
+* An open quote or block continues on the next line (`>` prompt); Ctrl-C stops loops.
+* `/etc/profile` runs at boot. Quote `*` when you mean the character: `calc 6 '*' 7`.
+* Unlike POSIX: no background jobs (`&`) and no job control; every variable is in the environment (32 at most); one output
+  stream (`2>` is accepted and ignored); pipe stages run one after the other, so an endless producer never ends.
+* Paths use `/` (`\` quotes the next character). The DOS prompt, `%VAR%` and `.bat` files are gone.
+* In the desktop's Command Prompt a command is one line, and a `cd` inside a longer line lasts only for that line.
 
 ## Clipboard between the Mac and Nova (`scripts/vmclip.py`)
 

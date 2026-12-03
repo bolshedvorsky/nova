@@ -99,7 +99,7 @@ fn big_files_are_not_loaded_viewed_or_edited_but_can_be_run_and_deleted() {
     let d = dumps(&s.out);
     assert!(d[0][28].starts_with("large file: it can be run (F9) or deleted, not viewed or edited"));
     assert!(d[1][28].starts_with("large file"));
-    assert_eq!(s.log, vec!["run huge.bin"], "F9 runs it");
+    assert_eq!(s.log, vec!["sh huge.bin"], "F9 runs it");
     done(&s);
     let s = session(&format!("{}<f8>y<dump>", dn(6)), Options::default());
     assert!(!exists(&s.root, "huge.bin"));
@@ -216,16 +216,16 @@ fn the_editor_is_started_as_a_program_and_the_screen_is_redrawn() {
 
 #[test]
 fn running_files_shows_the_exit_status_on_the_firmware_console() {
-    // .c -> `run name`, .efi -> the program with its own directory as cwd, .bat -> the batch file
-    let s = session(&format!("{}<f9>x{}<enter>x", dn(6), dn(5)), Options { extra: Some(|r| fs::write(r.join("go.bat"), "echo hi\n").unwrap()), ..Default::default() });
+    // .efi -> the program with its own directory as cwd, anything else (F9) or .sh (Enter) -> `sh name`
+    let s = session(&format!("{}<f9>x{}<enter>x", dn(6), dn(5)), Options { extra: Some(|r| fs::write(r.join("go.sh"), "echo hi\n").unwrap()), ..Default::default() });
     assert!(s.out.contains("Running hello.c  (Ctrl-C / Esc stops)\n\n\n[exit 5]\n\nPress any key to return to the commander..."));
     assert!(s.out.contains("Running tool.efi") && s.out.contains("[exit 0]"));
-    assert_eq!(s.log[0], "run hello.c");
+    assert_eq!(s.log[0], "sh hello.c");
     assert!(s.log[1].starts_with("tool.efi ran, cwd ends with proj"));
     assert_eq!(s.cwds[0], VROOT);
     done(&s);
-    let s = session(&format!("{}<enter>x", dn(5)), Options { extra: Some(|r| fs::write(r.join("go.bat"), "echo hi\n").unwrap()), ..Default::default() });
-    assert_eq!(s.log, vec!["go.bat"], "Enter on a .bat runs it directly");
+    let s = session(&format!("{}<enter>x", dn(5)), Options { extra: Some(|r| fs::write(r.join("go.sh"), "echo hi\n").unwrap()), ..Default::default() });
+    assert_eq!(s.log, vec!["sh go.sh"], "Enter on a .sh runs it with sh");
     done(&s);
     let s = session(&format!("{}<f9>x", dn(5)), Options { fail_spawn: true, ..Default::default() });
     assert!(s.out.contains("[exit 5]"), "command() is not spawn()");

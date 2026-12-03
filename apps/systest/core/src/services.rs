@@ -59,7 +59,7 @@ pub fn commands<S: Sys>(t: &mut Tester, sys: &mut S, _cfg: &Config) {
     }
     // the explicit environment of the call wins over the shell's
     let env = env_block(&[("RTEST_X", "explicit")]);
-    match sys.run_command("echo %RTEST_X%", None, Some(&env), true) {
+    match sys.run_command("echo $RTEST_X", None, Some(&env), true) {
         Some(o) => check!(t, o.status == 0 && text(&o.out).starts_with("explicit")),
         None => check!(t, false),
     }

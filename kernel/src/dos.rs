@@ -19,8 +19,7 @@ mod filters;
 mod misc;
 pub mod vol;
 
-pub use engine::{abort_batch, autoexec, execute, exec_cmd, expand, in_batch, request_goto, run_ex, run_native, run_startup,
-                 set_runner, startup_command, stdin, CaptureIo, RunRequest, RunnerFn};
+pub use engine::{execute, profile, run_ex, run_native, run_startup, set_runner, startup_command, stdin, try_execute, CaptureIo, RunRequest, RunnerFn};
 
 /// Register the DOS commands (module "dos") and `exec` (module "exec").
 pub fn register() {
@@ -47,18 +46,18 @@ pub fn status() -> i32 { SESSION.with(|s| s.status) }
 pub fn set_status(v: i32) { SESSION.with(|s| s.status = v); }
 
 pub fn getenv(name: &str) -> Option<String> {
-    SESSION.with(|s| s.env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone()))
+    SESSION.with(|s| s.env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()))
 }
-/// Set a variable (names are stored upper case, DOS style; lookups ignore case); an empty value removes it.
+/// Set a variable (names are case-sensitive); an empty value removes it.
 /// False when the environment is full.
 pub fn setenv(name: &str, value: &str) -> bool {
     SESSION.with(|s| {
-        if value.is_empty() { s.env.retain(|(k, _)| !k.eq_ignore_ascii_case(name)); return true; }
+        if value.is_empty() { s.env.retain(|(k, _)| k != name); return true; }
         let mut v = String::from(value);
         while v.len() > ENV_VALUE_MAX { v.pop(); }
-        if let Some(slot) = s.env.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(name)) { slot.1 = v; return true; }
+        if let Some(slot) = s.env.iter_mut().find(|(k, _)| k == name) { slot.1 = v; return true; }
         if s.env.len() >= ENV_MAX { return false; }
-        s.env.push((name.to_ascii_uppercase(), v));
+        s.env.push((String::from(name), v));
         true
     })
 }
@@ -117,18 +116,18 @@ mod tests {
         set_cwd("/");
         assert_eq!(cwd(), "/");
         set_cwd("/apps"); assert_eq!(cwd(), "/apps");
-        setenv("Path", "/apps:/"); setenv("X", "1");
+        setenv("PATH", "/apps:/"); setenv("X", "1");
         assert_eq!(getenv("PATH").as_deref(), Some("/apps:/"));
         assert_eq!(path_var(), "/apps:/");
         let snap = snapshot();
         setenv("X", ""); setenv("Y", "2"); set_cwd("/");
         assert_eq!(getenv("X"), None);
-        assert_eq!(environ_block(), b"PATH=/apps:/\0Y=2\0\0");        // names are upper case
+        assert_eq!(environ_block(), b"PATH=/apps:/\0Y=2\0\0");        // names keep their case
         restore(&snap);
         assert_eq!((cwd(), getenv("X").as_deref(), getenv("Y")), (String::from("/apps"), Some("1"), None));
         import_environ(b"A=b\0c=two words\0\0");
-        assert_eq!(environ_block(), b"A=b\0C=two words\0\0");
-        setenv("A", ""); setenv("C", ""); assert_eq!(environ_block(), b"\0\0");
+        assert_eq!(environ_block(), b"A=b\0c=two words\0\0");
+        setenv("A", ""); setenv("c", ""); assert_eq!(environ_block(), b"\0\0");
         set_status(3); assert_eq!(status(), 3); set_status(0);
         setenv("PATH", ""); assert_eq!(path_var(), "/bin");
         set_cwd("/");
@@ -140,7 +139,7 @@ mod tests {
         for i in 0..ENV_MAX { assert!(setenv(&alloc::format!("V{i}"), "1")); }
         assert!(!setenv("ONE_TOO_MANY", "1"));
         assert!(setenv("V0", "changed"));                              // replacing is fine
-        assert_eq!(getenv("v0").as_deref(), Some("changed"));
+        assert_eq!(getenv("V0").as_deref(), Some("changed"));
         assert!(setenv("V1", &"x".repeat(400)) && getenv("V1").unwrap().len() == ENV_VALUE_MAX);
         import_environ(b"\0\0");
     }

@@ -1,7 +1,7 @@
 VER
-set NAME=World
-echo Hello %NAME%!
-echo.
+NAME=World
+echo "Hello $NAME!"
+echo
 ls
 ls *.c
 cat hello.c | grep -n main
@@ -19,14 +19,14 @@ cat t.txt
 cat t.txt | grep -c o
 rm t.txt
 cat t.txt
-loop X
+for n in a aa; do echo N is $n; done; echo finished X
 date
 df
 cat joined.c | more
 nosuchcmd
 mkdir -p src/lib
 cd src
-cd
+pwd
 cp ../hello.c main.c
 cp ../notes.txt lib
 ls
@@ -42,11 +42,11 @@ tree
 rmdir src
 rm src/*.c
 cd src
-cd..
+cd ..
 rmdir src/lib
-cd
+pwd
 cd /src
-cd \
+cd /
 cp -r src src/inside
 mv backup bk
 find bk
@@ -61,7 +61,7 @@ ls *.c
 grep -c main HELLO.C
 mkdir Proj
 cd proj
-cd
+pwd
 cd ..
 mkdir src
 echo ---- big files ----
@@ -97,9 +97,23 @@ ls *.efi
 echo ---- PATH lookup ----
 cd src
 tool via-path
-set PATH=/nowhere
+PATH=/nowhere
 tool no-path
-set PATH=/apps;/bin
+PATH='/apps;/bin'
 tool again
 apps/tool explicit
 cd ..
+echo ---- the language ----
+cd /
+x='a  b'; echo "$x" $x
+echo $((6 * 7)) $(grep -c . notes.txt)
+for f in *.c; do echo "source: $f"; done
+if [ -d src -a ! -f nothing ]; then echo there; else echo missing; fi
+case notes.txt in *.txt) echo text;; *) echo other;; esac
+i=0; while [ $i -lt 3 ]; do i=$((i+1)); echo -n $i; done; echo
+false && echo no || echo yes
+{ echo c; echo a; echo b; } | sort > abc.txt; cat < abc.txt
+echo "$(cat abc.txt | tr a-z A-Z)"
+echo *.nothing '*.txt' \*
+nosuch 2>/dev/null; echo $?
+fi

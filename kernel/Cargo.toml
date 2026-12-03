@@ -15,6 +15,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+nova-sh = { path = "../libs/nova-sh" }
 nova-sys = { path = "../libs/nova-sys" }
 nova-fs = { path = "../libs/nova-fs" }
 # the character grid of the kernel's text console

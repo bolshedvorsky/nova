@@ -189,7 +189,8 @@ impl<H: Host> Terminal<H> {
         if s == "exit" { self.quit = true; return; }
         if s == "cls" || s == "clear" { self.clear_screen(); return; }
         let b = s.as_bytes();
-        if (b[0] | 32) == b'c' && b.len() >= 2 && (b[1] | 32) == b'd' && (b.len() == 2 || b[2] == b' ') { self.do_cd(&s[2..]); return; }
+        // a plain `cd` changes this window's directory; in a longer command line it is the shell's, and lasts for that line
+        if b.len() >= 2 && b[..2].eq_ignore_ascii_case(b"cd") && (b.len() == 2 || b[2] == b' ') && !s.contains([';', '|', '&', '>', '<', '$', '`']) { self.do_cd(&s[2..]); return; }
         let first: String = s.chars().take_while(|&c| c != ' ').collect();
         if let ProgKind::Window { single } = program_kind(&first) {
             // a GUI client or a text program with its own console window: start it as a desktop task and stay responsive

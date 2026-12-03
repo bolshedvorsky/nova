@@ -5,14 +5,13 @@
 pub const HOME: &str = "root";
 
 pub const S_DEMO: &str = concat!(
-    "@echo off\n",
-    "rem Nova demo batch file.  Try:  demo World\n",
-    "echo Hello, %1!\n",
+    "# Nova demo shell script.  Try:  ./demo.sh World\n",
+    "echo \"Hello, ${1:-you}!\"\n",
     "date\n",
-    "echo.\n",
-    "echo Example Rust programs (build one with: nrc /usr/src/nrc/examples/fib.rs -o fib.efi):\n",
-    "ls /usr/src/nrc/examples\n"
+    "echo\n",
+    "echo \"Example Rust programs (build one with: nrc /usr/src/nrc/examples/fib.rs -o fib.efi):\"\n",
+    "for f in /usr/src/nrc/examples/*.rs; do basename $f; done | head -5\n"
 );
 
 /// (name, text) in seeding order.
-pub const FILES: [(&str, &str); 1] = [("demo.bat", S_DEMO)];
+pub const FILES: [(&str, &str); 1] = [("demo.sh", S_DEMO)];

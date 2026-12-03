@@ -28,7 +28,7 @@ impl Sys for FakeKernel {
             if let Some(e) = env {
                 for kv in e.split(|&c| c == 0).filter(|x| !x.is_empty()) {
                     let kv = String::from_utf8_lossy(kv).to_string();
-                    if let Some((k, v)) = kv.split_once('=') { s = s.replace(&format!("%{}%", k), v); }
+                    if let Some((k, v)) = kv.split_once('=') { s = s.replace(&format!("${}", k), v); }
                 }
             }
             return ok(format!("{}\n", s));

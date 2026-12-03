@@ -1,10 +1,10 @@
 //! The command loop: prompt, line editing with history, and `run_line`, which hands the line to the DOS layer
-//! (`dos::execute`: pipes, redirection, batch files, commands, programs; unknown words give "Bad command or file name"
-//! with status 127).
+//! (`dos::execute`: the `nova-sh` language; unknown commands give "not found" with status 127).
 use crate::cmd::Cx;
 use crate::io::Io;
 use crate::lineedit::{read_line, History, LINE_MAX};
 use crate::{dos, klog_debug, out};
+use alloc::string::String;
 use crate::klog::Fac;
 use core::sync::atomic::{AtomicBool, Ordering};
 use nova_fs::Fs;
@@ -33,17 +33,29 @@ pub fn run_line(cx: &mut Cx, line: &str) -> i32 {
     dos::execute(cx, line)
 }
 
+/// Read one command, asking for more lines while a quote or a block is open, and run it. False on `exit` typed alone.
+fn read_and_run(cx: &mut Cx, hist: &mut History, nested: bool) -> bool {
+    prompt(&mut *cx.io);
+    let mut src = String::new();
+    loop {
+        let line = read_line(&mut *cx.io, Some(hist), LINE_MAX);
+        hist.push(&line);
+        if nested && src.is_empty() && line.trim() == "exit" { return false; }
+        klog_debug!(Fac::Shell, "command: {}", line);
+        src.push_str(&line);
+        reset_interrupt();
+        if src.trim().is_empty() { return true; }
+        if let Some(status) = dos::try_execute(cx, &src) { klog_debug!(Fac::Shell, "command finished, status {}", status); return true; }
+        if cx.io.interrupted() { return true; }
+        src.push('\n');
+        cx.io.write_str("> ");
+    }
+}
+
 /// The nested prompt of the `command` command: lines run until `exit`.
 pub fn run_nested(cx: &mut Cx) {
     let mut hist = History::new();
-    loop {
-        prompt(&mut *cx.io);
-        let line = read_line(&mut *cx.io, Some(&hist), LINE_MAX);
-        hist.push(&line);
-        if line.trim().eq_ignore_ascii_case("exit") { return; }
-        klog_debug!(Fac::Shell, "command: {}", line);
-        reset_interrupt();
-        run_line(cx, &line);
+    while read_and_run(cx, &mut hist, true) {
         crate::store::sync();
         crate::klog::global().flush();
     }
@@ -58,13 +70,7 @@ fn reset_interrupt() {
 /// The loop. Returns only after `exit`.
 pub fn run_loop(io: &mut dyn Io, fs: &mut dyn Fs, hist: &mut History) {
     while !exit_requested() {
-        prompt(io);
-        let line = read_line(io, Some(hist), LINE_MAX);
-        hist.push(&line);
-        klog_debug!(Fac::Shell, "command: {}", line);
-        reset_interrupt();
-        let status = { let mut cx = Cx { io: &mut *io, fs: &mut *fs, status: 0 }; run_line(&mut cx, &line) };
-        klog_debug!(Fac::Shell, "command finished, status {}", status);
+        { let mut cx = Cx { io: &mut *io, fs: &mut *fs, status: 0 }; read_and_run(&mut cx, hist, false); }
         crate::store::sync();                                   // what the command wrote reaches the disk
         crate::klog::global().flush();                          // safe point: the command is done
     }
@@ -90,10 +96,10 @@ mod tests {
         let _g = crate::dos::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut fs = nova_fs::std_fs::StdFs::new(&std::env::temp_dir(), "/");
         let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
-        assert_eq!(run_line(&mut cx, "HelloTest  a b"), 7);
+        assert_eq!(run_line(&mut cx, "hellotest  a b"), 7);
         assert_eq!(dos::status(), 7);
         assert_eq!(run_line(&mut cx, "nonexistent_zzz"), 127);
         assert_eq!(run_line(&mut cx, "   "), dos::status());     // blank line: nothing runs, status unchanged
-        assert_eq!(io.out, "hello [a b]\nBad command or file name\n");
+        assert_eq!(io.out, "hello [a b]\nsh: nonexistent_zzz: not found\n");
     }
 }

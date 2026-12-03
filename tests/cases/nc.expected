@@ -130,7 +130,7 @@
  2   Up/Down PgUp/PgDn Home/End   move the selection bar;  Tab switches panel
  3   Enter / Backspace            open a directory / go up one level
  4   p                            show a preview of the selected file in the other panel
- 5   Enter                        run a .c, .efi or .bat file, view anything else
+ 5   Enter                        run an .efi or .sh file, view anything else
  6   F3  (v)  View    full-screen viewer (Esc closes)
  7   F4  (e)  Edit    full-screen editor: F2 saves, Esc exits
  8   F2  (n)  NewFile create a file in this panel's directory and edit it
@@ -138,7 +138,7 @@
 10   F6  (r)  RenMov  move or rename (directories too)
 11   F7  (m)  MkDir   create a directory
 12   F8  (d)  Delete  delete a file or an empty directory (asks first)
-13   F9  (x)  Run     run a C program, a native .efi program or a batch file
+13   F9  (x)  Run     run a native .efi program or a shell script
 14   F10 (q)  Quit    back to the shell (Esc also quits)
 15 
 16   Letters in () work as shortcuts - handy when F-keys need the Fn key.
@@ -649,7 +649,7 @@ Press any key to return to the commander...Running tool.efi  (Ctrl-C / Esc stops
 [exit 0]
 
 Press any key to return to the commander...
-run hello.c
+sh hello.c
 tool.efi ran, cwd ends with proj
 == view a long file (PgDn, End)
  0   View: long.txt   line 28/100

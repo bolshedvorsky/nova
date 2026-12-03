@@ -284,7 +284,7 @@ impl<'a, P: Platform, F: Fs, S: Spawn> Nc<'a, P, F, S> {
         self.con.clear();
     }
 
-    /// F9 / Enter: run a .c file (the shell's `run`), a native program, or a batch file, in the file's own directory.
+    /// F9 / Enter: run a native program, or a shell script, in the file's own directory.
     fn run_file(&mut self, p: &str, dir: &str) {
         let name = base_of(p).to_string();
         self.con.suspend();
@@ -293,7 +293,7 @@ impl<'a, P: Platform, F: Fs, S: Spawn> Nc<'a, P, F, S> {
         let r = if ends_with_ci(&name, ".efi") {
             self.sp.spawn(p, &[], dir).unwrap_or(-1)
         } else {
-            let line = if ends_with_ci(&name, ".bat") { name.clone() } else { format!("run {}", name) };
+            let line = format!("sh {}", nova_fs::args::quote_arg(&name));
             self.sp.command(&line, dir).unwrap_or(-1)
         };
         self.con.firmware_color(A_MSG);
@@ -315,7 +315,7 @@ impl<'a, P: Platform, F: Fs, S: Spawn> Nc<'a, P, F, S> {
             "  Up/Down PgUp/PgDn Home/End   move the selection bar;  Tab switches panel",
             "  Enter / Backspace            open a directory / go up one level",
             "  p                            show a preview of the selected file in the other panel",
-            "  Enter                        run a .c, .efi or .bat file, view anything else",
+            "  Enter                        run an .efi or .sh file, view anything else",
             "  F3  (v)  View    full-screen viewer (Esc closes)",
             "  F4  (e)  Edit    full-screen editor: F2 saves, Esc exits",
             "  F2  (n)  NewFile create a file in this panel's directory and edit it",
@@ -323,7 +323,7 @@ impl<'a, P: Platform, F: Fs, S: Spawn> Nc<'a, P, F, S> {
             "  F6  (r)  RenMov  move or rename (directories too)",
             "  F7  (m)  MkDir   create a directory",
             "  F8  (d)  Delete  delete a file or an empty directory (asks first)",
-            "  F9  (x)  Run     run a C program, a native .efi program or a batch file",
+            "  F9  (x)  Run     run a native .efi program or a shell script",
             "  F10 (q)  Quit    back to the shell (Esc also quits)",
             "",
             "  Letters in () work as shortcuts - handy when F-keys need the Fn key.",
@@ -450,7 +450,7 @@ impl<'a, P: Platform, F: Fs, S: Spawn> Nc<'a, P, F, S> {
                         let p = &mut self.panels[pa];
                         p.cwd = t; p.sel = 0; p.top = 0; need_build = true;
                     } else {
-                        a = match &cur { Some(c) if [".c", ".efi", ".bat"].iter().any(|e| ends_with_ci(&c.name, e)) => 'x', _ => 'v' };
+                        a = match &cur { Some(c) if [".efi", ".sh"].iter().any(|e| ends_with_ci(&c.name, e)) => 'x', _ => 'v' };
                     }
                 }
                 Key::Char(c) if c.is_ascii_alphabetic() => a = c.to_ascii_lowercase(),

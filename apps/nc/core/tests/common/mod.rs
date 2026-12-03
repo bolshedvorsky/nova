@@ -41,7 +41,7 @@ impl Spawn for FakeSpawn {
     fn command(&mut self, line: &str, cwd: &str) -> Result<i32> {
         self.cwds.push(cwd.to_string());
         self.log.push(line.to_string());
-        Ok(if line.starts_with("run ") { 5 } else { 0 })
+        Ok(if line.starts_with("sh ") { 5 } else { 0 })
     }
 }
 

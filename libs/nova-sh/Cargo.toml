@@ -1,0 +1,7 @@
+[package]
+name = "nova-sh"
+version = "0.1.0"
+edition = "2021"
+description = "Nova's POSIX-style shell: parser and interpreter, generic over the system that runs the commands"
+
+[dependencies]

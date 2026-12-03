@@ -197,6 +197,10 @@ Boot order: `disk::init` -> `store::load` -> `store::read_ini` -> logfile -> `st
 
 ## The DOS layer (phase 5A)
 
+**Since prompt 235 the command language is `libs/nova-sh`**: `kernel/src/dos/engine.rs` is its host (registered commands,
+programs on `PATH`, environment, files). Batch files, `%VAR%` and `autoexec.bat` are gone; `/etc/profile` runs at boot. The
+exit marker `[exit 0x..]` is gone too (use `$?`). The text below describes the earlier DOS layer.
+
 **Since prompt 230 the DOS file tools are gone** (`dir type copy ren del md rd move xcopy find sort wc hex fc cat chkdsk`): Unix
 programs in `apps/coreutils` replace them; the shell keeps `cd tree df more` and the batch words. Piped input reaches a program
 through services v6 (`read_stdin`, `stdout_captured`), and the `[exit ..]` marker appears only for failures outside pipes and files.
