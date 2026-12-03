@@ -94,7 +94,7 @@ mod imp {
         let swapped = console::proxy_begin();
         interrupt::enter(h as usize);
         fault::enter(h as usize, base, size);
-        crate::ps::started(h as usize, cmdline);
+        crate::ps::started(h as usize, cmdline, if interrupt::is_protected(h as usize) { crate::gui::host::current_task() } else { -1 });
         let (mut xs, mut xd): (usize, *mut u16) = (0, null_mut());
         let status = unsafe { start(h, &mut xs, &mut xd) } as u64;
         interrupt::leave(h as usize);

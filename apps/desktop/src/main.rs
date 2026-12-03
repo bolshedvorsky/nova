@@ -100,7 +100,10 @@ unsafe extern "efiapi" fn session() -> i32 {
     if r < 0 { 1 } else { 0 }
 }
 
-static SERVICE: Desktop = Desktop { version: SERVICE_VERSION, size: core::mem::size_of::<Desktop>() as u32, session };
+unsafe extern "efiapi" fn current_task() -> i32 { nova_wm::current_task() }
+unsafe extern "efiapi" fn kill_task(slot: i32) -> i32 { if nova_wm::kill_task(slot) { 0 } else { -1 } }
+
+static SERVICE: Desktop = Desktop { version: SERVICE_VERSION, size: core::mem::size_of::<Desktop>() as u32, session, current_task, kill_task };
 
 fn main(_args: &[String]) -> usize {
     let Some(p) = find_host() else { println!("desktop: this program needs the Nova kernel"); return 1 };

@@ -21,4 +21,4 @@ pub mod wm;
 pub mod service;
 pub mod bridge;
 
-pub use service::{env, install_env, screen_owned, session, table, table_ref, with_wm, Env, Level, MAXTASK};
+pub use service::{current_task, kill_task, env, install_env, screen_owned, session, table, table_ref, with_wm, Env, Level, MAXTASK};

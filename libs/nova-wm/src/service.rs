@@ -129,6 +129,17 @@ fn resume(h: &JoinHandle) {
     thread::resume(h);                                     // no `with` is open here
     if let Some(e) = env() { e.slice(false); }
 }
+/// The slot of the running client task (-1 outside one).
+pub fn current_task() -> i32 { cur_owner() }
+/// End another client task. It is abandoned where it waits (its stack is leaked, like a straggler's at session end).
+pub fn kill_task(slot: i32) -> bool {
+    if slot < 0 || slot as usize >= MAXTASK || slot == cur_owner() { return false; }
+    let Some(t) = TASKS.with(|t| t[slot as usize].take()) else { return false };
+    wm_log!(Info, "client task {} killed: {}", slot, t.path);
+    t.th.abandon();
+    with_wm(|w| w.free_owned(slot));
+    true
+}
 /// Milliseconds the clients ran in the current session iteration (what is left of the iteration is the kernel's own time).
 static TASK_MS: Global<u64> = Global::new(0);
 /// Let every client run until it waits again, in slot order (the order the goldens depend on); finished clients are cleaned

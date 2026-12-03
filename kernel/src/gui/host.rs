@@ -122,6 +122,16 @@ fn resident() -> Result<&'static Desktop, String> {
     Ok(unsafe { &*(s.table as *const Desktop) })
 }
 
+/// The resident desktop's table, when it is loaded.
+fn loaded() -> Option<&'static Desktop> {
+    let s = registry::lookup(SERVICE_NAME).filter(|s| s.version >= SERVICE_VERSION)?;
+    // SAFETY: as in `resident`.
+    Some(unsafe { &*(s.table as *const Desktop) })
+}
+/// The client task running now (-1: none), and ending another one.
+pub fn current_task() -> i32 { loaded().map_or(-1, |d| unsafe { (d.current_task)() }) }
+pub fn kill_task(slot: i32) -> bool { loaded().is_some_and(|d| unsafe { (d.kill_task)(slot) } == 0) }
+
 /// Run a desktop session until the user leaves it, then take back whatever it still held.
 pub fn run_desktop() -> Result<(), String> {
     if RUNNING.load(Ordering::Relaxed) { return Err(String::from("the desktop is already running")); }

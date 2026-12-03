@@ -7,7 +7,7 @@
 //! Interfaces for the rest of the kernel: `register()` (boot), `screen_owned()` (exec must not touch the screen while
 //! the desktop owns it).
 #[cfg(target_os = "uefi")]
-mod host;
+pub mod host;
 #[cfg(test)]
 mod tests;
 

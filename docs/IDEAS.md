@@ -68,7 +68,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Context menus on the desktop background and taskbar; Ctrl-C/V in the text editors; files and images on the clipboard | later | prompt 119 |
 | Console programs in windows: resize; `nc` running a plain program prints to the hidden console; edit's exit message is lost | later | prompts 108, 109 |
 | Windows larger than 640x400 logical; damage rectangles for `present` | later | the frame is recomposed whole |
-| Kill, not abandon, clients that ignore the close request (preemption makes it possible); kill a task from Activity Monitor or a `kill` command; real per-task heap | later | stacks are leaked today |
+| Kill, not abandon, clients that ignore the close request (preemption makes it possible); kill a task from Activity Monitor (the shell has `kill`); real per-task heap | later | stacks are leaked today |
 
 ### Languages, libraries and POSIX
 | Idea | Status | Notes |

@@ -243,3 +243,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 231 | I don't need to preserve dos versions of tools, lets make these pure unix style commands | DOS file and filter commands removed from the shell; exit marker only on failure; shell golden file rewritten |
 | 232 | let's finish off cleanup and then do timers and preemption | cleanup: memory, events and files of every ended application are given back (it also fixes leaks on normal exit). Preemption from the timer interrupt: Ctrl-C stops computing programs, busy desktop clients take 30 ms turns |
 | 233 | did you add a ps command? | there was none; added `ps` (running programs, run time, memory held) |
+| 234 | what else do we need to sort out before networking support? | list: network card/SNP spike (the VM has no adapter), receive timer, blocking calls, socket cleanup, randomness, where the stack lives, socket API |
+| 235 | let's fix these (POSIX Tier 2, a real sh, kill, memory protection) | decided: guard the kernel (not user processes), sh replaces the prompt. First: `kill` for desktop programs |
