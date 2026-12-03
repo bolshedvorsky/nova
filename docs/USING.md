@@ -39,7 +39,7 @@ any shell command works there, e.g. `startup=nc`.
 ## Files and persistence
 Files and directories live on the boot disk (`disk/nova.vdi`, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary and `/apps` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
-relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 256 KB per file,
+relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 512 entries, 64 MB per file (the editors and `nc`: 256 KB),
 paths up to 95 characters, 12 levels deep. Shell: `cd md rd tree xcopy move ren copy del dir`.
 
 ## Keyboard
