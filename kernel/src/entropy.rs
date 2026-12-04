@@ -3,7 +3,7 @@
 //! number protocol when there is one; otherwise only from timer jitter and the clock, which is NOT good enough for
 //! secrets (it is fine for sequence numbers and ids on a hobby network). `strong` says which it was.
 //!
-//! A machine without a random source (VirtualBox on ARM) gets one from outside: `scripts/make-disk.sh` writes bytes of
+//! A machine without a random source gets one from outside: `scripts/make-disk.sh` writes bytes of
 //! the host's /dev/urandom to /var/random-seed. Each boot mixes the file in and replaces it with fresh output before
 //! anybody can ask for numbers, so the same seed is not used twice. Whoever can read the disk image can predict the
 //! numbers of the next boot (as with any seed file).

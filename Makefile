@@ -5,7 +5,7 @@
 #   make everything   also libc, Doom (after ports/doom/fetch.sh) and the nrc Rust compiler
 #   make DEBUG=1      the same with heap red zones (Rust and libc); `make clean` when switching to or from it
 #   make test         Rust host tests + libc host tests + nrc tests (self-hosting compiler); must exit 0
-#   make disk / run   update disk/nova.vdi / boot it in VirtualBox
+#   make disk / run   update the VM disk / boot it in UTM
 CLANG ?= /opt/homebrew/opt/llvm/bin/clang
 LLD   ?= lld-link
 
@@ -29,7 +29,7 @@ smoke: all libc nrc
 	./scripts/smoke.py
 
 run: disk
-	./scripts/run-vbox.sh
+	./scripts/run.sh
 
 clean:
 	rm -rf $(BUILD) target

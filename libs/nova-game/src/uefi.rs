@@ -96,7 +96,7 @@ impl GameHw {
     }
 
     /// Pointer in picture pixels (clamped) and the button bits (0 left, 1 right, 2 middle). Priority: the kernel's USB
-    /// tablet (services `pointer`, silent firmware protocols on VirtualBox), else the absolute pointer, plus the
+    /// tablet (services `pointer`, whose firmware protocols stay silent), else the absolute pointer, plus the
     /// relative one (both are polled; only button *state* is reported, never events).
     pub fn poll_pointer(&mut self) -> (i32, i32, i32) {
         let mut abs_b = 0;

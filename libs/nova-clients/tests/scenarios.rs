@@ -110,8 +110,8 @@ fn terminal_cd_dir_cls_and_unknown_commands() {
 fn terminal_console_programs_get_the_cwd_and_scrollback_is_bounded() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
     h.text("cd apps\r");
-    for p in ["edit x.txt", "NANO", "nc", "ed", "command", "doom", "apps/winmine", "Realms", "logview"] { h.text(&format!("{}\r", p)); }
-    assert_eq!(h.gui.console, ["ed", "command", "doom", "Realms"].map(String::from), "full-screen programs still use the console");
+    for p in ["edit x.txt", "NANO", "nc", "ed", "command", "doom", "diablo", "apps/winmine", "Realms", "logview"] { h.text(&format!("{}\r", p)); }
+    assert_eq!(h.gui.console, ["ed", "command", "doom", "diablo", "Realms"].map(String::from), "full-screen programs still use the console");
     assert_eq!(h.gui.launched.len(), 1, "only the windowed Minesweeper starts as a task; text programs typed at the prompt run in the terminal's window");
     assert!(h.gui.launched[0].0.ends_with("winmine"), "{:?}", h.gui.launched);
     let ran: Vec<&str> = h.app.host.commands.iter().map(|c| c.0.as_str()).filter(|c| ["edit x.txt", "NANO", "nc", "logview"].contains(c)).collect();

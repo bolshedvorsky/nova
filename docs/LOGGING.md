@@ -97,7 +97,7 @@ When the level is filtered out nothing is formatted and the arguments are not ev
 a constant, a threshold, a `/etc/nova.ini` key `log.name`, and shows up in the viewers.
 
 ## Reading logs from the VM (screenshot method)
-`VBoxManage controlvm Nova keyboardputstring "log -n 40"` + `keyboardputscancode 1c 9c` (Enter) + `screenshotpng`.
+`python3 scripts/utm.py type "log -n 40"` and `utm.py shot` (VM started with `--control`).
 The file survives reboots: after `log save`, power off and read `/var/log/nova.log` / `/var/log/nova.log.1` from the disk image, or
 `type /var/log/nova.log` in Nova.
 
@@ -118,7 +118,7 @@ nothing; `waiting=1` means the console sleeps until the firmware signals a key; 
 interrupted (kernel addresses are named from `target/nova-kernel.map`, so use the running build). No heartbeat at all
 means callbacks stopped too. Key events contain the characters typed.
 
-VirtualBox quirk: if the guest writes to the serial port while the Mac disconnects, VirtualBox refuses every later
+Host quirk: some hosts, if the guest writes to the serial port while the Mac disconnects, refuse every later
 connection until the VM restarts. `vmclip.py` and `trace.py` therefore ask Nova to be quiet before they disconnect;
 another program reading the socket should send `NTR? quiet` first.
 

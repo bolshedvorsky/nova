@@ -4,18 +4,17 @@
   scripts/vmclip.py push [file]   send the Mac clipboard (or a file) to Nova's clipboard; then Ctrl-V in Nova
   scripts/vmclip.py pull          copy Nova's clipboard to the Mac clipboard
   scripts/vmclip.py watch         keep both clipboards in sync: Cmd-C on the Mac, Ctrl-V in Nova, and Ctrl-C in Nova, Cmd-V on the Mac
-  scripts/vmclip.py daemon        the same, in the background; scripts/run-vbox.sh starts it with the VM (disk/vmclip.log)
+  scripts/vmclip.py daemon        the same, in the background; scripts/run.sh starts it with the VM (disk/vmclip.log)
   scripts/vmclip.py stop          stop the background daemon
 
-It talks to the VM's serial port, which scripts/run-vbox.sh connects to the unix socket disk/nova-serial.sock. Only one program
-can hold that socket. Something MUST be connected from the moment the VM starts: the firmware prints its console to that port
-and stalls while nobody reads it (a boot takes minutes instead of seconds), which is why run-vbox.sh starts the daemon.
+It talks to the VM's serial port, which scripts/utm.py links as disk/nova-serial. Only one program should read it;
+scripts/run.sh starts the daemon with the VM.
 push and pull pause the daemon, do their job and start it again. The bridge itself lives in the GUI session (the Nova
 desktop must be running).
 """
-import os, sys, time, socket, select, signal, base64, subprocess, binascii
+import os, sys, time, select, signal, base64, subprocess, binascii, tty
 
-SOCK = os.environ.get("NOVA_SERIAL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "disk", "nova-serial.sock"))
+SERIAL = os.environ.get("NOVA_SERIAL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "disk", "nova-serial"))
 CHUNK = 192
 MAX_CLIP = 64 * 1024
 
@@ -28,37 +27,47 @@ def chunk_lines(data: bytes):
         part = data[i * CHUNK:(i + 1) * CHUNK]
         yield i, n, ("NCB1 S %d/%d %s %04x\n" % (i, n, base64.b64encode(part).decode() or "-", crc16(part))).encode()
 
-PIDFILE = os.path.join(os.path.dirname(SOCK), "vmclip.pid")
-LOGFILE = os.path.join(os.path.dirname(SOCK), "vmclip.log")
-CMDFILE = os.path.join(os.path.dirname(SOCK), "nova-trace.cmd")
-TRACEFILE = os.path.join(os.path.dirname(SOCK), "nova-trace.log")
+PIDFILE = os.path.join(os.path.dirname(SERIAL), "vmclip.pid")
+LOGFILE = os.path.join(os.path.dirname(SERIAL), "vmclip.log")
+CMDFILE = os.path.join(os.path.dirname(SERIAL), "nova-trace.cmd")
+TRACEFILE = os.path.join(os.path.dirname(SERIAL), "nova-trace.log")
+
+class Port:
+    """The VM's serial port: the terminal UTM gives it, linked as disk/nova-serial by scripts/utm.py start."""
+    def __init__(self, path=SERIAL):
+        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+        tty.setraw(self.fd)
+
+    def fileno(self):
+        return self.fd
+
+    def recv(self, n):
+        return os.read(self.fd, n)
+
+    def sendall(self, b):
+        while b:
+            b = b[os.write(self.fd, b):]
+
+    def close(self):
+        os.close(self.fd)
+
 
 class Link:
     def __init__(self, wait=0):
-        """Connect to the VM's serial socket, retrying for `wait` seconds (the VM creates it while it starts)."""
+        """Open the serial port, retrying for `wait` seconds (it appears while the VM starts)."""
         end = time.time() + wait
         while True:
-            self.s = socket.socket(socket.AF_UNIX)
-            self.s.settimeout(10)                  # a stuck VM must not hang us forever
             try:
-                self.s.connect(SOCK)
+                self.s = Port()
                 break
             except OSError as e:
-                self.s.close()
                 if time.time() >= end:
-                    sys.exit("vmclip: cannot connect to %s (%s). Start the VM with scripts/run-vbox.sh; another vmclip may hold the socket." % (os.path.normpath(SOCK), e))
+                    sys.exit("vmclip: cannot open %s (%s). Start the VM with scripts/run.sh." % (os.path.normpath(SERIAL), e))
                 time.sleep(0.2)
         self.buf = b""
 
     def close(self):
-        """Ask Nova to stop writing, read what is still on the way, then disconnect: VirtualBox refuses every later
-        connection if the guest writes while the client goes away."""
         try:
-            self.s.sendall(b"\nNTR? quiet\n")
-            end = time.time() + 0.6
-            while time.time() < end:
-                if select.select([self.s], [], [], 0.1)[0] and not self.s.recv(65536):
-                    break
             self.s.close()
         except OSError:
             pass

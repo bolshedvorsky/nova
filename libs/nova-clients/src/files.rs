@@ -264,7 +264,7 @@ impl<F: Fs> Files<F> {
         let ext = e.ext();
         if ext == "efi" {
             if launch_program(gui, &p, &e.name) < 0 { gui.run_console(&format!("!{}", p)); }
-        } else if ext == "wad" || ext == "vdi" {
+        } else if ext == "wad" || ext == "img" {
             self.status = format!("{}: no program is associated with this file", e.name);
             self.dirty = true;
             return;

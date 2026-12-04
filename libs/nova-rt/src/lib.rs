@@ -34,6 +34,7 @@ pub mod fs;
 pub mod svc;
 pub mod devices;
 pub mod log;
+pub mod smp;
 
 // ---------------------------------------------------------------- allocator (firmware pool, 8-byte aligned)
 struct PoolAlloc;
@@ -47,11 +48,13 @@ pub fn heap_stats() -> (usize, usize) { (HEAP_USED.load(Ordering::Relaxed), HEAP
 
 unsafe impl GlobalAlloc for PoolAlloc {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        trap_off_boot_core();
         let p = self.alloc_block(l);
         if !p.is_null() { let u = HEAP_USED.fetch_add(l.size(), Ordering::Relaxed) + l.size(); HEAP_PEAK.fetch_max(u, Ordering::Relaxed); }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        trap_off_boot_core();
         self.dealloc_block(p, l);
         HEAP_USED.fetch_sub(l.size(), Ordering::Relaxed);
     }
@@ -100,6 +103,14 @@ impl PoolAlloc {
     }
 }
 
+/// The firmware must only ever be called from core 0: a job on another core that tries is ended by the trap.
+fn trap_off_boot_core() {
+    if !smp::on_boot_core() {
+        // SAFETY: a breakpoint; the kernel's handler for the other cores fails the job.
+        unsafe { core::arch::asm!("brk #3") }
+    }
+}
+
 // ---------------------------------------------------------------- console
 /// UTF-8 to UTF-16 text on the firmware console ('\n' becomes "\r\n").
 pub struct Console;
@@ -123,7 +134,7 @@ impl Write for Console {
     }
 }
 #[doc(hidden)]
-pub fn _print(a: fmt::Arguments) { let _ = Console.write_fmt(a); }
+pub fn _print(a: fmt::Arguments) { trap_off_boot_core(); let _ = Console.write_fmt(a); }
 #[macro_export]
 macro_rules! print { ($($t:tt)*) => { $crate::_print(format_args!($($t)*)) }; }
 #[macro_export]
@@ -132,6 +143,7 @@ macro_rules! println { () => { $crate::print!("\n") }; ($($t:tt)*) => { $crate::
 // ---------------------------------------------------------------- panic: say what happened, return to the shell
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
+    trap_off_boot_core();
     println!("\npanic: {}", info);
     unsafe { (boot().exit)(IMAGE, 101, 0, null_mut()); }
     // Exit is refused to a desktop program that is not the newest: trap, and the kernel abandons it
@@ -143,6 +155,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 /// runs the program.
 pub fn start(image: Handle, st: *mut SystemTable, main: fn(&[String]) -> usize) -> Status {
     unsafe { IMAGE = image; TABLE = st; }
+    smp::note_boot_core();
     let args = command_line(image);
     main(&args)
 }

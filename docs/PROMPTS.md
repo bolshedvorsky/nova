@@ -255,3 +255,30 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 243 | don't forget to take screenshots and log history | HISTORY.md section for prompts 229-243 |
 | 244 | let's focus on addressing these (weak random numbers, unexplained hang, system trace); don't worry about the hang too much | system trace (`trace`, `scripts/trace.py`, readable when the console takes no keys); `/var/random-seed` from the Mac's random source. The hang is not explained: the trace is there for next time |
 | 245 | do you support multiple cores? we can enable 2 for the VM, use them, show per-core load in Activity Monitor | not yet: one core only. Recorded in IDEAS with what it takes; not started |
+| 246 | let's add support for handling multiple cores | the VM has 2 cores; the second computes (PSCI `CPU_ON`, off when idle): jobs through services v8 and `nova_rt::smp::parallel`, a crash there fails only the job, `cores` program (1.7-1.9x), per-core load in Activity Monitor; Nova itself and the firmware stay on core 0 |
+| 247 | we rely a lot on VirtualBox; can Nova become independent if we move to UTM? | assessment only: the dependence is mostly in the host scripts; UTM is another hypervisor, so aim for running on both; nothing ported or tested yet |
+| 248 | yes, try booting a copy of the disk in UTM | boots to the desktop under UTM/QEMU; keyboard, 2 cores, crash containment, Ctrl-C, reboot, shutdown, serial work; smoke script 29/30 (the miss expects the desktop loaded, which the test disk turned off). The pointer does not: QEMU's tablet sends 6-byte reports, Nova expects VirtualBox's 8 |
+| 249 | let's fix mouse | the tablet driver reads QEMU's 6-byte report as well as VirtualBox's 8-byte one: the pointer works under UTM |
+| 250 | let's test other games once mouse is fixed | under UTM: Minesweeper, Realms, Doom and Diablo play with mouse and keyboard; the wheel scrolls |
+| 251 | let me play diablo game a bit | the UTM VM restarted for the owner, without the automation ports |
+| 252 | we need to fix desktop flickering when game is full screen | Diablo ran inside a Terminal window, so the desktop kept drawing over it; the menu and the Terminal now give it the whole screen, like the other games |
+| 253 | is UTM going to be faster than VirtualBox? | for computing, about the same (the `cores` test); disk, graphics and boot time not measured |
+| 254 | can we use larger graphics on UTM? | answer only: likely, by a different display device or resolution setting; not yet tried |
+| 255 | I'm done, let's carry on our investigations and changes | UTM at 1920x1200 with `virtio-gpu-pci`; the flicker fix there; Diablo (menu and Command Prompt), Doom and Realms rechecked |
+| 256 | let's migrate to UTM fully, I'm happy to stop using VirtualBox | not done: `scripts/utm.py` (keys, mouse, screenshots) written; the UTM app cannot use a writable disk from the repository, so the next step is a choice between plain QEMU and UTM's private disk |
+| 257 | yes, go ahead, and delete VirtualBox leftovers from Nova | UTM backup made and the disk question tested; nothing of VirtualBox deleted yet |
+| 258 | let's also update documentation in the repo and add a short quick start guide | docs/QUICKSTART.md; README, USING, GAMES, DIRECTIONS, KERNEL, TESTING, ARCHITECTURE and CLAUDE.md brought up to date |
+| 259 | let's remove all mentions of VirtualBox, just make sure it runs under UTM only | scripts, disk update (files kept, through UTM's export), docs and comments moved to UTM; `make smoke` 31/31 there; the old tablet layout removed |
+| 260 | delete it (the VirtualBox VM) | the VirtualBox `Nova` VM, its two disks and its folder deleted |
+| 261 | let's delete utm-backup | disk/utm-backup deleted |
+| 262 | does VirtualBox removal simplify the setup of the VM? | answer only: first-time setup is about the same, the guest is a little simpler, the disk update is more roundabout |
+| 263 | can Nova become more independent of virtualisation? long term: real hardware | answer only: running on ARM64 UEFI hardware needs EL2 support, PSCI conduit and core discovery from ACPI, and general USB input; dropping UEFI is a much larger step |
+| 264 | start with the EL2 work under QEMU | Nova works at EL2 as at EL1: preemption, the second core, reboot and shutdown; PSCI conduit read from ACPI (`kernel/src/cpu.rs`); `scripts/qemu.sh` boots it that way |
+| 265 | I don't have a board, let's use UTM for now | answer only: UTM stays the machine Nova runs on, QEMU checks EL2; real hardware waits for a board |
+| 266 | let's fix the core list from the firmware | cores and their affinity numbers read from the ACPI MADT (`kernel/src/cpu.rs`); programs no longer assume the boot core is number 0; checked under QEMU with 4 and 18 cores; `make smoke` failed on lost keystrokes, also without the change |
+| 267 | I don't have an ordinary USB mouse either | USB mouse support stays parked |
+| 268 | let's dig further into the smoke test's lost keystrokes | cause found: UTM sometimes runs the VM at macOS background priority, which loses keys (reproduced in plain QEMU); also found a second-core hang under accelerated QEMU, older than prompt 266, still open (`docs/IDEAS.md`) |
+| 269 | do we need to go back to VirtualBox for better stability? | answer only: no; the key loss is how UTM runs the VM, and plain QEMU on the same Mac is the better thing to try |
+| 270 | launch Nova in UTM for me | started the VM |
+| 271 | the UTM window is an empty screen | Nova was running behind it (system trace); restarted the VM |
+| 272 | commit all these changes | committed and pushed after 18:30 |

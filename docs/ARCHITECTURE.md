@@ -8,18 +8,18 @@ commit as the design change it shows. Text rules and the roadmap are in `DIRECTI
 
 ```mermaid
 flowchart TB
-  subgraph HW["Machine / VirtualBox (ARM64)"]
+  subgraph HW["Machine / UTM (QEMU, ARM64)"]
     CPU[CPU, RAM]
-    GOPdev[Display: QemuRamFB]
+    GOPdev[Display: virtio-gpu]
     USB[USB keyboard + tablet]
-    DISK[SATA disk: FAT volume nova.vdi]
+    DISK[VirtIO disk: FAT volume]
   end
   FW["UEFI firmware<br/>boot services: console, GOP, pointer, file protocol, LoadImage/StartImage"]
   subgraph K["Rust kernel nova-kernel.efi = BOOTAA64.EFI (kernel)"]
     SH["Shell (nova-sh)<br/>pipes, scripts, PATH lookup"]
     REG["Command registry (cmd, builtins)"]
     FS["RAM file store + disk mirror"]
-    SVC["Services protocol v4<br/>(run, capture, rescan, gui, log, pointer)"]
+    SVC["Services protocol v8<br/>(run, capture, rescan, gui, log, pointer)"]
     GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
     DISP["display: mode, /etc/nova.ini"]
     TXT["textcon: own ConOut on the nova-tui grid<br/>interrupt: Ctrl-C<br/>registry: named services (resident desktop)"]
@@ -263,7 +263,7 @@ flowchart TB
     shell["shell + cmd registry + builtins<br/>line editor, history"]
     dos["dos (home: pipes, batch, DOS commands)<br/>+ shell session: cwd, env, status"]
     exec["exec: PATH lookup, LoadImage/StartImage, capture"]
-    svc["services v4 table (one file)"]
+    svc["services table, version 8 (one file)"]
     klog["klog ring + logfile sink + log command"]
     con["console: puts, colours, keys, capture proxy"]
     store["store (home: RAM store, rescan) + disk (firmware volume)"]
@@ -340,6 +340,28 @@ flowchart TB
 ```
 
 Program Manager resolves `@clock` to `/bin/clock`; a `[Launch]` group in `/progman.ini` (`clock=clock`) maps launch names to programs.
+
+## 11. Other cores (built)
+
+```mermaid
+sequenceDiagram
+  participant P as Program (core 0)
+  participant K as Kernel smp (core 0)
+  participant C as Core 1
+  P->>K: job_start(function, argument, parts)
+  K->>C: PSCI CPU_ON if it is off (shares core 0's page tables)
+  par
+    P->>P: takes pieces of work itself
+  and
+    C->>C: takes a part, runs function(argument, part)
+  end
+  loop until not 0
+    P->>K: job_poll
+  end
+  C->>C: idle for 5 ms: PSCI CPU_OFF
+```
+A fault on core 1 fails the job and switches that core off. Ctrl-C or a crash of the program cancels its job and waits for
+the running part before the program is unloaded.
 
 ## How to iterate on this file
 - Edit the Mermaid block directly; preview on GitHub or in any Mermaid-aware Markdown viewer.

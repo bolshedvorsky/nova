@@ -1,14 +1,16 @@
 # Nova
 
-A hobby operating system for ARM64 (UEFI), written from scratch and run in VirtualBox on Apple Silicon: a Unix-flavoured
+A hobby operating system for ARM64 (UEFI), written from scratch and run in UTM on Apple Silicon: a Unix-flavoured
 shell, an indigo desktop with a taskbar and a start menu, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
 Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 
 ![The Nova desktop: nrc building and running an Advent of Code solution in the Terminal, with Clock and Calculator](docs/screenshots/v0.6.195-terminal-aoc.png)
 
 ## Quick start
-    brew install lld          # one-time (needs llvm too; Rust: rustup + target aarch64-unknown-uefi)
-    make run                  # build and boot the VM "Nova" (macOS, VirtualBox 7, Apple Silicon)
+Step by step, with the one-time setup: **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
+
+    make everything           # build
+    make run                  # build and boot the VM "Nova" (macOS, UTM, Apple Silicon)
     make test                 # host-side tests
 
 Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A prebuilt snapshot is on the
@@ -27,11 +29,13 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
   [Advent of Code 2025](tools/nrc/examples/aoc2025/README.md).
 - **Runtime**: our own Rust crates (UEFI and services bindings, allocator, software text console, GUI library; no third-party
   crates; the one third-party piece in the tree is the [Terminus font](libs/nova-tui/OFL.TXT)) over a kernel *services protocol*; a C library with a POSIX layer for the C programs.
+- **Two cores:** Nova runs on the first; programs can hand compute work to the second (`cores`).
 - **Logging** with levels (critical to verbose) per subsystem, a ring buffer plus `/var/log/nova.log`, the `log` command and a live Log Console window; screen resolution control, version stamp that counts prompts.
 
 ## Documentation
 | Read | For |
 |---|---|
+| [docs/QUICKSTART.md](docs/QUICKSTART.md) | from a fresh clone to a running system, and first commands |
 | [docs/USING.md](docs/USING.md) | shell, files, keyboard, desktop, file manager, editors (incl. the code editor) |
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | Rust programs, the C library and POSIX layer (Doom), nrc |
 | [docs/FILESYSTEM.md](docs/FILESYSTEM.md) | the Linux-like directory layout of the disk (/bin /etc /root /var/log ...) |

@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Smoke test on the real VM:  scripts/smoke.py   (or `make smoke`). Exit 0 = every check passed.
+"""Smoke test on the VM in UTM:  scripts/smoke.py   (or `make smoke`). Exit 0 = every check passed.
 
-Updates the disk, boots the Nova VM (it is powered off first), leaves the desktop, runs /usr/share/smoke.sh and reads the
-report from the VM's serial port (disk/nova-serial.sock). Then checks that Ctrl-C stops a computing program."""
-import os, socket, subprocess, sys, time
+Updates the disk, boots the Nova VM (it is stopped first), leaves the desktop, runs /usr/share/smoke.sh and reads the
+report from the VM's serial port (disk/nova-serial). Then checks that Ctrl-C stops a computing program."""
+import os, select, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vmclip
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
 
-def vm(*args):
-    return subprocess.run(['VBoxManage', 'controlvm', 'Nova', *args], capture_output=True)
+def tool(*args):
+    return subprocess.run([sys.executable, 'scripts/utm.py', *args], capture_output=True)
 
 
 def typed(text):
-    vm('keyboardputstring', text)
-    vm('keyboardputscancode', '1c', '9c')
+    tool('type', text)
+
+
+def received(serial):
+    """What arrived on the serial port within a second (b'' if nothing)."""
+    return serial.recv(4096) if select.select([serial], [], [], 1)[0] else b''
 
 
 def trace_dump(serial):
@@ -23,31 +30,24 @@ def trace_dump(serial):
     serial.sendall(b'\nNTR? dump\n')
     data, deadline = b'', time.time() + 30
     while time.time() < deadline and b'NTR end' not in data:
-        try:
-            data += serial.recv(4096)
-        except socket.timeout:
-            pass
+        data += received(serial)
     os.makedirs('build', exist_ok=True)
     open('build/smoke-trace.log', 'wb').write(data)
     return b'NTR end' in data and b'heartbeat' in data and b'program crash.efi spin' in data
 
 
 def main():
-    vm('poweroff')
-    time.sleep(4)
-    for cmd in (['./scripts/make-disk.sh'], ['./scripts/run-vbox.sh'], [sys.executable, 'scripts/vmwait.py', '150']):
+    tool('stop')
+    for cmd in (['./scripts/make-disk.sh'], ['./scripts/run.sh', '--control'], [sys.executable, 'scripts/vmwait.py', '150']):
         if subprocess.run(cmd, capture_output=True).returncode:
-            print('smoke: failed to', cmd[-1] if cmd[-1].endswith('.sh') else 'boot')
+            print('smoke: failed at', ' '.join(cmd))
             return 1
-    for y in ('30', '644'):                 # Nova menu, Exit Nova
-        x = '80' if y == '30' else '144'
-        subprocess.run([sys.executable, 'scripts/vmmouse.py', 'click', x, y], capture_output=True)
+    for x, y in (('80', '30'), ('144', '644')):          # Nova menu, Exit Nova
+        tool('click', x, y)
         time.sleep(1.5)
-    # the clipboard daemon (started with the VM) holds the port: take it over for the run
+    # the clipboard daemon (started with the VM) reads the port: take it over for the run
     subprocess.run([sys.executable, 'scripts/vmclip.py', 'stop'], capture_output=True)
-    serial = socket.socket(socket.AF_UNIX)
-    serial.connect('disk/nova-serial.sock')
-    serial.settimeout(1)
+    serial = vmclip.Port()
     time.sleep(3)
     typed('sh /usr/share/smoke.sh')
     seen, passed, failed, done, started = b'', 0, [], False, False
@@ -58,10 +58,10 @@ def main():
             typed('')
             typed('sh /usr/share/smoke.sh')
             again = time.time() + 30
-        try:
-            seen += serial.recv(4096)
-        except socket.timeout:
+        data = received(serial)
+        if not data:
             continue
+        seen += data
         *lines, seen = seen.split(b'\n')
         for raw in lines:
             line = raw.decode('utf-8', 'replace').strip()
@@ -81,7 +81,7 @@ def main():
                 # Ctrl-C ends a whole script, so this check is typed from here
                 typed('crash spin > /dev/null')
                 time.sleep(2)
-                vm('keyboardputscancode', '1d', '2e', 'ae', '9d')
+                tool('key', 'ctrl+c')
                 time.sleep(2)
                 typed('echo "SMOKE SPIN $?" | sertx')
             if line.startswith('SMOKE SPIN '):
@@ -94,7 +94,7 @@ def main():
                     print(failed[-1])
     if not done:
         os.makedirs('build', exist_ok=True)
-        vm('screenshotpng', os.path.join(ROOT, 'build/smoke-stuck.png'))
+        tool('shot', os.path.join(ROOT, 'build/smoke-stuck.png'))
         print('smoke: did not finish; see build/smoke-stuck.png and build/smoke-trace.log')
         trace_dump(serial)
     elif trace_dump(serial):

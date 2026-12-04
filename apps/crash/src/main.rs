@@ -9,7 +9,7 @@ extern crate alloc;
 use alloc::string::String;
 use nova_rt::{nova_main, println};
 
-/// An address far above any RAM or device VirtualBox maps.
+/// An address far above any RAM or device the VM maps.
 const NOWHERE: usize = 0x0000_7fff_ffff_f000;
 
 /// 64 MB, an open file and a periodic timer event, none of them given back.

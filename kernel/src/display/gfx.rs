@@ -161,7 +161,7 @@ mod imp {
     pub fn open() -> Option<GfxInfo> {
         let Some(g) = super::super::gop() else { klog_warn!(Fac::Display, "no graphics output (GOP) found"); return None };
         let (absp, relp) = (locate::<AbsolutePointer>(&ABSOLUTE_POINTER_GUID), locate::<SimplePointer>(&SIMPLE_POINTER_GUID));
-        tablet::start();                                            // USB tablet without boot protocol (VirtualBox)
+        tablet::start();                                            // USB tablet without boot protocol (the VM's)
         // SAFETY: gop() checked mode and info.
         let info = unsafe { layout((*(*g.mode).info).hres, (*(*g.mode).info).vres) };
         klog_info!(Fac::Display, "graphics opened: screen {}x{}, desktop {}x{} at {}x, absolute pointer {}, relative pointer {}, USB tablet {}",

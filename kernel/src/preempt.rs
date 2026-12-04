@@ -29,7 +29,7 @@ pub use imp::{give_way, in_task, install, slice, uninstall};
 mod imp {
     use super::*;
     use crate::klog::Fac;
-    use crate::{console, fault, interrupt, klog_info, klog_warn, platform};
+    use crate::{console, cpu, fault, interrupt, klog_info, klog_warn, platform};
     use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
     static DEADLINE: AtomicU64 = AtomicU64::new(0);
@@ -67,13 +67,15 @@ mod imp {
         decide(interrupt::victim() == Some(image) && fault::newest(image), DEADLINE.load(Relaxed), platform::ms64())
     }
 
-    /// Called by the stub inside the interrupt: the new return address, or 0 to leave things as they are.
-    extern "C" fn on_interrupt(pc: u64, spsr: u64) -> u64 {
+    /// Called by the stub inside the interrupt: send the return to the trampoline when there is something to do.
+    extern "C" fn on_interrupt() {
+        let (pc, spsr) = cpu::exception_return();
         crate::trace::interrupted_at(pc);
-        if spsr & 0x80 != 0 || wanted(pc) == Action::None { return 0; }
+        if spsr & 0x80 != 0 || wanted(pc) == Action::None { return; }
         RESUME_PC.store(pc, Relaxed);
         RESUME_SPSR.store(spsr, Relaxed);
-        trampoline as *const () as u64
+        // SAFETY: inside the interrupt; the trampoline preserves everything and returns to `pc`, interrupts masked until then.
+        unsafe { cpu::set_exception_return(trampoline as *const () as u64, spsr | 0x80) }
     }
 
     /// Runs after the interrupt, in the program's context.
@@ -108,10 +110,7 @@ mod imp {
             "stp q16, q17, [sp, #304]", "stp q18, q19, [sp, #336]", "stp q20, q21, [sp, #368]", "stp q22, q23, [sp, #400]",
             "stp q24, q25, [sp, #432]", "stp q26, q27, [sp, #464]", "stp q28, q29, [sp, #496]", "stp q30, q31, [sp, #528]",
             "stp q8, q9, [sp, #560]", "stp q10, q11, [sp, #592]", "stp q12, q13, [sp, #624]", "stp q14, q15, [sp, #656]",
-            "mrs x0, elr_el1", "mrs x1, spsr_el1", "bl {decide}",
-            "cbz x0, 1f",
-            "msr elr_el1, x0", "mrs x1, spsr_el1", "orr x1, x1, #0x80", "msr spsr_el1, x1",
-            "1:",
+            "bl {decide}",
             "ldp q0, q1, [sp, #176]", "ldp q2, q3, [sp, #208]", "ldp q4, q5, [sp, #240]", "ldp q6, q7, [sp, #272]",
             "ldp q16, q17, [sp, #304]", "ldp q18, q19, [sp, #336]", "ldp q20, q21, [sp, #368]", "ldp q22, q23, [sp, #400]",
             "ldp q24, q25, [sp, #432]", "ldp q26, q27, [sp, #464]", "ldp q28, q29, [sp, #496]", "ldp q30, q31, [sp, #528]",
@@ -150,14 +149,18 @@ mod imp {
             "ldp q16, q17, [sp, #560]", "ldp q18, q19, [sp, #592]", "ldp q20, q21, [sp, #624]", "ldp q22, q23, [sp, #656]",
             "ldp q24, q25, [sp, #688]", "ldp q26, q27, [sp, #720]", "ldp q28, q29, [sp, #752]", "ldp q30, q31, [sp, #784]",
             "ldr x0, [sp, #288]", "msr fpsr, x0", "ldp x0, x1, [sp, #272]", "msr nzcv, x0", "msr fpcr, x1",
-            "ldp x0, x1, [sp, #256]", "msr elr_el1, x0", "msr spsr_el1, x1",
+            "ldp x0, x1, [sp, #256]",
+            "adrp x2, {plain}", "ldrb w2, [x2, :lo12:{plain}]", "cbnz w2, 2f",        // x2 is restored below
+            "msr elr_el1, x0", "msr spsr_el1, x1", "b 3f",
+            "2:", "msr elr_el2, x0", "msr spsr_el2, x1",
+            "3:",
             "ldr x30, [sp, #240]", "ldp x28, x29, [sp, #224]", "ldp x26, x27, [sp, #208]", "ldp x24, x25, [sp, #192]",
             "ldp x22, x23, [sp, #176]", "ldp x20, x21, [sp, #160]", "ldp x18, x19, [sp, #144]", "ldp x16, x17, [sp, #128]",
             "ldp x14, x15, [sp, #112]", "ldp x12, x13, [sp, #96]", "ldp x10, x11, [sp, #80]", "ldp x8, x9, [sp, #64]",
             "ldp x6, x7, [sp, #48]", "ldp x4, x5, [sp, #32]", "ldp x2, x3, [sp, #16]", "ldp x0, x1, [sp, #0]",
             "add sp, sp, #848",
             "eret",
-            pc = sym RESUME_PC, spsr = sym RESUME_SPSR, act = sym act,
+            pc = sym RESUME_PC, spsr = sym RESUME_SPSR, act = sym act, plain = sym cpu::EL2_PLAIN,
         )
     }
 
@@ -167,16 +170,17 @@ mod imp {
         (-(1 << 27)..1 << 27).contains(&d).then(|| 0x1400_0000 | ((d >> 2) as u32 & 0x03ff_ffff))
     }
 
-    /// The entry for interrupts taken from EL1 using SP_EL1 (what UEFI runs with).
+    /// The entry for interrupts taken from our level using its own stack pointer (what UEFI runs with).
     const IRQ_ENTRY: u64 = 0x280;
 
     /// Put our table in front of the firmware's (boot step). Without it Ctrl-C and the desktop work as they did.
     pub fn install() {
-        let (el, spsel, old): (u64, u64, u64);
-        // SAFETY: reading these system registers is allowed at EL1 and above; VBAR_EL1 only at EL1.
-        unsafe { core::arch::asm!("mrs {0}, CurrentEL", "mrs {1}, SPSel", out(reg) el, out(reg) spsel); }
-        if el >> 2 != 1 || spsel != 1 { klog_warn!(Fac::Kernel, "no preemption: running at EL{}", el >> 2); return; }
-        unsafe { core::arch::asm!("mrs {0}, vbar_el1", out(reg) old); }
+        let spsel: u64;
+        // SAFETY: reading SPSel is allowed at EL1 and above.
+        unsafe { core::arch::asm!("mrs {0}, SPSel", out(reg) spsel); }
+        let el = cpu::el();
+        if !(el == 1 || el == 2) || spsel != 1 { klog_warn!(Fac::Kernel, "no preemption: running at EL{}", el); return; }
+        let old = cpu::vbar();
         // one page of code below the firmware's table, so that plain branches reach it
         let mut page: u64 = old;
         // SAFETY: AllocatePages(AllocateMaxAddress, EfiLoaderCode, 1, &page).
@@ -213,7 +217,7 @@ mod imp {
                 core::arch::asm!("dc cvau, {0}", "dsb ish", "ic ivau, {0}", "dsb ish", "isb", in(reg) line);
             }
             FIRMWARE_VBAR.store(old, Relaxed);
-            core::arch::asm!("msr daifset, #2", "msr vbar_el1, {0}", "isb", "msr daifclr, #2", in(reg) page);
+            cpu::set_vbar(page);
         }
         crate::guard::read_only(page, 4096, true);
         klog_info!(Fac::Kernel, "preemption: vector table at 0x{:x} (firmware's at 0x{:x})", page, old);
@@ -223,7 +227,7 @@ mod imp {
     pub fn uninstall() {
         let old = FIRMWARE_VBAR.swap(0, Relaxed);
         // SAFETY: the table that was active before `install`.
-        if old != 0 { unsafe { core::arch::asm!("msr vbar_el1, {0}", "isb", in(reg) old); } }
+        if old != 0 { unsafe { cpu::set_vbar(old) } }
     }
 }
 

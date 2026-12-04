@@ -90,8 +90,8 @@ impl Write for Line {
 /// A request that came over the serial line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Request { On, Off, Dump, Quiet }
-/// How long `NTR? quiet` keeps the line silent: the other end is about to disconnect (VirtualBox refuses every later
-/// connection if bytes are written while its client goes away).
+/// How long `NTR? quiet` keeps the line silent: the other end is about to disconnect (some hosts refuse every later
+/// connection if bytes are written while their client goes away).
 const QUIET_MS: u32 = 3000;
 pub fn request(line: &[u8]) -> Option<Request> {
     // anything may precede it (the clipboard daemon's pings, noise)

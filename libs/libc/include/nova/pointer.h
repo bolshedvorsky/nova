@@ -1,7 +1,7 @@
 /*
  * nova/pointer.h - mouse position for full-screen programs (games) that do not use the GUI service.
  *
- * The VirtualBox USB tablet is a non-boot HID device that the firmware does not drive, so the firmware's pointer
+ * The VM's USB tablet is a non-boot HID device that the firmware does not drive, so the firmware's pointer
  * protocols stay silent. The Nova kernel reads the tablet itself (EFI_USB_IO, started at boot) and offers the latest
  * state through the services protocol (version 3, `pointer`). Header-only and freestanding (no libc needed): it
  * only needs the firmware's LocateProtocol function to find the services protocol.

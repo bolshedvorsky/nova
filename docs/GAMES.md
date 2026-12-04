@@ -2,6 +2,8 @@
 
 Doom (C, a port), Nova Realms and Minesweeper (Rust): how they are built, run and tested.
 
+In the desktop, games take the whole screen, from the Nova menu or typed in the Command Prompt.
+
 ## Doom
 The [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) runs as a native program, with the free
 [Freedoom](https://freedoom.github.io/) data (BSD-3-Clause). Neither is stored in this repository:

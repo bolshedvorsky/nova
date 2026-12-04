@@ -239,7 +239,7 @@ Verified on the owner's VM at 1920x1200, 2026-11-30:
 | Shell / DOS layer | `md cd echo > >> type copy ren dir xcopy tree`, pipes (`dir *.c | find /c .c` = 7), `set`/`%VAR%`, MiniC programs through PATH (`hello`, `fib`), `%ERRORLEVEL%`, `[exit 0x..]` |
 | `mode list` | identical to the C kernel (31 modes, current/saved markers, exact-scale hints) |
 | Store + disk | files made in a session survive a real `reboot`; rescan after programs |
-| `reboot` | **was broken** (the VirtualBox ARM firmware's ResetSystem does nothing/faults); now PSCI SYSTEM_RESET/SYSTEM_OFF through HVC first, firmware call as fallback: reboots for real |
+| `reboot` | **was broken** (the ARM firmware's ResetSystem of the VM used then did nothing or faulted); now PSCI SYSTEM_RESET/SYSTEM_OFF through HVC first, firmware call as fallback: reboots for real |
 Still to verify on the Rust kernel: both games from the desktop (C and Rust versions), `nc`/`nc`, editors, Realms/Minesweeper exit paths, `mode 1280x800` + reboot.
 
 

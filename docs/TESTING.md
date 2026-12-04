@@ -12,7 +12,7 @@ It powers the VM off first. It does not cover the desktop, the games or the edit
     make everything              # the Rust kernel and programs, the C library, Doom, the nrc compiler
     make run                     # builds the disk image (keeps your saved files) and starts the "Nova" VM
 
-If the VM is already running, power it off first (`VBoxManage controlvm Nova poweroff`). `FRESH=1 make disk` wipes
+If the VM is already running, stop it first (`python3 scripts/utm.py stop`). `FRESH=1 make disk` wipes
 the disk and starts clean. Click inside the VM window to give it the keyboard (right Command releases it).
 Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host tests, libc host tests, nrc tests; `make test-rust`, `make test-libc` and `make test-quine` run one group). The disk update installs the Rust kernel as the boot kernel (`EFI/BOOT/BOOTAA64.EFI`) and removes programs earlier builds shipped under other names.
 
@@ -35,7 +35,7 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 | Compiler ON Nova | `nrc /usr/src/nrc/examples/hello.rs -o /hello.efi`, then `reset` the VM (Nova sees new files at boot), then `hello` | `Hello from Nova!` |
 | Self-hosting | `nrc /usr/src/nrc/src/main.rs -o /nrc2.efi`, reset, `fc nrc2.efi /bin/nrc.efi` | `FC: no differences encountered` |
 
-Notes: the mouse needs the USB tablet (configured by `scripts/run-vbox.sh`); the C compiler and some programs only
+Notes: the mouse needs the USB tablet (part of the VM UTM creates); the C compiler and some programs only
 appear after a reboot because Nova rescans the disk at boot (the services layer in POSIX Tier 1 will remove that).
 If something fails, note the command and what you saw; that is enough to debug.
 
@@ -81,7 +81,7 @@ Since the swap (phase 6) it is the only kernel. Boot it (the VM must be powered 
 
     make
     ./scripts/make-disk.sh
-    ./scripts/run-vbox.sh                     # or simply: make run
+    ./scripts/run.sh                          # or simply: make run
 
 **Going back to the all-C system:** the `v1` GitHub release has the last all-C binaries (kernel + programs); there is no C
 fallback kernel on the disk any more (`make-disk.sh` removes a stale `EFI/BOOT/NOVAC.EFI`).
@@ -91,7 +91,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 2. `ver` and `about` show the version and git hash; `help` lists commands by group; `help dir` explains one.
 3. `log -n 40` shows the boot entries in C order: starting, boot volume (debug), volume loaded: N files, M directories, previous
    log moved to /var/log/nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
-   (version 4, 152 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
+   (version 8, 216 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
 4. `dir`, `dir bin`, `cd bin`, `cd ..`, `type /etc/nova.ini` (temporary commands on the RAM store), `cd nothere` complains.
 5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `hello` (shows `[exit 0x2b]`, argv, and
    `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `nc`, `edit`, `logview` (shows the kernel log through
@@ -217,13 +217,13 @@ change that, because the guest has no way to learn the window size. Two ways to 
   `/etc/nova.ini` for every boot. Graphics programs (the desktop, Doom, Realms, Minesweeper) scale their 640x400 picture by
   the largest whole number that fits (1280x800 = 2x, 1920x1200 = 3x, 2560x1600 = 4x), so those resolutions look best.
   Text gets smaller at higher resolutions (the console font has a fixed size).
-- **In VirtualBox:** View > Scaled Mode (Host+C) scales the picture to whatever size the window has.
+- **In UTM:** resize the window or go full screen; the picture scales.
 
 ## 3. What is verified where
 See the status table in [DIRECTIONS.md](DIRECTIONS.md).
 
 ## Driving the mouse from a script (no Mac cursor needed)
-`scripts/vmmouse.py move|click|dclick|drag|wheel ...` sends absolute mouse events straight into the running VM through VirtualBox's own API, in guest pixels (1920x1200 by default). It needs the USB tablet that `scripts/run-vbox.sh` configures. Example: `python3 scripts/vmmouse.py dclick 1087 240` opens the Clock icon. Your Mac cursor stays yours.
+`scripts/utm.py move|click|dclick|drag|wheel ...` sends mouse events straight into the VM (started with `--control`), in guest pixels. Example: `python3 scripts/utm.py dclick 1087 240`. Your Mac cursor stays yours.
 
 ### Rust kernel: DOS layer (phase 5A)
 Host: `cargo test -p nova-kernel` runs `kernel/tests/dos.rs`: the C shell's golden script

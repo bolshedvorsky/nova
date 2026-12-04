@@ -136,6 +136,7 @@ mod imp {
     extern "C" fn recover() -> ! {
         let image = VICTIM.load(Relaxed);
         crate::interrupt::leave(image);
+        crate::smp::drain_image(image);
         // SAFETY: `image` is the most recently started image and we are on its stack: Exit returns from its StartImage.
         unsafe { (nova_rt::boot_services().exit)(image as Handle, STATUS, 0, null_mut()); }
         // Exit refused: not the newest program. A desktop client is dropped together with its task.

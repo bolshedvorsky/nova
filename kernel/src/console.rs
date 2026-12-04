@@ -159,6 +159,7 @@ pub fn stop_if_interrupted() {
     klog_warn!(Fac::Exec, "program stopped by Ctrl-C");
     interrupt::leave(image);
     interrupt::stopped(image);
+    crate::smp::drain_image(image);                          // other cores may be in its code
     // SAFETY: `image` is the innermost started image and this call runs on its stack: Exit returns from its StartImage.
     unsafe { (nova_rt::boot_services().exit)(image as Handle, interrupt::STATUS, 0, null_mut()); }
 }

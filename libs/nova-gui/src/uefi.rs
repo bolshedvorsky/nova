@@ -95,6 +95,7 @@ impl Gui for UefiGui {
         unsafe { (self.g.sys_info)(&mut s); }
         Some(s)
     }
+    fn core_busy_us(&mut self) -> alloc::vec::Vec<u64> { (1..nova_rt::smp::cores()).filter_map(nova_rt::smp::core_busy_us).collect() }
     fn clip_set(&mut self, text: &str) -> bool {
         if (self.g.size as usize) < offset_of!(RawGui, clip_get) + size_of::<usize>() { return false; }
         let b = text.as_bytes();

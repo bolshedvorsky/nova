@@ -100,6 +100,13 @@ predict them, so treat this as hobby-grade.
 (`sched_yield`, join, a held mutex, a condition variable, `sleep`/`usleep`/`nanosleep`, `poll`/`select`). `alarm` raises
 `SIGALRM` at those same points. A thread that only computes keeps the processor. Details in `libs/libc/include/pthread.h`.
 
+**Other cores.** `nova_rt::smp::parallel(parts, |i| ...)` calls the closure once for every `i < parts`, on all cores
+including the caller's; it returns `Err` if a part crashed on another core. The closure only computes: share results
+through atomics or disjoint slices prepared beforehand. On another core, allocating, freeing, printing or panicking ends
+the job; files and services must not be used either. A part that never returns loses that core until the restart, so keep
+parts finite. `cores()` says how many there are. C programs have the raw services (`cores`, `job_start`, `job_poll`,
+version 8 in `services.h`). The `cores` program shows the speedup (`cores load 20` to watch the Activity Monitor).
+
 **Services protocol** (`libs/libc/include/nova/services.h`, kernel side `kernel/src/services.rs`). Programs are separate EFI
 images and cannot call the kernel, so at boot the kernel installs a UEFI protocol (GUID `4e6f7661-5365-7276-a10b-4e6f76615376`)
 whose interface is `struct NovaServices {version, size, function pointers}`; a program finds it with `LocateProtocol` (boot

@@ -75,6 +75,9 @@ pub struct Monitor {
     last_wall: u32,
     cpu_hist: VecDeque<u32>,
     disk_hist: VecDeque<u64>,
+    /// microseconds computed by each further core at the last sample, and its load then (percent, tenths)
+    core_us: Vec<u64>,
+    core_tenths: Vec<u32>,
     net_hist: VecDeque<u64>,
     prev_sys: (u64, u64, u64, u64),
     heap_hist: VecDeque<u64>,
@@ -97,7 +100,7 @@ impl Monitor {
     pub fn new(win: i32) -> Monitor {
         Monitor { win, w: 640, h: 360, tab: Tab::Cpu, sort: 2, rows: Vec::new(), sys: GuiSys::default(), prev: BTreeMap::new(), prev_ms: 0, last_wall: 0,
                   cpu_hist: VecDeque::new(), disk_hist: VecDeque::new(), net_hist: VecDeque::new(), heap_hist: VecDeque::new(), prev_sys: (0, 0, 0, 0),
-                  sel: None, dirty: true, quit: false }
+                  core_us: Vec::new(), core_tenths: Vec::new(), sel: None, dirty: true, quit: false }
     }
     pub fn rows(&self) -> &[Row] { &self.rows }
     pub fn sys(&self) -> &GuiSys { &self.sys }
@@ -161,6 +164,10 @@ impl Monitor {
             });
         }
         self.prev = rows.iter().zip(0..).map(|(r, _)| (r.id, (r.cpu_ms, r.disk_read, r.disk_write, r.net_rx, r.net_tx))).collect();
+        let busy = gui.core_busy_us();
+        self.core_tenths = busy.iter().enumerate()
+            .map(|(i, &us)| self.core_us.get(i).map_or(0, |&was| (us.saturating_sub(was) / dt).min(1000) as u32)).collect();
+        self.core_us = busy;
         if let Some(s) = gui.sys_info() {
             let (pdr, pdw, prx, ptx) = self.prev_sys;
             let up = |h: &mut VecDeque<u64>, v: u64| { h.push_back(v); while h.len() > HISTORY { h.pop_front(); } };
@@ -173,6 +180,8 @@ impl Monitor {
             self.sys = s;
         }
         let total: u32 = rows.iter().map(|r| r.cpu_tenths).sum::<u32>().min(1000);
+        // the graph shows the whole machine: the mean over the cores
+        let total = (total + self.core_tenths.iter().sum::<u32>()) / (1 + self.core_tenths.len() as u32);
         if !first { self.cpu_hist.push_back(total); while self.cpu_hist.len() > HISTORY { self.cpu_hist.pop_front(); } }
         self.rows = rows;
         self.prev_ms = now;
@@ -206,9 +215,19 @@ impl Monitor {
     fn list_h(&self) -> i32 { (self.h - self.list_y() - GRAPH_H - STATUS_H - 4).max(ROW_H) }
     fn tab_x(i: usize) -> i32 { 4 + i as i32 * 84 }
 
+    /// "CPU load 12.0%   tasks 3", or with more cores the load of each one.
+    fn cpu_title(&self) -> String {
+        let load = percent(self.cpu_hist.back().copied().unwrap_or(0));
+        if self.core_tenths.is_empty() { return format!("CPU load {}   tasks {}", load, self.sys.tasks); }
+        let first = self.rows.iter().map(|r| r.cpu_tenths).sum::<u32>().min(1000);
+        let mut t = format!("CPU load {}   core 0: {}", load, percent(first));
+        for (i, &c) in self.core_tenths.iter().enumerate() { t += &format!("   core {}: {}", i + 1, percent(c)); }
+        t
+    }
+
     fn graph(&self, s: &mut dyn Surface, y: i32) {
         let (title, data, max): (String, Vec<u64>, u64) = match self.tab {
-            Tab::Cpu => (format!("CPU load {}   tasks {}", percent(self.cpu_hist.back().copied().unwrap_or(0)), self.sys.tasks), self.cpu_hist.iter().map(|&v| v as u64).collect(), 1000),
+            Tab::Cpu => (self.cpu_title(), self.cpu_hist.iter().map(|&v| v as u64).collect(), 1000),
             Tab::Memory => {
                 let d: Vec<u64> = self.heap_hist.iter().copied().collect();
                 let m = d.iter().copied().max().unwrap_or(1).max(64) * 5 / 4;

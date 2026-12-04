@@ -1,5 +1,5 @@
 //! probe: reports the graphics mode, the USB interfaces the firmware enumerated, raw HID reports of a non-boot tablet
-//! (the VirtualBox USB tablet), and which pointer devices the firmware exposes, before and after "connect all".
+//! (the VM's USB tablet), and which pointer devices the firmware exposes, before and after "connect all".
 #![no_std]
 #![no_main]
 extern crate alloc;

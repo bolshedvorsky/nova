@@ -84,6 +84,9 @@ pub trait Gui {
     fn proc_info(&mut self, _index: i32) -> Option<GuiProc> { None }
     /// Activity Monitor: system-wide numbers; None when the kernel does not offer them.
     fn sys_info(&mut self) -> Option<GuiSys> { None }
+    /// Activity Monitor: for each processor core after the first, the microseconds it has computed since the boot (core 0
+    /// is what `proc_info` accounts for). Empty with one core.
+    fn core_busy_us(&mut self) -> Vec<u64> { Vec::new() }
     /// Replace the system clipboard (text shared by all programs). False when the service has none.
     fn clip_set(&mut self, _text: &str) -> bool { false }
     /// The system clipboard text ("" when empty or unavailable).

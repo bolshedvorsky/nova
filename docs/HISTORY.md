@@ -14,6 +14,13 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.246 - a second core (prompt 246)
+
+* The VM has two cores. Nova stays on the first; programs hand compute work to the second (`parallel`), and the Activity
+  Monitor shows the load of each.
+
+![Activity Monitor with both cores computing](screenshots/v0.6.246-cores-activity.png)
+
 ## v0.6.244 - a sturdier kernel before networking (prompts 229-243)
 
 * A faulting program is ended with a report and Nova carries on; what any program held is given back; kernel code and page
@@ -80,7 +87,7 @@ and flow checks and `for` over slices, and compiles solutions to Advent of Code 
 
 ## 0.6.130: a clipboard bridge to the Mac (prompts 128-130)
 
-Copy on the Mac, paste into Nova and back. VirtualBox's clipboard needs Guest Additions, so the VM's serial port is wired to a unix socket and the desktop session speaks a small protocol over it: chunks of 192 bytes with a CRC and an acknowledgement each, because a raw burst over the virtual UART loses data (a 20 KB test delivered 12 KB). `scripts/vmclip.py watch` keeps both clipboards in sync; a 40 KB clipboard round-trips byte-identical in half a second. The first, simpler helper, `scripts/vmpaste.sh`, types text through the virtual keyboard.
+Copy on the Mac, paste into Nova and back. The host's clipboard sharing needs guest tools, so the VM's serial port is wired to the Mac and the desktop session speaks a small protocol over it: chunks of 192 bytes with a CRC and an acknowledgement each, because a raw burst over the virtual UART loses data (a 20 KB test delivered 12 KB). `scripts/vmclip.py watch` keeps both clipboards in sync; a 40 KB clipboard round-trips byte-identical in half a second. The first, simpler helper, `scripts/vmpaste.sh`, types text through the virtual keyboard.
 
 ## 0.6.128: a modern flat look, CI fixed (prompts 126-127)
 

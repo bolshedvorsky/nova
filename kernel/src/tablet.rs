@@ -1,10 +1,11 @@
 //! The USB tablet (port of tablet_start / tab_callback / os_tablet in kernel.c).
 //!
-//! The VirtualBox USB tablet is a HID device WITHOUT the boot protocol (class 3, subclass 0, protocol 0). The firmware's
+//! The VM's USB tablet is a HID device WITHOUT the boot protocol (class 3, subclass 0, protocol 0). The firmware's
 //! pointer drivers only bind boot-protocol mice, so nothing drives the tablet. The firmware's USB bus driver still
 //! enumerates it, so we start an asynchronous interrupt transfer through EFI_USB_IO ourselves and keep the latest report.
-//! Report layout (8 bytes, measured on the VM): [0] buttons (bit0 left, bit1 right, bit2 middle), [1] wheel (HID: signed notches since
-//! the last report, positive = up; `Report::wheel` flips it so positive = down), [4..5] X and [6..7] Y, little endian, 0..0x7FFF over the whole screen.
+//! Report layout (6 bytes, QEMU's tablet, measured on the VM): [0] buttons (bit0 left, bit1 right, bit2 middle),
+//! [1..2] X and [3..4] Y, little endian, 0..0x7FFF over the whole screen, [5] wheel (HID: signed notches since the last
+//! report, positive = up; `Report::wheel` flips it so positive = down).
 //!
 //! The transfer callback runs at a raised TPL: it only stores into atomics and logs through `klog` (inside
 //! `enter_callback`/`leave_callback`, so an error entry never tries to flush to disk).
@@ -14,10 +15,11 @@ use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::Relaxed};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Report { pub buttons: u32, pub x: u32, pub y: u32, pub wheel: i32 }
 
-/// Decode an input report (needs at least 8 bytes).
+/// Decode an input report (needs at least 6 bytes).
 pub fn parse_report(d: &[u8]) -> Option<Report> {
-    if d.len() < 8 { return None; }
-    Some(Report { buttons: (d[0] & 7) as u32, x: d[4] as u32 | (d[5] as u32) << 8, y: d[6] as u32 | (d[7] as u32) << 8, wheel: -(d[1] as i8 as i32) })
+    if d.len() < 6 { return None; }
+    let word = |at: usize| u16::from_le_bytes([d[at], d[at + 1]]) as u32;
+    Some(Report { buttons: (d[0] & 7) as u32, x: word(1), y: word(3), wheel: -(d[5] as i8 as i32) })
 }
 
 /// Map a tablet coordinate (0..0x7FFF) onto `size` screen pixels.
@@ -111,7 +113,7 @@ mod imp {
                     if !found && ((*io).get_endpoint_descriptor)(io, e, &mut ep) == SUCCESS && ep.endpoint_address & 0x80 != 0 && ep.attributes & 3 == 3 { found = true; }
                 }
                 let (addr, maxpkt) = (ep.endpoint_address, ep.max_packet_size);
-                if !found || maxpkt < 8 { continue; }
+                if !found || maxpkt < 6 { continue; }
                 let rc = async_xfer(io, addr, 1, 8, maxpkt as usize, callback, null_mut());
                 if rc != SUCCESS { klog_warn!(Fac::Input, "USB HID interface {}: cannot start the interrupt transfer (status 0x{:x})", i, rc); }
                 else { klog_info!(Fac::Input, "USB tablet found: HID interface {}, endpoint 0x{:x}, packet {} bytes, polling started", i, addr, maxpkt); }
@@ -126,12 +128,14 @@ mod tests {
     use super::*;
     #[test]
     fn report_layout() {
-        let r = parse_report(&[0x0B, 0, 0, 0, 0x34, 0x12, 0xFF, 0x7F]).unwrap();
+        let r = parse_report(&[0x0B, 0x34, 0x12, 0xFF, 0x7F, 0]).unwrap();
         assert_eq!(r, Report { buttons: 3, x: 0x1234, y: 0x7FFF, wheel: 0 });      // only the low three button bits
-        assert_eq!(parse_report(&[0, 0xFF, 0, 0, 0, 0, 0, 0]).unwrap().wheel, 1, "the wheel byte is signed HID (negative = down); the report says positive = down");
-        assert_eq!(parse_report(&[0, 3, 0, 0, 0, 0, 0, 0]).unwrap().wheel, -3);
-        assert!(parse_report(&[0; 7]).is_none());
-        assert_eq!(parse_report(&[4, 0, 0, 0, 0, 0, 0, 0, 9, 9]).unwrap().buttons, 4);   // longer packets are fine
+        let r = parse_report(&[0x01, 0x20, 0x4E, 0x40, 0x1F, 0x00]).unwrap();      // as `probe` showed it on the VM
+        assert_eq!(r, Report { buttons: 1, x: 0x4E20, y: 0x1F40, wheel: 0 });
+        assert_eq!(parse_report(&[0, 0, 0, 0, 0, 0xFF]).unwrap().wheel, 1, "the wheel byte is signed HID (negative = down); the report says positive = down");
+        assert_eq!(parse_report(&[0, 0, 0, 0, 0, 3]).unwrap().wheel, -3);
+        assert!(parse_report(&[0; 5]).is_none());
+        assert_eq!(parse_report(&[4, 0, 0, 0, 0, 0, 9, 9]).unwrap().buttons, 4);    // longer packets are fine
     }
     #[test]
     fn pixel_mapping() {

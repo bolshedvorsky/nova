@@ -217,6 +217,10 @@ pub fn api_run_console(cmd: &str) -> i32 {
     status
 }
 
+/// Programs that draw on the whole screen themselves. They must get it to themselves: run inside a Terminal window,
+/// the desktop keeps composing and the two pictures flicker over each other.
+fn full_screen(cmd: &str) -> bool { ["winmine", "realms", "doom", "diablo"].contains(&cmd) }
+
 /// Run a Nova menu command like Program Manager does: `@name` starts /bin/name as a window (one instance, console fallback),
 /// `@exit` ends the desktop, anything else runs on the text console (full-screen graphical programs with the `!` prefix).
 fn nova_run(cmd: &str) {
@@ -226,8 +230,7 @@ fn nova_run(cmd: &str) {
         if api_launch(&path, name, LAUNCH_SINGLE) < 0 { api_run_console(&path); }
         return;
     }
-    let graphical = ["winmine", "realms", "doom"].contains(&cmd);
-    if graphical { api_run_console(&alloc::format!("!{}", cmd)); }
+    if full_screen(cmd) { api_run_console(&alloc::format!("!{}", cmd)); }
     else {                                                  // a plain command: run it in a Terminal window
         if api_launch("/bin/terminal", &alloc::format!("terminal {}", cmd), 0) < 0 { api_run_console(cmd); }
     }
@@ -453,4 +456,15 @@ pub fn reset_for_test() {
     for t in TASKS.with(|t| t.iter_mut().filter_map(|s| s.take()).collect::<Vec<_>>()) { t.th.abandon(); }
     WM.with(|w| *w = None);
     SCREEN_OWNED.store(false, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod menu_tests {
+    #[test]
+    fn every_game_in_the_menu_that_takes_the_screen_gets_it() {
+        for game in ["realms", "doom", "diablo"] {
+            assert!(crate::wm::NOVA_ITEMS.iter().any(|m| m.1 == game), "{} is in the menu", game);
+            assert!(super::full_screen(game), "{} gets the whole screen", game);
+        }
+    }
 }

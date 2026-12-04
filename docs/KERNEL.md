@@ -30,7 +30,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `dos` | the DOS layer: session (cwd, env, status), `engine` (expansion, pipes, `>`, batch, lookup, `run_ex`, `autoexec`, `startup=`), `files`, `filters`, `misc`, `vol` | shell/DOS (done) | pure |
 | `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | shell/DOS | pure |
 | `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
-| `services` | the services protocol v4 table, all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
+| `services` | the services protocol table (version 8), all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
 | `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels (done, 5D) | skeleton (done) | pure + firmware |
 | `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
@@ -44,7 +44,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 `klog init` -> "Nova X (git Y) starting" -> watchdog off, cursor, clear -> `disk::init` ("boot volume opened") ->
 `store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (/etc/nova.ini log keys, rotate the previous
 log, install the sink, first flush) -> `tablet::start` -> `display::apply_saved` -> banner -> register commands ("N modules,
-M commands registered") -> `services::install` ("services protocol published (version 4, 152 bytes)") -> `/etc/autoexec.bat`
+M commands registered") -> `services::install` ("services protocol published (version 8, 216 bytes)") -> `/etc/autoexec.bat`
 hook -> /etc/nova.ini `startup=<command>` (run after autoexec; `make run` sets `startup=gui`) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
 
 ## Ownership of global state
@@ -94,9 +94,20 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 11. **Random numbers** (`entropy.rs`, services v7): ChaCha20 with fast key erasure; seeded from RNDR or the firmware's RNG,
     else timer jitter. A machine with no random source (this VM) also gets `/var/random-seed`: `make-disk.sh` writes it
    from the Mac's `/dev/urandom`, and every boot replaces it before anyone can ask. The boot log says what was used.
-12. **Serial port**: taken from the firmware console at boot (it would read the Mac's bytes as typing). The desktop's
+12. **Other cores** (`smp.rs`, services v8): started with PSCI `CPU_ON` on core 0's page tables, interrupts masked, own
+    stack and vector table. They run only the open job's function, never kernel or firmware code, and switch off after 5 ms
+    without work. `Global`, the heap and the firmware still assume core 0.
+13. **Serial port**: taken from the firmware console at boot (it would read the Mac's bytes as typing). The desktop's
     clipboard bridge and `sertx` use it directly.
-13. **System trace** (`trace.rs`, docs/LOGGING.md): events in a ring, sent over the serial port by a timer callback.
+14. **System trace** (`trace.rs`, docs/LOGGING.md): events in a ring, sent over the serial port by a timer callback.
+
+## Privilege level and power control
+`cpu.rs`: the firmware starts Nova at EL1 (UTM) or EL2 (most hardware). At EL2 without the host extensions the exception
+and translation registers have `_el2` names; preemption and the other cores use whichever applies. PSCI (reset, shutdown,
+starting cores) is called by `hvc` or `smc` as the ACPI FADT says.
+
+The cores come from the ACPI MADT, by affinity number (MPIDR), which need not be 0, 1, 2; Nova numbers them itself, the
+boot core first, and logs the pairs. Without a MADT it probes 1, 2, .. as simple machines number them. At most 8 are used.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces

@@ -53,7 +53,7 @@ government, plus the orders listed above). Nothing of stage 3 is started.
 To resume:
 
     ports/freeciv/fetch.sh && ports/freeciv/test.sh                      # Mac checks
-    make libc && ports/freeciv/build.sh nova && ./scripts/make-disk.sh    # then run-vbox.sh and type: civ
+    make libc && ports/freeciv/build.sh nova && ./scripts/make-disk.sh    # then run.sh and type: civ
 
 For each stage: verify on the VM, add screenshots to `docs/HISTORY.md` (newest first), commit and push (mind the weekday
 commit window in CLAUDE.md). Open: the owner's remark that the graphics look "a bit off" (prompt 211) got an answer but

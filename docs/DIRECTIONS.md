@@ -6,7 +6,7 @@ A high-level map of where Nova is, where it is going and why. Details live in th
 about *direction*. Keep it short and update it when a decision changes.
 
 ## What Nova is
-A small hand-built operating system for **ARM64 UEFI**, developed and run as a VirtualBox VM on Apple Silicon. It
+A small hand-built operating system for **ARM64 UEFI**, developed and run as a UTM (QEMU) VM on Apple Silicon. It
 boots straight from the firmware into a DOS-flavoured command-line shell, has its own file system layer on top of a
 FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 3.1-style
 desktop, a self-hosting Rust-subset compiler (nrc), Doom, an original strategy game). The kernel and the programs are written in Rust; only Doom stays C (see [RUST.md](RUST.md)). It is a learning/hobby system: clarity and
@@ -38,7 +38,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 
 | Layer | Today | Target |
 |---|---|---|
-| Firmware | UEFI (EDK2 in VirtualBox), GOP graphics, USB keyboard + tablet | same |
+| Firmware | UEFI (EDK2 in UTM/QEMU), GOP graphics, USB keyboard + tablet | same |
 | Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol, service registry, own text console, Ctrl-C, display/mode, USB tablet | use the cooperative threads (`nova-kbase`) for pipes and `select`/`poll` |
 | File store (`nova-kernel::store`) | RAM store mirrored to FAT through a write-back cache; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
 | Shell (`nova-kernel::dos`) | POSIX-style shell (`libs/nova-sh`) as the prompt and for scripts; the file and text tools are programs (`apps/coreutils`) | job control needs processes |
@@ -75,6 +75,10 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Desktop stays live: commands give way; a crashing desktop program is dropped; 4096 files | yes | yes (clock runs during a command; a crash and a panic in an older program) |
 | Smoke test on the VM (`make smoke`), random numbers (seeded from timer jitter only if there is no hardware source), piped input for C programs | yes (RFC 8439 block, piped stdin) | yes (27 checks) |
 | System trace over the serial port; random seed file for machines without a random source | yes (ring, requests, reseed) | yes (28 smoke checks; dump and stream with the desktop clipboard) |
+| Second core for computing (services v8, `cores`, per-core load in Activity Monitor) | yes (job bookkeeping) | yes (1.7-1.9x on 2 cores; crash and Ctrl-C there contained; `make smoke` 31 checks) |
+| Full-screen games get the whole screen (Diablo included) | yes (menu list, Terminal) | yes (menu and Command Prompt) |
+| UTM as the host (disk update keeps files, `make smoke`) | - | yes (31 checks) |
+| EL2 start, as on real hardware (PSCI by `smc` or `hvc` from ACPI) | yes (FADT parsing) | QEMU only (`scripts/qemu.sh`): smoke script 29/29, Ctrl-C, 2 cores, reboot, shutdown; not on real hardware |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

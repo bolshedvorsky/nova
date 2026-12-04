@@ -64,10 +64,12 @@ pub fn run(image: Handle) -> usize {
         if port.take_over() == 0 { klog_info!(Fac::Kernel, "serial port taken from the firmware console"); }
     }
     console::install_ctrl_c();
+    crate::cpu::install();                                    // privilege level and power control of this machine
     crate::fault::install();                                 // a faulting program ends, the system stays
     crate::guard::install();                                 // stray writes into the kernel fault instead of breaking it
     crate::turn::install();                                  // a program that sleeps in the desktop lets the others run
     crate::preempt::install();                               // a program that never lets go can still be stopped
+    crate::smp::install();                                   // the other cores, for computing
     tablet::start();                                         // USB tablet: read it ourselves, programs get it via the services protocol
     display::apply_saved(&ini);                              // the resolution chosen with `mode`, before anything is drawn
     crate::textcon::install(&ini);                           // our own ConOut: the whole screen at any resolution
@@ -108,6 +110,7 @@ pub fn run(image: Handle) -> usize {
     log.flush();
     store::sync();
     crate::textcon::uninstall();
+    crate::smp::uninstall();
     crate::preempt::uninstall();
     0
 }

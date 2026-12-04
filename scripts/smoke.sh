@@ -20,6 +20,10 @@ for k in read write jump undef abort null kernel leak; do crash $k > /dev/null; 
 crash panic > /dev/null; expect $? 101 "panic is contained"
 expect "$(ps | wc -l)" 3 "nothing left running"
 
+cores > co.txt; expect $? 0 "a job on all cores matches one core"
+cores crash > /dev/null; expect $? 0 "a crash on another core is contained"
+cores > co.txt; expect $? 0 "and the core comes back"
+
 systest > st.txt; expect $? 0 "systest"
 threadtest > th.txt; expect $? 0 "threadtest"
 expect "$(echo through | posixcheck cat)" through "a C program reads a pipe"

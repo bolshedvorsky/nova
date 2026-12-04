@@ -18,6 +18,8 @@ pub mod keys;
 pub mod interrupt;
 pub mod fault;
 pub mod preempt;
+pub mod smp;
+pub mod cpu;
 pub mod turn;
 pub mod entropy;
 pub mod trace;

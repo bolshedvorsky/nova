@@ -1,6 +1,6 @@
 # Using Nova
 
-How to use the system: the shell, files, keyboard, the desktop, the file manager and the editors. For a quick start see the [README](../README.md); to test everything see [TESTING.md](TESTING.md).
+How to use the system: the shell, files, keyboard, the desktop, the file manager and the editors. For a quick start see [QUICKSTART.md](QUICKSTART.md); to test everything see [TESTING.md](TESTING.md).
 
 ## Using it
 `help` lists everything (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
@@ -24,7 +24,9 @@ Up/Down recall command history. The prompt is a POSIX-style shell (`libs/nova-sh
 
 ## Clipboard between the Mac and Nova (`scripts/vmclip.py`)
 
-VirtualBox's own clipboard sharing needs Guest Additions, which Nova does not have, so Nova brings its own bridge: the VM's serial port is connected (by `scripts/run-vbox.sh`) to a unix socket, `disk/nova-serial.sock`, and the desktop session speaks a small checksummed protocol over it (`libs/nova-wm/src/bridge.rs`). It works while the Nova desktop is running.
+Nova has its own bridge: the VM's serial port, which `scripts/run.sh` links as `disk/nova-serial`, carries a small
+checksummed protocol with the desktop session (`libs/nova-wm/src/bridge.rs`). It works while the Nova desktop is running.
+`run.sh` starts the syncing daemon.
 
 ```
 scripts/vmclip.py watch       # keep both clipboards in sync: Cmd-C on the Mac, then Ctrl-V in Nova; Ctrl-C in Nova, then Cmd-V on the Mac
@@ -32,7 +34,7 @@ scripts/vmclip.py push        # one shot: the Mac clipboard (or `push file.rs`) 
 scripts/vmclip.py pull        # one shot: Nova's clipboard onto the Mac
 ```
 
-Only one `vmclip.py` can hold the socket (stop `watch` before `push`/`pull`). Text up to 64 KiB, UTF-8, tabs and newlines kept; a 40 KB clipboard crosses in about half a second. While the desktop session runs Nova owns the serial port (the firmware's serial console is detached, and re-attached when the session ends). If the VM was started some other way than `run-vbox.sh`, run `VBoxManage modifyvm Nova --uart1 0x3F8 4 --uart-mode1 server "$PWD/disk/nova-serial.sock"` with the VM off.
+Only one `vmclip.py` should read the port (stop `watch` before `push`/`pull`). Text up to 64 KiB, UTF-8, tabs and newlines kept. While the desktop session runs Nova owns the serial port (the firmware's serial console is detached, and re-attached when the session ends).
 
 ### Typing text in (`scripts/vmpaste.sh`)
 
@@ -45,7 +47,7 @@ prompt follows. To get the prompt first, set an empty value or `startup=none` in
 any shell command works there, e.g. `startup=nc`.
 
 ## Files and persistence
-Files and directories live on the boot disk (`disk/nova.vdi`, a FAT volume) and survive reboots.
+Files and directories live on the boot disk (the VM's disk, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary and `/apps` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
 relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 4096 entries, 64 MB per file (the editors and `nc`: 256 KB),
 paths up to 95 characters, 12 levels deep. Tools: see below.
@@ -62,12 +64,15 @@ Programs in `/bin` (`apps/coreutils`):
 Built into the shell: `cd tree df more echo set` and the batch words. Wildcards (`*`, `?`) work in the last part of a path.
 `grep` patterns know `. * ^ $ [..]`. Quote an argument that contains spaces; a quoted `*` is still expanded.
 
+**Processor cores.** `cores` compares a calculation on one core and on all of them; `cores load [seconds]` keeps them busy
+(each core's load is in the Activity Monitor's CPU tab). The VM is given two cores by `scripts/utm.py`.
+
 ## Keyboard
-The ARM UEFI firmware has no PS/2 driver, so the VM must use a **USB keyboard** (`scripts/run-vbox.sh` sets
+The ARM UEFI firmware has no PS/2 driver, so the VM must use a **USB keyboard** (UTM sets
 `--usb-xhci on --keyboard usb --mouse usbtablet` every time). With a PS/2 keyboard nothing can be typed.
 This also lets you script the VM:
 
-    VBoxManage controlvm Nova keyboardputstring "dir"; VBoxManage controlvm Nova keyboardputscancode 1c 9c   # Enter
+    python3 scripts/utm.py type "ls"     # after run.sh --control
 
 (Shifted symbols can be mangled by this scripted typing; real typing is fine.)
 

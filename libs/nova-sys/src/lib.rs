@@ -190,7 +190,7 @@ pub struct LoadedImage {
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 7;
+pub const SERVICES_VERSION: u32 = 8;
 
 #[repr(C)]
 pub struct Services {
@@ -228,7 +228,15 @@ pub struct Services {
     // ---- version 7 ----
     /// Random bytes: 0 hardware seeded, 1 timing only.
     pub entropy: unsafe extern "efiapi" fn(buf: *mut u8, len: u64) -> i32,
+    // ---- version 8: the other processor cores (see services.h) ----
+    pub cores: unsafe extern "efiapi" fn() -> u32,
+    pub job_start: unsafe extern "efiapi" fn(f: JobFn, arg: *mut u8, parts: u32) -> i32,
+    pub job_poll: unsafe extern "efiapi" fn() -> i32,
+    pub core_busy_us: unsafe extern "efiapi" fn(core: u32) -> u64,
 }
+
+/// One part of a job for another core.
+pub type JobFn = unsafe extern "efiapi" fn(arg: *mut u8, part: u32, parts: u32);
 
 /// One kernel log record (NovaLogEntry, 128 bytes). Level 0 critical .. 5 verbose.
 pub const LOG_TEXT: usize = 112;

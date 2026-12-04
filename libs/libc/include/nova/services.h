@@ -26,7 +26,7 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 7        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams; 7: entropy */
+#define NOVA_SERVICES_VERSION 8        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams; 7: entropy */
 
 struct NovaGui;
 
@@ -43,6 +43,9 @@ typedef struct NovaLogEntry {
 
 /* GUID 4e6f7661-5365-7276-a10b-4e6f76615376  ("NovaSrv" in the bytes) */
 #define NOVA_SERVICES_GUID_INIT { 0x4e6f7661u, 0x5365, 0x7276, { 0xa1, 0x0b, 0x4e, 0x6f, 0x76, 0x61, 0x53, 0x76 } }
+
+/* One part of a job for another processor core (version 8). */
+typedef void (*NovaJobFn)(void *arg, unsigned int part, unsigned int parts);
 
 typedef struct NovaServices {
     unsigned int version;                 /* NOVA_SERVICES_VERSION */
@@ -121,6 +124,18 @@ typedef struct NovaServices {
     /* version 7: fill buf with len random bytes. 0: the generator has a hardware seed; 1: seeded from timing only (not
      * for secrets); -EINVAL for a bad buffer. */
     int (*entropy)(void *buf, unsigned long long len);
+
+    /* version 8: the other processor cores. They only compute: a job function must not call the firmware, any of these
+     * services or anything that allocates or prints.
+     * cores: processor cores that can be used, core 0 included.
+     * job_start: run fn(arg, part, parts) for every part < parts on the other cores; returns at once. 0, -ENOSYS (one
+     * core), -EINVAL, or -EBUSY while another job is open. fn and arg must stay valid until job_poll says it is over.
+     * job_poll: 0 running, 1 finished, -EFAULT a part crashed or was cancelled. Call it until it is not 0.
+     * core_busy_us: microseconds core number `core` has spent running parts since the boot. */
+    unsigned int (*cores)(void);
+    int (*job_start)(NovaJobFn fn, void *arg, unsigned int parts);
+    int (*job_poll)(void);
+    unsigned long long (*core_busy_us)(unsigned int core);
 } NovaServices;
 
 #endif

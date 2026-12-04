@@ -12,7 +12,7 @@ files do not change.
     brew install lld          # one-time (needs llvm too, for libc/Doom); Rust: rustup, then `rustup target add aarch64-unknown-uefi`
     make                      # Rust kernel + all programs (cargo, `. "$HOME/.cargo/env"` is sourced by the Makefile)
     make everything           # also libc, Doom (after ports/doom/fetch.sh) and nrc
-    make run                  # build, update disk/nova.vdi (keeps your files), create the VM "Nova", boot it
+    make run                  # build, update the disk (keeps your files), create the UTM VM "Nova", start it
     make test                 # Rust host tests (RUST_TEST_THREADS=1) + libc host tests + nrc tests; must exit 0
 `make DEBUG=1 ...` builds the kernel, Rust programs and libc with heap **red zones**: 16 guard bytes on each side of a
 block, checked when it is freed (a Rust program panics, a C program aborts with `heap overrun`/`underrun`). Run
@@ -36,7 +36,7 @@ block, checked when it is freed (a Rust program panics, a C program aborts with 
     ports/doom/            the Doom port; fetch.sh downloads doomgeneric/ and assets/ (both gitignored)
     tools/nrc/             nrc, the self-hosting Rust-subset compiler (own Makefile and tests, emulator; see NRC.md)
     tests/                 shared golden files (tests/cases, used by the Rust tests); libc host tests are in libs/libc/tests
-    scripts/               VirtualBox disk + VM helpers
+    scripts/               UTM disk + VM helpers
 
 **Adding a program**: a crate under `apps/<name>` (copy `hello`), logic in a `<name>-core` crate if it should be host-tested,
 add both to `members` in `Cargo.toml`. **Adding a shell command**: register it in a module of `nova-kernel` (see `builtins.rs`;

@@ -1,72 +1,42 @@
 #!/bin/bash
-# Maintain disk/nova.vdi: GPT disk with one FAT32 partition.
-#  - first run (or FRESH=1): create the disk from scratch
-#  - otherwise: keep the disk (and the user's saved files) and only replace EFI/BOOT/BOOTAA64.EFI
-#  - a disk smaller than DISK_MB (default 1024) is first grown: a new one is made and every file copied and compared;
-#    the old disk is kept as disk/nova-<size>m-backup.vdi
+# Update the Nova VM's disk (GPT with one FAT32 partition) and give it to UTM.
+#  - the VM's own disk is read back first, so files saved in Nova are kept; only the system and /bin are replaced
+#  - without a VM, disk/nova.raw is used, or a new disk is made (also with FRESH=1: everything on it is lost)
+# The disk before the update stays as disk/nova.prev.raw.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VM=Nova
-VDI="$PWD/disk/nova.vdi"
+RAW_DISK="$PWD/disk/nova.raw"
 DISK_MB=${DISK_MB:-1024}
-TMP="$PWD/build/disk-work-$$"   # unique per run: a stale VirtualBox registration can never collide
-mkdir -p disk build
-mkdir -p "$TMP"
-cleanup() {  # VirtualBox registers every clone it makes: always unregister the scratch images
-  for img in "$TMP/work.img" "$TMP/work.cdr" "$TMP/old.img"; do VBoxManage closemedium disk "$img" >/dev/null 2>&1 || true; done
-  for d in ${OLDDEV:-}; do hdiutil detach "$d" >/dev/null 2>&1 || true; done
-  rm -rf "$TMP"
-}
+TMP="$PWD/build/disk-work-$$"
+mkdir -p disk build "$TMP"
+DEV=
+cleanup() { [ -z "$DEV" ] || hdiutil detach "$DEV" >/dev/null 2>&1 || true; rm -rf "$TMP"; }
 trap cleanup EXIT
 
-if VBoxManage showvminfo "$VM" --machinereadable 2>/dev/null | grep -q '^VMState="running"'; then
-  echo "error: VM '$VM' is running. Power it off first (VBoxManage controlvm $VM poweroff)." >&2; exit 1
-fi
-# release the disk from the VM / media registry so the file can be replaced
-VBoxManage storageattach "$VM" --storagectl SATA --port 0 --device 0 --medium none >/dev/null 2>&1 || true
-VBoxManage closemedium disk "$VDI" >/dev/null 2>&1 || true
+state=$(python3 scripts/utm.py status)
+case "$state" in
+  stopped) [ "${FRESH:-0}" = 1 ] || python3 scripts/utm.py pull "$RAW_DISK" ;;
+  "no such VM") ;;
+  *) echo "error: the VM is $state. Stop it first: scripts/utm.py stop" >&2; exit 1 ;;
+esac
 
-attach() {  # $1 = image file; sets DEV and MNT
-  local out; out=$(hdiutil attach "$1" 2>/dev/null)
+attach() {  # $1... = hdiutil attach arguments; sets DEV and MNT
+  local out; out=$(hdiutil attach "$@" 2>/dev/null)
   DEV=$(echo "$out" | awk 'NR==1{print $1}')
   MNT=$(echo "$out" | grep -o '/Volumes/.*' | head -1)
 }
 
-new_image() {  # an empty DISK_MB image, attached
-  hdiutil create -size ${DISK_MB}m -layout GPTSPUD -fs "MS-DOS FAT32" -volname NOVA "$TMP/work.img" >/dev/null 2>&1
-  attach "$TMP/work.img.dmg"
-}
-have_mb=0
-if [ -f "$VDI" ]; then
-  have_mb=$(VBoxManage showmediuminfo disk "$VDI" | awk '/^Capacity:/{print $2}')
-  VBoxManage closemedium disk "$VDI" >/dev/null 2>&1 || true
-  [ -n "$have_mb" ] || { echo "error: cannot read the size of $VDI" >&2; exit 1; }
-fi
-
-if [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ] && [ "$have_mb" -lt "$DISK_MB" ]; then
-  backup="$PWD/disk/nova-${have_mb}m-backup.vdi"
-  [ ! -e "$backup" ] || { echo "error: $backup already exists; move it away first" >&2; exit 1; }
-  cp "$VDI" "$backup"
-  echo "growing the disk from $have_mb MB to $DISK_MB MB (the old one is kept as $backup)"
-  VBoxManage clonemedium disk "$VDI" "$TMP/old.img" --format RAW >/dev/null
-  attach "$TMP/old.img"; OLDDEV=$DEV; OLDMNT=$MNT
-  [ -n "$OLDMNT" ] || { echo "error: cannot mount the old disk" >&2; exit 1; }
-  new_image
-  [ -n "$MNT" ] && [ "$MNT" != "$OLDMNT" ] || { echo "error: cannot mount the new disk" >&2; exit 1; }
-  rm -rf "$OLDMNT/.fseventsd"
-  cp -RpX "$OLDMNT"/. "$MNT"/    # -X: no macOS extended attributes, FAT32 does not keep them
-  diff -r -x .fseventsd -x .Spotlight-V100 -x .Trashes "$OLDMNT" "$MNT" || { echo "error: the copy differs; disk not replaced" >&2; exit 1; }
-  echo "copied and compared $(find "$MNT" -type f -not -path '*/.*' | wc -l | tr -d ' ') files"
-  hdiutil detach "$OLDDEV" >/dev/null; OLDDEV=
-elif [ -f "$VDI" ] && [ "${FRESH:-0}" != 1 ]; then
-  VBoxManage clonemedium disk "$VDI" "$TMP/work.img" --format RAW >/dev/null
-  attach "$TMP/work.img"
+WORK="$TMP/work.img"
+if [ -f "$RAW_DISK" ] && [ "${FRESH:-0}" != 1 ]; then
+  cp "$RAW_DISK" "$WORK"
+  attach -imagekey diskimage-class=CRawDiskImage "$WORK"
   echo "updating OS on existing disk (your files are kept)"
 else
-  rm -f "$VDI"
-  new_image
+  hdiutil create -size ${DISK_MB}m -layout GPTSPUD -fs "MS-DOS FAT32" -volname NOVA "$WORK" >/dev/null 2>&1
+  attach "$WORK.dmg"
   echo "creating a new disk"
 fi
+[ -n "$MNT" ] || { echo "error: cannot mount the disk" >&2; exit 1; }
 mkdir -p "$MNT/EFI/BOOT"
 # The boot kernel is the Rust kernel (kernel/, `make`). The all-C kernel is gone: its last build is the `v1` GitHub
 # release. A NOVAC.EFI left on the disk by the transition builds is removed.
@@ -163,13 +133,12 @@ fi
 sync
 rm -rf "$MNT/.fseventsd"   # macOS event-log droppings: nothing Nova needs
 hdiutil detach "$DEV" >/dev/null 2>&1
-
-RAW="$TMP/work.img"
-if [ ! -f "$RAW" ]; then   # fresh path: flatten the UDIF image to raw
-  hdiutil convert "$TMP/work.img.dmg" -format UDTO -o "$TMP/work.cdr" >/dev/null 2>&1
-  RAW="$TMP/work.cdr"
+DEV=
+if [ -f "$WORK.dmg" ]; then   # a new disk: flatten the image to raw
+  hdiutil convert "$WORK.dmg" -format UDTO -o "$TMP/flat" >/dev/null 2>&1
+  WORK="$TMP/flat.cdr"
 fi
-VBoxManage closemedium disk "$TMP/work.img" >/dev/null 2>&1 || true
-rm -f "$VDI"
-VBoxManage convertfromraw "$RAW" "$VDI" --format VDI >/dev/null 2>&1
-echo "disk ready: disk/nova.vdi"
+[ ! -f "$RAW_DISK" ] || mv "$RAW_DISK" "$PWD/disk/nova.prev.raw"
+mv "$WORK" "$RAW_DISK"
+python3 scripts/utm.py push "$RAW_DISK"
+echo "disk ready (disk/nova.raw, copied into the VM)"

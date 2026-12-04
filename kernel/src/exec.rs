@@ -103,6 +103,7 @@ mod imp {
         crate::trace::event(crate::trace::Kind::Exit, status, 0);
         interrupt::leave(h as usize);
         fault::leave(h as usize);
+        crate::smp::drain_image(h as usize);                  // a job it left behind
         crate::ps::ended(h as usize);
         if swapped { console::proxy_end(); }
         let (crash, stopped) = (fault::take(h as usize), interrupt::take_stopped(h as usize));

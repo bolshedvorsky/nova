@@ -1,7 +1,7 @@
 # Nova: instructions for Claude Code
 
-Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; `nrc`, our self-hosting Rust-subset compiler, replaced the Quine C compiler), run in VirtualBox on macOS (VM named `Nova`, disk
-`disk/nova.vdi`). Read `docs/DIRECTIONS.md` (principles, roadmap, status), `docs/ARCHITECTURE.md` (diagrams) and
+Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; `nrc`, our self-hosting Rust-subset compiler, replaced the Quine C compiler), run in UTM on macOS (VM named `Nova`, a copy
+of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap, status), `docs/ARCHITECTURE.md` (diagrams) and
 `docs/IDEAS.md` (key concepts, idea backlog) before larger work.
 
 ## Standing rules (from the owner)
@@ -27,13 +27,21 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; 
 - `make test` runs the Rust host tests (`RUST_TEST_THREADS=1`: the kernel crate's globals are single-threaded), the libc host
   tests against the host libc + object checks, and the nrc tests (test programs against rustc, bootstrap fixed point). It must exit 0.
 - `./scripts/make-disk.sh` updates the OS (`nova-kernel.efi` as `EFI/BOOT/BOOTAA64.EFI`) and `/bin` on the persistent disk (user
-  files are kept; known stale programs are removed); `./scripts/run-vbox.sh` boots the VM (about 55 s to the prompt). The VM must
-  be powered off before updating the disk: `VBoxManage controlvm Nova poweroff`.
-- Drive the VM with `VBoxManage controlvm Nova keyboardputstring "text"` plus `keyboardputscancode 1c 9c` (Enter) and
-  `screenshotpng`. Mouse: `scripts/vmmouse.py` (and `scripts/mouse.sh <x> <y> [click|dclick]`) send mouse events straight into the VM through VirtualBox's Python API (guest pixels, e.g. 1920x1200; move/click/dclick/drag/right click/wheel). The Mac's real cursor is NOT touched, so the owner can keep using the Mac while a test runs. `probe` shows USB devices and raw pointer reports.
+  files are kept; known stale programs are removed): it reads the VM's disk out of UTM, updates it and gives it back.
+  `./scripts/run.sh` starts the VM. The VM must be stopped before updating the disk: `python3 scripts/utm.py stop`.
+- Drive the VM after `./scripts/run.sh --control`: `python3 scripts/utm.py type "text"` (adds Enter), `key ctrl+c`,
+  `shot file.png`, `click|right|dclick|drag x y`, `wheel up|down` (guest pixels, e.g. 1920x1200); `scripts/mouse.sh`.
+  The Mac's cursor is NOT touched. The control ports take no password: restart without `--control` when done. `probe`
+  shows USB devices and raw pointer reports.
 - `scripts/capture.sh <label>` and `scripts/tour.sh` capture screenshots into `docs/screenshots/`.
 
 ## Toolchain facts that bite
+- The VM has two cores. Only core 0 may call the kernel or firmware; code run on another core (`nova_rt::smp::parallel`)
+  only computes (`kernel/src/smp.rs`).
+- Code that touches exception or translation registers must work at EL1 and EL2 (`kernel/src/cpu.rs`); check EL2 with
+  `scripts/qemu.sh` (UTM only starts at EL1). Never issue `hvc` directly: use `cpu::psci`.
+- UTM's app sandbox keeps the VM's disk private: scripts reach it only by UTM's export/configuration scripting
+  (`scripts/utm.py pull|push`, `scripts/qcow2raw.py`).
 - Rust programs and the kernel: `aarch64-unknown-uefi`, `no_std` + our own allocator, `panic = "abort"`; no third-party crates.
   Unsafe only at firmware/ABI seams (`nova-sys`, `nova-rt`, `nova-tui::uefi`, `nova-gui::uefi`, `nova-game::uefi`, kernel firmware halves).
 - C (Doom, libc): target `aarch64-unknown-windows-msvc` (LLP64: `long` is 32 bits), PE/COFF, `-ffreestanding
@@ -47,13 +55,11 @@ Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; 
   programs that are deleted, so a change to them needs a justification.
 - `libs/libc/include/nova/{services,gui}.h` define the protocol for C; `nova-sys` and the kernel are tested against them.
 - zsh does not word-split unquoted variables: use bash scripts or `make`.
-- VirtualBox USB tablet is a non-boot HID device: the firmware does not drive it; the kernel reads it through EFI_USB_IO (see IDEAS.md).
-- `scripts/run-vbox.sh` attaches the disk and sets the tablet; starting the VM with a bare `VBoxManage startvm` can leave the disk detached ("No bootable option").
+- The USB tablet is a non-boot HID device: the firmware does not drive it; the kernel reads it through EFI_USB_IO (see IDEAS.md).
+- The VM needs the `virtio-gpu-pci` display (set by `scripts/utm.py`) for 1920x1200.
 - The text console is Nova's own (`kernel/src/textcon.rs`, replaces ConOut after boot; `console=firmware` in nova.ini keeps the
   firmware grid); `mode WxH` changes the GOP resolution and the console follows.
-- VirtualBox's ARM firmware `ResetSystem` is broken: the kernel reboots/shuts down through PSCI.
-- Never run `VBoxManage clonemedium` against the registered disk without a scratch dir and cleanup: a failed clone once
-  emptied the VM registry (including another VM, `server`).
+- The kernel reboots and shuts down through PSCI (firmware `ResetSystem` is not relied on).
 
 ## Working with agents
 - Use isolated worktrees (`isolation: worktree`) for parallel work. **Agents must never touch the VM**; the owner/main
@@ -69,8 +75,8 @@ Nova has a kernel log (details: `docs/LOGGING.md`). In kernel code: `klog_info!(
 `kernel/src/klog.rs`. Rust programs: `nova_rt::log`; C programs: `#include <nova/log.h>`, `NLOG_ERROR(...)` or
 `syslog(3)`; log milestones and errors in new apps. Never call the firmware or the file system on a path that can run in a
 firmware callback.
-Read logs from the VM: `log -n 40` at the prompt (`VBoxManage controlvm Nova keyboardputstring "log -n 40"`, Enter =
-`keyboardputscancode 1c 9c`, then `screenshotpng`), or `log save` and read `/var/log/nova.log` from the disk image.
+Read logs from the VM: `log -n 40` at the prompt (`python3 scripts/utm.py type "log -n 40"`,
+then `utm.py shot`), or `log save` and read `/var/log/nova.log` from the disk image.
 Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/tests.rs` (`gui_log`, GUI scenarios), `libs/nova-wm` (window manager tests),
 `apps/logview/core/tests`, `libs/libc/tests/host_libclog.c` (libc side).
 
