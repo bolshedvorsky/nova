@@ -16,8 +16,15 @@ def tool(*args):
     return subprocess.run([sys.executable, 'scripts/utm.py', *args], capture_output=True)
 
 
-def typed(text):
-    tool('type', text)
+def typed(serial, text):
+    """A line for Nova's console, over the serial line: the virtual keyboard can lose keys (docs/IDEAS.md)."""
+    serial.sendall(b'\nNTR? type ' + text.encode() + b'\n')
+
+
+def leave_desktop():
+    for x, y in (('80', '30'), ('144', '644')):          # Nova menu, Exit Nova
+        tool('click', x, y)
+        time.sleep(1.5)
 
 
 def received(serial):
@@ -39,25 +46,27 @@ def trace_dump(serial):
 def main():
     tool('stop')
     for cmd in (['./scripts/make-disk.sh'], ['./scripts/run.sh', '--control'], [sys.executable, 'scripts/vmwait.py', '150']):
-        if subprocess.run(cmd, capture_output=True).returncode:
+        r = subprocess.run(cmd, capture_output=True)
+        if r.returncode:
             print('smoke: failed at', ' '.join(cmd))
+            print((r.stdout + r.stderr).decode('utf-8', 'replace').strip())
+            os.makedirs('build', exist_ok=True)
+            tool('shot', os.path.join(ROOT, 'build/smoke-stuck.png'))
             return 1
-    for x, y in (('80', '30'), ('144', '644')):          # Nova menu, Exit Nova
-        tool('click', x, y)
-        time.sleep(1.5)
+    leave_desktop()
     # the clipboard daemon (started with the VM) reads the port: take it over for the run
     subprocess.run([sys.executable, 'scripts/vmclip.py', 'stop'], capture_output=True)
     serial = vmclip.Port()
     time.sleep(3)
-    typed('sh /usr/share/smoke.sh')
+    typed(serial, 'sh /usr/share/smoke.sh')
     seen, passed, failed, done, started = b'', 0, [], False, False
     deadline = time.time() + 240
-    again = time.time() + 15
+    again = time.time() + 20
     while not done and time.time() < deadline:
-        if not started and time.time() > again:      # typed before the console was ready: once more
-            typed('')
-            typed('sh /usr/share/smoke.sh')
-            again = time.time() + 30
+        if not started and time.time() > again:      # still in the desktop (a lost click): once more
+            leave_desktop()
+            typed(serial, 'sh /usr/share/smoke.sh')
+            again = time.time() + 45
         data = received(serial)
         if not data:
             continue
@@ -79,11 +88,11 @@ def main():
                 failed.append(line)
             if line == 'SMOKE DONE':
                 # Ctrl-C ends a whole script, so this check is typed from here
-                typed('crash spin > /dev/null')
+                typed(serial, 'crash spin > /dev/null')
                 time.sleep(2)
-                tool('key', 'ctrl+c')
+                serial.sendall(b'\nNTR? ctrl-c\n')
                 time.sleep(2)
-                typed('echo "SMOKE SPIN $?" | sertx')
+                typed(serial, 'echo "SMOKE SPIN $?" | sertx')
             if line.startswith('SMOKE SPIN '):
                 done = True
                 if line == 'SMOKE SPIN 130':

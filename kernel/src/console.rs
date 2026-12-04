@@ -95,11 +95,17 @@ fn raw_poll() -> Option<Key> {
     crate::trace::key(k.scan_code, k.unicode);
     Some(Key { scan: k.scan_code, ch: k.unicode })
 }
-/// Non-blocking key read: type-ahead queue first, then the firmware.
-pub fn key_poll() -> Option<Key> { CON.with(|c| c.keys.pop()).or_else(raw_poll) }
+/// A key typed over the serial line (`NTR? type`).
+fn serial_key() -> Option<Key> {
+    let ch = crate::trace::typed()? as u16;
+    crate::trace::key(0, ch);
+    Some(Key { scan: 0, ch })
+}
+/// Non-blocking key read: type-ahead queue first, then the serial line, then the firmware.
+pub fn key_poll() -> Option<Key> { CON.with(|c| c.keys.pop()).or_else(serial_key).or_else(raw_poll) }
 /// `key_poll` that also tells whether Alt was held (only the extended input protocol knows; type-ahead has forgotten).
 pub fn key_poll_alt() -> Option<(Key, bool)> {
-    if let Some(k) = CON.with(|c| c.keys.pop()) { return Some((k, false)); }
+    if let Some(k) = CON.with(|c| c.keys.pop()).or_else(serial_key) { return Some((k, false)); }
     let ex = INPUT_EX.load(Ordering::Relaxed);
     if ex.is_null() { return raw_poll().map(|k| (k, false)); }
     let mut d = KeyData { key: InputKey::default(), shift_state: 0, toggle_state: 0 };
@@ -119,9 +125,12 @@ pub fn read_key() -> Key {
         if let Some(k) = key_poll() { return k; }
         let con_in = input();
         let mut idx = 0usize;
-        // SAFETY: wait on ConIn's event; the event pointer is the field itself.
+        // SAFETY: ConIn is valid.
+        let mut events = [unsafe { (*con_in).wait_for_key }, crate::trace::arrived_event()];
+        let n = if events[1].is_null() { 1 } else { 2 };
         crate::trace::waiting(true);
-        unsafe { (nova_rt::boot_services().wait_for_event)(1, &mut (*con_in).wait_for_key, &mut idx); }
+        // SAFETY: wait for a key or for the serial line.
+        unsafe { (nova_rt::boot_services().wait_for_event)(n, events.as_mut_ptr(), &mut idx); }
         crate::trace::waiting(false);
     }
 }

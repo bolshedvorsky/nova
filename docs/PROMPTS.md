@@ -282,3 +282,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 270 | launch Nova in UTM for me | started the VM |
 | 271 | the UTM window is an empty screen | Nova was running behind it (system trace); restarted the VM |
 | 272 | commit all these changes | committed and pushed after 18:30 |
+| 273 | let's try to fix the smoke test | it now types over the serial line (new `NTR? type` and `NTR? ctrl-c` requests): 7 of 8 runs passed 31/31; one run did not see the desktop after boot, cause unknown |
+| 274 | let's carry on and finish this piece of work | five more passing runs, docs, commit and push |

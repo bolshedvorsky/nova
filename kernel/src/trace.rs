@@ -6,6 +6,9 @@
 //! machine whose console takes no keys any more (scripts/trace.py). Every dump and every second of streaming carries a
 //! heartbeat: interrupts, console polls and keys so far, whether the console is waiting for a key, and where the
 //! processor was last interrupted. Key events carry the characters typed: this is a debugging tool.
+//!
+//! The same line takes input for the console (`NTR? type <line>`, `NTR? ctrl-c`), so a test can drive Nova without
+//! depending on the virtual keyboard. Whoever holds the other end of the serial line can run commands.
 use core::cell::UnsafeCell;
 use core::fmt::{self, Write};
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed};
@@ -89,20 +92,31 @@ impl Write for Line {
 
 /// A request that came over the serial line.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Request { On, Off, Dump, Quiet }
+pub enum Request { On, Off, Dump, Quiet, Type(Text), CtrlC }
+/// The line of a `type` request.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Text { b: [u8; TEXT], n: u8 }
+impl Text {
+    pub fn new(s: &[u8]) -> Text { let n = s.len().min(TEXT); let mut b = [0; TEXT]; b[..n].copy_from_slice(&s[..n]); Text { b, n: n as u8 } }
+    pub fn bytes(&self) -> &[u8] { &self.b[..self.n as usize] }
+}
+const LINE: usize = 128;
+const TEXT: usize = LINE - 10;                    // without "NTR? type "
 /// How long `NTR? quiet` keeps the line silent: the other end is about to disconnect (some hosts refuse every later
 /// connection if bytes are written while their client goes away).
 const QUIET_MS: u32 = 3000;
 pub fn request(line: &[u8]) -> Option<Request> {
     // anything may precede it (the clipboard daemon's pings, noise)
     let at = line.windows(5).position(|w| w == b"NTR? ")?;
-    match &line[at + 5..] { b"on" => Some(Request::On), b"off" => Some(Request::Off), b"dump" => Some(Request::Dump), b"quiet" => Some(Request::Quiet), _ => None }
+    let word = &line[at + 5..];
+    if let Some(text) = word.strip_prefix(b"type ") { return Some(Request::Type(Text::new(text))); }
+    match word { b"ctrl-c" => Some(Request::CtrlC), b"on" => Some(Request::On), b"off" => Some(Request::Off), b"dump" => Some(Request::Dump), b"quiet" => Some(Request::Quiet), _ => None }
 }
 
 /// Collects the bytes of the serial line and finds the requests in it.
-pub struct Listener { buf: [u8; 64], n: usize }
+pub struct Listener { buf: [u8; LINE], n: usize }
 impl Listener {
-    pub const fn new() -> Listener { Listener { buf: [0; 64], n: 0 } }
+    pub const fn new() -> Listener { Listener { buf: [0; LINE], n: 0 } }
     pub fn byte(&mut self, b: u8) -> Option<Request> {
         if b == b'\n' || b == b'\r' {
             let r = request(&self.buf[..self.n]);
@@ -110,7 +124,7 @@ impl Listener {
             return r;
         }
         // keep the end of a long line: a request comes last
-        if self.n == self.buf.len() { self.buf.copy_within(32.., 0); self.n -= 32; }
+        if self.n == self.buf.len() { self.buf.copy_within(LINE / 2.., 0); self.n -= LINE / 2; }
         self.buf[self.n] = b;
         self.n += 1;
         None
@@ -122,6 +136,34 @@ static LISTENER: crate::global::Global<Listener> = crate::global::Global::new(Li
 pub fn heard(bytes: &[u8]) {
     for &b in bytes { if let Some(r) = LISTENER.with(|l| l.byte(b)) { apply(r); } }
 }
+
+/// Characters waiting for the console. Lock free: the timer callback writes, the console reads.
+pub struct Inbox { b: [AtomicU8; 256], head: AtomicU64, tail: AtomicU64 }
+impl Inbox {
+    pub const fn new() -> Inbox { Inbox { b: [const { AtomicU8::new(0) }; 256], head: AtomicU64::new(0), tail: AtomicU64::new(0) } }
+    /// A line and its Enter; all of it or nothing.
+    pub fn line(&self, text: &[u8]) -> bool {
+        let tail = self.tail.load(Relaxed);
+        if tail - self.head.load(Relaxed) + text.len() as u64 + 1 > self.b.len() as u64 { return false; }
+        for (i, &c) in text.iter().chain(b"\r").enumerate() { self.b[(tail as usize + i) % self.b.len()].store(c, Relaxed); }
+        self.tail.store(tail + text.len() as u64 + 1, core::sync::atomic::Ordering::Release);
+        true
+    }
+    pub fn pop(&self) -> Option<u8> {
+        let head = self.head.load(Relaxed);
+        if head == self.tail.load(core::sync::atomic::Ordering::Acquire) { return None; }
+        let c = self.b[head as usize % self.b.len()].load(Relaxed);
+        self.head.store(head + 1, Relaxed);
+        Some(c)
+    }
+}
+impl Default for Inbox { fn default() -> Self { Inbox::new() } }
+static INBOX: Inbox = Inbox::new();
+/// The firmware event signalled when something arrives for the console (0 before `start`).
+static ARRIVED: AtomicU64 = AtomicU64::new(0);
+/// The next character typed over the serial line.
+pub fn typed() -> Option<u8> { INBOX.pop() }
+pub fn arrived_event() -> *mut core::ffi::c_void { ARRIVED.load(Relaxed) as usize as *mut core::ffi::c_void }
 
 static RING: Ring = Ring::new();
 static QUIET: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
@@ -146,7 +188,13 @@ pub fn waiting(on: bool) { WAITING.store(on, Relaxed); }
 pub fn interrupted_at(pc: u64) { IRQS.fetch_add(1, Relaxed); LAST_PC.store(pc, Relaxed); }
 pub fn streaming() -> bool { STREAM.load(Relaxed) }
 pub fn apply(r: Request) {
-    match r { Request::On => STREAM.store(true, Relaxed), Request::Off => STREAM.store(false, Relaxed), Request::Dump => DUMP.store(1, Relaxed), Request::Quiet => QUIET.store(now().wrapping_add(QUIET_MS), Relaxed) }
+    match r { Request::On => STREAM.store(true, Relaxed), Request::Off => STREAM.store(false, Relaxed), Request::Dump => DUMP.store(1, Relaxed), Request::Quiet => QUIET.store(now().wrapping_add(QUIET_MS), Relaxed),
+        Request::Type(text) => if INBOX.line(text.bytes()) { signal() },
+        Request::CtrlC => { event(Kind::CtrlC, 0, 0); crate::interrupt::raise(); } }
+}
+fn signal() {
+    #[cfg(target_os = "uefi")]
+    imp::signal(arrived_event());
 }
 /// `trace=serial` in nova.ini: stream from boot on.
 pub fn configure(ini: &str) { if ini.lines().any(|l| l.trim() == "trace=serial") { apply(Request::On); } }
@@ -272,6 +320,13 @@ mod imp {
 
     unsafe extern "efiapi" fn on_timer(_: *mut c_void, _: *mut c_void) { OUT.with(tick); }
 
+    type Signal = unsafe extern "efiapi" fn(*mut c_void) -> usize;
+    pub fn signal(event: *mut c_void) {
+        if event.is_null() { return; }
+        // SAFETY: SignalEvent on the event made in `start`.
+        unsafe { let f: Signal = core::mem::transmute(nova_rt::boot_services().signal_event); f(event); }
+    }
+
     /// Start the timer that sends the trace (boot step). `base`/`size`: the kernel's image, for resolving addresses.
     pub fn start(base: u64, size: u64) {
         KERNEL[0].store(base, Relaxed);
@@ -279,9 +334,17 @@ mod imp {
         let Some(port) = nova_rt::devices::serial_ports().into_iter().next() else { return };
         OUT.with(|o| o.port = Some(port));
         type Create = unsafe extern "efiapi" fn(u32, usize, unsafe extern "efiapi" fn(*mut c_void, *mut c_void), *mut c_void, *mut *mut c_void) -> usize;
+        type CreatePlain = unsafe extern "efiapi" fn(u32, usize, usize, *mut c_void, *mut *mut c_void) -> usize;
         type SetTimer = unsafe extern "efiapi" fn(*mut c_void, u32, u64) -> usize;
         let bs = nova_rt::boot_services();
         let mut event: *mut c_void = null_mut();
+        let mut arrived: *mut c_void = null_mut();
+        // SAFETY: CreateEvent of a plain event, only signalled and waited for.
+        unsafe {
+            let create: Create = core::mem::transmute(bs.create_event);
+            let create: CreatePlain = core::mem::transmute(create);
+            if create(0, 0, 0, null_mut(), &mut arrived) == 0 { ARRIVED.store(arrived as u64, Relaxed); }
+        }
         // SAFETY: CreateEvent(EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK) and a periodic SetTimer of 100 ms.
         let ok = unsafe {
             let create: Create = core::mem::transmute(bs.create_event);
@@ -319,10 +382,22 @@ mod tests {
         assert!(sent.len() == 160 && sent.starts_with(b"NTR x") && sent.ends_with(b"\n"));
     }
     #[test]
+    fn typed_lines_wait_for_the_console() {
+        let q = Inbox::new();
+        for _ in 0..3 {
+            assert!(q.line(&[b'a'; 100]) && q.line(&[b'b'; 100]));
+            assert!(!q.line(&[b'c'; 100]));
+            let got: alloc::vec::Vec<u8> = core::iter::from_fn(|| q.pop()).collect();
+            assert_eq!((got.len(), got[0], got[100], got[101]), (202, b'a', b'\r', b'b'));
+        }
+    }
+    #[test]
     fn requests_from_the_line() {
         assert_eq!(request(b"NCB1 PNTR? dump"), Some(Request::Dump));
         assert_eq!(request(b"NTR? on"), Some(Request::On));
         assert_eq!(request(b"NTR? reboot"), None);
+        assert_eq!(request(b"NTR? type ls -l /bin"), Some(Request::Type(Text::new(b"ls -l /bin"))));
+        assert_eq!(request(b"NTR? ctrl-c"), Some(Request::CtrlC));
         assert_eq!(request(b"NTR dump"), None);
         let mut l = Listener::new();
         let got: alloc::vec::Vec<_> = [&[b'x'; 200][..], b"NTR? off\nNCB1 P\nNTR? on\n"].concat().into_iter().filter_map(|b| l.byte(b)).collect();

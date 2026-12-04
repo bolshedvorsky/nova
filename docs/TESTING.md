@@ -4,6 +4,9 @@
 `make smoke` updates the disk, boots the VM and runs `scripts/smoke.sh` inside it (shell and tools, fault containment,
 Ctrl-C, `systest`, threads, C pipes, random numbers, `nrc`, the system trace; a stuck run saves
 `build/smoke-trace.log`), reading the report from the serial port. Exit 0 = all passed.
+
+The test types its commands over the serial line too (below), not on the virtual keyboard, which can lose keys. So
+`make smoke` does not test the keyboard: its Ctrl-C check raises the interrupt over the serial line.
 It powers the VM off first. It does not cover the desktop, the games or the editors: the checklists below do.
 
 ## 1. Build and boot

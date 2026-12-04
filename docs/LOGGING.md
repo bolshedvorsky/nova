@@ -112,6 +112,11 @@ until asked.
 | `scripts/trace.py on` / `off` | `trace on` / `off` | events and log entries are streamed, with a heartbeat each second |
 | `scripts/trace.py show` | `trace show` | read what arrived (`disk/nova-trace.log`) / the last 30 events on screen |
 
+The same serial line takes console input, which `scripts/smoke.py` uses: `NTR? type <line>` types a line (at most
+118 bytes) and Enter at the console, and `NTR? ctrl-c` raises Ctrl-C. Kernel console readers (the shell) get it;
+a program that reads the firmware's input itself does not. There is no password: whoever holds the other end of the
+serial line can run commands.
+
 `trace=serial` in `/etc/nova.ini` streams from boot. The Mac's commands work even when Nova takes no keys, as long as
 timer callbacks still run. The heartbeat says where to look: `polls` rising with `keys` still means the keyboard delivers
 nothing; `waiting=1` means the console sleeps until the firmware signals a key; `pc` is where the processor was last
