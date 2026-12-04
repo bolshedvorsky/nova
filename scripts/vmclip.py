@@ -13,7 +13,7 @@ and stalls while nobody reads it (a boot takes minutes instead of seconds), whic
 push and pull pause the daemon, do their job and start it again. The bridge itself lives in the GUI session (the Nova
 desktop must be running).
 """
-import os, sys, time, socket, select, base64, subprocess, binascii
+import os, sys, time, socket, select, signal, base64, subprocess, binascii
 
 SOCK = os.environ.get("NOVA_SERIAL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "disk", "nova-serial.sock"))
 CHUNK = 192
@@ -30,6 +30,8 @@ def chunk_lines(data: bytes):
 
 PIDFILE = os.path.join(os.path.dirname(SOCK), "vmclip.pid")
 LOGFILE = os.path.join(os.path.dirname(SOCK), "vmclip.log")
+CMDFILE = os.path.join(os.path.dirname(SOCK), "nova-trace.cmd")
+TRACEFILE = os.path.join(os.path.dirname(SOCK), "nova-trace.log")
 
 class Link:
     def __init__(self, wait=0):
@@ -47,6 +49,19 @@ class Link:
                     sys.exit("vmclip: cannot connect to %s (%s). Start the VM with scripts/run-vbox.sh; another vmclip may hold the socket." % (os.path.normpath(SOCK), e))
                 time.sleep(0.2)
         self.buf = b""
+
+    def close(self):
+        """Ask Nova to stop writing, read what is still on the way, then disconnect: VirtualBox refuses every later
+        connection if the guest writes while the client goes away."""
+        try:
+            self.s.sendall(b"\nNTR? quiet\n")
+            end = time.time() + 0.6
+            while time.time() < end:
+                if select.select([self.s], [], [], 0.1)[0] and not self.s.recv(65536):
+                    break
+            self.s.close()
+        except OSError:
+            pass
 
     def send(self, b: bytes):
         self.s.sendall(b)
@@ -157,7 +172,17 @@ def sync_loop(link, quiet_until_up):
     last = pbpaste()                               # what both sides are known to hold; do not echo it back
     up, next_ping = False, 0.0
     while True:
+        try:                                       # scripts/trace.py leaves its request here: no reconnect needed
+            with open(CMDFILE) as f:
+                request = f.read().strip()
+            os.remove(CMDFILE)
+            link.send(("\nNTR? %s\n" % request).encode())
+        except OSError:
+            pass
         for l in link.lines(0.4):
+            if "NTR " in l:                          # the system trace (scripts/trace.py reads this file)
+                with open(TRACEFILE, "a") as f:
+                    f.write(l[l.index("NTR "):] + "\n")
             if "NCB1 " in l:
                 if not up:
                     up = True
@@ -193,11 +218,15 @@ def main():
         if daemon_pid() not in (None, os.getpid()):
             sys.exit("vmclip: a daemon is already running (pid %d)" % daemon_pid())
         open(PIDFILE, "w").write(str(os.getpid()))
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # `stop`: leave through the finally below
+        link = None
         try:
             link = Link(wait=60)
             print("vmclip: daemon connected", flush=True)
             sync_loop(link, True)
         finally:
+            if link:
+                link.close()
             try:
                 if int(open(PIDFILE).read().strip()) == os.getpid():
                     os.remove(PIDFILE)
@@ -208,6 +237,7 @@ def main():
     if cmd == "watch":
         if daemon_pid():
             sys.exit("vmclip: the background daemon already syncs the clipboards (stop it with `vmclip.py stop` to run watch here)")
+    link = None
     try:
         link = Link()
         if not link.ping():
@@ -226,11 +256,9 @@ def main():
             print("vmclip: watching (Ctrl-C to stop)")
             sync_loop(link, False)
     finally:
+        if link:
+            link.close()
         if paused:
-            try:
-                link.s.close()
-            except Exception:
-                pass
             start_daemon()
 
 if __name__ == "__main__":

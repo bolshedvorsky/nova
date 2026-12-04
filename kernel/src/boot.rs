@@ -30,6 +30,17 @@ pub fn run_command_ex(line: &str, input: Option<&[u8]>, capture: bool) -> (i32, 
 /// Run `f` with the shell's volume (the store): what the services use for path checks.
 pub fn with_fs<R>(f: impl FnOnce(&mut dyn nova_fs::Fs) -> R) -> R { let mut fs = store::fs(); f(&mut fs) }
 
+/// Where the kernel itself is loaded.
+fn image_range(image: Handle) -> (u64, u64) {
+    let mut p: *mut core::ffi::c_void = core::ptr::null_mut();
+    // SAFETY: the loaded-image protocol of our own image.
+    unsafe {
+        if (nova_rt::boot_services().handle_protocol)(image, &nova_sys::LOADED_IMAGE_GUID, &mut p) != nova_sys::SUCCESS || p.is_null() { return (0, 0); }
+        let li = &*(p as *const nova_sys::LoadedImage);
+        (li.image_base as u64, li.image_size as u64)
+    }
+}
+
 /// The kernel: boot, then the shell until `exit`. The return value is the status handed back to the firmware.
 pub fn run(image: Handle) -> usize {
     let boot_t0 = platform::ms64();
@@ -72,11 +83,15 @@ pub fn run(image: Handle) -> usize {
     crate::logcmd::register();
     crate::registry::register_command();
     crate::ps::register_command();
+    crate::trace::register_command();
     store::register_command();
     store::apply_cache_setting(&ini);
     dos::set_runner(crate::exec::device_runner);
     klog_info!(Fac::Kernel, "{} modules, {} commands registered", cmd::module_count(), cmd::count());
     crate::entropy::install();
+    crate::trace::configure(&ini);
+    let (base, size) = image_range(image);
+    crate::trace::start(base, size);
     services::install();
     crate::reclaim::install();                               // what a killed program held is given back
     let mut fs = store::fs();

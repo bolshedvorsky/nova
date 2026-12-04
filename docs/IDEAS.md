@@ -48,7 +48,8 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Intrusive list helpers in libc; walk and print all threads | later | Pintos |
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |
-| System trace: binary event ring streamed to the serial port, address-to-symbol script (prompt 240) | later | hangs lose the in-memory log |
+| System trace: event ring streamed to the serial port, kernel addresses named (prompt 244) | done | docs/LOGGING.md. Later: interrupt-context events from drivers, program addresses named |
+| A second processor core (prompt 245) | later | start it with PSCI `CPU_ON` (or UEFI MP services); firmware calls stay on core 0, so it can only compute (worker threads); kernel globals assume one core; Activity Monitor would show load per core. First step: spike that starts it and counts |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
 | Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompts 110, 209; first step: check whether the VM firmware offers UEFI SNP |
 
@@ -97,7 +98,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 ### Known issues
 | Issue | Notes |
 |---|---|
-| Rarely the console takes no keys after leaving the desktop (once in about 12 `make smoke` runs, prompt 243) | the CPU sat at the normal idle address, so not a crash. Cause unknown; suspects: USB keyboard polling, or the clipboard daemon being stopped while the desktop session ends. A reboot clears it. A system trace over the serial port would help |
+| Rarely the console takes no keys after leaving the desktop (once in about 12 `make smoke` runs, prompt 243) | the CPU sat at the normal idle address, so not a crash. Cause unknown; suspects: USB keyboard polling, or the clipboard daemon being stopped while the desktop session ends. A reboot clears it. When it happens again: `scripts/trace.py dump` before rebooting (docs/LOGGING.md) |
 | Realms: the AI does not research upgrades in the window the old C test expected; the Rust port pins the same behaviour (`games/realms/core/tests/sim.rs`) | decide whether to tune the AI or the test |
 | A write-back failure is only reported when the cache is flushed, after the command reported success | `cache=writethrough` opts out |
 

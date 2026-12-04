@@ -92,7 +92,9 @@ and run; what a single process cannot do is emulated, stubbed or refused, and th
 special setup: `#include <unistd.h>` etc. and link with the library as before (Doom is the example).
 
 **Pipes and random numbers (C).** Text piped into a program is its standard input. `getrandom`/`getentropy`
-(`<sys/random.h>`) come from the kernel; without a hardware source they are not good enough for secrets.
+(`<sys/random.h>`) come from the kernel. It is seeded from a hardware source or from `/var/random-seed` (written by `make-disk.sh`); with
+neither, `getrandom` still answers but the bytes are not good enough for secrets. Whoever can read the disk image can
+predict them, so treat this as hobby-grade.
 
 **Threads (C programs).** `<pthread.h>` gives cooperative threads: they take turns only when one waits or yields
 (`sched_yield`, join, a held mutex, a condition variable, `sleep`/`usleep`/`nanosleep`, `poll`/`select`). `alarm` raises

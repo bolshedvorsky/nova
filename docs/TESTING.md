@@ -2,7 +2,8 @@
 
 ## 0. Smoke test (automatic)
 `make smoke` updates the disk, boots the VM and runs `scripts/smoke.sh` inside it (shell and tools, fault containment,
-Ctrl-C, `systest`, threads, C pipes, random numbers, `nrc`), reading the report from the serial port. Exit 0 = all passed.
+Ctrl-C, `systest`, threads, C pipes, random numbers, `nrc`, the system trace; a stuck run saves
+`build/smoke-trace.log`), reading the report from the serial port. Exit 0 = all passed.
 It powers the VM off first. It does not cover the desktop, the games or the editors: the checklists below do.
 
 ## 1. Build and boot

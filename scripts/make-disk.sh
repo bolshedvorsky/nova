@@ -121,6 +121,9 @@ fi
 # threads check (make libc)
 [ -f build/libc/threadtest.efi ] && cp build/libc/threadtest.efi "$MNT/bin/"
 [ -f build/libc/posixcheck.efi ] && cp build/libc/posixcheck.efi "$MNT/bin/"
+# random seed for machines without a random source (kernel/src/entropy.rs): from the host, new on every update
+mkdir -p "$MNT/var"
+head -c 32 /dev/urandom > "$MNT/var/random-seed"
 cp scripts/smoke.sh "$MNT/usr/share/smoke.sh"   # make smoke
 # C++ runtime check (optional: ports/libcxx/fetch.sh, make libc, ports/libcxx/build.sh)
 [ -f build/libcxx/cxxtest.efi ] && cp build/libcxx/cxxtest.efi "$MNT/bin/"

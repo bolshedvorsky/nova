@@ -89,8 +89,11 @@ fn input() -> *mut SimpleTextInput { let r = REAL_IN.load(Ordering::Relaxed); if
 fn raw_poll() -> Option<Key> {
     let con_in = input();
     let mut k = InputKey::default();
+    crate::trace::polled();
     // SAFETY: ReadKeyStroke on the firmware ConIn.
-    if unsafe { ((*con_in).read_key_stroke)(con_in, &mut k) } == SUCCESS { Some(Key { scan: k.scan_code, ch: k.unicode }) } else { None }
+    if unsafe { ((*con_in).read_key_stroke)(con_in, &mut k) } != SUCCESS { return None; }
+    crate::trace::key(k.scan_code, k.unicode);
+    Some(Key { scan: k.scan_code, ch: k.unicode })
 }
 /// Non-blocking key read: type-ahead queue first, then the firmware.
 pub fn key_poll() -> Option<Key> { CON.with(|c| c.keys.pop()).or_else(raw_poll) }
@@ -100,8 +103,10 @@ pub fn key_poll_alt() -> Option<(Key, bool)> {
     let ex = INPUT_EX.load(Ordering::Relaxed);
     if ex.is_null() { return raw_poll().map(|k| (k, false)); }
     let mut d = KeyData { key: InputKey::default(), shift_state: 0, toggle_state: 0 };
+    crate::trace::polled();
     // SAFETY: ReadKeyStrokeEx on the protocol found at boot.
     if unsafe { ((*ex).read_key_stroke_ex)(ex, &mut d) } != SUCCESS { return None; }
+    crate::trace::key(d.key.scan_code, d.key.unicode);
     let alt = d.shift_state & SHIFT_VALID != 0 && d.shift_state & SHIFT_ALT != 0;
     // the extended protocol reports Ctrl-C as 'c' with a flag: make it the control character everybody expects
     let ctrl = d.shift_state & SHIFT_VALID != 0 && d.shift_state & SHIFT_CTRL != 0;
@@ -115,7 +120,9 @@ pub fn read_key() -> Key {
         let con_in = input();
         let mut idx = 0usize;
         // SAFETY: wait on ConIn's event; the event pointer is the field itself.
+        crate::trace::waiting(true);
         unsafe { (nova_rt::boot_services().wait_for_event)(1, &mut (*con_in).wait_for_key, &mut idx); }
+        crate::trace::waiting(false);
     }
 }
 /// Non-blocking: was Ctrl-C or Esc typed? Sticky until `interrupt_reset`. Other keys read meanwhile are queued
@@ -172,6 +179,8 @@ unsafe extern "efiapi" fn in_reset(_: *mut SimpleTextInput, a: bool) -> Status {
 unsafe extern "efiapi" fn in_read(_: *mut SimpleTextInput, k: *mut InputKey) -> Status {
     let r = input();
     let rc = ((*r).read_key_stroke)(r, k);
+    crate::trace::polled();
+    if rc == SUCCESS { crate::trace::key((*k).scan_code, (*k).unicode); }
     if rc == SUCCESS && (*k).unicode == CTRL_C { interrupt::consumed(); }
     rc
 }
@@ -243,7 +252,7 @@ const SHIFT_VALID: u32 = 0x8000_0000;
 const SHIFT_CTRL: u32 = 0x04 | 0x08;
 /// Right Alt, left Alt.
 const SHIFT_ALT: u32 = 0x10 | 0x20;
-unsafe extern "efiapi" fn ctrl_c(_: *mut KeyData) -> Status { interrupt::raise(); SUCCESS }
+unsafe extern "efiapi" fn ctrl_c(_: *mut KeyData) -> Status { crate::trace::event(crate::trace::Kind::CtrlC, 0, 0); interrupt::raise(); SUCCESS }
 
 /// Ask the firmware to tell us when Ctrl-C is typed (boot step). The keystroke still reaches whoever reads the keyboard.
 pub fn install_ctrl_c() {

@@ -101,6 +101,27 @@ a constant, a threshold, a `/etc/nova.ini` key `log.name`, and shows up in the v
 The file survives reboots: after `log save`, power off and read `/var/log/nova.log` / `/var/log/nova.log.1` from the disk image, or
 `type /var/log/nova.log` in Nova.
 
+## System trace (for hangs)
+The log lives in RAM, so a machine that stops responding takes it along. The trace gets it out over the VM's serial port.
+It always records the last 1024 events (programs started and ended, keys, Ctrl-C, desktop sessions); nothing is sent
+until asked.
+
+| On the Mac | In Nova | What happens |
+|---|---|---|
+| `scripts/trace.py dump` | `trace dump` | the ring and the last 20 log entries are sent once |
+| `scripts/trace.py on` / `off` | `trace on` / `off` | events and log entries are streamed, with a heartbeat each second |
+| `scripts/trace.py show` | `trace show` | read what arrived (`disk/nova-trace.log`) / the last 30 events on screen |
+
+`trace=serial` in `/etc/nova.ini` streams from boot. The Mac's commands work even when Nova takes no keys, as long as
+timer callbacks still run. The heartbeat says where to look: `polls` rising with `keys` still means the keyboard delivers
+nothing; `waiting=1` means the console sleeps until the firmware signals a key; `pc` is where the processor was last
+interrupted (kernel addresses are named from `target/nova-kernel.map`, so use the running build). No heartbeat at all
+means callbacks stopped too. Key events contain the characters typed.
+
+VirtualBox quirk: if the guest writes to the serial port while the Mac disconnects, VirtualBox refuses every later
+connection until the VM restarts. `vmclip.py` and `trace.py` therefore ask Nova to be quiet before they disconnect;
+another program reading the socket should send `NTR? quiet` first.
+
 ## Limits
 - 111 characters per entry; 1024 entries in RAM; a firmware callback that interrupts a writer loses its entry (counted).
 - Boot messages logged before `/etc/nova.ini` is read (the disk load itself) obey the default thresholds, so boot-time

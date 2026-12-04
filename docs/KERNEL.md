@@ -92,9 +92,11 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    between shell commands and in kernel waits. Its directory, environment, status, captures and piped input are set aside
    meanwhile. A crashing desktop program that is not the newest (so it cannot `Exit`) has its task abandoned.
 11. **Random numbers** (`entropy.rs`, services v7): ChaCha20 with fast key erasure; seeded from RNDR or the firmware's RNG,
-    else timer jitter only (the boot log says which).
+    else timer jitter. A machine with no random source (this VM) also gets `/var/random-seed`: `make-disk.sh` writes it
+   from the Mac's `/dev/urandom`, and every boot replaces it before anyone can ask. The boot log says what was used.
 12. **Serial port**: taken from the firmware console at boot (it would read the Mac's bytes as typing). The desktop's
     clipboard bridge and `sertx` use it directly.
+13. **System trace** (`trace.rs`, docs/LOGGING.md): events in a ring, sent over the serial port by a timer callback.
 
 ## Text console
 `textcon.rs` implements `SimpleTextOutput` on the `nova-tui` character grid and, after `display::apply_saved`, replaces

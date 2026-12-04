@@ -69,6 +69,7 @@ mod imp {
 
     /// Called by the stub inside the interrupt: the new return address, or 0 to leave things as they are.
     extern "C" fn on_interrupt(pc: u64, spsr: u64) -> u64 {
+        crate::trace::interrupted_at(pc);
         if spsr & 0x80 != 0 || wanted(pc) == Action::None { return 0; }
         RESUME_PC.store(pc, Relaxed);
         RESUME_SPSR.store(spsr, Relaxed);

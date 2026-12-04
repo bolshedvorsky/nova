@@ -92,11 +92,15 @@ mod imp {
         crate::store::sync();                                 // programs read the disk directly
         crate::services::child_begin();                       // snapshot of cwd + environment for the program
         let swapped = console::proxy_begin();
+        let (a, b) = crate::trace::pack(cmdline);
+        crate::trace::event(crate::trace::Kind::Program, a, b);
+        crate::trace::event(crate::trace::Kind::Image, base as u64, size as u64);
         interrupt::enter(h as usize);
         fault::enter(h as usize, base, size);
         crate::ps::started(h as usize, cmdline, crate::gui::host::current_task());
         let (mut xs, mut xd): (usize, *mut u16) = (0, null_mut());
         let status = unsafe { start(h, &mut xs, &mut xd) } as u64;
+        crate::trace::event(crate::trace::Kind::Exit, status, 0);
         interrupt::leave(h as usize);
         fault::leave(h as usize);
         crate::ps::ended(h as usize);

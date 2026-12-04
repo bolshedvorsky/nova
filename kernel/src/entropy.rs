@@ -1,7 +1,12 @@
 //! Random bytes. A ChaCha20 generator (RFC 8439 block function) that replaces its key after every request, so earlier
 //! output cannot be recomputed from its state. It is seeded from the processor's RNDR register or the firmware's random
 //! number protocol when there is one; otherwise only from timer jitter and the clock, which is NOT good enough for
-//! secrets (it is fine for sequence numbers and ids on a hobby network). `strong()` says which it was.
+//! secrets (it is fine for sequence numbers and ids on a hobby network). `strong` says which it was.
+//!
+//! A machine without a random source (VirtualBox on ARM) gets one from outside: `scripts/make-disk.sh` writes bytes of
+//! the host's /dev/urandom to /var/random-seed. Each boot mixes the file in and replaces it with fresh output before
+//! anybody can ask for numbers, so the same seed is not used twice. Whoever can read the disk image can predict the
+//! numbers of the next boot (as with any seed file).
 use crate::global::Global;
 
 fn quarter(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
@@ -48,6 +53,20 @@ impl Generator {
 
 static GENERATOR: Global<Generator> = Global::new(Generator::new());
 
+pub const SEED_FILE: &str = "var/random-seed";
+pub const SEED_LEN: usize = 32;
+
+impl Generator {
+    /// Mix in the seed file's bytes and return what to replace them with. A seed of full length makes the generator strong.
+    pub fn reseed(&mut self, saved: &[u8]) -> [u8; SEED_LEN] {
+        self.mix(saved);
+        if saved.len() >= SEED_LEN { self.strong = true; }
+        let mut next = [0u8; SEED_LEN];
+        self.fill(&mut next);
+        next
+    }
+}
+
 /// Fill `out`; true when the generator was seeded from a hardware source.
 pub fn fill(out: &mut [u8]) -> bool {
     #[cfg(target_os = "uefi")]
@@ -56,7 +75,7 @@ pub fn fill(out: &mut [u8]) -> bool {
 }
 
 #[cfg(target_os = "uefi")]
-pub use imp::install;
+pub use imp::{install, stir};
 
 #[cfg(target_os = "uefi")]
 mod imp {
@@ -103,6 +122,25 @@ mod imp {
         }
     }
 
+    /// Use the saved seed and replace it. False when there is none, or the new one could not be written (the old one
+    /// would then be used again, so it does not count).
+    fn seed_file() -> bool {
+        crate::store::STORE.with(|s| {
+            let Some(i) = s.find(SEED_FILE) else {
+                let _ = s.create(SEED_FILE, false).map(|i| { s.get_mut(i).data = GENERATOR.with(|g| g.reseed(&[])).to_vec(); s.save(i) });
+                return false;
+            };
+            let saved = s.get(i).data.clone();
+            let was = GENERATOR.with(|g| g.strong);
+            let next = GENERATOR.with(|g| g.reseed(&saved));
+            s.get_mut(i).data = next.to_vec();
+            let written = s.save(i);
+            s.sync();
+            if !written { GENERATOR.with(|g| g.strong = was); }
+            written && saved.len() >= SEED_LEN
+        })
+    }
+
     /// Seed the generator (boot step).
     pub fn install() {
         let mut source = "timer jitter only (not for secrets)";
@@ -117,6 +155,7 @@ mod imp {
         }
         let when = platform::now().map(|t| [t.0 as u8, t.1 as u8, t.2 as u8, t.3 as u8, t.4 as u8, t.5 as u8]).unwrap_or_default();
         GENERATOR.with(|g| { g.mix(&jitter); g.mix(&when); });
+        if seed_file() && source.starts_with("timer") { source = "the seed file /var/random-seed"; }
         klog_info!(Fac::Kernel, "random numbers seeded from {}", source);
     }
 }
@@ -131,6 +170,15 @@ mod tests {
         let out = chacha_block(&key, 1, &[0x0900_0000, 0x4a00_0000, 0]);
         assert_eq!(out[..4], [0xe4e7_f110, 0x1559_3bd1, 0x1fdd_0f50, 0xc471_20a3]);
         assert_eq!(out[12..], [0xd19c_12b5, 0xb94e_16de, 0xe883_d0cb, 0x4e3c_50a2]);
+    }
+    #[test]
+    fn a_saved_seed_is_replaced() {
+        let (mut a, mut b) = (Generator::new(), Generator::new());
+        let first = a.reseed(&[7; SEED_LEN]);
+        assert!(a.strong && first != [7; SEED_LEN]);
+        assert!(a.reseed(&first) != first);
+        b.reseed(&[1, 2, 3]);
+        assert!(!b.strong);
     }
     #[test]
     fn requests_differ_and_seeds_matter() {

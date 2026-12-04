@@ -14,6 +14,9 @@ use nova_sys::{gui::Gui, Guid, Handle, Status, SUCCESS};
 
 /// The serial port while the desktop session owns it (the host clipboard bridge).
 static SERIAL: Global<Option<nova_rt::devices::SerialPort>> = Global::new(None);
+static ATTACHED: AtomicBool = AtomicBool::new(false);
+/// Is the desktop reading the serial line (its clipboard bridge)?
+pub fn serial_attached() -> bool { ATTACHED.load(Ordering::Relaxed) }
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static SINK: AtomicUsize = AtomicUsize::new(0);
 
@@ -57,12 +60,15 @@ unsafe extern "efiapi" fn host_attach() -> u32 {
     let Some(p) = nova_rt::devices::serial_ports().into_iter().next() else { return 0 };
     if p.take_over() != 0 { return 0; }
     SERIAL.with(|s| *s = Some(p));
+    ATTACHED.store(true, Ordering::Relaxed);
     1
 }
-unsafe extern "efiapi" fn host_detach() { SERIAL.with(|s| *s = None); }      // the kernel keeps the port (see boot)
+unsafe extern "efiapi" fn host_detach() { ATTACHED.store(false, Ordering::Relaxed); SERIAL.with(|s| *s = None); }      // the kernel keeps the port (see boot)
 unsafe extern "efiapi" fn host_read(buf: *mut u8, cap: usize) -> usize {
     let b = core::slice::from_raw_parts_mut(buf, cap);
-    SERIAL.with(|s| s.as_ref().and_then(|p| p.read(b).ok()).unwrap_or(0))
+    let n = SERIAL.with(|s| s.as_ref().and_then(|p| p.read(b).ok()).unwrap_or(0));
+    crate::trace::heard(&b[..n]);
+    n
 }
 unsafe extern "efiapi" fn host_write(data: *const u8, len: usize) {
     let mut d = core::slice::from_raw_parts(data, len);
@@ -142,6 +148,7 @@ pub fn run_desktop() -> Result<(), String> {
     RUNNING.store(true, Ordering::Relaxed);
     klog_info!(Fac::Gui, "starting a desktop session");
     console::interrupt_reset();
+    crate::trace::event(crate::trace::Kind::Desktop, 1, 0);
     // SAFETY: the resident image's entry point for one session.
     let r = unsafe { (desktop.session)() };
     // SAFETY: the same calls the desktop makes itself on a clean exit.
@@ -150,6 +157,7 @@ pub fn run_desktop() -> Result<(), String> {
     crate::turn::reset();                          // commands abandoned with their windows
     gfx::close();
     RUNNING.store(false, Ordering::Relaxed);
+    crate::trace::event(crate::trace::Kind::Desktop, 0, 0);
     crate::store::rescan();                       // programs of the session wrote files through UEFI
     crate::display::black_outside_text();
     console::reset_color();

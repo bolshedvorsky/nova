@@ -18,6 +18,20 @@ def typed(text):
     vm('keyboardputscancode', '1c', '9c')
 
 
+def trace_dump(serial):
+    """Ask the kernel for its system trace over the serial line; the lines go to build/smoke-trace.log. True = complete."""
+    serial.sendall(b'\nNTR? dump\n')
+    data, deadline = b'', time.time() + 30
+    while time.time() < deadline and b'NTR end' not in data:
+        try:
+            data += serial.recv(4096)
+        except socket.timeout:
+            pass
+    os.makedirs('build', exist_ok=True)
+    open('build/smoke-trace.log', 'wb').write(data)
+    return b'NTR end' in data and b'heartbeat' in data and b'program crash.efi spin' in data
+
+
 def main():
     vm('poweroff')
     time.sleep(4)
@@ -81,7 +95,14 @@ def main():
     if not done:
         os.makedirs('build', exist_ok=True)
         vm('screenshotpng', os.path.join(ROOT, 'build/smoke-stuck.png'))
-        print('smoke: did not finish; see build/smoke-stuck.png')
+        print('smoke: did not finish; see build/smoke-stuck.png and build/smoke-trace.log')
+        trace_dump(serial)
+    elif trace_dump(serial):
+        passed += 1
+        print('PASS the system trace can be read over the serial line')
+    else:
+        failed.append('FAIL system trace')
+        print('FAIL system trace; see build/smoke-trace.log')
     serial.close()
     with open('disk/vmclip.log', 'ab') as log:          # give the port back to the clipboard daemon
         subprocess.Popen([sys.executable, 'scripts/vmclip.py', 'daemon'], stdin=subprocess.DEVNULL, stdout=log, stderr=log,

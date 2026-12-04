@@ -178,6 +178,13 @@ impl SerialPort {
         // SAFETY: reconnects the drivers to the port's handle.
         unsafe { (boot_services().connect_controller)(self.1, null_mut(), null_mut(), true); }
     }
+    /// Is a received byte waiting? (A read with nothing there waits for the port's timeout.)
+    pub fn readable(&self) -> bool {
+        let mut bits = 0u32;
+        // SAFETY: GetControl on a live protocol interface.
+        let st = unsafe { ((*self.0).get_control_bits)(self.0, &mut bits) };
+        st == SUCCESS && bits & 0x100 == 0                    // EFI_SERIAL_INPUT_BUFFER_EMPTY
+    }
     /// Read what is waiting (up to `buf.len()` bytes) without blocking for long; the status is returned on failure.
     pub fn read(&self, buf: &mut [u8]) -> Result<usize, Status> {
         let mut n = buf.len();
