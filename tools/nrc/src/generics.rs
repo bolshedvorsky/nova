@@ -402,6 +402,9 @@ unsafe fn instantiate_type(g: *mut Template, env: *mut Binding, ln: i32) -> *mut
         parse_impl_body(true);
         CUR_IMPL = 0 as *mut Type;
         let first = angle_end((*im).at + 1);
+        if target != first && streq((*tok_at(first)).s, b"Drop\0".as_ptr()) {
+            (*t).has_drop = 1;
+        }
         if target != first {
             provided_methods(resolve((*tok_at(first)).s), t);
         }

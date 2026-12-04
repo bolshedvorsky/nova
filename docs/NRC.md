@@ -45,10 +45,18 @@ output and exit status must match). It is "C written in Rust syntax":
 - **Traits:** static dispatch only: `trait` with provided methods and constants, `impl Trait for Type` (built-in types too,
   and `impl<T>` of a generic type), `self` by value, `T::X` in generic code. No `dyn`, `impl Trait`, associated types,
   blanket impls or operator traits.
-- **`derive`:** `==`/`!=` compare strings, structs, enums, tuples and arrays field by field (a type's own `eq` wins; two
-  *references* still compare as addresses), `clone` copies, `Type::default()` gives zeros, `None` and the fields' own
+- **`derive`:** `==`/`!=` compare strings, structs, enums, tuples and arrays field by field (a type's own `eq` wins; references compare
+  what they refer to, as in rustc), `clone` copies, `Type::default()` gives zeros, `None` and the fields' own
   defaults. nrc does not require the `derive` (rustc does). No `Debug`, `PartialOrd` or `Hash`.
 - **Methods of integers and slices:** `min`, `max`, `saturating_sub` (unsigned), `wrapping_*`, `copy_within`.
+- **`Vec` and `String`** (in the runtime): `new push pop len is_empty clear clone`, `String::from push_str`, indexing,
+  `&v` as a slice (`&s` as a `&str`), `for x in &v`, and every slice or `&str` method. Indexes are not checked. No `vec!`,
+  `format!`, `iter()` adaptors or comparing two `Vec`s. Write the type of `let mut v: Vec<T> = Vec::new();`.
+- **`Drop`:** values are dropped where rustc drops them (end of scope, `return`, `?`, `break`, `continue`, assignment),
+  moves are tracked at run time, `drop(x)`, `core::mem::forget`, `core::ptr::read`/`write`. What nrc could not drop
+  correctly it refuses: moving out of a field, element or reference; an unnamed temporary that owns something (`f(&g())`);
+  naming an owned part of a borrowed value (`if let Some(s) = &self.name`); a derived `clone` of an owning type; `for` by
+  value over owned elements.
 - **Generics:** structs, enums, `impl<T>` blocks and functions (bounds and `where` are skipped: rustc checks them, and an
   operation a type cannot do fails when that instance is compiled). Types are inferred from arguments and from the expected
   type (`let`, parameter, field, result, the other arm); a bare literal makes an `i32`. Write the type when nrc says it
@@ -115,7 +123,7 @@ Each stage ends with more of Nova's real source compiling.
 | 1 | modules, crates, aggregate constants, function pointer calls: programs use `nova-sys` and call the kernel | **done** (checked against rustc's layout, run on the VM) |
 | 2 | generics, `Option`, `Result`, `?` | **done** (checked against rustc) |
 | 3 | `&str`, traits, the common `derive`s; integer and slice methods | **done** (`nova-game/src/view.rs` compiles unchanged) |
-| 4 | `Vec` and `String` | next |
-| 5 | closures, iterators, format macros: `hello`, the coreutils | |
+| 4 | `Vec`, `String`, `Drop` | **done** (drop order checked against rustc) |
+| 5 | closures, iterators, format macros: `hello`, the coreutils | next |
 
 Not yet: `nova-sys/src/guard.rs` needs closures and iterator methods (stage 5; it is not read unless named).

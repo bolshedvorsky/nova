@@ -292,3 +292,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 280 | start on stage 2 | nrc: generic structs, enums, impls and functions, `Option`, `Result`, `?`; fixed a miscompile of struct values from blocks used as arguments |
 | 281 | start on stage 3 | nrc: integer and slice methods (`view.rs` compiles), errors that name the file, `&str`, traits, derived `==`, `clone` and `default` |
 | 282 | are you taking screenshots for some of these changes? | screenshots of the nrc stages saved in `docs/screenshots/` and added to HISTORY |
+| 283 | yes, let's do that | nrc: references compare values; freed memory is reused; `Drop` with move tracking; `Vec` and `String` |

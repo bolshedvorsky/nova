@@ -28,14 +28,14 @@ impl<T> Option<T> {
     fn is_none(&self) -> bool {
         !self.is_some()
     }
-    unsafe fn unwrap(&self) -> T {
-        match *self {
+    unsafe fn unwrap(self) -> T {
+        match self {
             Some(v) => v,
             None => rt_panic(b"unwrap of None\n\0".as_ptr()),
         }
     }
-    fn unwrap_or(&self, other: T) -> T {
-        match *self {
+    fn unwrap_or(self, other: T) -> T {
+        match self {
             Some(v) => v,
             None => other,
         }
@@ -57,19 +57,125 @@ impl<T, E> Result<T, E> {
     fn is_err(&self) -> bool {
         !self.is_ok()
     }
-    unsafe fn unwrap(&self) -> T {
-        match *self {
+    unsafe fn unwrap(self) -> T {
+        match self {
             Ok(v) => v,
             Err(_) => rt_panic(b"unwrap of Err\n\0".as_ptr()),
         }
     }
-    fn unwrap_or(&self, other: T) -> T {
-        match *self {
+    fn unwrap_or(self, other: T) -> T {
+        match self {
             Ok(v) => v,
             Err(_) => other,
         }
     }
 }
+
+// Vec and String: {pointer, length} first, so that their address is also that of a slice or a &str
+struct Vec<T> {
+    ptr: *mut T,
+    len: usize,
+    cap: usize,
+}
+
+impl<T> Vec<T> {
+    fn new() -> Vec<T> {
+        Vec { ptr: 0 as *mut T, len: 0, cap: 0 }
+    }
+    unsafe fn push(&mut self, v: T) {
+        if self.len == self.cap {
+            let cap = if self.cap == 0 { 4 } else { self.cap * 2 };
+            let more = malloc(cap * core::mem::size_of::<T>()) as *mut T;
+            if more.is_null() {
+                rt_panic(b"out of memory\n\0".as_ptr());
+            }
+            memcpy(more as *mut u8, self.ptr as *const u8, self.len * core::mem::size_of::<T>());
+            free(self.ptr as *mut u8);
+            self.ptr = more;
+            self.cap = cap;
+        }
+        core::ptr::write(self.ptr.add(self.len), v);
+        self.len += 1;
+    }
+    unsafe fn pop(&mut self) -> Option<T> {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        Some(core::ptr::read(self.ptr.add(self.len)))
+    }
+    fn len(&self) -> usize {
+        self.len
+    }
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    unsafe fn clear(&mut self) {
+        let n = self.len;
+        self.len = 0;
+        let mut i: usize = 0;
+        while i < n {
+            let _gone = core::ptr::read(self.ptr.add(i));
+            i += 1;
+        }
+    }
+    unsafe fn clone(&self) -> Vec<T> {
+        let mut out: Vec<T> = Vec::new();
+        let mut i: usize = 0;
+        while i < self.len {
+            out.push((*self.ptr.add(i)).clone());
+            i += 1;
+        }
+        out
+    }
+}
+
+impl<T> Drop for Vec<T> {
+    unsafe fn drop(&mut self) {
+        self.clear();
+        free(self.ptr as *mut u8);
+    }
+}
+
+struct String {
+    v: Vec<u8>,
+}
+
+impl String {
+    fn new() -> String {
+        String { v: Vec::new() }
+    }
+    unsafe fn from(s: &str) -> String {
+        let mut out = String::new();
+        out.push_str(s);
+        out
+    }
+    unsafe fn push(&mut self, c: u8) {
+        self.v.push(c);
+    }
+    unsafe fn push_str(&mut self, s: &str) {
+        for &c in s.as_bytes() {
+            self.v.push(c);
+        }
+    }
+    unsafe fn pop(&mut self) -> Option<u8> {
+        self.v.pop()
+    }
+    fn len(&self) -> usize {
+        self.v.len
+    }
+    fn is_empty(&self) -> bool {
+        self.v.len == 0
+    }
+    unsafe fn clear(&mut self) {
+        self.v.clear();
+    }
+    unsafe fn clone(&self) -> String {
+        String { v: self.v.clone() }
+    }
+}
+
+fn drop<T>(_x: T) {}
 
 unsafe fn rt_panic(why: *const u8) -> ! {
     let mut i: usize = 0;

@@ -1612,6 +1612,12 @@ unsafe fn parse_impl() {
         name = resolve(name);
     }
     let t = parse_type();
+    if name as usize != 0 && streq(name, b"Drop\0".as_ptr()) {
+        if (*t).kind != K_STRUCT {
+            fail(b"Drop is only supported for structs and enums with data\0".as_ptr(), line());
+        }
+        (*t).has_drop = 1;
+    }
     CUR_IMPL = t;
     parse_impl_body(false);
     CUR_IMPL = 0 as *mut Type;

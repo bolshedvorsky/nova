@@ -20,6 +20,7 @@ static mut FRAME_MAX: i64 = 0;
 static mut RET_PATCHES: *mut Patch = 0 as *mut Patch;
 static mut CUR_FN: *mut Sym = 0 as *mut Sym;
 static mut LOOP_BRK: [*mut Patch; 32] = [0 as *mut Patch; 32];
+static mut LOOP_BASE: [i64; 32] = [0; 32]; // the locals there were when the loop began
 static mut LOOP_CONT: [*mut Patch; 32] = [0 as *mut Patch; 32];
 static mut NLOOP: i64 = 0;
 static mut EXPECT: *mut Type = 0 as *mut Type; // the declared type of the value being generated (array literals take their element type from it)
@@ -79,6 +80,7 @@ unsafe fn alloc_local(name: *const u8, t: *mut Type) -> *mut Local {
     (*l).off = FRAME_OFF;
     (*l).frozen = 0;
     (*l).unset = 0;
+    (*l).flag = -1;
     FRAME_OFF += (*t).size;
     if FRAME_OFF > FRAME_MAX {
         FRAME_MAX = FRAME_OFF;
@@ -191,6 +193,13 @@ unsafe fn type_name(t: *mut Type) -> *const u8 {
 unsafe fn compatible(want: *mut Type, got: *mut Type) -> bool {
     if want == got || (*want).kind == K_VOID || (*got).kind == K_VOID {
         return true;
+    }
+    // &String is a &str and &Vec<T> a &[T]: the address is the same
+    if is_slice(want) && (*got).is_ref != 0 {
+        let v = (*got).elem;
+        if (*want).is_str != 0 && is_string(v) || (*want).is_str == 0 && is_vec(v) && compatible((*want).elem, (*(*v).targs).ty) {
+            return true;
+        }
     }
     if (*want).is_str != (*got).is_str {
         return false;
@@ -590,6 +599,19 @@ unsafe fn check_set(l: *mut Local, n: *mut Node) {
 }
 
 unsafe fn gen_expr(n: *mut Node) -> *mut Type {
+    let mv = MOVING;
+    MOVING = false;
+    let k = (*n).kind;
+    if k == N_BLOCK || k == N_IF || k == N_MATCH || k == N_EXPR {
+        MOVING = mv;
+        return gen_value(n);
+    }
+    let t = gen_value(n);
+    take(n, t, mv);
+    t
+}
+
+unsafe fn gen_value(n: *mut Node) -> *mut Type {
     let k = (*n).kind;
     let ex = EXPECT;
     EXPECT = 0 as *mut Type;
@@ -697,8 +719,15 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
         return gen_unary(n);
     }
     if k == N_BIN {
-        let ta = gen_expr((*n).a);
-        if ((*n).op == O_EQ || (*n).op == O_NE) && is_aggr(ta) {
+        let cmp = (*n).op == O_EQ || (*n).op == O_NE;
+        let mut ta = if cmp { gen_value((*n).a) } else { gen_expr((*n).a) };
+        if cmp {
+            take((*n).a, ta, (*(*n).a).kind == N_CALL || (*(*n).a).kind == N_MCALL); // a temporary would leak
+            if is_string(ta) {
+                ta = TY_STR;
+            }
+        }
+        if cmp && is_aggr(ta) {
             return gen_aggr_eq(n, ta);
         }
         if (*ta).is_ref != 0 && (*n).op >= O_EQ && (*n).op <= O_GE {
@@ -783,7 +812,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
     if k == N_RETURN {
         if (*n).a as usize != 0 {
             EXPECT = (*CUR_FN).ret;
-            let t = gen_expr((*n).a);
+            let t = gen_move((*n).a);
             check_type((*CUR_FN).ret, t, (*n).line);
             check_lit((*CUR_FN).ret, (*n).a);
             if is_aggr((*CUR_FN).ret) {
@@ -792,6 +821,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
                 need_scalar(t, (*n).line);
             }
         }
+        drop_scope(0);
         RET_PATCHES = add_patch(RET_PATCHES, br());
         return TY_VOID;
     }
@@ -800,6 +830,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
             fail(b"break outside a loop\0".as_ptr(), (*n).line);
         }
         let i = (NLOOP - 1) as usize;
+        drop_scope(LOOP_BASE[i]);
         LOOP_BRK[i] = add_patch(LOOP_BRK[i], br());
         return TY_VOID;
     }
@@ -808,6 +839,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
             fail(b"continue outside a loop\0".as_ptr(), (*n).line);
         }
         let i = (NLOOP - 1) as usize;
+        drop_scope(LOOP_BASE[i]);
         LOOP_CONT[i] = add_patch(LOOP_CONT[i], br());
         return TY_VOID;
     }
@@ -832,6 +864,9 @@ unsafe fn gen_repeat(n: *mut Node, ex: *mut Type) -> *mut Type {
         EXPECT = (*ex).elem;
     }
     let tv = gen_expr((*n).a);
+    if needs_drop(tv) {
+        fail(b"[value; N] cannot repeat a value that owns something\0".as_ptr(), (*n).line);
+    }
     let mut et = tv;
     if ex as usize != 0 && (*ex).kind == K_ARRAY {
         et = (*ex).elem;
@@ -887,7 +922,7 @@ unsafe fn gen_alit(n: *mut Node, ex: *mut Type) -> *mut Type {
         let mut t = TY_VOID;
         if p as usize != 0 {
             EXPECT = et;
-            t = gen_expr(p);
+            t = gen_move(p);
         }
         if i == 0 {
             if et as usize == 0 {
@@ -932,7 +967,7 @@ unsafe fn gen_tuple(n: *mut Node, ex: *mut Type) -> *mut Type {
             EXPECT = (*want).ty;
             want = (*want).next;
         }
-        let mut t = gen_expr(p);
+        let mut t = gen_move(p);
         if (*t).kind == K_LIT {
             t = TY_INFER;
         }
@@ -977,6 +1012,9 @@ unsafe fn gen_lett(s: *mut Node) {
     if !is_tuple(t) {
         fail(b"destructuring needs a tuple\0".as_ptr(), (*s).line);
     }
+    if needs_drop(t) {
+        fail(b"destructuring a tuple that owns something is not supported\0".as_ptr(), (*s).line);
+    }
     let src = alloc_local(b"\0".as_ptr(), TY_U64);
     store_ty(TY_U64, 0, 29, (*src).off);
     let mut f = (*t).fields;
@@ -1004,8 +1042,30 @@ unsafe fn gen_lett(s: *mut Node) {
 }
 
 // &array / &mut array / &slice where a slice is expected
+// Vec and String begin with {pointer, length}: their address is that of a slice or a &str
+unsafe fn is_vec(t: *mut Type) -> bool {
+    (*t).tmpl as usize != 0 && streq((*(*t).tmpl).name, b"Vec\0".as_ptr())
+}
+unsafe fn is_string(t: *mut Type) -> bool {
+    (*t).kind == K_STRUCT && (*t).name as usize != 0 && streq((*t).name, b"String\0".as_ptr())
+}
+unsafe fn view(t: *mut Type) -> *mut Type {
+    if is_vec(t) {
+        return slice_of((*(*t).targs).ty);
+    }
+    if is_string(t) {
+        return TY_STR;
+    }
+    t
+}
+
 unsafe fn gen_slice_coerce(n: *mut Node, ex: *mut Type) -> *mut Type {
-    let t = gen_addr((*n).a);
+    let mut t = gen_addr((*n).a);
+    if (*t).is_ref != 0 && (is_vec((*t).elem) || is_string((*t).elem)) {
+        ldst(3, 1, 0, 0, 0); // &r where r is a reference
+        t = (*t).elem;
+    }
+    t = view(t);
     if is_slice(t) {
         return t;
     }
@@ -1037,7 +1097,11 @@ unsafe fn gen_str_slice(n: *mut Node, ex: *mut Type) -> *mut Type {
 // &a[lo..hi] on an array, a slice or a pointer: a new slice {a + lo, hi - lo}
 unsafe fn gen_slice_range(ix: *mut Node) -> *mut Type {
     let r = (*ix).b;
-    let tb = gen_expr((*ix).a);
+    let mut tb = gen_value((*ix).a);
+    if (*tb).is_ref != 0 && (is_vec((*tb).elem) || is_string((*tb).elem) || is_slice((*tb).elem)) {
+        tb = (*tb).elem;
+    }
+    tb = view(tb);
     let et = (*tb).elem;
     let mut have_len = true;
     if is_slice(tb) {
@@ -1198,8 +1262,12 @@ unsafe fn gen_addr(n: *mut Node) -> *mut Type {
             fail(b"a range index needs & in front: &a[1..3]\0".as_ptr(), (*n).line);
         }
         // r[i] through a reference to a slice or an array indexes what it refers to
-        if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY) {
+        if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY || (*t).is_ref != 0 && is_vec((*t).elem)) {
             t = (*t).elem;
+        }
+        t = view(t);
+        if (*t).is_str != 0 {
+            fail(b"a string cannot be indexed: use as_bytes()\0".as_ptr(), (*n).line);
         }
         if is_slice(t) {
             ldst(3, 1, 0, 0, 0); // the data pointer of the slice
@@ -1252,12 +1320,43 @@ unsafe fn gen_assign(n: *mut Node) -> *mut Type {
         store_ty(t, 0, 1, 0);
         return TY_VOID;
     }
-    let tb = gen_expr((*n).b);
+    let owned = needs_drop(t);
+    EXPECT = t;
+    let tb = gen_move((*n).b);
+    let mut l = 0 as *mut Local;
     if (*target).kind == N_ID {
-        let l = find_local((*target).name);
+        l = find_local((*target).name);
         if l as usize != 0 {
             (*l).unset = 0;
         }
+    }
+    if owned {
+        // the new value aside, drop the old one, then move the new one in
+        check_type(t, tb, (*n).line);
+        let fresh = alloc_local(b"\0".as_ptr(), t);
+        add_imm(1, 29, (*fresh).off);
+        copy_agg((*t).size);
+        pop_to(0);
+        let at = alloc_local(b"\0".as_ptr(), TY_U64);
+        store_ty(TY_U64, 0, 29, (*at).off);
+        if l as usize != 0 {
+            if (*l).flag < 0 {
+                fail2(b"cannot assign to a borrowed value\0".as_ptr(), (*l).name, (*n).line);
+            }
+            load_ty(TY_U8, 9, 29, (*l).flag);
+            let empty = cbz(9);
+            drop_at(t, (*at).off, 0, (*n).line);
+            patch_br(empty, CODE_LEN);
+        } else {
+            drop_at(t, (*at).off, 0, (*n).line);
+        }
+        add_imm(0, 29, (*fresh).off);
+        ldst(3, 1, 1, 29, (*at).off);
+        copy_agg((*t).size);
+        if l as usize != 0 {
+            set_flag(l, 1);
+        }
+        return TY_VOID;
     }
     check_lit(t, (*n).b);
     pop_to(1);
@@ -1282,7 +1381,7 @@ unsafe fn variant_begin(s: *mut Sym) -> *mut Local {
 // stores the value of expression a into field f of the variant being built
 unsafe fn variant_store(tmp: *mut Local, s: *mut Sym, f: *mut Field, a: *mut Node) {
     EXPECT = (*f).ty;
-    let t = gen_expr(a);
+    let t = gen_move(a);
     if (*(*f).ty).kind == K_VOID {
         return; // Ok(())
     }
@@ -1359,7 +1458,7 @@ unsafe fn gen_struct_lit(n: *mut Node) -> *mut Type {
             fail2(b"no such field\0".as_ptr(), (*f).name, (*f).line);
         }
         EXPECT = (*fd).ty;
-        let t = gen_expr((*f).a);
+        let t = gen_move((*f).a);
         if is_aggr((*fd).ty) {
             add_imm(1, 29, (*tmp).off + (*fd).off);
             copy_agg((*(*fd).ty).size);
@@ -1397,7 +1496,7 @@ unsafe fn gen_args(a: *mut Node, params: *mut Node, line: i32) -> i64 {
     while p as usize != 0 {
         if pp as usize != 0 {
             EXPECT = (*pp).ty;
-            let t = gen_expr(p);
+            let t = gen_move(p);
             check_type((*pp).ty, t, (*p).line);
             check_lit((*pp).ty, p);
             pp = (*pp).next;
@@ -1493,6 +1592,46 @@ unsafe fn gen_call(n: *mut Node) -> *mut Type {
             return dt;
         }
     }
+    if sym_find(name) as usize == 0 && streq(name, b"write\0".as_ptr()) && count_args((*n).a) == 2 {
+        // core::ptr::write: no drop of what was there
+        let pt = gen_expr((*n).a);
+        if (*pt).kind != K_PTR {
+            fail(b"write needs a pointer\0".as_ptr(), (*n).line);
+        }
+        push0();
+        EXPECT = (*pt).elem;
+        let vt = gen_move((*(*n).a).next);
+        check_type((*pt).elem, vt, (*n).line);
+        pop_to(1);
+        if is_aggr((*pt).elem) {
+            copy_agg((*(*pt).elem).size);
+        } else {
+            store_ty((*pt).elem, 0, 1, 0);
+        }
+        return TY_VOID;
+    }
+    if sym_find(name) as usize == 0 && streq(name, b"read\0".as_ptr()) && count_args((*n).a) == 1 {
+        // core::ptr::read: the value, which the caller now owns
+        let pt = gen_expr((*n).a);
+        if (*pt).kind != K_PTR {
+            fail(b"read needs a pointer\0".as_ptr(), (*n).line);
+        }
+        let et = (*pt).elem;
+        if is_aggr(et) {
+            let tmp = alloc_local(b"\0".as_ptr(), et);
+            add_imm(1, 29, (*tmp).off);
+            copy_agg((*et).size);
+            add_imm(0, 29, (*tmp).off);
+            LAST_TMP = tmp;
+        } else {
+            load_ty(et, 0, 0, 0);
+        }
+        return et;
+    }
+    if streq(name, b"forget\0".as_ptr()) && count_args((*n).a) == 1 {
+        gen_move((*n).a);
+        return TY_VOID;
+    }
     if streq(name, b"null_mut\0".as_ptr()) || streq(name, b"null\0".as_ptr()) {
         mov_imm(0, 0);
         return TY_BYTEP;
@@ -1542,7 +1681,7 @@ unsafe fn gen_call(n: *mut Node) -> *mut Type {
             let mut a = (*n).a;
             while f as usize != 0 && a as usize != 0 {
                 EXPECT = (*f).ty;
-                let t = gen_expr(a);
+                let t = gen_move(a);
                 if is_aggr((*f).ty) {
                     add_imm(1, 29, (*tmp).off + (*f).off);
                     copy_agg((*(*f).ty).size);
@@ -1590,7 +1729,7 @@ unsafe fn gen_inferred_variant(n: *mut Node, g: *mut Template, path: *mut u8) ->
     if count_args(a) != 1 {
         fail2(b"cannot tell which type is meant (write the type) for\0".as_ptr(), path, (*n).line);
     }
-    let t = gen_expr(a);
+    let t = gen_move(a);
     push0();
     let env = fresh_env(g);
     let at = variant_at(g, last_segment(path));
@@ -1631,7 +1770,7 @@ unsafe fn gen_generic_call(n: *mut Node, g: *mut Template, ex: *mut Type) -> *mu
             want = type_at(g, env, i, &mut end);
         }
         EXPECT = want;
-        let t = gen_expr(a);
+        let t = gen_move(a);
         if want as usize != 0 {
             check_type(want, t, (*a).line);
             check_lit(want, a);
@@ -1677,7 +1816,7 @@ unsafe fn gen_generic_call(n: *mut Node, g: *mut Template, ex: *mut Type) -> *mu
 
 // e? : the value of Some / Ok, or return None / Err(..) from the function
 unsafe fn gen_try(n: *mut Node) -> *mut Type {
-    let t = gen_expr((*n).a);
+    let t = gen_value((*n).a);
     let mut dt = t;
     if (*dt).kind == K_PTR {
         dt = (*dt).elem;
@@ -1691,6 +1830,7 @@ unsafe fn gen_try(n: *mut Node) -> *mut Type {
     if (*ret).tmpl != (*dt).tmpl {
         fail(b"`?` needs a function that returns the same kind of value\0".as_ptr(), (*n).line);
     }
+    take((*n).a, dt, true);
     push0();
     let src = alloc_local(b"\0".as_ptr(), dt);
     pop_to(0);
@@ -1720,6 +1860,7 @@ unsafe fn gen_try(n: *mut Node) -> *mut Type {
     }
     add_imm(0, 29, (*out).off);
     ret_copy(ret);
+    drop_scope(0);
     RET_PATCHES = add_patch(RET_PATCHES, br());
     patch_br(ok, CODE_LEN);
     let f = (*good).fields;
@@ -1741,7 +1882,7 @@ unsafe fn gen_args_pushed(a: *mut Node, params: *mut Node, line: i32) -> i64 {
     while p as usize != 0 {
         if pp as usize != 0 {
             EXPECT = (*pp).ty;
-            let t = gen_expr(p);
+            let t = gen_move(p);
             check_type((*pp).ty, t, (*p).line);
             check_lit((*pp).ty, p);
             pp = (*pp).next;
@@ -1809,6 +1950,9 @@ unsafe fn gen_eq(t: *mut Type, sa: i64, sb: i64, off: i64, list: *mut Patch, lin
         load_ty(TY_U64, 0, 1, off);
         store_ty(TY_U64, 0, 29, (*rb).off);
         return gen_eq((*t).elem, (*ra).off, (*rb).off, 0, fails, line);
+    }
+    if is_vec(t) {
+        fail(b"comparing a Vec is not supported: compare slices element by element\0".as_ptr(), line);
     }
     // a type with its own `eq` decides for itself
     if ((*t).kind == K_STRUCT || (*t).is_enum == 2) && (*t).name as usize != 0 {
@@ -1887,7 +2031,10 @@ unsafe fn gen_aggr_eq(n: *mut Node, ta: *mut Type) -> *mut Type {
     let sa = alloc_local(b"\0".as_ptr(), TY_U64);
     store_ty(TY_U64, 0, 29, (*sa).off);
     EXPECT = t;
-    let tb = gen_expr((*n).b);
+    let mut tb = gen_expr((*n).b);
+    if is_string(tb) {
+        tb = TY_STR;
+    }
     if !is_aggr(tb) {
         fail(b"these values cannot be compared\0".as_ptr(), (*n).line);
     }
@@ -2041,7 +2188,14 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         mov_imm(0, (*recv).val);
         return TY_U64;
     }
-    let mut t = gen_expr(recv);
+    let mut t = gen_value(recv);
+    {
+        // through a reference, but never through a raw pointer: p.add(i) is the pointer's
+        let base = if (*t).is_ref != 0 { (*t).elem } else { t };
+        if (is_vec(base) || is_string(base)) && sym_find(str_cat(str_cat(impl_name(base), b"::\0".as_ptr()), m)) as usize == 0 {
+            t = view(base);
+        }
+    }
     if (*t).is_str != 0 {
         if streq(m, b"as_bytes\0".as_ptr()) {
             return slice_of(TY_U8);
@@ -2061,7 +2215,8 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
     if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY) {
         t = (*t).elem;
     }
-    if streq(m, b"len\0".as_ptr()) || streq(m, b"is_empty\0".as_ptr()) {
+    let own_len = (*t).kind == K_STRUCT && (*t).is_enum != 4 || (*t).kind == K_PTR && (*(*t).elem).kind == K_STRUCT;
+    if !own_len && (streq(m, b"len\0".as_ptr()) || streq(m, b"is_empty\0".as_ptr())) {
         if (*t).kind == K_ARRAY {
             mov_imm(0, (*t).len);
         } else if is_slice(t) {
@@ -2148,6 +2303,8 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
             if !by_ref && (*t).kind == K_PTR && !is_aggr(st) {
                 load_ty(st, 0, 0, 0); // self by value through a reference
             }
+            let recv_type = if (*t).kind == K_PTR { st } else { t };
+            take(recv, recv_type, !by_ref);
             push0(); // the receiver
             let cnt = gen_args_pushed((*n).b, (*(*s).params).next, (*n).line) + 1;
             if cnt > 8 {
@@ -2163,6 +2320,9 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
     }
     if streq(m, b"clone\0".as_ptr()) && (*n).b as usize == 0 {
         // derive(Clone): the value itself (copying happens where it goes)
+        if needs_drop(st) {
+            fail(b"a derived clone of a type that owns something is not supported: write `clone`\0".as_ptr(), (*n).line);
+        }
         if (*t).kind == K_PTR && !is_aggr(st) {
             load_ty(st, 0, 0, 0);
         }
@@ -2218,6 +2378,8 @@ unsafe fn gen_default(t: *mut Type, off: i64, line: i32) {
 }
 
 unsafe fn gen_block(b: *mut Node) -> *mut Type {
+    let mv = MOVING;
+    MOVING = false;
     let ex = EXPECT;
     EXPECT = 0 as *mut Type;
     let save_locals = NLOCALS;
@@ -2234,6 +2396,7 @@ unsafe fn gen_block(b: *mut Node) -> *mut Type {
         } else if k == N_EXPR {
             if (*s).val == 1 {
                 EXPECT = ex;
+                MOVING = mv;
             }
             let tt = gen_expr((*s).a);
             if (*s).val == 1 {
@@ -2244,6 +2407,7 @@ unsafe fn gen_block(b: *mut Node) -> *mut Type {
         }
         s = (*s).next;
     }
+    drop_scope(save_locals);
     NLOCALS = save_locals;
     // a struct value may be one of the block's temporaries (or locals): its place stays taken
     if !is_aggr(t) {
@@ -2262,12 +2426,16 @@ unsafe fn gen_let(s: *mut Node) {
         let l = alloc_local((*s).name, ty);
         (*l).unset = 1;
         (*l).frozen = ((*s).op == 0) as i32;
+        own_local(l, 0);
         return;
     }
     if ty as usize != 0 {
         EXPECT = ty;
     }
-    let ti = gen_expr(init);
+    let ti = gen_move(init);
+    if needs_drop(ti) && streq((*s).name, b"_\0".as_ptr()) {
+        fail(b"`let _` of an owned value is not supported (name it `_x`)\0".as_ptr(), (*s).line);
+    }
     if ty as usize != 0 {
         check_type(ty, ti, (*s).line);
         check_lit(ty, init);
@@ -2276,6 +2444,7 @@ unsafe fn gen_let(s: *mut Node) {
         // the literal was built in a temporary: that temporary becomes the variable
         (*LAST_TMP).name = (*s).name;
         (*LAST_TMP).frozen = ((*s).op == 0) as i32;
+        own_local(LAST_TMP, 1);
         return;
     }
     if ty as usize == 0 && (*init).kind == N_STR && (*init).op == 0 {
@@ -2298,6 +2467,7 @@ unsafe fn gen_let(s: *mut Node) {
         pop_to(0);
         add_imm(1, 29, (*l).off);
         copy_agg((*ty).size);
+        own_local(l, 1);
         return;
     }
     let l = alloc_local((*s).name, ty);
@@ -2306,6 +2476,8 @@ unsafe fn gen_let(s: *mut Node) {
 }
 
 unsafe fn gen_if(n: *mut Node) -> *mut Type {
+    let mv = MOVING;
+    MOVING = false;
     let ex = EXPECT;
     EXPECT = 0 as *mut Type;
     gen_cond((*n).a);
@@ -2314,6 +2486,7 @@ unsafe fn gen_if(n: *mut Node) -> *mut Type {
     let before = flow_save();
     if (*n).c as usize != 0 {
         EXPECT = ex;
+        MOVING = mv;
     }
     let t = gen_expr((*n).b);
     let after = zalloc(nl as usize + 1);
@@ -2333,6 +2506,7 @@ unsafe fn gen_if(n: *mut Node) -> *mut Type {
     if ex as usize == 0 && (*t).kind == K_STRUCT {
         EXPECT = t;
     }
+    MOVING = mv;
     let t2 = gen_expr((*n).c);
     if !diverges((*n).c) {
         flow_merge(after, nl);
@@ -2350,6 +2524,7 @@ unsafe fn loop_begin() {
     if NLOOP >= 32 {
         fail(b"loops nested too deeply\0".as_ptr(), 0);
     }
+    LOOP_BASE[NLOOP as usize] = NLOCALS;
     LOOP_BRK[NLOOP as usize] = 0 as *mut Patch;
     LOOP_CONT[NLOOP as usize] = 0 as *mut Patch;
     NLOOP += 1;
@@ -2399,7 +2574,17 @@ unsafe fn gen_for_each(n: *mut Node) {
             src = (*src).a;
         }
     }
-    let mut t = gen_expr(src);
+    let mut t = gen_value(src);
+    if (*t).is_ref != 0 && (is_vec((*t).elem) || is_slice((*t).elem)) {
+        t = (*t).elem;
+        by_ref = true;
+    }
+    if is_vec(t) {
+        if !by_ref {
+            fail(b"`for` over a Vec by value is not supported: use `&v` or `.iter()`\0".as_ptr(), (*n).line);
+        }
+        t = view(t);
+    }
     if (*t).kind == K_PTR && (*(*t).elem).kind == K_ARRAY {
         t = (*t).elem;
         by_ref = true;
@@ -2421,6 +2606,9 @@ unsafe fn gen_for_each(n: *mut Node) {
     }
     let et = (*t).elem;
     let copy = !by_ref || (*n).op == 1;
+    if copy && needs_drop(et) {
+        fail(b"`for` by value over owned elements is not supported: use `&` or `.iter()`\0".as_ptr(), (*n).line);
+    }
     let var = alloc_local((*n).name, if copy { et } else { ref_to(et) });
     (*var).frozen = 1;
     loop_begin();
@@ -2687,11 +2875,15 @@ unsafe fn pat_bind(p: *mut Node, t: *mut Type, slot: i64, off: i64, first: i64) 
 }
 
 unsafe fn gen_match(n: *mut Node) -> *mut Type {
+    let mv = MOVING;
+    MOVING = false;
     let ex = EXPECT;
     EXPECT = 0 as *mut Type;
     let save_locals = NLOCALS;
     let save_off = FRAME_OFF;
-    let ts = gen_expr((*n).a);
+    // what is matched: a place is looked at where it is, a new value is kept until the match ends
+    let sk = (*(*n).a).kind;
+    let ts = gen_value((*n).a);
     let mut dt = ts;
     if (*dt).kind == K_PTR {
         dt = (*dt).elem;
@@ -2722,6 +2914,25 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
         a0 = (*a0).next;
     }
     check_exhaustive(n, ty);
+    // the local that owns the matched value, when there is one
+    let mut owner = 0 as *mut Local;
+    if needs_drop(ty) && (*ts).kind != K_PTR {
+        if sk == N_ID {
+            owner = find_local((*(*n).a).name);
+            if owner as usize != 0 && (*owner).flag < 0 {
+                owner = 0 as *mut Local;
+            }
+        } else if sk != N_FIELD && sk != N_INDEX && sk != N_UN {
+            let keep = alloc_local(b"\0".as_ptr(), ty);
+            ldst(3, 1, 0, 29, (*slot).off);
+            add_imm(1, 29, (*keep).off);
+            copy_agg((*ty).size);
+            add_imm(0, 29, (*keep).off);
+            store_ty(TY_U64, 0, 29, (*slot).off);
+            own_local(keep, 1);
+            owner = LOCALS.add((NLOCALS - 2) as usize); // `keep`, before its flag
+        }
+    }
     let mut ends = 0 as *mut Patch;
     let mut rt = TY_VOID;
     let mut first = true;
@@ -2749,7 +2960,39 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
         }
         let next_arm = br();
         patch_all(hits, CODE_LEN);
+        // names given to owned parts take them over from the matched value
+        let mut takes = false;
+        let mut q = (*arm).a;
+        while q as usize != 0 {
+            if binds_owned(q, ty) {
+                takes = true;
+                if owner as usize == 0 {
+                    fail(b"naming an owned part of a borrowed value is not supported\0".as_ptr(), (*q).line);
+                }
+                if (*arm).c as usize != 0 {
+                    fail(b"a guard on an arm that takes an owned value is not supported\0".as_ptr(), (*q).line);
+                }
+                check_takes_all(q);
+            }
+            q = (*q).next;
+        }
+        if takes {
+            set_flag(owner, 0);
+        }
+        let bound = NLOCALS;
+        let mut b = sl;
+        while b < bound {
+            let l = LOCALS.add(b as usize);
+            if *(*l).name != 0 && needs_drop((*l).ty) {
+                if !takes {
+                    fail(b"naming an owned part of a borrowed value is not supported\0".as_ptr(), (*arm).line);
+                }
+                own_local(l, 1);
+            }
+            b += 1;
+        }
         EXPECT = ex;
+        MOVING = mv;
         if ex as usize == 0 && !first && ((*rt).kind == K_STRUCT) {
             EXPECT = rt;
         }
@@ -2757,6 +3000,7 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
         if !diverges((*arm).b) {
             flow_merge(after, nl);
         }
+        drop_scope(sl);
         NLOCALS = sl;
         if !is_aggr(t) {
             FRAME_OFF = so;
@@ -2778,6 +3022,7 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
     }
     flow_restore(after, nl);
     patch_all(ends, CODE_LEN);
+    drop_scope(save_locals);
     NLOCALS = save_locals;
     if !is_aggr(rt) {
         FRAME_OFF = save_off;
@@ -2839,6 +3084,7 @@ unsafe fn gen_func(s: *mut Sym) {
             ldst(3, 1, 0, 29, (*p).val);
             add_imm(1, 29, (*l).off);
             copy_agg((*(*p).ty).size);
+            own_local(l, 1);
         }
         p = (*p).next;
     }
@@ -2846,6 +3092,7 @@ unsafe fn gen_func(s: *mut Sym) {
     if (*(*s).ret).kind == K_VOID {
         EXPECT = 0 as *mut Type;
     }
+    MOVING = true;
     let t = gen_expr((*s).node);
     check_type((*s).ret, t, (*(*s).node).line);
     if is_aggr((*s).ret) {
@@ -2855,6 +3102,7 @@ unsafe fn gen_func(s: *mut Sym) {
     } else if (*t).kind != K_VOID && (*(*s).ret).kind != K_VOID {
         extend((*s).ret);
     }
+    drop_scope(0); // the parameters
     patch_all(RET_PATCHES, CODE_LEN);
     let frame = (FRAME_MAX + 15) / 16 * 16;
     put32(frame_at, 0xD2800010 | (((frame & 0xffff) as u32) << 5));
