@@ -169,21 +169,52 @@ pub unsafe fn memcmp(x: *const u8, y: *const u8, n: usize) -> i32 {
 }
 
 // ---- heap: bump allocation from 4 MB UEFI pool chunks; big blocks come straight from the pool; free only returns big blocks; freed blocks are filled with 0xCC ----
+// Blocks up to 1 MB are cut from 4 MB chunks and, once freed, kept on a list for their size: exact up to 1 KB (in steps
+// of 16), a power of two above. A block has a 16-byte header {size, next free block}; bigger ones are pool allocations.
+static mut FREE_SMALL: [usize; 65] = [0; 65];
+static mut FREE_BIG: [usize; 11] = [0; 11];
+const HUGE: usize = 1048576;
+
+unsafe fn free_list(sz: usize) -> *mut usize {
+    if sz <= 1024 {
+        return &mut FREE_SMALL[sz / 16] as *mut usize;
+    }
+    let mut k: usize = 0;
+    let mut c: usize = 1024;
+    while c < sz {
+        c = c * 2;
+        k += 1;
+    }
+    &mut FREE_BIG[k] as *mut usize
+}
+
 pub unsafe fn malloc(n0: usize) -> *mut u8 {
     let mut n = n0;
     if n < 1 {
         n = 1;
     }
     let mut got: usize = 0;
-    if n > 1048576 {
+    if n > HUGE {
         if __call(bs_fn(5), 2, n + 16, &mut got as *mut usize as usize) != 0 || got == 0 {
             return 0 as *mut u8;
         }
         st64(got, n);
-        st64(got + 8, 1);
         return (got + 16) as *mut u8;
     }
-    let sz = (n + 15) / 16 * 16;
+    let mut sz = (n + 15) / 16 * 16;
+    if sz > 1024 {
+        let mut c: usize = 2048;
+        while c < sz {
+            c = c * 2;
+        }
+        sz = c;
+    }
+    let list = free_list(sz);
+    if *list != 0 {
+        let blk = *list;
+        *list = ld64(blk + 8);
+        return (blk + 16) as *mut u8;
+    }
     if HEAP_CUR + sz + 16 > HEAP_END {
         let mut chunk: usize = 0;
         if __call(bs_fn(5), 2, 4194304 + 16, &mut chunk as *mut usize as usize) != 0 || chunk == 0 {
@@ -195,7 +226,6 @@ pub unsafe fn malloc(n0: usize) -> *mut u8 {
     let blk = HEAP_CUR;
     HEAP_CUR += sz + 16;
     st64(blk, sz);
-    st64(blk + 8, 0);
     (blk + 16) as *mut u8
 }
 
@@ -204,10 +234,15 @@ pub unsafe fn free(p: *mut u8) {
         return;
     }
     let blk = p as usize - 16;
-    memset(p, 0xCC, ld64(blk)); // a use after free reads 0xCC.., not the old data
-    if ld64(blk + 8) == 1 {
+    let sz = ld64(blk);
+    memset(p, 0xCC, sz); // a use after free reads 0xCC.., not the old data
+    if sz > HUGE {
         __call(bs_fn(6), blk);
+        return;
     }
+    let list = free_list(sz);
+    st64(blk + 8, *list);
+    *list = blk;
 }
 
 pub unsafe fn calloc(n: usize, m: usize) -> *mut u8 {
