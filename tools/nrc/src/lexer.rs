@@ -107,7 +107,7 @@ unsafe fn int_suffix(t: *mut Token, s: *const u8, i: *mut usize) {
 unsafe fn tokenize(src: *const u8, dir: *const u8) {
     let s = src;
     let mut i: usize = 0;
-    let mut line: i32 = 1;
+    let mut line: i32 = first_line(CUR_FILE);
     loop {
         let c = *s.add(i);
         if c == 0 {

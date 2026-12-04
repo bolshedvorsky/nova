@@ -42,29 +42,49 @@ unsafe fn out_num(v: i64) {
     putchar(48 + (v % 10) as i32);
 }
 
-unsafe fn fail(msg: *const u8, line: i32) {
+// a line number carries its file in the upper bits (every token and node has one)
+const FILE_SHIFT: i32 = 20;
+static mut FILES: *mut *const u8 = 0 as *mut *const u8;
+static mut NFILES: i32 = 0;
+
+// the first line of a new source file
+unsafe fn first_line(path: *const u8) -> i32 {
+    if FILES as usize == 0 {
+        FILES = zalloc(8 * 256) as *mut *const u8;
+    }
+    if NFILES >= 255 {
+        return 1;
+    }
+    NFILES += 1;
+    *FILES.add(NFILES as usize) = str_dup(path);
+    (NFILES << FILE_SHIFT) + 1
+}
+
+unsafe fn error_at(line: i32) {
     out_str(b"nrc: error\0".as_ptr());
     if line > 0 {
-        out_str(b" (line \0".as_ptr());
-        out_num(line as i64);
-        out_str(b", \0".as_ptr());
-        out_str(CUR_FILE);
+        let file = line >> FILE_SHIFT;
+        out_str(b" (\0".as_ptr());
+        if file > 0 {
+            out_str(*FILES.add(file as usize));
+            out_str(b", \0".as_ptr());
+        }
+        out_str(b"line \0".as_ptr());
+        out_num((line & ((1 << FILE_SHIFT) - 1)) as i64);
         out_str(b")\0".as_ptr());
     }
     out_str(b": \0".as_ptr());
+}
+
+unsafe fn fail(msg: *const u8, line: i32) {
+    error_at(line);
     out_str(msg);
     putchar(10);
     exit(1);
 }
 
 unsafe fn fail2(msg: *const u8, what: *const u8, line: i32) {
-    out_str(b"nrc: error\0".as_ptr());
-    if line > 0 {
-        out_str(b" (line \0".as_ptr());
-        out_num(line as i64);
-        out_str(b")\0".as_ptr());
-    }
-    out_str(b": \0".as_ptr());
+    error_at(line);
     out_str(msg);
     out_str(b" '\0".as_ptr());
     out_str(what);

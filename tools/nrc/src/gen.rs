@@ -1751,6 +1751,99 @@ unsafe fn emit_call(s: *mut Sym, cnt0: i64, line: i32) -> *mut Type {
     (*s).ret
 }
 
+// x0.min(y), x0.max(y) and, for unsigned types, x0.saturating_sub(y)
+unsafe fn gen_int_method(n: *mut Node, t: *mut Type, min: bool, sat: bool) -> *mut Type {
+    if count_args((*n).b) != 1 {
+        fail(b"this method takes one argument\0".as_ptr(), (*n).line);
+    }
+    push0();
+    if (*t).kind == K_INT {
+        EXPECT = t;
+    }
+    let tb = gen_expr((*n).b);
+    check_type(t, tb, (*n).line);
+    check_lit(t, (*n).b);
+    let rt = if (*t).kind == K_LIT { tb } else { t };
+    mov_reg(1, 0);
+    pop_to(0);
+    let uns = is_unsigned(rt);
+    if sat && !uns {
+        fail(b"saturating_sub is only known for unsigned types\0".as_ptr(), (*n).line);
+    }
+    cmp_reg(0, 1);
+    if sat {
+        let big = bcond(C_HS);
+        mov_imm(0, 0);
+        let done = br();
+        patch_br(big, CODE_LEN);
+        alu(A_SUB, 0, 0, 1);
+        patch_br(done, CODE_LEN);
+        extend(rt);
+        return rt;
+    }
+    // keep x0 when it is the one wanted
+    let keep = if min {
+        if uns { C_LS } else { C_LE }
+    } else if uns {
+        C_HS
+    } else {
+        C_GE
+    };
+    let done = bcond(keep);
+    mov_reg(0, 1);
+    patch_br(done, CODE_LEN);
+    rt
+}
+
+// x0 = a slice or an array: s.copy_within(from..to, at)
+unsafe fn gen_copy_within(n: *mut Node, t: *mut Type) -> *mut Type {
+    let r = (*n).b;
+    if count_args(r) != 2 || (*r).kind != N_RANGE {
+        fail(b"copy_within takes a range and a position\0".as_ptr(), (*n).line);
+    }
+    if is_slice(t) {
+        ldst(3, 1, 0, 0, 0);
+    }
+    let size = (*(*t).elem).size;
+    push0(); // the data
+    let ta = gen_expr((*r).a);
+    need_scalar(ta, (*n).line);
+    push0();
+    let tb = gen_expr((*r).b);
+    need_scalar(tb, (*n).line);
+    push0();
+    let tc = gen_expr((*r).next);
+    need_scalar(tc, (*n).line);
+    mov_imm(1, size);
+    alu(A_MUL, 0, 0, 1);
+    pop_to(2); // to
+    pop_to(3); // from
+    pop_to(4); // data
+    // memmove(data + at, data + from, to - from)
+    alu(A_SUB, 2, 2, 3);
+    mov_imm(1, size);
+    alu(A_MUL, 2, 2, 1);
+    alu(A_MUL, 1, 3, 1);
+    alu(A_ADD, 1, 4, 1);
+    alu(A_ADD, 0, 4, 0);
+    call_runtime(b"memmove\0".as_ptr(), (*n).line);
+    TY_VOID
+}
+
+// a call of a runtime function whose arguments are in the registers already
+unsafe fn call_runtime(name: *const u8, line: i32) {
+    let s = sym_find(name);
+    if s as usize == 0 || (*s).kind != G_FUNC {
+        fail2(b"this needs the runtime function\0".as_ptr(), name, line);
+    }
+    let at = bl();
+    if (*s).code_off >= 0 {
+        patch_br(at, (*s).code_off);
+    } else {
+        (*s).patches = add_patch((*s).patches, at);
+    }
+}
+
 unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
     let m = (*n).name;
     let recv = (*n).a;
@@ -1820,6 +1913,16 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         pop_to(0);
         let o = if streq(m, b"wrapping_add\0".as_ptr()) { O_ADD } else if streq(m, b"wrapping_sub\0".as_ptr()) { O_SUB } else { O_MUL };
         return gen_bin_op(o, t, tb, (*n).line);
+    }
+    if (*t).kind == K_INT || (*t).kind == K_LIT {
+        let min = streq(m, b"min\0".as_ptr());
+        let sat = streq(m, b"saturating_sub\0".as_ptr());
+        if min || sat || streq(m, b"max\0".as_ptr()) {
+            return gen_int_method(n, t, min, sat);
+        }
+    }
+    if streq(m, b"copy_within\0".as_ptr()) && (is_slice(t) || (*t).kind == K_ARRAY) {
+        return gen_copy_within(n, t);
     }
     // a method of an impl block: Type::method(&receiver, args...)
     let mut st = t;

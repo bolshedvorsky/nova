@@ -540,7 +540,15 @@ unsafe fn parse_args(first: *mut *mut Node) {
     // after '(' : comma separated expressions up to ')'
     let mut last = 0 as *mut Node;
     while kind() != 41 {
-        let a = parse_expr();
+        let mut a = parse_expr();
+        if kind() == T_DOT2 {
+            // a range argument: s.copy_within(a..b, at)
+            let r = new_node(N_RANGE);
+            TP += 1;
+            (*r).a = a;
+            (*r).b = parse_expr();
+            a = r;
+        }
         if last as usize == 0 {
             *first = a;
         } else {
