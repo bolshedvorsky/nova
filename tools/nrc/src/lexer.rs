@@ -166,6 +166,7 @@ unsafe fn tokenize(src: *const u8, dir: *const u8) {
         }
         if (c == 98 && *s.add(i + 1) == 34) || c == 34 {
             let t = add_token(T_STR, line);
+            (*t).val = (c == 34) as i64; // "..." is a &str, b"..." bytes
             i += if c == 98 { 2 } else { 1 };
             let buf = zalloc(1024);
             let mut cap: usize = 1024;

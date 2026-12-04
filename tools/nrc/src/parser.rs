@@ -176,6 +176,9 @@ unsafe fn parse_type() -> *mut Type {
     }
     if accept(38) {
         accept_kw(b"mut\0".as_ptr());
+        if accept_kw(b"str\0".as_ptr()) {
+            return TY_STR;
+        }
         if kind() == 91 {
             // &[T] (a slice) or &[T; N] (a pointer to an array)
             TP += 1;
@@ -784,6 +787,13 @@ unsafe fn parse_pattern() -> *mut Node {
         (*n).op = P_WILD; // `()` has one value
         return n;
     }
+    if kind() == T_STR && (*tk()).val != 0 {
+        (*n).op = P_STR;
+        (*n).name = (*tk()).s;
+        (*n).val = (*tk()).len;
+        TP += 1;
+        return n;
+    }
     if kind() == T_INT || kind() == 45 {
         let e = parse_unary();
         (*n).op = P_VAL;
@@ -890,6 +900,7 @@ unsafe fn parse_primary() -> *mut Node {
         let n = new_node(N_STR);
         (*n).name = (*tk()).s;
         (*n).val = (*tk()).len;
+        (*n).op = (*tk()).val as i32;
         TP += 1;
         return n;
     }
@@ -1643,14 +1654,19 @@ unsafe fn parse_const() {
         name = qualify(name);
     }
     expect(58);
-    if kind() == 38 && is_kw_at(1, b"str\0".as_ptr()) {
-        TP = item_end(TP); // no &str yet: using such a constant is an unknown name
-        return;
-    }
     let t = parse_type();
     expect(61);
     let e = parse_expr();
     expect(59);
+    if t == TY_STR {
+        if (*e).kind != N_STR {
+            fail(b"a &str constant needs a string literal\0".as_ptr(), (*e).line);
+        }
+        let s = sym_new(name, G_STRCONST);
+        (*s).ty = t;
+        (*s).init = e;
+        return;
+    }
     if is_aggr(t) {
         check_complete(t, line());
         let s = sym_new(name, G_STATIC);

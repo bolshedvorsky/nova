@@ -57,6 +57,7 @@ struct Type {
     fields: *mut Field,
     name: *mut u8,
     done: i32,
+    is_str: i32, // a slice that is a &str
     is_enum: i32,
     tmpl: *mut Template, // the generic item this type is an instance of, with its types
     targs: *mut Binding,
@@ -138,6 +139,7 @@ const P_VAL: i32 = 1;
 const P_RANGE: i32 = 2;
 const P_WILD: i32 = 3;
 const P_NAME: i32 = 4;
+const P_STR: i32 = 6; // a string literal: name = bytes, val = length
 const P_VARIANT: i32 = 5; // E::V(p, ..) or E::V { f, g: p }: name = "E::V", a = sub-patterns
 
 struct Node {
@@ -159,6 +161,7 @@ struct Node {
 const G_FUNC: i32 = 1;
 const G_STATIC: i32 = 2;
 const G_CONST: i32 = 3;
+const G_STRCONST: i32 = 5; // a &str constant: init = the literal
 const G_VARIANT: i32 = 4; // a variant of an enum that carries data: val = tag, fields = its payload
 
 struct Sym {

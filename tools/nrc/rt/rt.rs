@@ -492,6 +492,17 @@ pub unsafe fn system_table() -> *mut u8 {
     RT_ST as *mut u8
 }
 
+// ---- &str ----
+pub unsafe fn rt_str_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && memcmp(a.as_ptr(), b.as_ptr(), a.len()) == 0
+}
+pub unsafe fn rt_starts_with(s: &[u8], p: &[u8]) -> bool {
+    s.len() >= p.len() && memcmp(s.as_ptr(), p.as_ptr(), p.len()) == 0
+}
+pub unsafe fn rt_ends_with(s: &[u8], p: &[u8]) -> bool {
+    s.len() >= p.len() && memcmp(s.as_ptr().add(s.len() - p.len()), p.as_ptr(), p.len()) == 0
+}
+
 // ---- process ----
 pub unsafe fn exit(code: i32) {
     __call(bs_fn(24), RT_IMAGE, code as usize, 0, 0);

@@ -40,5 +40,6 @@ pub unsafe extern "C" fn main(_argc: i32, _argv: *mut *mut u8) -> i32 {
     show(b"guid byte\0".as_ptr(), nova_sys::GOP_GUID.d[7] as i64);
     show(b"empty log\0".as_ptr(), LogEntry::EMPTY.text.len() as i64);
     show(b"desktop\0".as_ptr(), nova_sys::desktop::VERSION as i64);
+    show(b"name\0".as_ptr(), nova_sys::desktop::SERVICE_NAME.len() as i64);
     0
 }

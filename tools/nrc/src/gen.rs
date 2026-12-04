@@ -192,6 +192,9 @@ unsafe fn compatible(want: *mut Type, got: *mut Type) -> bool {
     if want == got || (*want).kind == K_VOID || (*got).kind == K_VOID {
         return true;
     }
+    if (*want).is_str != (*got).is_str {
+        return false;
+    }
     if (*want).is_enum == 1 || (*got).is_enum == 1 {
         return (*want).is_enum == (*got).is_enum && streq((*want).name, (*got).name);
     }
@@ -601,7 +604,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
     }
     if ex as usize != 0 && is_slice(ex) {
         // coercions to a slice: &array, &mut array, b"bytes"
-        if k == N_STR {
+        if k == N_STR && (*n).op == 0 {
             return gen_str_slice(n, ex);
         }
         if k == N_UN && (*n).op == O_ADDR && !((*(*n).a).kind == N_INDEX && (*(*(*n).a).b).kind == N_RANGE) {
@@ -633,6 +636,9 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
     if k == N_UNIT {
         return TY_VOID;
     }
+    if k == N_STR && (*n).op != 0 {
+        return gen_str_slice(n, TY_STR);
+    }
     if k == N_STR {
         let off = data_alloc((*n).val + 1, 1);
         memcpy(DATA.add(off as usize), (*n).name, (*n).val as usize);
@@ -651,6 +657,9 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
             return (*l).ty;
         }
         let s = sym_find(global_name(n));
+        if s as usize != 0 && (*s).kind == G_STRCONST {
+            return gen_str_slice((*s).init, TY_STR);
+        }
         if s as usize != 0 && (*s).kind == G_CONST {
             mov_imm(0, (*s).val);
             return (*s).ty;
@@ -689,6 +698,9 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
     }
     if k == N_BIN {
         let ta = gen_expr((*n).a);
+        if ((*n).op == O_EQ || (*n).op == O_NE) && is_aggr(ta) {
+            return gen_aggr_eq(n, ta);
+        }
         need_scalar(ta, (*n).line);
         push0();
         let tb = gen_expr((*n).b);
@@ -1030,7 +1042,7 @@ unsafe fn gen_slice_range(ix: *mut Node) -> *mut Type {
     } else if (*tb).kind != K_ARRAY && (*tb).kind != K_PTR {
         fail(b"cannot slice this\0".as_ptr(), (*ix).line);
     }
-    let st = slice_of(et);
+    let st = if (*tb).is_str != 0 { TY_STR } else { slice_of(et) };
     let tmp = alloc_local(b"\0".as_ptr(), st);
     if is_slice(tb) {
         ldst(3, 1, 1, 0, 0);
@@ -1751,6 +1763,110 @@ unsafe fn emit_call(s: *mut Sym, cnt0: i64, line: i32) -> *mut Type {
     (*s).ret
 }
 
+// compares the values of type t at *sa + off and *sb + off (sa, sb: frame slots holding addresses)
+unsafe fn gen_eq(t: *mut Type, sa: i64, sb: i64, off: i64, list: *mut Patch, line: i32) -> *mut Patch {
+    let mut fails = list;
+    if (*t).is_str != 0 {
+        ldst(3, 1, 0, 29, sa);
+        add_imm(0, 0, off);
+        ldst(3, 1, 1, 29, sb);
+        add_imm(1, 1, off);
+        call_runtime(b"rt_str_eq\0".as_ptr(), line);
+        return add_patch(fails, cbz(0));
+    }
+    // a type with its own `eq` decides for itself
+    if ((*t).kind == K_STRUCT || (*t).is_enum == 2) && (*t).name as usize != 0 {
+        let own = sym_find(str_cat((*t).name, b"::eq\0".as_ptr()));
+        if own as usize != 0 && (*own).kind == G_FUNC {
+            ldst(3, 1, 0, 29, sa);
+            add_imm(0, 0, off);
+            ldst(3, 1, 1, 29, sb);
+            add_imm(1, 1, off);
+            call_runtime((*own).name, line);
+            return add_patch(fails, cbz(0));
+        }
+    }
+    if (*t).is_enum == 2 {
+        // the same tag, then the fields of that variant
+        fails = gen_eq(TY_U32, sa, sb, off, fails, line);
+        let mut i: usize = 0;
+        while i < SYM_BUCKETS {
+            let mut v = *SYMTAB.add(i);
+            while v as usize != 0 {
+                if (*v).ty == t && (*v).kind == G_VARIANT && (*v).fields as usize != 0 {
+                    ldst(3, 1, 1, 29, sa);
+                    add_imm(1, 1, off);
+                    ldst(2, 1, 0, 1, 0);
+                    mov_imm(1, (*v).val);
+                    cmp_reg(0, 1);
+                    let other = bcond(C_NE);
+                    let mut f = (*v).fields;
+                    while f as usize != 0 {
+                        fails = gen_eq((*f).ty, sa, sb, off + (*t).len + (*f).off, fails, line);
+                        f = (*f).next;
+                    }
+                    patch_br(other, CODE_LEN);
+                }
+                v = (*v).next;
+            }
+            i += 1;
+        }
+        return fails;
+    }
+    if (*t).kind == K_STRUCT && (*t).is_enum != 4 {
+        let mut f = (*t).fields;
+        while f as usize != 0 {
+            fails = gen_eq((*f).ty, sa, sb, off + (*f).off, fails, line);
+            f = (*f).next;
+        }
+        return fails;
+    }
+    if (*t).kind == K_ARRAY {
+        if (*t).len > 64 {
+            fail(b"comparing an array of more than 64 elements is not supported\0".as_ptr(), line);
+        }
+        let mut i: i64 = 0;
+        while i < (*t).len {
+            fails = gen_eq((*t).elem, sa, sb, off + i * (*(*t).elem).size, fails, line);
+            i += 1;
+        }
+        return fails;
+    }
+    if is_aggr(t) {
+        fail(b"these values cannot be compared\0".as_ptr(), line);
+    }
+    ldst(3, 1, 1, 29, sa);
+    load_ty(t, 0, 1, off);
+    push0();
+    ldst(3, 1, 1, 29, sb);
+    load_ty(t, 0, 1, off);
+    pop_to(1);
+    cmp_reg(1, 0);
+    add_patch(fails, bcond(C_NE))
+}
+
+// a == b and a != b for strings, structs, enums, tuples and arrays; x0 = address of a
+unsafe fn gen_aggr_eq(n: *mut Node, ta: *mut Type) -> *mut Type {
+    let t = ta;
+    let sa = alloc_local(b"\0".as_ptr(), TY_U64);
+    store_ty(TY_U64, 0, 29, (*sa).off);
+    EXPECT = t;
+    let tb = gen_expr((*n).b);
+    if !is_aggr(tb) {
+        fail(b"these values cannot be compared\0".as_ptr(), (*n).line);
+    }
+    check_type(t, tb, (*n).line);
+    let sb = alloc_local(b"\0".as_ptr(), TY_U64);
+    store_ty(TY_U64, 0, 29, (*sb).off);
+    let fails = gen_eq(t, (*sa).off, (*sb).off, 0, 0 as *mut Patch, (*n).line);
+    mov_imm(0, if (*n).op == O_EQ { 1 } else { 0 });
+    let done = br();
+    patch_all(fails, CODE_LEN);
+    mov_imm(0, if (*n).op == O_EQ { 0 } else { 1 });
+    patch_br(done, CODE_LEN);
+    TY_BOOL
+}
+
 // x0.min(y), x0.max(y) and, for unsigned types, x0.saturating_sub(y)
 unsafe fn gen_int_method(n: *mut Node, t: *mut Type, min: bool, sat: bool) -> *mut Type {
     if count_args((*n).b) != 1 {
@@ -1852,6 +1968,21 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         return TY_U64;
     }
     let mut t = gen_expr(recv);
+    if (*t).is_str != 0 {
+        if streq(m, b"as_bytes\0".as_ptr()) {
+            return slice_of(TY_U8);
+        }
+        let starts = streq(m, b"starts_with\0".as_ptr());
+        if starts || streq(m, b"ends_with\0".as_ptr()) {
+            push0();
+            let ta = gen_expr((*n).b);
+            check_type(TY_STR, ta, (*n).line);
+            mov_reg(1, 0);
+            pop_to(0);
+            call_runtime(if starts { b"rt_starts_with\0".as_ptr() } else { b"rt_ends_with\0".as_ptr() }, (*n).line);
+            return TY_BOOL;
+        }
+    }
     // a reference to a slice or an array is looked through (it holds the same address as the value)
     if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY) {
         t = (*t).elem;
@@ -2016,7 +2147,7 @@ unsafe fn gen_let(s: *mut Node) {
         (*LAST_TMP).frozen = ((*s).op == 0) as i32;
         return;
     }
-    if ty as usize == 0 && (*init).kind == N_STR {
+    if ty as usize == 0 && (*init).kind == N_STR && (*init).op == 0 {
         ty = ptr_to(array_of(TY_U8, (*init).val)); // b"abc" is a &[u8; 3]: the variable remembers its length
     }
     if ty as usize == 0 {
@@ -2305,6 +2436,23 @@ unsafe fn pat_test(p: *mut Node, t: *mut Type, slot: i64, off: i64, list: *mut P
     if (*p).op == P_WILD || ((*p).op == P_NAME && vs as usize == 0 && cs as usize == 0) {
         return fails;
     }
+    if (*p).op == P_STR {
+        if (*t).is_str == 0 {
+            fail(b"a string pattern needs a &str\0".as_ptr(), (*p).line);
+        }
+        let off0 = data_alloc((*p).val + 1, 1);
+        memcpy(DATA.add(off0 as usize), (*p).name, (*p).val as usize);
+        let lit = alloc_local(b"\0".as_ptr(), TY_STR);
+        data_addr(off0, 0);
+        store_ty(TY_U64, 0, 29, (*lit).off);
+        mov_imm(0, (*p).val);
+        store_ty(TY_U64, 0, 29, (*lit).off + 8);
+        ldst(3, 1, 0, 29, slot);
+        add_imm(0, 0, off);
+        add_imm(1, 29, (*lit).off);
+        call_runtime(b"rt_str_eq\0".as_ptr(), (*p).line);
+        return add_patch(fails, cbz(0));
+    }
     if vs as usize != 0 {
         if (*t).is_enum != 2 {
             fail(b"this pattern needs an enum value\0".as_ptr(), (*p).line);
@@ -2420,7 +2568,7 @@ unsafe fn gen_match(n: *mut Node) -> *mut Type {
     // an enum that carries data is matched in place (x0 is its address), a scalar from a copy
     let slot = alloc_local(b"\0".as_ptr(), TY_U64);
     let mut ty = dt;
-    if (*dt).is_enum == 2 {
+    if (*dt).is_enum == 2 || (*dt).is_str != 0 {
         store_ty(TY_U64, 0, 29, (*slot).off);
     } else {
         need_scalar(ts, (*n).line);

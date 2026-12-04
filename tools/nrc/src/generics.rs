@@ -209,6 +209,9 @@ unsafe fn type_key(t: *mut Type) -> *const u8 {
     if (*t).kind == K_BOOL {
         return b"bool\0".as_ptr();
     }
+    if (*t).is_str != 0 {
+        return b"str\0".as_ptr();
+    }
     if (*t).is_enum == 4 {
         return str_cat(str_cat(b"&[\0".as_ptr(), type_key((*t).elem)), b"]\0".as_ptr());
     }

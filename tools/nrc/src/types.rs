@@ -13,6 +13,7 @@ static mut TY_U64: *mut Type = 0 as *mut Type;
 static mut TY_LIT: *mut Type = 0 as *mut Type;
 // `let n = 1;`: rustc would infer n's type from its uses; nrc computes in 64 bits and lets it match any integer
 static mut TY_INFER: *mut Type = 0 as *mut Type;
+static mut TY_STR: *mut Type = 0 as *mut Type; // &str
 static mut TY_BYTEP: *mut Type = 0 as *mut Type;
 static mut TYPES: *mut Type = 0 as *mut Type; // named types (structs, aliases)
 
@@ -42,6 +43,9 @@ unsafe fn init_types() {
     TY_LIT = new_type(K_LIT, 8, 1);
     TY_INFER = new_type(K_INT, 8, 1);
     TY_BYTEP = ptr_to(TY_U8);
+    TY_STR = slice_of(TY_U8);
+    (*TY_STR).is_str = 1;
+    (*TY_STR).name = str_dup(b"&str\0".as_ptr());
 }
 
 // Type.is_enum marks special structs: 1 C-like enum, 2 enum with data, 3 tuple struct, 4 slice {ptr, len}, 5 tuple
