@@ -62,6 +62,21 @@ if $B/nrc0 --extern $sys examples/nova/services.rs -o "$d/a.efi" > "$d/compile.l
 else
   echo "FAIL nova-services (compile: $(head -1 $d/compile.log))"; fail=$((fail+1))
 fi
+# Nova's own hello, unchanged, against nrc's stand-in for nova-rt
+d=$O/nova-hello; mkdir -p "$d"
+ex=(--extern nova_sys=../../libs/nova-sys/src/lib.rs --extern nova_rt=rt/nova_rt.rs)
+if $B/nrc0 "${ex[@]}" ../../apps/hello/src/main.rs -o "$d/a.efi" > "$d/compile.log" 2>&1; then
+  ( cd "$d" && ../../emu a.efi one two > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
+  printf '%s\n' 'Hello from Rust on Nova!' 'argc = 3' '  argv[0] = "a"' '  argv[1] = "one"' '  argv[2] = "two"' \
+    'squares: [1, 4, 9, 16, 25]' 'services: not available (not started by Nova)' 'rc=43' > "$d/expected.txt"
+  if tr -d '\r' < "$d/out.txt" | cmp -s - "$d/expected.txt"; then
+    echo "PASS nova-hello"; pass=$((pass+1))
+  else
+    echo "FAIL nova-hello"; diff "$d/expected.txt" "$d/out.txt" | head; fail=$((fail+1))
+  fi
+else
+  echo "FAIL nova-hello (compile: $(head -1 $d/compile.log))"; fail=$((fail+1))
+fi
 # programs that must not compile: rustc rejects them too, and nrc's message holds the text after "// error: " on line 1
 for f in tests/errors/*.rs; do
   n=error-$(basename "$f" .rs); want=$(sed -n '1s|^// error: ||p' "$f")

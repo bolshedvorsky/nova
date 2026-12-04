@@ -424,9 +424,44 @@ unsafe fn tokenize_module(name: *mut u8, root: *mut u8, path: *mut u8) {
     add_token(125, 0);
 }
 
+// `nova_main!(f);`: the program's f(args: &[String]) -> usize gets the entry point the runtime calls
+unsafe fn nova_entry() {
+    let mut i: i64 = 0;
+    while i + 3 < NTOKS && !(tok_is(i, b"nova_main\0".as_ptr()) && tok_kind(i + 1) == 33) {
+        i += 1;
+    }
+    if i + 3 >= NTOKS {
+        return;
+    }
+    let target = (*tok_at(i + 3)).s;
+    // the program's own `main` makes way
+    let mut j: i64 = 0;
+    while j + 1 < NTOKS {
+        if streq(target, b"main\0".as_ptr()) && tok_is(j, b"fn\0".as_ptr()) && tok_is(j + 1, b"main\0".as_ptr()) {
+            (*tok_at(j + 1)).s = str_dup(b"nova_app_main\0".as_ptr());
+        }
+        j += 1;
+    }
+    if streq(target, b"main\0".as_ptr()) {
+        (*tok_at(i + 3)).s = str_dup(b"nova_app_main\0".as_ptr());
+    }
+    // nova_main ! ( f ) ;
+    let name = (*tok_at(i + 3)).s;
+    let gone: i64 = if tok_kind(i + 5) == 59 { 6 } else { 5 };
+    let mut k = i;
+    while k + gone < NTOKS {
+        memcpy(tok_at(k) as *mut u8, tok_at(k + gone) as *const u8, core::mem::size_of::<Token>());
+        k += 1;
+    }
+    NTOKS -= gone;
+    let a = str_cat(b"pub unsafe fn main(argc: i32, argv: *mut *mut u8) -> i32 { let args = rt_args(argc, argv); let a: &[String] = &args; \0".as_ptr(), name);
+    tokenize(str_cat(a, b"(a) as i32 }\0".as_ptr()), b"\0".as_ptr());
+}
+
 // declares everything, reading the module files that are named, until nothing new appears
 unsafe fn load_modules() {
     strip_tests();
+    nova_entry();
     scan_items(0, 0);
     loop {
         let mut p = PENDING;

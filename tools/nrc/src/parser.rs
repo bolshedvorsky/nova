@@ -511,6 +511,13 @@ unsafe fn parse_prefix() -> *mut Node {
         }
         return n;
     }
+    if k == 124 || k == T_OR2 {
+        return parse_closure();
+    }
+    if is_kw(b"move\0".as_ptr()) && (kind_at(1) == 124 || kind_at(1) == T_OR2) {
+        TP += 1;
+        return parse_closure();
+    }
     if k == 33 {
         let n = new_node(N_UN);
         TP += 1;
@@ -602,6 +609,9 @@ unsafe fn parse_postfix() -> *mut Node {
                 let n = new_node(N_MCALL);
                 (*n).name = name;
                 (*n).a = e;
+                if streq(name, b"collect\0".as_ptr()) && kind() == T_COL2 {
+                    TP = angle_end(TP + 1); // the element type is the chain's
+                }
                 if accept(T_COL2) {
                     // turbofish: .cast::<T>()
                     expect(60);
@@ -927,6 +937,19 @@ unsafe fn parse_primary() -> *mut Node {
         let save = NO_STRUCT;
         NO_STRUCT = 0;
         let e = parse_expr();
+        if kind() == T_DOT2 || kind() == T_DOTEQ {
+            // (a..b), to be iterated
+            let r = new_node(N_RANGE);
+            if kind() == T_DOTEQ {
+                (*r).val = 1;
+            }
+            TP += 1;
+            (*r).a = e;
+            (*r).b = parse_expr();
+            NO_STRUCT = save;
+            expect(41);
+            return r;
+        }
         if kind() == 44 {
             // a tuple: (a, b, ...)
             let tn = new_node(N_TUPLE);
@@ -1082,7 +1105,15 @@ unsafe fn parse_primary() -> *mut Node {
         if accept(38) {
             (*n).op = 1; // for &x in ...: x is a copy of the element
         }
-        (*n).name = ident();
+        if kind() == 40 {
+            (*n).ty = 0 as *mut Type;
+            let pat = parse_binding();
+            (*n).next = 0 as *mut Node;
+            (*n).full = pat as *mut u8; // a tuple pattern (N_FOR only)
+            (*n).name = str_dup(b"\0".as_ptr());
+        } else {
+            (*n).name = ident();
+        }
         expect_kw(b"in\0".as_ptr());
         let save = NO_STRUCT;
         NO_STRUCT = 1;

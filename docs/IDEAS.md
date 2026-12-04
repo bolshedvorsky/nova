@@ -82,7 +82,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 ### Languages, libraries and POSIX
 | Idea | Status | Notes |
 |---|---|---|
-| nrc stage 5: closures, iterators, format macros; borrowed pattern bindings and temporaries that own; build more of Nova's own programs on Nova (stages 1 to 4 are done) | later | [NRC.md](NRC.md) |
+| nrc after stage 5: compile the real `nova-rt`/`nova-fs` (then the coreutils); closures as values; borrowed pattern bindings and temporaries that own; bounds checks; a review of ownership tracking | later | [NRC.md](NRC.md) |
 | Shell: line editing across lines, tab completion, `read`, here-documents | later | `libs/nova-sh` has none of these |
 | More tools: `sed`, `awk`, `diff`, `less`, `xargs`, `date -u` | maybe | `apps/coreutils` |
 | One file API for C and Rust programs | maybe | - |

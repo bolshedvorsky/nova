@@ -41,7 +41,7 @@ output and exit status must match). It is "C written in Rust syntax":
 - **Constants:** numbers, and structs and arrays (nested too) as read-only data, also inside `impl`. `&str` constants work.
   A struct held by value has to be defined before the one holding it. `const _: () = ..;` assertions are left to rustc.
 - **Strings:** `&str` (a fat pointer), literals, constants, `len`, `is_empty`, `as_bytes`, `as_ptr`, `starts_with`,
-  `ends_with`, `&s[a..b]` (bytes, not checked for UTF-8), `match` on literals. No `chars`, `split`, `parse` or formatting.
+  `ends_with`, `&s[a..b]` (bytes, not checked for UTF-8), `match` on literals. No `chars`, `split` or `parse`.
 - **Traits:** static dispatch only: `trait` with provided methods and constants, `impl Trait for Type` (built-in types too,
   and `impl<T>` of a generic type), `self` by value, `T::X` in generic code. No `dyn`, `impl Trait`, associated types,
   blanket impls or operator traits.
@@ -49,9 +49,19 @@ output and exit status must match). It is "C written in Rust syntax":
   what they refer to, as in rustc), `clone` copies, `Type::default()` gives zeros, `None` and the fields' own
   defaults. nrc does not require the `derive` (rustc does). No `Debug`, `PartialOrd` or `Hash`.
 - **Methods of integers and slices:** `min`, `max`, `saturating_sub` (unsigned), `wrapping_*`, `copy_within`.
+- **Formatting:** `print! println! format! panic! assert! assert_eq! assert_ne! unreachable! matches! vec!` (`eprint*`
+  go to the console too). `{}`, `{name}`, `{:?}` (generated for any struct, enum, tuple, array, `Vec`), width, `<>^`,
+  `0`, `x X b o`. Format strings are read at compile time. No `Display` impls of your own, precision or `{:#?}`.
+- **Closures** are inlined, not values: call one kept in a `let`, or give it to an iterator or `Option` method
+  (`map and_then unwrap_or_else is_some_and map_or`). They cannot be passed to your functions or stored, and have no
+  `return` or `?` inside.
+- **Iterator chains** become one loop and must be consumed where written. Sources: a range, `.iter()`, `.bytes()`.
+  Adaptors: `map filter enumerate take skip copied cloned rev` (right after the source). Ends: `for`, `sum count any all
+  find position max min fold collect` (to a `Vec`) `for_each`. No iterating over owned values.
+- **`apps/hello`** compiles unchanged with `--extern nova_rt=rt/nova_rt.rs`, a small stand-in for `libs/nova-rt` (which
+  nrc cannot compile), and `--extern nova_sys=..`. `nova_main!` is built into the compiler.
 - **`Vec` and `String`** (in the runtime): `new push pop len is_empty clear clone`, `String::from push_str`, indexing,
-  `&v` as a slice (`&s` as a `&str`), `for x in &v`, and every slice or `&str` method. Indexes are not checked. No `vec!`,
-  `format!`, `iter()` adaptors or comparing two `Vec`s. Write the type of `let mut v: Vec<T> = Vec::new();`.
+  `&v` as a slice (`&s` as a `&str`), `for x in &v`, and every slice or `&str` method. Indexes are not checked. No comparing two `Vec`s. Write the type of `let mut v: Vec<T> = Vec::new();`.
 - **`Drop`:** values are dropped where rustc drops them (end of scope, `return`, `?`, `break`, `continue`, assignment),
   moves are tracked at run time, `drop(x)`, `core::mem::forget`, `core::ptr::read`/`write`. What nrc could not drop
   correctly it refuses: moving out of a field, element or reference; an unnamed temporary that owns something (`f(&g())`);
@@ -124,6 +134,6 @@ Each stage ends with more of Nova's real source compiling.
 | 2 | generics, `Option`, `Result`, `?` | **done** (checked against rustc) |
 | 3 | `&str`, traits, the common `derive`s; integer and slice methods | **done** (`nova-game/src/view.rs` compiles unchanged) |
 | 4 | `Vec`, `String`, `Drop` | **done** (drop order checked against rustc) |
-| 5 | closures, iterators, format macros: `hello`, the coreutils | next |
+| 5 | closures, iterators, format macros | **done**: `guard.rs` and `apps/hello` (with a stand-in `nova-rt`) compile unchanged; the coreutils do not yet |
 
-Not yet: `nova-sys/src/guard.rs` needs closures and iterator methods (stage 5; it is not read unless named).
+Next: the real `nova-rt` and `nova-fs`, which the coreutils are built on.

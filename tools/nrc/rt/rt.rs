@@ -177,6 +177,24 @@ impl String {
 
 fn drop<T>(_x: T) {}
 
+// the arguments as nova_main! hands them over
+unsafe fn rt_args(argc: i32, argv: *mut *mut u8) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < argc {
+        let p = *argv.add(i as usize);
+        let mut s = String::new();
+        let mut k: usize = 0;
+        while *p.add(k) != 0 {
+            s.push(*p.add(k) as char);
+            k += 1;
+        }
+        out.push(s);
+        i += 1;
+    }
+    out
+}
+
 unsafe fn rt_panic(why: *const u8) -> ! {
     let mut i: usize = 0;
     while *why.add(i) != 0 {

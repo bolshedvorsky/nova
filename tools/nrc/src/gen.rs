@@ -81,6 +81,7 @@ unsafe fn alloc_local(name: *const u8, t: *mut Type) -> *mut Local {
     (*l).frozen = 0;
     (*l).unset = 0;
     (*l).flag = -1;
+    (*l).closure = 0 as *mut Node;
     FRAME_OFF += (*t).size;
     if FRAME_OFF > FRAME_MAX {
         FRAME_MAX = FRAME_OFF;
@@ -92,7 +93,7 @@ unsafe fn find_local(name: *const u8) -> *mut Local {
     let mut i = NLOCALS - 1;
     while i >= 0 {
         let l = LOCALS.add(i as usize);
-        if streq((*l).name, name) {
+        if (i < HIDE_FROM || i >= HIDE_TO) && streq((*l).name, name) {
             return l;
         }
         i -= 1;
@@ -733,9 +734,11 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
         if (*ta).is_ref != 0 && (*n).op >= O_EQ && (*n).op <= O_GE {
             return gen_ref_compare(n, ta);
         }
+        ta = number_behind(ta);
         need_scalar(ta, (*n).line);
         push0();
-        let tb = gen_expr((*n).b);
+        let mut tb = gen_expr((*n).b);
+        tb = number_behind(tb);
         need_scalar(tb, (*n).line);
         mov_reg(1, 0);
         pop_to(0);
@@ -780,6 +783,14 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
         return gen_indirect(ft, (*n).b, (*n).line);
     }
     if k == N_MCALL {
+        let src = chain_source((*n).a);
+        if src as usize != 0 && is_terminal((*n).name) {
+            return gen_chain(n, src, ex);
+        }
+        if src as usize != 0 && is_adaptor((*n).name) {
+            fail(b"an iterator chain has to be consumed where it is written\0".as_ptr(), (*n).line);
+        }
+        EXPECT = ex;
         return gen_mcall(n);
     }
     if k == N_BLOCK {
@@ -790,7 +801,16 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
         EXPECT = ex;
         return gen_if(n);
     }
+    if k == N_CLOSURE {
+        fail(b"a closure can be called, or given to an iterator or Option method: it cannot be passed or stored otherwise\0".as_ptr(), (*n).line);
+    }
+    if k == N_RANGE {
+        fail(b"a range is only a value inside an iterator chain\0".as_ptr(), (*n).line);
+    }
     if k == N_TRY {
+        if IN_CLOSURE > 0 {
+            fail(b"`?` inside a closure is not supported\0".as_ptr(), (*n).line);
+        }
         return gen_try(n);
     }
     if k == N_FORMAT {
@@ -816,6 +836,9 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
         return gen_match(n);
     }
     if k == N_RETURN {
+        if IN_CLOSURE > 0 {
+            fail(b"`return` inside a closure is not supported\0".as_ptr(), (*n).line);
+        }
         if (*n).a as usize != 0 {
             EXPECT = (*CUR_FN).ret;
             let t = gen_move((*n).a);
@@ -1247,6 +1270,7 @@ unsafe fn gen_addr(n: *mut Node) -> *mut Type {
     }
     if k == N_FIELD {
         let mut t = gen_expr((*n).a);
+        t = outer_refs(t);
         if (*t).kind == K_PTR {
             t = (*t).elem;
         }
@@ -1559,6 +1583,9 @@ unsafe fn gen_indirect(ft: *mut Type, args: *mut Node, line: i32) -> *mut Type {
 
 unsafe fn gen_call(n: *mut Node) -> *mut Type {
     let local = find_local((*n).name);
+    if local as usize != 0 && (*local).closure as usize != 0 {
+        return gen_closure_call(local, (*n).a, (*n).line);
+    }
     if local as usize != 0 && (*(*local).ty).is_enum == 6 {
         load_ty((*local).ty, 0, 29, (*local).off);
         return gen_indirect((*local).ty, (*n).a, (*n).line);
@@ -1633,6 +1660,25 @@ unsafe fn gen_call(n: *mut Node) -> *mut Type {
             load_ty(et, 0, 0, 0);
         }
         return et;
+    }
+    if sym_find(name) as usize == 0 && streq(name, b"write_bytes\0".as_ptr()) && count_args((*n).a) == 3 {
+        // core::ptr::write_bytes(p, byte, count of elements)
+        let pt = gen_expr((*n).a);
+        if (*pt).kind != K_PTR {
+            fail(b"write_bytes needs a pointer\0".as_ptr(), (*n).line);
+        }
+        push0();
+        let vt = gen_expr((*(*n).a).next);
+        need_scalar(vt, (*n).line);
+        push0();
+        let ct = gen_expr((*(*(*n).a).next).next);
+        need_scalar(ct, (*n).line);
+        mov_imm(1, (*(*pt).elem).size);
+        alu(A_MUL, 2, 0, 1);
+        pop_to(1);
+        pop_to(0);
+        call_runtime(b"memset\0".as_ptr(), (*n).line);
+        return TY_VOID;
     }
     if streq(name, b"forget\0".as_ptr()) && count_args((*n).a) == 1 {
         gen_move((*n).a);
@@ -2085,6 +2131,26 @@ unsafe fn gen_ref_compare(n: *mut Node, ta: *mut Type) -> *mut Type {
     gen_bin_op(o, t, t, (*n).line)
 }
 
+// x0 = a &&T (or deeper): follow it until one reference is left
+unsafe fn outer_refs(t: *mut Type) -> *mut Type {
+    let mut v = t;
+    while (*v).is_ref != 0 && (*(*v).elem).is_ref != 0 {
+        v = (*v).elem;
+        ldst(3, 1, 0, 0, 0);
+    }
+    v
+}
+
+// Rust does arithmetic on &i32 and the like: x0 = such a reference, becomes the number
+unsafe fn number_behind(t: *mut Type) -> *mut Type {
+    let mut v = t;
+    while (*v).is_ref != 0 && ((*(*v).elem).kind == K_INT || (*(*v).elem).is_ref != 0) {
+        v = (*v).elem;
+        load_ty(v, 0, 0, 0);
+    }
+    v
+}
+
 unsafe fn gen_eq_result(o: i32, fails: *mut Patch) -> *mut Type {
     mov_imm(0, if o == O_EQ { 1 } else { 0 });
     let done = br();
@@ -2188,6 +2254,8 @@ unsafe fn call_runtime(name: *const u8, line: i32) {
 }
 
 unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
+    let ex = EXPECT;
+    EXPECT = 0 as *mut Type;
     let m = (*n).name;
     let recv = (*n).a;
     if (*recv).kind == N_STR && streq(m, b"len\0".as_ptr()) {
@@ -2196,11 +2264,22 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
     }
     let mut t = gen_value(recv);
     {
+        let o = if (*t).is_ref != 0 { (*t).elem } else { t };
+        if (*o).tmpl as usize != 0 && streq((*(*o).tmpl).name, b"Option\0".as_ptr()) && (streq(m, b"map\0".as_ptr()) || streq(m, b"and_then\0".as_ptr()) || streq(m, b"unwrap_or_else\0".as_ptr()) || streq(m, b"is_some_and\0".as_ptr()) || streq(m, b"map_or\0".as_ptr())) {
+            take(recv, o, false);
+            return gen_option_method(n, o, ex);
+        }
+    }
+    {
         // through a reference, but never through a raw pointer: p.add(i) is the pointer's
         let base = if (*t).is_ref != 0 { (*t).elem } else { t };
         if (is_vec(base) || is_string(base)) && sym_find(str_cat(str_cat(impl_name(base), b"::\0".as_ptr()), m)) as usize == 0 {
             t = view(base);
         }
+    }
+    t = outer_refs(t);
+    if (*t).is_ref != 0 && (*(*t).elem).is_str != 0 {
+        t = (*t).elem; // &&str: the address of the string
     }
     if (*t).is_str != 0 {
         if streq(m, b"as_bytes\0".as_ptr()) {
@@ -2251,6 +2330,19 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         e(0xF100001F); // cmp x0, #0
         cset(0, C_EQ);
         return TY_BOOL;
+    }
+    if (*t).kind == K_PTR && (*(*t).elem).kind != K_STRUCT && streq(m, b"read\0".as_ptr()) && (*n).b as usize == 0 {
+        load_ty((*t).elem, 0, 0, 0);
+        return (*t).elem;
+    }
+    if (*t).kind == K_PTR && (*(*t).elem).kind != K_STRUCT && streq(m, b"write\0".as_ptr()) && count_args((*n).b) == 1 {
+        push0();
+        EXPECT = (*t).elem;
+        let vt = gen_expr((*n).b);
+        check_type((*t).elem, vt, (*n).line);
+        pop_to(1);
+        store_ty((*t).elem, 0, 1, 0);
+        return TY_VOID;
     }
     if streq(m, b"cast\0".as_ptr()) {
         return ptr_to((*n).ty);
@@ -2424,6 +2516,12 @@ unsafe fn gen_block(b: *mut Node) -> *mut Type {
 
 unsafe fn gen_let(s: *mut Node) {
     let init = (*s).a;
+    if init as usize != 0 && (*init).kind == N_CLOSURE {
+        let l = alloc_local((*s).name, TY_U64);
+        (*l).closure = init;
+        (*l).visible = NLOCALS - 1;
+        return;
+    }
     let mut ty = (*s).ty;
     if init as usize == 0 {
         if ty as usize == 0 {
@@ -2651,8 +2749,45 @@ unsafe fn gen_for_each(n: *mut Node) {
     FRAME_OFF = save_off;
 }
 
+// for pattern in a chain with adaptors (or with a tuple pattern)
+unsafe fn gen_for_chain(n: *mut Node, src: *mut Node) {
+    let save_locals = NLOCALS;
+    let save_off = FRAME_OFF;
+    let mut pat = (*n).full as *mut Node;
+    if pat as usize == 0 {
+        pat = new_node(N_PARAM);
+        (*pat).name = (*n).name;
+        (*pat).val = (*n).op as i64;
+    }
+    loop_begin();
+    let c = chain_begin((*n).a, src);
+    let i = (NLOOP - 1) as usize;
+    LOOP_BASE[i] = NLOCALS;
+    bind(pat, (*c).item, false, (*n).line);
+    let nl = NLOCALS;
+    let before = flow_save();
+    gen_expr((*n).b);
+    flow_restore(before, nl);
+    drop_scope(LOOP_BASE[i]);
+    patch_all(LOOP_CONT[i], (*c).top);
+    chain_end_here(c);
+    patch_all((*c).stops, CODE_LEN);
+    patch_all(LOOP_BRK[i], CODE_LEN);
+    NLOOP -= 1;
+    NLOCALS = save_locals;
+    FRAME_OFF = save_off;
+}
+
 unsafe fn gen_for(n: *mut Node) {
     if (*n).c as usize == 0 {
+        let src = chain_source((*n).a);
+        if src as usize != 0 && (is_adaptor((*(*n).a).name) && (*(*n).a).kind == N_MCALL || (*src).kind == N_RANGE || (*n).full as usize != 0 || streq((*src).name, b"bytes\0".as_ptr())) {
+            gen_for_chain(n, src);
+            return;
+        }
+        if (*n).full as usize != 0 {
+            fail(b"a tuple pattern needs an iterator\0".as_ptr(), (*n).line);
+        }
         gen_for_each(n);
         return;
     }

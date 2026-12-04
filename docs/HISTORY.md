@@ -23,6 +23,7 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 ![Generics, Option and Result, compiled on Nova](screenshots/nrc-generics.png)
 ![Traits and derives, compiled on Nova](screenshots/nrc-traits.png)
 ![Vec and String, compiled on Nova](screenshots/nrc-collections.png)
+![apps/hello, unchanged, compiled and run by nrc on Nova](screenshots/nrc-hello.png)
 
 ## v0.6.246 - a second core (prompt 246)
 

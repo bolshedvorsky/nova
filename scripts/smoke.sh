@@ -55,6 +55,9 @@ for f in $E/aoc2025/*.rs; do d=$(basename $f .rs); example $f aoc2025-$d $E/aoc2
 nrc --extern nova_sys=/usr/src/nova-sys/lib.rs $E/nova/services.rs -o services.efi > /dev/null; expect $? 0 "nrc example nova/services compiles"
 ./services.efi > services.txt; expect $? 0 "nrc example nova/services runs"
 expect "$(grep -c 'services version' services.txt)" 1 "nrc example nova/services reaches the kernel"
+nrc --extern nova_sys=/usr/src/nova-sys/lib.rs --extern nova_rt=/usr/src/nrc/rt/nova_rt.rs /usr/src/nrc/nova-hello.rs -o nhello.efi > /dev/null; expect $? 0 "nrc compiles apps/hello unchanged"
+./nhello.efi > nhello.txt; expect $? 43 "and it runs"
+expect "$(grep -c 'squares: ' nhello.txt)$(grep -c 'services: version' nhello.txt)" 11 "and prints what hello prints"
 
 cd /tmp; rm -rf smoke
 report "SMOKE DONE"

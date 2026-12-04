@@ -11,6 +11,7 @@ include!("modules.rs");
 include!("generics.rs");
 include!("drop.rs");
 include!("format.rs");
+include!("iter.rs");
 include!("parser.rs");
 include!("arm64.rs");
 include!("gen.rs");
