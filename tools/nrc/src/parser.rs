@@ -878,10 +878,22 @@ unsafe fn parse_pattern() -> *mut Node {
 unsafe fn path_name(path: *mut u8) -> *mut u8 {
     if CUR_IMPL as usize != 0 && *path == 83 && *path.add(1) == 101 && *path.add(2) == 108 && *path.add(3) == 102 {
         if *path.add(4) == 0 {
-            return (*CUR_IMPL).name;
+            return impl_name(CUR_IMPL);
         }
         if *path.add(4) == 58 {
-            return join((*CUR_IMPL).name, path.add(6));
+            return join(impl_name(CUR_IMPL), path.add(6));
+        }
+    }
+    // `T::x` inside a generic item is an item of the type T stands for
+    let n = strlen(path);
+    let mut i: usize = 0;
+    while i < n && *path.add(i) != 58 {
+        i += 1;
+    }
+    if i < n {
+        let b = find_binding(GENV, str_dup_n(path, i));
+        if b as usize != 0 && (*b).ty as usize != 0 {
+            return join(impl_name((*b).ty), path.add(i + 2));
         }
     }
     resolve(path)
@@ -1287,7 +1299,7 @@ unsafe fn parse_fn(is_extern: bool) {
     if instance as usize != 0 {
         name = instance;
     } else if CUR_IMPL as usize != 0 {
-        name = str_cat(str_cat((*CUR_IMPL).name, b"::\0".as_ptr()), name);
+        name = str_cat(str_cat(impl_name(CUR_IMPL), b"::\0".as_ptr()), name);
     } else if !is_extern {
         name = qualify(name);
     }
@@ -1296,15 +1308,14 @@ unsafe fn parse_fn(is_extern: bool) {
     let mut last = 0 as *mut Node;
     while kind() != 41 {
         let p = new_node(N_PARAM);
-        if CUR_IMPL as usize != 0 && (is_kw(b"self\0".as_ptr()) || (kind() == 38 && (is_kw_at(1, b"self\0".as_ptr()) || (is_kw_at(1, b"mut\0".as_ptr()) && is_kw_at(2, b"self\0".as_ptr()))))) {
-            if kind() != 38 {
-                fail(b"use &self or &mut self: values of struct type are not passed by value\0".as_ptr(), line());
+        if CUR_IMPL as usize != 0 && (is_kw(b"self\0".as_ptr()) || (is_kw(b"mut\0".as_ptr()) && is_kw_at(1, b"self\0".as_ptr())) || (kind() == 38 && (is_kw_at(1, b"self\0".as_ptr()) || (is_kw_at(1, b"mut\0".as_ptr()) && is_kw_at(2, b"self\0".as_ptr()))))) {
+            let by_ref = accept(38);
+            if accept_kw(b"mut\0".as_ptr()) && !by_ref {
+                (*p).op = 1;
             }
             TP += 1;
-            accept_kw(b"mut\0".as_ptr());
-            TP += 1;
             (*p).name = b"self\0".as_ptr() as *mut u8;
-            (*p).ty = ptr_to(CUR_IMPL);
+            (*p).ty = if by_ref { ptr_to(CUR_IMPL) } else { CUR_IMPL };
             params = p;
             last = p;
             if !accept(44) {
@@ -1584,16 +1595,26 @@ unsafe fn parse_enum() {
     }
 }
 
+// impl Type { .. } and impl Trait for Type { .. } (static dispatch: the methods become the type's own)
 unsafe fn parse_impl() {
     expect_kw(b"impl\0".as_ptr());
-    let name = resolve(ident());
-    let t = find_type_name(name);
-    if t as usize == 0 || ((*t).kind != K_STRUCT && (*t).is_enum == 0) {
-        fail2(b"impl of an unknown type\0".as_ptr(), name, line());
+    let target = impl_target(TP - 1);
+    let mut name = 0 as *mut u8;
+    if target != TP {
+        name = ident();
+        while accept(T_COL2) {
+            name = join(name, ident());
+        }
+        TP = target;
+        name = resolve(name);
     }
+    let t = parse_type();
     CUR_IMPL = t;
     parse_impl_body(false);
     CUR_IMPL = 0 as *mut Type;
+    if name as usize != 0 {
+        provided_methods(name, t);
+    }
 }
 
 unsafe fn parse_impl_body(lazy: bool) {
@@ -1649,7 +1670,7 @@ unsafe fn parse_const() {
     expect_kw(b"const\0".as_ptr());
     let mut name = ident();
     if CUR_IMPL as usize != 0 {
-        name = join((*CUR_IMPL).name, name);
+        name = join(impl_name(CUR_IMPL), name);
     } else {
         name = qualify(name);
     }
@@ -1727,6 +1748,10 @@ unsafe fn parse_item() {
     }
     if (tok_is(kw, b"struct\0".as_ptr()) || tok_is(kw, b"enum\0".as_ptr()) || tok_is(kw, b"fn\0".as_ptr())) && is_generic_at(kw) || tok_is(kw, b"impl\0".as_ptr()) && tok_kind(kw + 1) == 60 {
         TP = item_end(TP); // parsed for each use (generics.rs)
+        return;
+    }
+    if is_kw(b"trait\0".as_ptr()) {
+        TP = item_end(TP); // see provided_methods
         return;
     }
     if is_kw(b"struct\0".as_ptr()) {

@@ -15,6 +15,82 @@ struct Template {
     next: *mut Template,
 }
 
+// a trait: only its provided methods matter, which each implementing type gets
+struct Trait {
+    name: *mut u8,
+    at: i64, // the token `trait`
+    module: *mut Module,
+    next: *mut Trait,
+}
+
+static mut TRAITS: *mut Trait = 0 as *mut Trait;
+
+unsafe fn add_trait(name: *mut u8, at: i64, m: *mut Module) {
+    let t = zalloc(core::mem::size_of::<Trait>()) as *mut Trait;
+    (*t).name = name;
+    (*t).at = at;
+    (*t).module = m;
+    (*t).next = TRAITS;
+    TRAITS = t;
+}
+
+// what the methods of a type are filed under: "m::Name", "Option<u8>", "i64", "str"
+unsafe fn impl_name(t: *mut Type) -> *mut u8 {
+    type_key(t) as *mut u8
+}
+
+// `impl Trait for Type`: parses the provided methods of the trait that the impl block did not define
+unsafe fn provided_methods(name: *mut u8, target: *mut Type) {
+    let mut tr = TRAITS;
+    while tr as usize != 0 && !streq((*tr).name, name) {
+        tr = (*tr).next;
+    }
+    if tr as usize == 0 {
+        return; // a trait of core: Default, PartialEq, Clone..
+    }
+    let save = save_parser();
+    CUR_MOD = (*tr).module;
+    CUR_IMPL = target;
+    TP = (*tr).at;
+    while kind() != 123 {
+        TP += 1;
+    }
+    TP += 1;
+    while kind() != 125 && kind() != T_EOF {
+        while kind() == 35 {
+            skip_attr();
+        }
+        accept_kw(b"unsafe\0".as_ptr());
+        let end = item_end(TP);
+        // a method with a body, not defined by the impl
+        if is_kw(b"fn\0".as_ptr()) && tok_kind(end - 1) == 125 && sym_find(join(impl_name(target), (*tok_at(TP + 1)).s)) as usize == 0 {
+            let before = NFUNCS;
+            parse_fn(false);
+            if NFUNCS > before {
+                (**FUNCS.add(before as usize)).lazy = 1;
+            }
+        }
+        TP = end;
+    }
+    restore_parser(save);
+}
+
+// the token that names the type of the impl block at `from` (after `for`, when there is one)
+unsafe fn impl_target(from: i64) -> i64 {
+    let mut i = from + 1;
+    if tok_kind(i) == 60 {
+        i = angle_end(i);
+    }
+    let mut j = i;
+    while j < NTOKS && tok_kind(j) != 123 {
+        if tok_is(j, b"for\0".as_ptr()) {
+            return j + 1;
+        }
+        j += 1;
+    }
+    i
+}
+
 struct GenImpl {
     at: i64, // the token `impl`
     module: *mut Module,
@@ -186,7 +262,7 @@ unsafe fn add_template(name: *mut u8, kind: i32, at: i64, m: *mut Module) {
 
 // `impl<..> Name<..> {` at token i belongs to the generic type Name
 unsafe fn add_generic_impl(at: i64, m: *mut Module) {
-    let i = angle_end(at + 1);
+    let i = impl_target(at);
     if tok_kind(i) != T_ID {
         return;
     }
@@ -318,9 +394,17 @@ unsafe fn instantiate_type(g: *mut Template, env: *mut Binding, ln: i32) -> *mut
         CUR_MOD = (*im).module;
         GENV = own;
         CUR_IMPL = t;
-        TP = angle_end(angle_end((*im).at + 1) + 1);
+        let target = impl_target((*im).at);
+        TP = target;
+        while kind() != 123 {
+            TP += 1;
+        }
         parse_impl_body(true);
         CUR_IMPL = 0 as *mut Type;
+        let first = angle_end((*im).at + 1);
+        if target != first {
+            provided_methods(resolve((*tok_at(first)).s), t);
+        }
         im = (*im).next;
     }
     restore_parser(save);

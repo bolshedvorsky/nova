@@ -14,6 +14,15 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.6.282 - nrc compiles Nova's own source (prompts 279-282)
+
+* `nrc`, the compiler that runs on Nova, grew modules, generics, `Option`/`Result`, `&str` and traits. Programs it builds
+  can use `nova-sys`, the kernel interface the Rust programs use. Stage by stage:
+
+![A program nrc compiled on Nova calls the firmware and the kernel](screenshots/nrc-kernel-calls.png)
+![Generics, Option and Result, compiled on Nova](screenshots/nrc-generics.png)
+![Traits and derives, compiled on Nova](screenshots/nrc-traits.png)
+
 ## v0.6.246 - a second core (prompt 246)
 
 * The VM has two cores. Nova stays on the first; programs hand compute work to the second (`parallel`), and the Activity

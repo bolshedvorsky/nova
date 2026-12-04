@@ -38,8 +38,17 @@ output and exit status must match). It is "C written in Rust syntax":
 - **Modules:** `mod x { .. }` and `mod x;` (reads `x.rs` beside the file, and only if some path names `x`), `use` with
   `{..}`, `as` and `*`, `crate::`, `self::`, `super::`, and other crates given as `--extern name=lib.rs`. There are no
   visibility checks. Items of the root module keep their bare names.
-- **Constants:** numbers, and structs and arrays (nested too) as read-only data, also inside `impl`. `&str` constants are
-  skipped, so using one is an "unknown name". `const _: () = ..;` assertions are left to rustc.
+- **Constants:** numbers, and structs and arrays (nested too) as read-only data, also inside `impl`. `&str` constants work.
+  A struct held by value has to be defined before the one holding it. `const _: () = ..;` assertions are left to rustc.
+- **Strings:** `&str` (a fat pointer), literals, constants, `len`, `is_empty`, `as_bytes`, `as_ptr`, `starts_with`,
+  `ends_with`, `&s[a..b]` (bytes, not checked for UTF-8), `match` on literals. No `chars`, `split`, `parse` or formatting.
+- **Traits:** static dispatch only: `trait` with provided methods and constants, `impl Trait for Type` (built-in types too,
+  and `impl<T>` of a generic type), `self` by value, `T::X` in generic code. No `dyn`, `impl Trait`, associated types,
+  blanket impls or operator traits.
+- **`derive`:** `==`/`!=` compare strings, structs, enums, tuples and arrays field by field (a type's own `eq` wins; two
+  *references* still compare as addresses), `clone` copies, `Type::default()` gives zeros, `None` and the fields' own
+  defaults. nrc does not require the `derive` (rustc does). No `Debug`, `PartialOrd` or `Hash`.
+- **Methods of integers and slices:** `min`, `max`, `saturating_sub` (unsigned), `wrapping_*`, `copy_within`.
 - **Generics:** structs, enums, `impl<T>` blocks and functions (bounds and `where` are skipped: rustc checks them, and an
   operation a type cannot do fails when that instance is compiled). Types are inferred from arguments and from the expected
   type (`let`, parameter, field, result, the other arm); a bare literal makes an `i32`. Write the type when nrc says it
@@ -52,7 +61,7 @@ output and exit status must match). It is "C written in Rust syntax":
   through a local. Scalar arguments and results only, at most 8. A function's name cannot be used as a value yet.
 - **Types:** `i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool`, `*const T`, `*mut T`, `&T`, `&mut T` (references are plain pointers),
   `[T; N]` (also of structs, enums and tuples), structs, enums, tuples `(T, U)`, slices `&[T]` / `&mut [T]` (a fat pointer `{ptr, len}`), `()`/`!` as "no value". No
-  traits, floats, closures or strings other than byte strings.
+  floats or closures.
 - **Expressions:** integer arithmetic with wrap-around at the type's width, comparisons (signed or unsigned by type), `&& || !`, `as`
   casts, `&x`, `*p`, `.field`, `a[i]` on arrays, struct literals, `[v; N]` and `[a, b, c]`, `size_of::<T>()`, byte strings
   `b"abc\0"` (a pointer to the bytes, always NUL-terminated; `.len()`, `.as_ptr()`), `'x'` and `b'x'` literals, `if`/`else` as
@@ -105,9 +114,8 @@ Each stage ends with more of Nova's real source compiling.
 |---|---|---|
 | 1 | modules, crates, aggregate constants, function pointer calls: programs use `nova-sys` and call the kernel | **done** (checked against rustc's layout, run on the VM) |
 | 2 | generics, `Option`, `Result`, `?` | **done** (checked against rustc) |
-| 3 | `&str`, traits, the common `derive`s; integer and slice methods (`min`, `saturating_sub`, `copy_within`...) | next |
-| 4 | `Vec` and `String` | |
+| 3 | `&str`, traits, the common `derive`s; integer and slice methods | **done** (`nova-game/src/view.rs` compiles unchanged) |
+| 4 | `Vec` and `String` | next |
 | 5 | closures, iterators, format macros: `hello`, the coreutils | |
 
-Not yet: `nova-sys/src/guard.rs` needs closures and iterator methods (stage 5; it is not read unless named), and
-`nova-game/src/view.rs` needs the integer and slice methods of stage 3.
+Not yet: `nova-sys/src/guard.rs` needs closures and iterator methods (stage 5; it is not read unless named).

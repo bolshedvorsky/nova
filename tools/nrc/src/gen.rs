@@ -1469,6 +1469,16 @@ unsafe fn gen_call(n: *mut Node) -> *mut Type {
             name = str_cat(str_cat((*ex).name, b"::\0".as_ptr()), last_segment(name));
         }
     }
+    if sym_find(name) as usize == 0 && last_segment(name) != name && streq(last_segment(name), b"default\0".as_ptr()) {
+        let dt = find_type_name(parent_of(name));
+        if dt as usize != 0 && (*dt).kind == K_STRUCT && (*n).a as usize == 0 {
+            let tmp = alloc_local(b"\0".as_ptr(), dt);
+            gen_default(dt, (*tmp).off, (*n).line);
+            add_imm(0, 29, (*tmp).off);
+            LAST_TMP = tmp;
+            return dt;
+        }
+    }
     if streq(name, b"null_mut\0".as_ptr()) || streq(name, b"null\0".as_ptr()) {
         mov_imm(0, 0);
         return TY_BYTEP;
@@ -2055,21 +2065,26 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
     if streq(m, b"copy_within\0".as_ptr()) && (is_slice(t) || (*t).kind == K_ARRAY) {
         return gen_copy_within(n, t);
     }
-    // a method of an impl block: Type::method(&receiver, args...)
+    // a method of an impl block: Type::method(receiver, args...)
     let mut st = t;
     if (*t).kind == K_PTR {
         st = (*t).elem;
     }
-    if ((*st).kind == K_STRUCT || (*st).is_enum != 0) && (*st).name as usize != 0 {
-        let s = sym_find(str_cat(str_cat((*st).name, b"::\0".as_ptr()), m));
-        if s as usize != 0 && (*s).kind == G_FUNC {
-            if (*t).kind != K_PTR && (*t).is_enum == 1 {
-                // an enum is a plain integer: give the method a copy to point at
-                let tmp = alloc_local(b"\0".as_ptr(), t);
-                store_ty(t, 0, 29, (*tmp).off);
+    if (*st).kind != K_PTR && (*st).kind != K_VOID {
+        let s = sym_find(str_cat(str_cat(impl_name(st), b"::\0".as_ptr()), m));
+        if s as usize != 0 && (*s).kind == G_FUNC && (*s).params as usize != 0 {
+            let want = (*(*s).params).ty;
+            let by_ref = (*want).kind == K_PTR && compatible_receiver((*want).elem, st);
+            if by_ref && (*t).kind != K_PTR && !is_aggr(t) {
+                // a scalar: give the method a copy to point at
+                let tmp = alloc_local(b"\0".as_ptr(), st);
+                store_ty(st, 0, 29, (*tmp).off);
                 add_imm(0, 29, (*tmp).off);
             }
-            push0(); // the receiver: its address (a struct value is its address; a pointer is the value)
+            if !by_ref && (*t).kind == K_PTR && !is_aggr(st) {
+                load_ty(st, 0, 0, 0); // self by value through a reference
+            }
+            push0(); // the receiver
             let cnt = gen_args_pushed((*n).b, (*(*s).params).next, (*n).line) + 1;
             if cnt > 8 {
                 fail(b"too many arguments\0".as_ptr(), (*n).line);
@@ -2082,8 +2097,60 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
             return emit_call(s, cnt, (*n).line);
         }
     }
+    if streq(m, b"clone\0".as_ptr()) && (*n).b as usize == 0 {
+        // derive(Clone): the value itself (copying happens where it goes)
+        if (*t).kind == K_PTR && !is_aggr(st) {
+            load_ty(st, 0, 0, 0);
+        }
+        return st;
+    }
     fail2(b"unknown method\0".as_ptr(), m, (*n).line);
     TY_VOID
+}
+
+// is a `&self` method's receiver type the type of this value?
+unsafe fn compatible_receiver(a: *mut Type, b: *mut Type) -> bool {
+    a == b || streq(impl_name(a), impl_name(b))
+}
+
+// derive(Default) where there is no `default` of the type's own: zeros, field by field
+unsafe fn gen_default(t: *mut Type, off: i64, line: i32) {
+    if (*t).kind == K_STRUCT && (*t).name as usize != 0 && (*t).is_str == 0 {
+        let own = sym_find(join((*t).name, b"default\0".as_ptr() as *mut u8));
+        if own as usize != 0 && (*own).kind == G_FUNC {
+            emit_call(own, 0, line);
+            add_imm(1, 29, off);
+            copy_agg((*t).size);
+            return;
+        }
+    }
+    let option = (*t).tmpl as usize != 0 && streq((*(*t).tmpl).name, b"Option\0".as_ptr());
+    if option {
+        mov_imm(0, 0); // None
+        store_ty(TY_U32, 0, 29, off);
+        return;
+    }
+    if (*t).is_enum == 1 || (*t).is_enum == 2 || (*t).is_str != 0 {
+        fail2(b"no default value is known for\0".as_ptr(), type_name(t), line);
+    }
+    if (*t).kind == K_STRUCT {
+        let mut f = (*t).fields;
+        while f as usize != 0 {
+            gen_default((*f).ty, off + (*f).off, line);
+            f = (*f).next;
+        }
+        return;
+    }
+    if (*t).kind == K_ARRAY {
+        let mut i: i64 = 0;
+        while i < (*t).len {
+            gen_default((*t).elem, off + i * (*(*t).elem).size, line);
+            i += 1;
+        }
+        return;
+    }
+    mov_imm(0, 0);
+    store_ty(t, 0, 29, off);
 }
 
 unsafe fn gen_block(b: *mut Node) -> *mut Type {
