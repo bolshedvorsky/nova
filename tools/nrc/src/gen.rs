@@ -701,6 +701,9 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
         if ((*n).op == O_EQ || (*n).op == O_NE) && is_aggr(ta) {
             return gen_aggr_eq(n, ta);
         }
+        if (*ta).is_ref != 0 && (*n).op >= O_EQ && (*n).op <= O_GE {
+            return gen_ref_compare(n, ta);
+        }
         need_scalar(ta, (*n).line);
         push0();
         let tb = gen_expr((*n).b);
@@ -1094,8 +1097,19 @@ unsafe fn gen_unary(n: *mut Node) -> *mut Type {
         if (*(*n).a).kind == N_INDEX && (*(*(*n).a).b).kind == N_RANGE {
             return gen_slice_range((*n).a);
         }
+        if (*(*n).a).kind == N_INT {
+            // &5: a temporary to refer to
+            let mut it = gen_expr((*n).a);
+            if (*it).kind == K_LIT {
+                it = TY_INFER;
+            }
+            let tmp = alloc_local(b"\0".as_ptr(), it);
+            store_ty(it, 0, 29, (*tmp).off);
+            add_imm(0, 29, (*tmp).off);
+            return ref_to(it);
+        }
         let t = gen_addr((*n).a);
-        return ptr_to(t);
+        return ref_to(t);
     }
     if o == O_DEREF {
         let t = gen_addr(n);
@@ -1784,6 +1798,18 @@ unsafe fn gen_eq(t: *mut Type, sa: i64, sb: i64, off: i64, list: *mut Patch, lin
         call_runtime(b"rt_str_eq\0".as_ptr(), line);
         return add_patch(fails, cbz(0));
     }
+    if (*t).is_ref != 0 {
+        // a reference compares what it refers to
+        let ra = alloc_local(b"\0".as_ptr(), TY_U64);
+        let rb = alloc_local(b"\0".as_ptr(), TY_U64);
+        ldst(3, 1, 1, 29, sa);
+        load_ty(TY_U64, 0, 1, off);
+        store_ty(TY_U64, 0, 29, (*ra).off);
+        ldst(3, 1, 1, 29, sb);
+        load_ty(TY_U64, 0, 1, off);
+        store_ty(TY_U64, 0, 29, (*rb).off);
+        return gen_eq((*t).elem, (*ra).off, (*rb).off, 0, fails, line);
+    }
     // a type with its own `eq` decides for itself
     if ((*t).kind == K_STRUCT || (*t).is_enum == 2) && (*t).name as usize != 0 {
         let own = sym_find(str_cat((*t).name, b"::eq\0".as_ptr()));
@@ -1869,10 +1895,48 @@ unsafe fn gen_aggr_eq(n: *mut Node, ta: *mut Type) -> *mut Type {
     let sb = alloc_local(b"\0".as_ptr(), TY_U64);
     store_ty(TY_U64, 0, 29, (*sb).off);
     let fails = gen_eq(t, (*sa).off, (*sb).off, 0, 0 as *mut Patch, (*n).line);
-    mov_imm(0, if (*n).op == O_EQ { 1 } else { 0 });
+    gen_eq_result((*n).op, fails)
+}
+
+// x0 holds a reference (type ta): a comparison with another reference compares the values referred to; with a raw
+// pointer it compares addresses, as the reference turns into one
+unsafe fn gen_ref_compare(n: *mut Node, ta: *mut Type) -> *mut Type {
+    let o = (*n).op;
+    push0();
+    EXPECT = ta;
+    let tb = gen_expr((*n).b);
+    if (*tb).is_ref == 0 {
+        need_scalar(tb, (*n).line);
+        mov_reg(1, 0);
+        pop_to(0);
+        return gen_bin_op(o, ta, tb, (*n).line);
+    }
+    let t = (*ta).elem;
+    check_type(t, (*tb).elem, (*n).line);
+    if o == O_EQ || o == O_NE {
+        let sb = alloc_local(b"\0".as_ptr(), TY_U64);
+        store_ty(TY_U64, 0, 29, (*sb).off);
+        pop_to(0);
+        let sa = alloc_local(b"\0".as_ptr(), TY_U64);
+        store_ty(TY_U64, 0, 29, (*sa).off);
+        let fails = gen_eq(t, (*sa).off, (*sb).off, 0, 0 as *mut Patch, (*n).line);
+        return gen_eq_result(o, fails);
+    }
+    if is_aggr(t) || (*t).kind == K_PTR {
+        fail(b"these references cannot be ordered\0".as_ptr(), (*n).line);
+    }
+    load_ty(t, 0, 0, 0);
+    mov_reg(1, 0);
+    pop_to(0);
+    load_ty(t, 0, 0, 0);
+    gen_bin_op(o, t, t, (*n).line)
+}
+
+unsafe fn gen_eq_result(o: i32, fails: *mut Patch) -> *mut Type {
+    mov_imm(0, if o == O_EQ { 1 } else { 0 });
     let done = br();
     patch_all(fails, CODE_LEN);
-    mov_imm(0, if (*n).op == O_EQ { 0 } else { 1 });
+    mov_imm(0, if o == O_EQ { 0 } else { 1 });
     patch_br(done, CODE_LEN);
     TY_BOOL
 }
@@ -2357,7 +2421,7 @@ unsafe fn gen_for_each(n: *mut Node) {
     }
     let et = (*t).elem;
     let copy = !by_ref || (*n).op == 1;
-    let var = alloc_local((*n).name, if copy { et } else { ptr_to(et) });
+    let var = alloc_local((*n).name, if copy { et } else { ref_to(et) });
     (*var).frozen = 1;
     loop_begin();
     let top = CODE_LEN;

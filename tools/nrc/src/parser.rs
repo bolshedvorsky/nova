@@ -174,6 +174,9 @@ unsafe fn parse_type() -> *mut Type {
         }
         return ptr_to(parse_type());
     }
+    if accept(T_AND2) {
+        return ref_to(ref_to(parse_type()));
+    }
     if accept(38) {
         accept_kw(b"mut\0".as_ptr());
         if accept_kw(b"str\0".as_ptr()) {
@@ -189,9 +192,9 @@ unsafe fn parse_type() -> *mut Type {
             expect(59);
             let n = const_eval(parse_expr());
             expect(93);
-            return ptr_to(array_of(et, n));
+            return ref_to(array_of(et, n));
         }
-        return ptr_to(parse_type());
+        return ref_to(parse_type());
     }
     if accept(91) {
         let t = parse_type();
@@ -1315,7 +1318,7 @@ unsafe fn parse_fn(is_extern: bool) {
             }
             TP += 1;
             (*p).name = b"self\0".as_ptr() as *mut u8;
-            (*p).ty = if by_ref { ptr_to(CUR_IMPL) } else { CUR_IMPL };
+            (*p).ty = if by_ref { ref_to(CUR_IMPL) } else { CUR_IMPL };
             params = p;
             last = p;
             if !accept(44) {

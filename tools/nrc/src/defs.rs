@@ -58,6 +58,7 @@ struct Type {
     name: *mut u8,
     done: i32,
     is_str: i32, // a slice that is a &str
+    is_ref: i32, // a pointer that is a reference: `==` looks at what it refers to
     is_enum: i32,
     tmpl: *mut Template, // the generic item this type is an instance of, with its types
     targs: *mut Binding,

@@ -100,6 +100,12 @@ unsafe fn tuple_type(ts: *mut *mut Type, n: i64) -> *mut Type {
     t
 }
 
+unsafe fn ref_to(t: *mut Type) -> *mut Type {
+    let r = ptr_to(t);
+    (*r).is_ref = 1;
+    r
+}
+
 unsafe fn ptr_to(t: *mut Type) -> *mut Type {
     let p = new_type(K_PTR, 8, 0);
     (*p).elem = t;
