@@ -25,7 +25,7 @@ disk: all nrc
 
 # every low-level feature checked inside the VM (powers the VM off and on)
 .PHONY: smoke
-smoke: all libc nrc
+smoke: all libc nrc test-nrc
 	./scripts/smoke.py
 
 run: disk

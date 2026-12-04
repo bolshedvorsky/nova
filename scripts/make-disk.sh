@@ -118,6 +118,10 @@ if [ -f build/nrc/nrc2.efi ]; then
   cp build/nrc/nrc2.efi "$MNT/bin/nrc.efi"; rm -f "$MNT/apps/nrc.efi"
   rm -rf "$MNT/usr/src/nova-sys"; cp -R libs/nova-sys/src "$MNT/usr/src/nova-sys"   # nrc --extern nova_sys=/usr/src/nova-sys/lib.rs
   rm -rf "$MNT/usr/src/nrc"; mkdir -p "$MNT/usr/src/nrc"
+  mkdir -p "$MNT/usr/src/nrc/expected"   # what the rustc builds of the examples printed (for make smoke)
+  for d in build/nrc/tests/example-* build/nrc/tests/aoc2025-*; do
+    [ -f "$d/expected.txt" ] && cp "$d/expected.txt" "$MNT/usr/src/nrc/expected/$(basename "$d").txt"
+  done
   cp -R tools/nrc/src tools/nrc/rt tools/nrc/examples "$MNT/usr/src/nrc/"; mkdir -p "$MNT/usr/src/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/usr/src/nrc/tests/"
 fi
 mv_new "$MNT/freedoom1.wad" "$MNT/usr/share/games/freedoom1.wad"; rm -f "$MNT/freedoom1.wad"

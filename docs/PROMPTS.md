@@ -293,3 +293,5 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 281 | start on stage 3 | nrc: integer and slice methods (`view.rs` compiles), errors that name the file, `&str`, traits, derived `==`, `clone` and `default` |
 | 282 | are you taking screenshots for some of these changes? | screenshots of the nrc stages saved in `docs/screenshots/` and added to HISTORY |
 | 283 | yes, let's do that | nrc: references compare values; freed memory is reused; `Drop` with move tracking; `Vec` and `String` |
+| 284 | let's carry on with stage 5 | nrc stage 5 (format macros, closures, iterators) |
+| 285 | let's also add all examples to nrc smoke tests | the VM smoke test compiles and runs every nrc example and compares with rustc's output (51 checks) |

@@ -60,7 +60,7 @@ def main():
     time.sleep(3)
     typed(serial, 'sh /usr/share/smoke.sh')
     seen, passed, failed, done, started = b'', 0, [], False, False
-    deadline = time.time() + 240
+    deadline = time.time() + 600
     again = time.time() + 20
     while not done and time.time() < deadline:
         if not started and time.time() > again:      # still in the desktop (a lost click): once more

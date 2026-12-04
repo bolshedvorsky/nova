@@ -2,7 +2,8 @@
 
 ## 0. Smoke test (automatic)
 `make smoke` updates the disk, boots the VM and runs `scripts/smoke.sh` inside it (shell and tools, fault containment,
-Ctrl-C, `systest`, threads, C pipes, random numbers, `nrc`, the system trace; a stuck run saves
+Ctrl-C, `systest`, threads, C pipes, random numbers, `nrc` and every one of its examples (compiled and run on Nova, the
+output compared with what the `rustc` build printed on the Mac), the system trace; a stuck run saves
 `build/smoke-trace.log`), reading the report from the serial port. Exit 0 = all passed.
 
 The test types its commands over the serial line too (below), not on the virtual keyboard, which can lose keys. So

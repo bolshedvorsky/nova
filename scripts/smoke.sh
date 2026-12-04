@@ -33,5 +33,28 @@ nrc /usr/src/nrc/examples/fib.rs -o fib.efi > /dev/null; expect $? 0 "nrc compil
 expect "$(ls fib.efi)" fib.efi "the output is where it was asked for"
 ./fib.efi > fib.txt; expect "$(tail -1 fib.txt)" 377 "the compiled program runs"
 
+# every example of nrc: compiled and run here, its output and exit status as the rustc build of it gave on the Mac
+# (/usr/src/nrc/expected, written by `make test-nrc`)
+E=/usr/src/nrc/examples
+example() {
+    rm -rf ex; mkdir ex; cd ex
+    if nrc "$1" -o x.efi > compile.txt; then
+        if [ -n "$3" ]; then   # a puzzle: its sample is the input
+            cp "$3" input.txt; ./x.efi > out.txt; echo "rc=$?" >> out.txt
+        else
+            ./x.efi one "two words" > out.txt; echo "rc=$?" >> out.txt
+        fi
+        cmp out.txt "/usr/src/nrc/expected/$2.txt" > /dev/null; expect $? 0 "nrc example $2"
+    else
+        report "FAIL nrc example $2 does not compile: $(head -1 compile.txt)"
+    fi
+    cd ..
+}
+for f in $E/*.rs; do example $f example-$(basename $f .rs); done
+for f in $E/aoc2025/*.rs; do d=$(basename $f .rs); example $f aoc2025-$d $E/aoc2025/$d.sample; done
+nrc --extern nova_sys=/usr/src/nova-sys/lib.rs $E/nova/services.rs -o services.efi > /dev/null; expect $? 0 "nrc example nova/services compiles"
+./services.efi > services.txt; expect $? 0 "nrc example nova/services runs"
+expect "$(grep -c 'services version' services.txt)" 1 "nrc example nova/services reaches the kernel"
+
 cd /tmp; rm -rf smoke
 report "SMOKE DONE"
