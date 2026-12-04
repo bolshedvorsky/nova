@@ -633,6 +633,148 @@ pub unsafe fn system_table() -> *mut u8 {
     RT_ST as *mut u8
 }
 
+// ---- formatting (the compiler reads the format strings; these append the pieces) ----
+pub unsafe fn rt_fmt_str(out: &mut String, s: &[u8]) {
+    let mut i: usize = 0;
+    while i < s.len() {
+        out.v.push(s[i]);
+        i += 1;
+    }
+}
+
+pub unsafe fn rt_fmt_u(out: &mut String, v: u64, base: u64, upper: u64) {
+    if v >= base {
+        rt_fmt_u(out, v / base, base, upper);
+    }
+    let d = (v % base) as u8;
+    let c = if d < 10 {
+        48 + d
+    } else if upper != 0 {
+        55 + d
+    } else {
+        87 + d
+    };
+    out.v.push(c);
+}
+
+pub unsafe fn rt_fmt_i(out: &mut String, v: i64) {
+    if v < 0 {
+        out.v.push(45);
+        rt_fmt_u(out, 0u64.wrapping_sub(v as u64), 10, 0);
+        return;
+    }
+    rt_fmt_u(out, v as u64, 10, 0);
+}
+
+pub unsafe fn rt_fmt_bool(out: &mut String, v: u64) {
+    if v != 0 {
+        rt_fmt_str(out, core::slice::from_raw_parts(b"true".as_ptr(), 4));
+    } else {
+        rt_fmt_str(out, core::slice::from_raw_parts(b"false".as_ptr(), 5));
+    }
+}
+
+unsafe fn rt_escape(out: &mut String, c: u8, quote: u8) {
+    if c == 10 {
+        out.v.push(92);
+        out.v.push(110);
+    } else if c == 9 {
+        out.v.push(92);
+        out.v.push(116);
+    } else if c == 13 {
+        out.v.push(92);
+        out.v.push(114);
+    } else if c == 0 {
+        out.v.push(92);
+        out.v.push(48);
+    } else {
+        if c == 92 || c == quote {
+            out.v.push(92);
+        }
+        out.v.push(c);
+    }
+}
+
+pub unsafe fn rt_fmt_char(out: &mut String, c: u64, quoted: u64) {
+    if quoted != 0 {
+        out.v.push(39);
+        rt_escape(out, c as u8, 39);
+        out.v.push(39);
+    } else {
+        out.v.push(c as u8);
+    }
+}
+
+pub unsafe fn rt_fmt_quoted(out: &mut String, s: &[u8]) {
+    out.v.push(34);
+    let mut i: usize = 0;
+    while i < s.len() {
+        rt_escape(out, s[i], 34);
+        i += 1;
+    }
+    out.v.push(34);
+}
+
+// align: 1 left, 2 right, 3 centre, 4 zeros after the sign
+pub unsafe fn rt_fmt_pad(out: &mut String, piece: &mut String, width: u64, align: u64) {
+    let n = piece.v.len;
+    let pad = if (width as usize) > n { width as usize - n } else { 0 };
+    let before = if align == 2 { pad } else if align == 3 { pad / 2 } else { 0 };
+    let mut i: usize = 0;
+    while i < before {
+        out.v.push(32);
+        i += 1;
+    }
+    let mut from: usize = 0;
+    if align == 4 {
+        if n > 0 && *piece.v.ptr == 45 {
+            out.v.push(45);
+            from = 1;
+        }
+        i = 0;
+        while i < pad {
+            out.v.push(48);
+            i += 1;
+        }
+    }
+    while from < n {
+        out.v.push(*piece.v.ptr.add(from));
+        from += 1;
+    }
+    if align == 1 || align == 3 {
+        i = before;
+        while i < pad {
+            out.v.push(32);
+            i += 1;
+        }
+    }
+    piece.v.len = 0;
+}
+
+pub unsafe fn rt_print(s: &String) {
+    let mut i: usize = 0;
+    while i < s.v.len {
+        putchar(*s.v.ptr.add(i) as i32);
+        i += 1;
+    }
+}
+
+pub unsafe fn rt_panic_with(s: &String) {
+    rt_panic_prefix();
+    rt_print(s);
+    putchar(10);
+    exit(101);
+}
+
+unsafe fn rt_panic_prefix() {
+    let p = b"panicked: \0".as_ptr();
+    let mut i: usize = 0;
+    while *p.add(i) != 0 {
+        putchar(*p.add(i) as i32);
+        i += 1;
+    }
+}
+
 // ---- &str ----
 pub unsafe fn rt_str_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && memcmp(a.as_ptr(), b.as_ptr(), a.len()) == 0

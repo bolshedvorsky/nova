@@ -294,7 +294,7 @@ unsafe fn tokenize(src: *const u8, dir: *const u8) {
             }
             i += 1;
             (*t).val = v as i64;
-            (*t).ty = TY_U8;
+            (*t).ty = TY_CHAR;
             continue;
         }
         // punctuation

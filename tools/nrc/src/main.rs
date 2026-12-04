@@ -10,6 +10,7 @@ include!("types.rs");
 include!("modules.rs");
 include!("generics.rs");
 include!("drop.rs");
+include!("format.rs");
 include!("parser.rs");
 include!("arm64.rs");
 include!("gen.rs");

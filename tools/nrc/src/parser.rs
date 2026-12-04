@@ -1151,6 +1151,9 @@ unsafe fn parse_primary() -> *mut Node {
     if accept_kw(b"continue\0".as_ptr()) {
         return new_node(N_CONT);
     }
+    if is_macro() {
+        return parse_macro();
+    }
     // path: a::b::c, optional turbofish, call or struct literal
     let ln = line();
     let name = ident();

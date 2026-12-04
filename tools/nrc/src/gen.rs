@@ -330,7 +330,7 @@ unsafe fn diverges(n: *mut Node) -> bool {
         return false;
     }
     let k = (*n).kind;
-    if k == N_RETURN || k == N_BREAK || k == N_CONT {
+    if k == N_RETURN || k == N_BREAK || k == N_CONT || k == N_FORMAT && (*n).op == F_PANIC {
         return true;
     }
     if k == N_EXPR {
@@ -792,6 +792,12 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
     }
     if k == N_TRY {
         return gen_try(n);
+    }
+    if k == N_FORMAT {
+        return gen_format(n);
+    }
+    if k == N_VEC {
+        return gen_vec(n, ex);
     }
     if k == N_WHILE {
         gen_while(n);

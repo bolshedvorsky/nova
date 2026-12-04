@@ -112,6 +112,8 @@ const N_TUPLE: i32 = 34; // (a, b, c)
 const N_RANGE: i32 = 35; // lo..hi, ..hi, lo.., .., lo..=hi inside an index: a = lo, b = hi, val = 1 when inclusive
 const N_ICALL: i32 = 37; // a call through a function pointer: a = the pointer, b = arguments
 const N_TRY: i32 = 38; // e?
+const N_FORMAT: i32 = 39; // println! and friends: op = which, name/val = the format string, a = arguments
+const N_VEC: i32 = 40; // vec![..]: a = items, or op = 1 with a = item and b = count
 const N_LETT: i32 = 36; // let (a, b) = e;   a = names (N_ID chain), c = the value
 
 // operators (node.op)
