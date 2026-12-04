@@ -650,7 +650,7 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
             }
             return (*l).ty;
         }
-        let s = sym_find((*n).name);
+        let s = sym_find(global_name(n));
         if s as usize != 0 && (*s).kind == G_CONST {
             mov_imm(0, (*s).val);
             return (*s).ty;
@@ -720,6 +720,10 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
     }
     if k == N_CALL {
         return gen_call(n);
+    }
+    if k == N_ICALL {
+        let ft = gen_expr((*n).a);
+        return gen_indirect(ft, (*n).b, (*n).line);
     }
     if k == N_MCALL {
         return gen_mcall(n);
@@ -1109,7 +1113,7 @@ unsafe fn gen_addr(n: *mut Node) -> *mut Type {
             add_imm(0, 29, (*l).off);
             return (*l).ty;
         }
-        let s = sym_find((*n).name);
+        let s = sym_find(global_name(n));
         if s as usize != 0 && (*s).kind == G_STATIC {
             data_addr((*s).val & 0xffffffffff, ((*s).val >> 40) as i32);
             return (*s).ty;
@@ -1355,8 +1359,50 @@ unsafe fn gen_args(a: *mut Node, params: *mut Node, line: i32) -> i64 {
     n
 }
 
+// x0 holds a function pointer of type ft: call it with the arguments (the AAPCS64 convention for scalars)
+unsafe fn gen_indirect(ft: *mut Type, args: *mut Node, line: i32) -> *mut Type {
+    if (*ft).is_enum != 6 {
+        fail(b"called value is not a function pointer\0".as_ptr(), line);
+    }
+    let mut want: i64 = 0;
+    let mut p = (*ft).params;
+    while p as usize != 0 {
+        if is_aggr((*p).ty) {
+            fail(b"a struct argument through a function pointer is not supported\0".as_ptr(), line);
+        }
+        want += 1;
+        p = (*p).next;
+    }
+    if want != count_args(args) {
+        fail(b"wrong number of arguments to a function pointer\0".as_ptr(), line);
+    }
+    if want > 8 {
+        fail(b"too many arguments\0".as_ptr(), line);
+    }
+    let ret = (*ft).elem;
+    if is_aggr(ret) {
+        fail(b"a struct result through a function pointer is not supported\0".as_ptr(), line);
+    }
+    push0();
+    let cnt = gen_args_pushed(args, (*ft).params, line);
+    let mut i = cnt - 1;
+    while i >= 0 {
+        pop_to(i as u32);
+        i -= 1;
+    }
+    pop_to(16);
+    e(0xD63F0200); // blr x16
+    extend(ret);
+    ret
+}
+
 unsafe fn gen_call(n: *mut Node) -> *mut Type {
-    let name = (*n).name;
+    let local = find_local((*n).name);
+    if local as usize != 0 && (*(*local).ty).is_enum == 6 {
+        load_ty((*local).ty, 0, 29, (*local).off);
+        return gen_indirect((*local).ty, (*n).a, (*n).line);
+    }
+    let name = global_name(n);
     if streq(name, b"null_mut\0".as_ptr()) || streq(name, b"null\0".as_ptr()) {
         mov_imm(0, 0);
         return TY_BYTEP;
@@ -1901,7 +1947,7 @@ unsafe fn pat_variant(p: *mut Node) -> *mut Sym {
     if (*p).op != P_VARIANT && (*p).op != P_NAME {
         return 0 as *mut Sym;
     }
-    let s = sym_find((*p).name);
+    let s = sym_find(global_name(p));
     if s as usize != 0 && (*s).kind == G_VARIANT {
         return s;
     }
@@ -1912,7 +1958,7 @@ unsafe fn pat_const(p: *mut Node) -> *mut Sym {
     if (*p).op != P_NAME {
         return 0 as *mut Sym;
     }
-    let s = sym_find((*p).name);
+    let s = sym_find(global_name(p));
     if s as usize != 0 && (*s).kind == G_CONST {
         return s;
     }
@@ -2203,6 +2249,44 @@ unsafe fn is_zero_init(n: *mut Node) -> bool {
     const_eval(n) == 0
 }
 
+// the bytes of a constant value of type t at DATA + off
+unsafe fn write_const(off: i64, t: *mut Type, n: *mut Node) {
+    if (*n).kind == N_ALIT || (*n).kind == N_REPEAT {
+        if (*t).kind != K_ARRAY {
+            fail(b"an array value where another type is expected\0".as_ptr(), (*n).line);
+        }
+        let et = (*t).elem;
+        let mut j: i64 = 0;
+        let mut item = (*n).a;
+        while j < (*t).len && item as usize != 0 {
+            write_const(off + j * (*et).size, et, item);
+            if (*n).kind == N_ALIT {
+                item = (*item).next;
+            }
+            j += 1;
+        }
+        return;
+    }
+    if (*n).kind == N_SLIT && (*n).name as usize == 0 {
+        check_all_fields((*t).fields, (*n).a, (*n).line);
+        let mut f = (*n).a;
+        while f as usize != 0 {
+            let fd = find_field(t, (*f).name);
+            if fd as usize == 0 {
+                fail2(b"no such field\0".as_ptr(), (*f).name, (*f).line);
+            }
+            write_const(off + (*fd).off, (*fd).ty, (*f).a);
+            f = (*f).next;
+        }
+        return;
+    }
+    if is_aggr(t) {
+        fail(b"unsupported constant value\0".as_ptr(), (*n).line);
+    }
+    let v = const_eval(n);
+    memcpy(DATA.add(off as usize), &v as *const i64 as *const u8, (*t).size as usize);
+}
+
 // lays out statics: initialised ones into DATA, zero ones into BSS
 unsafe fn layout_statics() {
     let mut i: i64 = 0;
@@ -2222,26 +2306,7 @@ unsafe fn layout_statics() {
         } else {
             let off = data_alloc((*t).size, (*t).align);
             (*s).val = off;
-            if (*init).kind == N_ALIT || (*init).kind == N_REPEAT {
-                if is_aggr((*t).elem) {
-                    fail2(b"initialised nested arrays are not supported\0".as_ptr(), (*s).name, 0);
-                }
-                let et = (*t).elem;
-                let mut j: i64 = 0;
-                let mut e0 = (*init).a;
-                while j < (*t).len {
-                    let v = const_eval(e0);
-                    let at = DATA.add((off + j * (*et).size) as usize);
-                    memcpy(at, &v as *const i64 as *const u8, (*et).size as usize);
-                    if (*init).kind == N_ALIT {
-                        e0 = (*e0).next;
-                    }
-                    j += 1;
-                }
-            } else {
-                let v = const_eval(init);
-                memcpy(DATA.add(off as usize), &v as *const i64 as *const u8, (*t).size as usize);
-            }
+            write_const(off, t, init);
         }
         i += 1;
     }

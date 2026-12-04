@@ -58,6 +58,7 @@ struct Type {
     name: *mut u8,
     done: i32,
     is_enum: i32,
+    params: *mut Node, // of a function pointer type (is_enum 6; elem is what it returns)
     next: *mut Type,
 }
 
@@ -104,6 +105,7 @@ const N_REPEAT: i32 = 32;
 const N_UNIT: i32 = 33;
 const N_TUPLE: i32 = 34; // (a, b, c)
 const N_RANGE: i32 = 35; // lo..hi, ..hi, lo.., .., lo..=hi inside an index: a = lo, b = hi, val = 1 when inclusive
+const N_ICALL: i32 = 37; // a call through a function pointer: a = the pointer, b = arguments
 const N_LETT: i32 = 36; // let (a, b) = e;   a = names (N_ID chain), c = the value
 
 // operators (node.op)
@@ -142,6 +144,7 @@ struct Node {
     val: i64,
     val2: i64,
     name: *mut u8,
+    full: *mut u8, // the item a name refers to, when `name` may also be a local
     ty: *mut Type,
     a: *mut Node,
     b: *mut Node,

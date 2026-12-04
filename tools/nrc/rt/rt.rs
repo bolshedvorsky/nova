@@ -418,6 +418,12 @@ pub unsafe fn ftell(fp: *mut u8) -> i64 {
     file_pos((*f).h) as i64
 }
 
+// The UEFI system table, for programs that talk to the firmware or the kernel themselves (with nova_sys):
+//   extern "C" { fn system_table() -> *mut u8; }  ...  system_table() as *mut nova_sys::SystemTable
+pub unsafe fn system_table() -> *mut u8 {
+    RT_ST as *mut u8
+}
+
 // ---- process ----
 pub unsafe fn exit(code: i32) {
     __call(bs_fn(24), RT_IMAGE, code as usize, 0, 0);

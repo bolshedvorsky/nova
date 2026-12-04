@@ -14,11 +14,19 @@ for f in tests/cases/*.rs examples/*.rs examples/aoc2025/*.rs; do
   case "$f" in examples/aoc2025/*) n=aoc2025-$n ;; examples/*) n=example-$n ;; esac
   [ "$n" = common ] && continue
   d=$O/$n; mkdir -p "$d"
-  if ! $B/nrc0 "$f" -o "$d/$n.efi" > "$d/compile.log" 2>&1; then
+  # "// extern: name=lib.rs" on line 1: a crate both compilers are given
+  ext=(); rext=()
+  spec=$(sed -n '1s|^// extern: ||p' "$f")
+  if [ -n "$spec" ]; then
+    ext=(--extern "$spec")
+    rustc --edition 2021 -A warnings --crate-type rlib --crate-name "${spec%%=*}" -o "$d/lib${spec%%=*}.rlib" "${spec#*=}" || { echo "FAIL $n (rustc crate)"; fail=$((fail+1)); continue; }
+    rext=(--extern "${spec%%=*}=$d/lib${spec%%=*}.rlib")
+  fi
+  if ! $B/nrc0 ${ext[@]+"${ext[@]}"} "$f" -o "$d/$n.efi" > "$d/compile.log" 2>&1; then
     echo "FAIL $n (nrc0: $(head -1 $d/compile.log))"; fail=$((fail+1)); continue
   fi
   if [ -f "$B/nrc1.efi" ]; then
-    if ! $B/emu -C . $B/nrc1.efi "$f" -o "$d/$n.stage1.efi" > "$d/compile1.log" 2>&1 || ! cmp -s "$d/$n.efi" "$d/$n.stage1.efi"; then
+    if ! $B/emu -C . $B/nrc1.efi ${ext[@]+"${ext[@]}"} "$f" -o "$d/$n.stage1.efi" > "$d/compile1.log" 2>&1 || ! cmp -s "$d/$n.efi" "$d/$n.stage1.efi"; then
       echo "FAIL $n (self-built compiler differs)"; fail=$((fail+1)); continue
     fi
   fi
@@ -29,7 +37,7 @@ for f in tests/cases/*.rs examples/*.rs examples/aoc2025/*.rs; do
   if [ -f "$exp" ]; then
     cp "$exp" "$d/expected.txt"
   else
-    rustc --edition 2021 -O -C overflow-checks=off -o "$d/ref" "$f" 2> "$d/ref.log" || { echo "FAIL $n (rustc reference)"; head -5 "$d/ref.log"; fail=$((fail+1)); continue; }
+    rustc --edition 2021 -O -C overflow-checks=off ${rext[@]+"${rext[@]}"} -o "$d/ref" "$f" 2> "$d/ref.log" || { echo "FAIL $n (rustc reference)"; head -5 "$d/ref.log"; fail=$((fail+1)); continue; }
     ( cd "$d" && ./ref > expected.txt; echo "rc=$?" >> expected.txt )
   fi
   ( cd "$d" && ../../emu "$n.efi" ${args[@]+"${args[@]}"} > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
@@ -39,6 +47,21 @@ for f in tests/cases/*.rs examples/*.rs examples/aoc2025/*.rs; do
     echo "FAIL $n"; diff "$d/expected.txt" "$d/out.txt" | head -10; fail=$((fail+1))
   fi
 done
+# programs for Nova itself (they use its interface crate, so there is no native reference): the emulator has the firmware
+# but no Nova kernel
+d=$O/nova-services; mkdir -p "$d"
+sys=nova_sys=../../libs/nova-sys/src/lib.rs
+if $B/nrc0 --extern $sys examples/nova/services.rs -o "$d/a.efi" > "$d/compile.log" 2>&1 &&
+   $B/emu -C . $B/nrc1.efi --extern $sys examples/nova/services.rs -o "$d/b.efi" > "$d/compile1.log" 2>&1 && cmp -s "$d/a.efi" "$d/b.efi"; then
+  ( cd "$d" && ../../emu a.efi > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
+  if printf 'firmware\nservices: not available (not started by Nova)\nrc=1\n' | cmp -s - <(tr -d '\r' < "$d/out.txt"); then
+    echo "PASS nova-services"; pass=$((pass+1))
+  else
+    echo "FAIL nova-services"; cat "$d/out.txt" "$d/err.txt" | head; fail=$((fail+1))
+  fi
+else
+  echo "FAIL nova-services (compile: $(head -1 $d/compile.log))"; fail=$((fail+1))
+fi
 # programs that must not compile: rustc rejects them too, and nrc's message holds the text after "// error: " on line 1
 for f in tests/errors/*.rs; do
   n=error-$(basename "$f" .rs); want=$(sed -n '1s|^// error: ||p' "$f")

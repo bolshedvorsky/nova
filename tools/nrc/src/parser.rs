@@ -7,6 +7,14 @@ static mut NSTATICS: i64 = 0;
 static mut NO_STRUCT: i32 = 0;
 static mut CUR_IMPL: *mut Type = 0 as *mut Type; // the type of the impl block being parsed (Self)
 static mut LAST_REPR: *mut Type = 0 as *mut Type; // the integer type of the last #[repr(T)] attribute
+static mut LAST_PACKED: bool = false; // #[repr(C, packed)]
+
+unsafe fn global_name(n: *mut Node) -> *mut u8 {
+    if (*n).full as usize != 0 {
+        return (*n).full;
+    }
+    (*n).name
+}
 
 unsafe fn tk() -> *mut Token {
     TOKS.add(TP as usize)
@@ -86,7 +94,7 @@ unsafe fn const_eval(n: *mut Node) -> i64 {
         return (*n).val;
     }
     if (*n).kind == N_ID {
-        let s = sym_find((*n).name);
+        let s = sym_find(global_name(n));
         if s as usize != 0 && (*s).kind == G_CONST {
             return (*s).val;
         }
@@ -217,19 +225,67 @@ unsafe fn parse_type() -> *mut Type {
     if accept(33) {
         return TY_VOID;
     }
+    if is_kw(b"unsafe\0".as_ptr()) || is_kw(b"extern\0".as_ptr()) || is_kw(b"fn\0".as_ptr()) {
+        return parse_fn_type();
+    }
     let mut name = ident();
     while accept(T_COL2) {
-        name = ident();
+        name = join(name, ident());
     }
     if streq(name, b"Self\0".as_ptr()) && CUR_IMPL as usize != 0 {
         return CUR_IMPL;
+    }
+    if streq(name, b"Option\0".as_ptr()) && accept(60) {
+        // only the nullable function pointer so far: Option<fn(..)> has the same representation
+        let f = parse_type();
+        if (*f).is_enum != 6 {
+            fail(b"Option is only known around a function pointer type\0".as_ptr(), line());
+        }
+        expect(62);
+        return f;
+    }
+    name = resolve(name);
+    if streq(name, b"c_void\0".as_ptr()) {
+        return TY_U8;
     }
     let t = find_type_name(name);
     if t as usize == 0 {
         fail2(b"unknown type\0".as_ptr(), name, line());
     }
-    if streq(name, b"c_void\0".as_ptr()) {
-        return TY_U8;
+    t
+}
+
+// [unsafe] [extern "abi"] fn(name: T, U) -> R
+unsafe fn parse_fn_type() -> *mut Type {
+    accept_kw(b"unsafe\0".as_ptr());
+    if accept_kw(b"extern\0".as_ptr()) && kind() == T_STR {
+        TP += 1;
+    }
+    expect_kw(b"fn\0".as_ptr());
+    expect(40);
+    let t = new_type(K_PTR, 8, 0);
+    (*t).elem = TY_VOID;
+    (*t).is_enum = 6;
+    let mut last = 0 as *mut Node;
+    while kind() != 41 {
+        if kind() == T_ID && kind_at(1) == 58 {
+            TP += 2;
+        }
+        let p = new_node(N_PARAM);
+        (*p).ty = parse_type();
+        if last as usize == 0 {
+            (*t).params = p;
+        } else {
+            (*last).next = p;
+        }
+        last = p;
+        if !accept(44) {
+            break;
+        }
+    }
+    expect(41);
+    if accept(T_ARROW) {
+        (*t).elem = parse_type();
     }
     t
 }
@@ -522,6 +578,12 @@ unsafe fn parse_postfix() -> *mut Node {
                 (*n).a = e;
                 e = n;
             }
+        } else if k == 40 {
+            let n = new_node(N_ICALL);
+            TP += 1;
+            (*n).a = e;
+            parse_args(&mut (*n).b);
+            e = n;
         } else if k == 91 {
             let n = new_node(N_INDEX);
             TP += 1;
@@ -705,18 +767,14 @@ unsafe fn parse_pattern() -> *mut Node {
         return n;
     }
     let name = ident();
+    let mut path = name;
     let mut segs = 1;
-    let mut last = name;
     while accept(T_COL2) {
-        last = ident();
+        path = join(path, ident());
         segs += 1;
     }
-    (*n).name = name;
-    if segs == 2 {
-        (*n).name = path_name(name, last);
-    } else if segs > 2 {
-        (*n).name = last;
-    }
+    (*n).full = path_name(path);
+    (*n).name = if segs == 1 { name } else { (*n).full };
     (*n).op = P_NAME;
     if kind() == 40 || kind() == 123 {
         // E::V(p, q) or E::V { a, b: p, .. }
@@ -763,17 +821,17 @@ unsafe fn parse_pattern() -> *mut Node {
     n
 }
 
-// `E::A` and `Type::function` keep both names; other paths (core::mem::size_of) use the last segment only
-unsafe fn path_name(first: *mut u8, last: *mut u8) -> *mut u8 {
-    let mut f = first as *const u8;
-    if streq(f, b"Self\0".as_ptr()) && CUR_IMPL as usize != 0 {
-        f = (*CUR_IMPL).name;
+// the item a path names; `Self::x` is an item of the type being implemented
+unsafe fn path_name(path: *mut u8) -> *mut u8 {
+    if CUR_IMPL as usize != 0 && *path == 83 && *path.add(1) == 101 && *path.add(2) == 108 && *path.add(3) == 102 {
+        if *path.add(4) == 0 {
+            return (*CUR_IMPL).name;
+        }
+        if *path.add(4) == 58 {
+            return join((*CUR_IMPL).name, path.add(6));
+        }
     }
-    let t = find_type_name(f);
-    if t as usize != 0 && ((*t).kind == K_STRUCT || (*t).is_enum != 0) {
-        return str_cat(str_cat(f, b"::\0".as_ptr()), last);
-    }
-    last
+    resolve(path)
 }
 
 unsafe fn parse_primary() -> *mut Node {
@@ -1026,8 +1084,8 @@ unsafe fn parse_primary() -> *mut Node {
     }
     // path: a::b::c, optional turbofish, call or struct literal
     let ln = line();
-    let mut name = ident();
-    let first = name;
+    let name = ident();
+    let mut path = name;
     let mut segs = 1;
     let mut ty = 0 as *mut Type;
     while kind() == T_COL2 {
@@ -1037,16 +1095,19 @@ unsafe fn parse_primary() -> *mut Node {
             ty = parse_type();
             expect(62);
         } else {
-            name = ident();
+            path = join(path, ident());
             segs += 1;
         }
     }
-    if segs == 2 {
-        name = path_name(first, name);
-    } else if segs == 1 && streq(name, b"Self\0".as_ptr()) && CUR_IMPL as usize != 0 {
-        name = (*CUR_IMPL).name;
+    if streq(path, b"usize::BITS\0".as_ptr()) {
+        let n = new_node(N_INT);
+        (*n).val = 64;
+        (*n).ty = TY_U32;
+        return n;
     }
-    if streq(name, b"size_of\0".as_ptr()) && ty as usize != 0 {
+    let full = path_name(path);
+    let short = if segs == 1 { name } else { full };
+    if streq(full, b"size_of\0".as_ptr()) && ty as usize != 0 {
         let n = new_node(N_SIZEOF);
         (*n).ty = ty;
         expect(40);
@@ -1055,7 +1116,8 @@ unsafe fn parse_primary() -> *mut Node {
     }
     if kind() == 40 {
         let n = new_node(N_CALL);
-        (*n).name = name;
+        (*n).name = short;
+        (*n).full = full;
         (*n).line = ln;
         (*n).ty = ty;
         TP += 1;
@@ -1063,14 +1125,14 @@ unsafe fn parse_primary() -> *mut Node {
         return n;
     }
     if kind() == 123 && NO_STRUCT == 0 {
-        let st = find_type_name(name);
-        let vs = sym_find(name);
+        let st = find_type_name(full);
+        let vs = sym_find(full);
         if (st as usize != 0 && (*st).kind == K_STRUCT) || (vs as usize != 0 && (*vs).kind == G_VARIANT) {
             let n = new_node(N_SLIT);
             (*n).ty = st;
             if vs as usize != 0 && (*vs).kind == G_VARIANT {
                 (*n).ty = (*vs).ty;
-                (*n).name = name;
+                (*n).name = full;
             }
             TP += 1;
             let mut last = 0 as *mut Node;
@@ -1082,6 +1144,7 @@ unsafe fn parse_primary() -> *mut Node {
                 } else {
                     let v = new_node(N_ID);
                     (*v).name = (*f).name;
+                    (*v).full = resolve((*f).name);
                     (*f).a = v;
                 }
                 if last as usize == 0 {
@@ -1099,7 +1162,8 @@ unsafe fn parse_primary() -> *mut Node {
         }
     }
     let n = new_node(N_ID);
-    (*n).name = name;
+    (*n).name = short;
+    (*n).full = full;
     (*n).line = ln;
     n
 }
@@ -1120,6 +1184,9 @@ unsafe fn skip_attr() {
             if rt as usize != 0 && (*rt).kind == K_INT {
                 LAST_REPR = rt;
             }
+        }
+        if is_kw(b"packed\0".as_ptr()) {
+            LAST_PACKED = true;
         }
         if kind() == 91 {
             depth += 1;
@@ -1148,6 +1215,8 @@ unsafe fn parse_fn(is_extern: bool) {
     let mut name = ident();
     if CUR_IMPL as usize != 0 {
         name = str_cat(str_cat((*CUR_IMPL).name, b"::\0".as_ptr()), name);
+    } else if !is_extern {
+        name = qualify(name);
     }
     expect(40);
     let mut params = 0 as *mut Node;
@@ -1217,9 +1286,29 @@ unsafe fn parse_fn(is_extern: bool) {
     }
 }
 
+// a value of a struct needs its size, so the struct has to be defined first
+unsafe fn check_complete(t: *mut Type, ln: i32) {
+    if (*t).kind == K_ARRAY {
+        check_complete((*t).elem, ln);
+    } else if (*t).kind == K_STRUCT && (*t).done == 0 && (*t).name as usize != 0 {
+        fail2(b"used by value before it is defined\0".as_ptr(), (*t).name, ln);
+    }
+}
+
+unsafe fn skip_pub() {
+    if accept_kw(b"pub\0".as_ptr()) && kind() == 40 {
+        while kind() != 41 {
+            TP += 1;
+        }
+        TP += 1;
+    }
+}
+
 unsafe fn parse_struct() {
     expect_kw(b"struct\0".as_ptr());
-    let name = ident();
+    let name = qualify(ident());
+    let packed = LAST_PACKED;
+    LAST_PACKED = false;
     let mut t = find_type_name(name);
     if t as usize == 0 {
         t = new_type(K_STRUCT, 0, 0);
@@ -1260,12 +1349,13 @@ unsafe fn parse_struct() {
         while kind() == 35 {
             skip_attr();
         }
-        accept_kw(b"pub\0".as_ptr());
+        skip_pub();
         let f = zalloc(core::mem::size_of::<Field>()) as *mut Field;
         (*f).name = ident();
         expect(58);
         (*f).ty = parse_type();
-        let a = (*(*f).ty).align;
+        check_complete((*f).ty, line());
+        let a = if packed { 1 } else { (*(*f).ty).align };
         off = (off + a - 1) / a * a;
         (*f).off = off;
         off += (*(*f).ty).size;
@@ -1290,7 +1380,7 @@ unsafe fn parse_struct() {
 
 unsafe fn parse_enum() {
     expect_kw(b"enum\0".as_ptr());
-    let name = ident();
+    let name = qualify(ident());
     let t = find_type_name(name);
     if LAST_REPR as usize != 0 {
         (*t).size = (*LAST_REPR).size;
@@ -1399,7 +1489,7 @@ unsafe fn parse_enum() {
 
 unsafe fn parse_impl() {
     expect_kw(b"impl\0".as_ptr());
-    let name = ident();
+    let name = resolve(ident());
     let t = find_type_name(name);
     if t as usize == 0 || ((*t).kind != K_STRUCT && (*t).is_enum == 0) {
         fail2(b"impl of an unknown type\0".as_ptr(), name, line());
@@ -1410,7 +1500,12 @@ unsafe fn parse_impl() {
         while kind() == 35 {
             skip_attr();
         }
-        accept_kw(b"pub\0".as_ptr());
+        skip_pub();
+        if is_kw(b"const\0".as_ptr()) && !is_kw_at(1, b"fn\0".as_ptr()) {
+            parse_const();
+            continue;
+        }
+        accept_kw(b"const\0".as_ptr());
         accept_kw(b"unsafe\0".as_ptr());
         parse_fn(false);
     }
@@ -1418,34 +1513,102 @@ unsafe fn parse_impl() {
     CUR_IMPL = 0 as *mut Type;
 }
 
+unsafe fn parse_alias() {
+    expect_kw(b"type\0".as_ptr());
+    let name = qualify(ident());
+    expect(61);
+    let t = parse_type();
+    expect(59);
+    // an alias is a copy of the type under another name
+    let a = zalloc(core::mem::size_of::<Type>()) as *mut Type;
+    memcpy(a as *mut u8, t as *const u8, core::mem::size_of::<Type>());
+    (*a).name = name;
+    (*a).next = TYPES;
+    TYPES = a;
+}
+
+// an immutable static (a struct or array constant) or a number
+unsafe fn add_static(s: *mut Sym) {
+    if STATICS as usize == 0 {
+        STATICS = zalloc(8 * 4096) as *mut *mut Sym;
+    }
+    *STATICS.add(NSTATICS as usize) = s;
+    NSTATICS += 1;
+}
+
+unsafe fn parse_const() {
+    if is_kw_at(1, b"_\0".as_ptr()) {
+        TP = item_end(TP); // `const _: () = { assert!(..) };` is for rustc to check
+        return;
+    }
+    expect_kw(b"const\0".as_ptr());
+    let mut name = ident();
+    if CUR_IMPL as usize != 0 {
+        name = join((*CUR_IMPL).name, name);
+    } else {
+        name = qualify(name);
+    }
+    expect(58);
+    if kind() == 38 && is_kw_at(1, b"str\0".as_ptr()) {
+        TP = item_end(TP); // no &str yet: using such a constant is an unknown name
+        return;
+    }
+    let t = parse_type();
+    expect(61);
+    let e = parse_expr();
+    expect(59);
+    if is_aggr(t) {
+        check_complete(t, line());
+        let s = sym_new(name, G_STATIC);
+        (*s).ty = t;
+        (*s).init = e;
+        add_static(s);
+        return;
+    }
+    let s = sym_new(name, G_CONST);
+    (*s).ty = t;
+    (*s).val = const_eval(e);
+}
+
+// the items of `mod x { .. }` and of the module files
+unsafe fn parse_module(name: *mut u8) {
+    let save = CUR_MOD;
+    CUR_MOD = module(name, (*save).root);
+    expect(123);
+    while kind() != 125 && kind() != T_EOF {
+        parse_item();
+    }
+    expect(125);
+    CUR_MOD = save;
+}
+
 unsafe fn parse_item() {
     LAST_REPR = 0 as *mut Type;
+    LAST_PACKED = false;
     while kind() == 35 {
         skip_attr();
     }
-    accept_kw(b"pub\0".as_ptr());
-    if kind() == T_EOF {
+    skip_pub();
+    if kind() == T_EOF || kind() == 125 {
         return;
     }
-    if is_kw(b"use\0".as_ptr()) || is_kw(b"mod\0".as_ptr()) {
-        while kind() != 59 {
-            TP += 1;
-        }
-        TP += 1;
+    if accept_kw(b"@crate\0".as_ptr()) {
+        parse_module(ident());
         return;
     }
-    if is_kw(b"type\0".as_ptr()) {
-        TP += 1;
+    if accept_kw(b"@mod\0".as_ptr()) {
         let name = ident();
-        expect(61);
-        let t = parse_type();
-        expect(59);
-        // an alias is a copy of the type under another name
-        let a = zalloc(core::mem::size_of::<Type>()) as *mut Type;
-        memcpy(a as *mut u8, t as *const u8, core::mem::size_of::<Type>());
-        (*a).name = str_dup(name);
-        (*a).next = TYPES;
-        TYPES = a;
+        TP += 1;
+        parse_module(name);
+        return;
+    }
+    if is_kw(b"mod\0".as_ptr()) && kind_at(2) == 123 {
+        TP += 1;
+        parse_module(qualify(ident()));
+        return;
+    }
+    if is_kw(b"use\0".as_ptr()) || is_kw(b"mod\0".as_ptr()) || is_kw(b"type\0".as_ptr()) || is_kw(b"extern\0".as_ptr()) && is_kw_at(1, b"crate\0".as_ptr()) {
+        TP = item_end(TP); // dealt with by scan_items
         return;
     }
     if is_kw(b"struct\0".as_ptr()) {
@@ -1461,22 +1624,14 @@ unsafe fn parse_item() {
         return;
     }
     if is_kw(b"const\0".as_ptr()) && !is_kw_at(1, b"fn\0".as_ptr()) {
-        TP += 1;
-        let name = ident();
-        expect(58);
-        let t = parse_type();
-        expect(61);
-        let e = parse_expr();
-        expect(59);
-        let s = sym_new(name, G_CONST);
-        (*s).ty = t;
-        (*s).val = const_eval(e);
+        parse_const();
         return;
     }
+    accept_kw(b"const\0".as_ptr());
     if is_kw(b"static\0".as_ptr()) {
         TP += 1;
         accept_kw(b"mut\0".as_ptr());
-        let name = ident();
+        let name = qualify(ident());
         expect(58);
         let t = parse_type();
         let s = sym_new(name, G_STATIC);
@@ -1485,11 +1640,7 @@ unsafe fn parse_item() {
             (*s).init = parse_expr();
         }
         expect(59);
-        if STATICS as usize == 0 {
-            STATICS = zalloc(8 * 4096) as *mut *mut Sym;
-        }
-        *STATICS.add(NSTATICS as usize) = s;
-        NSTATICS += 1;
+        add_static(s);
         return;
     }
     accept_kw(b"unsafe\0".as_ptr());
@@ -1518,36 +1669,10 @@ unsafe fn parse_item() {
     fail(b"expected an item\0".as_ptr(), line());
 }
 
-// struct names are visible before their definition (pointers to later structs)
-unsafe fn predeclare_structs() {
-    let mut i: i64 = 0;
-    while i + 1 < NTOKS {
-        let t = TOKS.add(i as usize);
-        if (*t).kind == T_ID && streq((*t).s, b"enum\0".as_ptr()) && (*t.add(1)).kind == T_ID {
-            let name = (*t.add(1)).s;
-            if find_type_name(name) as usize == 0 {
-                let et = new_type(K_INT, 4, 1);
-                (*et).is_enum = 1;
-                (*et).name = str_dup(name);
-                (*et).next = TYPES;
-                TYPES = et;
-            }
-        }
-        if (*t).kind == T_ID && streq((*t).s, b"struct\0".as_ptr()) && (*t.add(1)).kind == T_ID {
-            let name = (*t.add(1)).s;
-            if find_type_name(name) as usize == 0 {
-                let st = new_type(K_STRUCT, 0, 0);
-                (*st).name = str_dup(name);
-                (*st).next = TYPES;
-                TYPES = st;
-            }
-        }
-        i += 1;
-    }
-}
-
 unsafe fn parse_program() {
-    predeclare_structs();
+    // names are known (load_modules); aliases next, since a struct may use one defined further down
+    scan_items(0, 1);
+    CUR_MOD = module(str_dup(b"\0".as_ptr()), str_dup(b"\0".as_ptr()));
     TP = 0;
     while kind() != T_EOF {
         parse_item();

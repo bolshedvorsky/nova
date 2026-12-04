@@ -229,6 +229,9 @@ unsafe fn tokenize(src: *const u8, dir: *const u8) {
             }
             let t = add_token(T_ID, line);
             (*t).s = w;
+            if streq(w, b"mod\0".as_ptr()) {
+                (*t).val = dir as usize as i64; // where `mod x;` looks for x.rs
+            }
             continue;
         }
         if is_digit(c) {

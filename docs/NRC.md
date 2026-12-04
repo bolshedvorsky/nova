@@ -7,17 +7,19 @@ itself. It replaces Quine, the old self-hosting C compiler. Sources: `tools/nrc/
     make test-nrc                              # the test programs against rustc, the bootstrap check, the demos
     build/nrc/nrc0 prog.rs -o prog.efi         # on the Mac
     nrc /usr/src/nrc/examples/hello.rs -o /hello.efi           # on Nova (/bin/nrc.efi; sources and examples are in /usr/src/nrc)
+    nrc --extern nova_sys=/usr/src/nova-sys/lib.rs /usr/src/nrc/examples/nova/services.rs -o services.efi   # calls the kernel
 
 ## How it works
 | Step | File | Role |
 |---|---|---|
 | lexer | `src/lexer.rs` | text to tokens; `include!("f.rs")` splices a file in, `include_bytes!("f")` becomes a byte string |
+| modules | `src/modules.rs` | drops `#[cfg(test)]` items, declares every item and `use`, reads the module files that are named, turns paths into full names |
 | parser | `src/parser.rs` | recursive descent to an AST; items go straight into the symbol table; constants are folded with `const_eval` |
 | types, symbols | `src/types.rs`, `src/defs.rs` | type constructors, struct layout (`repr(C)` rules), hashed global symbols |
 | code generator | `src/gen.rs`, `src/arm64.rs` | one pass over the AST: it types each expression and emits arm64 machine code directly (stack machine: result in `x0`, locals at `x29 + offset`, no assembler) |
 | PE writer | `src/pe.rs` | PE32+ for UEFI (`.text` + `.data` with the bss as its tail; lld-link conventions) |
 | runtime | `rt/rt.rs` | written in the same subset, compiled in with every program: UEFI console, heap, files, `argc/argv`, `exit`, `efi_main` |
-| driver | `src/main.rs` | `nrc [--no-rt] [-r rt.rs] prog.rs [-o out.efi]` |
+| driver | `src/main.rs` | `nrc [--no-rt] [-r rt.rs] [--extern name=lib.rs] prog.rs [-o out.efi]` |
 
 The compiler uses no library: it declares the few libc functions it needs (`malloc`, `fopen`, `putchar`...). On the Mac they come from
 the C library (stage 0, built by rustc); on Nova they come from `rt/rt.rs`.
@@ -28,10 +30,17 @@ output and exit status must match). It is "C written in Rust syntax":
 
 - **Items:** `fn` (also `unsafe fn`, `pub`, `extern "C" fn`), `extern "C" { fn ...; }` declarations, `struct` (field order and
   padding as `repr(C)`), `const NAME: T = expr;`, `static` / `static mut` (zero-initialised ones go to the bss), `type` aliases,
-  `use`/`mod` lines and `#[attributes]` are skipped, `include!("file.rs");`, `enum` (C-like with explicit discriminants, `i32`
+  `include!("file.rs");`, `#[attributes]` (only `repr` and `cfg(test)` matter; `repr(C, packed)` works), `enum` (C-like with explicit discriminants, `i32`
   unless `#[repr(T)]` says otherwise; or carrying data: tuple variants `V(T, U)` and struct variants `V { a: T }`, laid out as a
   4-byte tag plus the largest payload), `impl Type { ... }` blocks with associated functions (`Type::new(..)`, `Self`) and methods
   (`&self`, `&mut self`; `x.method(..)` passes the address of `x`), tuple structs (`struct P(i64, i64);`, `P(1, 2)`, `p.0`).
+- **Modules:** `mod x { .. }` and `mod x;` (reads `x.rs` beside the file, and only if some path names `x`), `use` with
+  `{..}`, `as` and `*`, `crate::`, `self::`, `super::`, and other crates given as `--extern name=lib.rs`. There are no
+  visibility checks. Items of the root module keep their bare names.
+- **Constants:** numbers, and structs and arrays (nested too) as read-only data, also inside `impl`. `&str` constants are
+  skipped, so using one is an "unknown name". `const _: () = ..;` assertions are left to rustc.
+- **Function pointers:** the types (`unsafe extern "efiapi" fn(..) -> T`, `Option<..>` of one) and calls, `(table.f)(a)` or
+  through a local. Scalar arguments and results only, at most 8. A function's name cannot be used as a value yet.
 - **Types:** `i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool`, `*const T`, `*mut T`, `&T`, `&mut T` (references are plain pointers),
   `[T; N]` (also of structs, enums and tuples), structs, enums, tuples `(T, U)`, slices `&[T]` / `&mut [T]` (a fat pointer `{ptr, len}`), `()`/`!` as "no value". No
   generics, traits, floats, closures or strings other than byte strings.
@@ -80,6 +89,15 @@ output and exit status with the same program built by rustc and run natively. On
 `tools/nrc/examples/aoc2025/` holds puzzle solutions used to find gaps in the compiler; its README lists them.
 
 ## Plan
-Done: the whole pipeline, the runtime, self-hosting on the Mac, in the emulator and on the VM. Next: grow the subset in the order the
-compiler itself and Nova's own small tools need it: function pointers, then generics. The goal is a
-compiler for enough of Rust that Nova's own programs (`hello`, `calc`, ...) could one day be built on Nova.
+The goal is a compiler for enough of Rust that Nova's own programs (`hello`, `calc`, ...) could one day be built on Nova.
+Each stage ends with more of Nova's real source compiling.
+
+| Stage | What | State |
+|---|---|---|
+| 1 | modules, crates, aggregate constants, function pointer calls: programs use `nova-sys` and call the kernel | **done** (checked against rustc's layout, run on the VM) |
+| 2 | generics, `Option`, `Result`, `?` (probably after adding a typed step between parser and code generator) | next |
+| 3 | `&str`, traits, the common `derive`s | |
+| 4 | `Vec` and `String` | |
+| 5 | closures, iterators, format macros: `hello`, the coreutils | |
+
+`nova-sys/src/guard.rs` needs `Result`, so it does not compile yet (it is not read unless named).
