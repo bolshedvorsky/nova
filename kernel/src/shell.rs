@@ -20,12 +20,6 @@ pub fn prompt(io: &mut dyn Io) {
     out!(io, ":{}> ", dos::cwd());
 }
 
-/// Split "dir  /w" into ("dir", "/w").
-pub fn split_command(line: &str) -> (&str, &str) {
-    let line = line.trim_start();
-    match line.find(' ') { Some(i) => (&line[..i], line[i + 1..].trim_start()), None => (line, "") }
-}
-
 /// Run one command line (expansion, pipes, redirection, commands, batch files, programs: all in `dos`); returns its
 /// exit status (also stored with `dos::set_status`, i.e. `%ERRORLEVEL%`). A blank line changes nothing.
 pub fn run_line(cx: &mut Cx, line: &str) -> i32 {
@@ -80,13 +74,6 @@ pub fn run_loop(io: &mut dyn Io, fs: &mut dyn Fs, hist: &mut History) {
 mod tests {
     use super::*;
     use crate::io::testing::TestIo;
-
-    #[test]
-    fn splitting() {
-        assert_eq!(split_command("  dir  /w "), ("dir", "/w "));
-        assert_eq!(split_command("cls"), ("cls", ""));
-        assert_eq!(split_command(""), ("", ""));
-    }
 
     #[test]
     fn dispatch_and_unknown_command() {

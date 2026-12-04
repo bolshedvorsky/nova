@@ -169,8 +169,6 @@ unsafe fn find_field(t: *mut Type, name: *const u8) -> *mut Field {
 
 // ---- global symbols (functions, statics, consts), hashed by name ----
 static mut SYMTAB: *mut *mut Sym = 0 as *mut *mut Sym;
-static mut SYMS: *mut Sym = 0 as *mut Sym; // all symbols in definition order (linked through order_next)
-static mut SYM_LAST: *mut Sym = 0 as *mut Sym;
 const SYM_BUCKETS: usize = 4096;
 
 unsafe fn sym_find(name: *const u8) -> *mut Sym {

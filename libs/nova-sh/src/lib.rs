@@ -16,7 +16,6 @@ mod test_cmd;
 
 pub use interp::{wild, Flow, Shell};
 pub use lex::Error;
-pub use parse::parse;
 
 use alloc::string::String;
 use alloc::vec::Vec;

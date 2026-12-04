@@ -218,7 +218,6 @@ pub fn stat(path: &str) -> Option<(bool, u64)> {
     Some((header(&i).attribute & FILE_DIRECTORY != 0, header(&i).file_size))
 }
 pub fn is_file(path: &str) -> bool { stat(path).is_some_and(|(d, _)| !d) }
-pub fn is_dir(path: &str) -> bool { path == "/" || stat(path).is_some_and(|(d, _)| d) }
 
 /// The whole file, or the firmware status.
 pub fn read_file(path: &str) -> Result<Vec<u8>, Status> {

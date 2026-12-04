@@ -105,7 +105,6 @@ impl Monitor {
     pub fn rows(&self) -> &[Row] { &self.rows }
     pub fn sys(&self) -> &GuiSys { &self.sys }
     pub fn tab(&self) -> Tab { self.tab }
-    pub fn selected(&self) -> Option<u32> { self.sel }
     pub fn history(&self) -> (Vec<u32>, Vec<u64>) { (self.cpu_hist.iter().copied().collect(), self.disk_hist.iter().copied().collect()) }
 
     fn columns(&self) -> &'static [&'static str] {

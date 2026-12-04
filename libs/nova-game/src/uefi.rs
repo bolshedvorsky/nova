@@ -16,10 +16,6 @@ unsafe fn reset_pointer(this: *mut c_void, reset: *mut c_void) {
     f(this, false);
 }
 
-/// Which source feeds the pointer (for the log line and the VM checklist).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MouseSource { Tablet, Absolute, Relative, None }
-
 pub struct GameHw {
     gop: *mut Gop,
     place: Placement,
@@ -65,7 +61,6 @@ impl GameHw {
         }
     }
 
-    pub fn placement(&self) -> Placement { self.place }
 
     /// Milliseconds from the ARM generic timer.
     pub fn ms(&self) -> u32 {
@@ -74,14 +69,6 @@ impl GameHw {
         unsafe { core::arch::asm!("mrs {0}, cntvct_el0", out(reg) c); core::arch::asm!("mrs {0}, cntfrq_el0", out(reg) f); }
         if f == 0 { return 0; }
         ((c / f) * 1000 + ((c % f) * 1000) / f) as u32
-    }
-    /// Entropy for a RNG: the ARM counter, mixed (never 0).
-    pub fn seed(&self) -> u32 {
-        let c: u64;
-        // SAFETY: as in `ms`
-        unsafe { core::arch::asm!("mrs {0}, cntvct_el0", out(reg) c); }
-        let mut c = c; c ^= c >> 29; c = c.wrapping_mul(0xBF58476D1CE4E5B9); c ^= c >> 32;
-        c as u32 | 1
     }
     pub fn sleep_ms(&self, ms: u32) { unsafe { (boot_services().stall)(ms as usize * 1000); } }
 

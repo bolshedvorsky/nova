@@ -30,5 +30,3 @@ pub(crate) unsafe extern "C" fn co_switch(from: *mut Ctx, to: *const Ctx) {
 #[cfg(not(target_arch = "aarch64"))]
 pub(crate) unsafe extern "C" fn co_switch(_from: *mut Ctx, _to: *const Ctx) { panic!("cooperative tasks need AArch64"); }
 
-/// True where `co_switch` is real (the host tests of the service run clients only there).
-pub const SUPPORTED: bool = cfg!(target_arch = "aarch64");

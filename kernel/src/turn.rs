@@ -5,6 +5,7 @@
 //! session and one capture stack, so what belongs to the command is put aside while it is away: directory, environment,
 //! status, captured output, piped input and the program context. Others meanwhile see the session as it was before any
 //! command started. Never while the kernel has something borrowed: every one of these points is between operations.
+#[cfg(target_os = "uefi")]
 use crate::global::Global;
 use alloc::vec::Vec;
 
@@ -26,6 +27,7 @@ impl Book {
     pub fn base(&self) -> Option<&((alloc::string::String, Vec<u8>), i32)> { self.base.as_ref().filter(|_| !self.tasks.is_empty()) }
 }
 
+#[cfg(target_os = "uefi")]
 static BOOK: Global<Book> = Global::new(Book::new());
 
 #[cfg(target_os = "uefi")]

@@ -786,16 +786,6 @@ unsafe fn gen_expr(n: *mut Node) -> *mut Type {
 }
 
 // zeroes size bytes at x29 + off
-unsafe fn zero_mem(off: i64, size: i64) {
-    add_imm(1, 29, off);
-    mov_imm(2, (size + 7) / 8);
-    let top = CODE_LEN;
-    let done = cbz(2);
-    e(0xF800843F); // str xzr, [x1], #8
-    e(0xD1000442); // sub x2, x2, #1
-    br_to(top);
-    patch_br(done, CODE_LEN);
-}
 
 // [value; N]: a temporary array filled with the value
 unsafe fn gen_repeat(n: *mut Node, ex: *mut Type) -> *mut Type {

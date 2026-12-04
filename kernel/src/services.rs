@@ -13,8 +13,6 @@ pub const E_NOENT: i32 = 2;
 pub const E_NOEXEC: i32 = 8;
 pub const E_INVAL: i32 = 22;
 pub const E_RANGE: i32 = 34;
-pub const E_NOSYS: i32 = 38;
-pub const ENV_BLOCK: usize = 10240;
 
 /// The table the kernel installs: `nova_sys::Services` (one definition for kernel and programs; its layout is checked
 /// against services.h by nova-sys' own test and again here).

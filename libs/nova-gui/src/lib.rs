@@ -28,6 +28,3 @@ pub use widgets::{ClickTracker, Confirm, ConfirmOutcome, MenuSystem, Prompt, Pro
 pub use nova_sys::gui::{wf, LAUNCH_SINGLE};
 pub use surface::{Buffer, Surface, C_BLACK, C_BLUE, C_CYAN, C_DGRAY, C_DGREEN, C_DRED, C_GRAY, C_GREEN, C_NAVY, C_PURPLE, C_RED, C_TEAL, C_WHITE, C_YELLOW};
 
-/// The logical desktop size the service composes (640x400).
-pub const GW: i32 = 640;
-pub const GH: i32 = 400;

@@ -17,8 +17,6 @@ const LIST_MAX: usize = 4096;
 /// A file or directory found on the volume: its path with the stored letter case.
 pub struct Found { pub abs: String, pub is_dir: bool, pub size: u64 }
 impl Found {
-    /// The C store's file name: the path without the leading '/'.
-    pub fn rel(&self) -> &str { self.abs.trim_start_matches('/') }
     pub fn big(&self) -> bool { !self.is_dir && self.size > FILE_MAX }
 }
 
@@ -61,26 +59,6 @@ pub fn wild(p: &[u8], s: &[u8]) -> bool {
         },
     }
 }
-pub fn has_wild(s: &str) -> bool { s.contains(['*', '?']) }
-
-/// Split a pattern into (absolute directory, name pattern); the name defaults to `*`.
-pub fn split_pat(pat: &str) -> Option<(String, String)> {
-    let (dir, base) = match pat.rfind(['/', '\\']) {
-        None => (dos::cwd(), pat),
-        Some(i) => (abs(if i == 0 { "/" } else { &pat[..i] })?, &pat[i + 1..]),
-    };
-    Some((dir, String::from(if base.is_empty() { "*" } else { base })))
-}
-
-/// The entries of the pattern's directory that match it, sorted (directories first).
-pub fn matches(fs: &mut dyn Fs, pat: &str) -> Option<(String, Vec<DirEntry>)> {
-    let (dir, base) = split_pat(pat)?;
-    let dir = canon(fs, &dir).map_or(dir, |f| f.abs);               // stored letter case, like the C store
-    let mut v = fs.list(&dir, LIST_MAX).unwrap_or_default();
-    v.retain(|e| wild(base.as_bytes(), e.name.as_bytes()));
-    sort_entries(&mut v);
-    Some((dir, v))
-}
 
 /// The whole content of a small file (`None` when it cannot be read).
 pub fn read_small(fs: &mut dyn Fs, abs: &str) -> Option<Vec<u8>> { nova_fs::read_file(fs, abs, FILE_MAX as usize).ok() }
@@ -109,9 +87,7 @@ mod tests {
         let mut fs = MemFs::new();
         fs.mkdir("/Proj"); fs.put("/Proj/Readme.TXT", b"x");
         let f = lookup(&mut fs, "proj/readme.txt").unwrap();
-        assert_eq!((f.abs.as_str(), f.rel(), f.is_dir, f.size), ("/Proj/Readme.TXT", "Proj/Readme.TXT", false, 1));
+        assert_eq!((f.abs.as_str(), f.is_dir, f.size), ("/Proj/Readme.TXT", false, 1));
         assert!(lookup(&mut fs, "proj/none").is_none() && lookup(&mut fs, "/").unwrap().is_dir);
-        let (d, v) = matches(&mut fs, "proj\\*.txt").unwrap();
-        assert_eq!((d.as_str(), v.len()), ("/Proj", 1));
     }
 }

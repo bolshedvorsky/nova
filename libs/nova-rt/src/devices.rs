@@ -173,11 +173,6 @@ impl SerialPort {
         // SAFETY: disconnects the drivers managing the port's handle; the SerialIo interface itself stays installed.
         unsafe { (boot_services().disconnect_controller)(self.1, null_mut(), null_mut()) }
     }
-    /// Let the firmware's drivers (the terminal console) manage the port again.
-    pub fn give_back(&self) {
-        // SAFETY: reconnects the drivers to the port's handle.
-        unsafe { (boot_services().connect_controller)(self.1, null_mut(), null_mut(), true); }
-    }
     /// Is a received byte waiting? (A read with nothing there waits for the port's timeout.)
     pub fn readable(&self) -> bool {
         let mut bits = 0u32;

@@ -4,7 +4,7 @@
 //! centres the picture; `present` scales the frame into a buffer allocated once and blits it; `pointer` maps the
 //! pointer devices (USB tablet first, firmware absolute / relative pointer as fallback) into logical pixels.
 //! The maths (`layout`, `scale_frame`, `PointerState`) is pure and host tested; the backend (`open`, `close`, ...) talks
-//! to the GOP. The `Gfx` trait is what the GUI service codes against, so it can run on `testing::FakeGfx`.
+//! to the GOP. The `Gfx` trait is the interface of the test screen, `testing::FakeGfx`.
 //!
 //! Pixel format: frames are BGRX (`0x00RRGGBB` in a u32). The GOP `Blt` buffer is always blue-green-red-reserved
 //! whatever the framebuffer's own format is (the firmware converts), so no red/blue swap is needed for RGB-reserved
@@ -83,7 +83,7 @@ impl PointerState {
     pub fn get(&self) -> Option<(i32, i32, u32)> { self.seen.then_some((self.x, self.y, self.buttons)) }
 }
 
-/// What the GUI service needs from the screen and the pointer; implemented by the UEFI backend (`UefiGfx`) and by
+/// What the GUI service needs from the screen and the pointer; implemented by
 /// `testing::FakeGfx`.
 pub trait Gfx {
     fn open(&mut self) -> Option<GfxInfo>;
@@ -95,24 +95,7 @@ pub trait Gfx {
     fn key_poll(&mut self) -> Option<(u16, u16)> { None }
 }
 
-/// The real screen: forwards to the free functions below.
-pub struct UefiGfx;
-impl Gfx for UefiGfx {
-    fn open(&mut self) -> Option<GfxInfo> { open() }
-    fn close(&mut self) { close() }
-    fn present(&mut self, frame: &[u32]) { present(frame) }
-    fn pointer(&mut self) -> Option<(i32, i32, u32)> { pointer() }
-    fn key_poll(&mut self) -> Option<(u16, u16)> { key_poll() }
-}
 
-/// Fill the framebuffer black.
-pub fn black() { super::black() }
-
-/// Non-blocking (scan code, unicode) from the console key queue / ConIn.
-#[cfg(target_os = "uefi")]
-pub fn key_poll() -> Option<(u16, u16)> { crate::console::key_poll().map(|k| (k.scan, k.ch)) }
-#[cfg(not(target_os = "uefi"))]
-pub fn key_poll() -> Option<(u16, u16)> { None }
 
 #[cfg(not(target_os = "uefi"))]
 mod host {
@@ -231,7 +214,7 @@ mod imp {
     }
 }
 
-/// A fake screen for host tests (the GUI service injects it through `Gfx`).
+/// A fake screen for host tests (it implements `Gfx`).
 pub mod testing {
     use super::*;
     use alloc::collections::VecDeque;

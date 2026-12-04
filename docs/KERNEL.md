@@ -35,7 +35,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
 | `gui` | glue only: the window system is the `nova-wm` crate (window manager, `NovaGui` table, session loop, `Env` seam; coroutines in `nova-kbase::task`); here: the `gui` command, `log_to_klog`, the UEFI platform (`gui/kenv.rs`). **Done (5C), split out of the kernel in prompt 83** | **GUI agent** | pure + firmware |
-| `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `UefiGfx`/`testing::FakeGfx`, free fns `open/close/present/pointer/key_poll/black`. **Done (5D)** | **display/input agent** | pure + firmware |
+| `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `testing::FakeGfx`, free fns `open/close/present/pointer`. **Done (5D)** | **display/input agent** | pure + firmware |
 | `ini` | `key=value` helpers for /etc/nova.ini | skeleton | pure |
 | `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
 | `boot` | the boot sequence and `run_command_line` | skeleton; each agent adds its step | firmware |
@@ -63,7 +63,7 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
 | services context snapshot + table | `services` | programs (through the protocol) |
 | tablet state | `tablet` | `services::pointer`, the GUI |
 | boot volume root handle | `disk` | `FirmwareVolume`, `exec` |
-| the RAM file store `store::STORE` (entries, disk backend) | `store` | `StoreFs` (`store::fs()`), `store::{rescan, copy_tree, move_tree, chkdsk, read_ini}`, `boot`, `services` |
+| the RAM file store `store::STORE` (entries, disk backend) | `store` | `StoreFs` (`store::fs()`), `store::{rescan, chkdsk, read_ini}`, `boot`, `services` |
 
 ## Call rules
 1. **Logging**: `klog_info!(Fac::Disk, "loaded {} files", n)` anywhere. Filtered levels cost a lookup and do not evaluate
@@ -186,7 +186,7 @@ Differences from C: windows are `Vec`s (allocation failure gives -ENOMEM, not a 
 | agent | replaces / adds | must keep |
 |---|---|---|
 | shell/DOS | `dos::execute(cx, line)` (pipes, `>`, batch, `.c` run), DOS commands, `autoexec`; stdin for `run_command` | `shell::run_line` signature, `dos::{cwd,set_cwd,getenv,setenv,environ_block,status}` used by `services`/`exec` |
-| store (done) | `StoreFs: nova_fs::Fs` as `Cx::fs`, `store::{load, rescan, read_ini, write_ini, seed, copy_tree, move_tree, chkdsk}` | `logfile::Volume`, the "volume loaded" log line |
+| store (done) | `StoreFs: nova_fs::Fs` as `Cx::fs`, `store::{load, rescan, read_ini, write_ini, seed, chkdsk}` | `logfile::Volume`, the "volume loaded" log line |
 | GUI (done) | `gui::{table, register, install_env, screen_owned}`, `services::run_client` (clients via `exec::run_file`) | services `gui` field semantics (`nova/gui.h`) |
 | display/input | `mode` command, graphics open/present/close, pointer mapping | `display::{apply_saved, black, black_outside_text}`, `tablet::latest()` |
 
@@ -209,8 +209,7 @@ characters; bigger files on the disk are listed as size-only "big" stubs: deleta
 Writes go to the disk when a file is closed (`StoreFs::close`/drop), directories and deletes at once.
 `rescan` (after every program, and the `disk_rescan` service) re-reads the volume with a FRESH directory handle per
 directory and never deletes anything on the disk; a failed or empty enumeration forgets nothing; RAM-only entries survive.
-DOS-layer helpers beyond `Fs`: `store::copy_tree(from, to, overwrite)`, `store::move_tree(...)` (never a directory into
-itself, never overwrites a file unless `overwrite`; paths are user paths relative to `dos::cwd()`), `store::chkdsk()`
+DOS-layer helpers beyond `Fs`: `store::chkdsk()`
 (bytes, files, dirs, free of 512, 256 KB max per file), `store::STORE.with(|s| s.children(..))` for listings. `Fs::rename`
 is a move (copy + delete, case-only change in place, never overwrites). `store::set_clock` can stamp times on new files.
 Boot order: `disk::init` -> `store::load` -> `store::read_ini` -> logfile -> `store::seed` -> tablet ...
@@ -260,7 +259,7 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
 `display::gfx` is what the GUI codes against: `open()` (GOP + pointers, scale = min(w/640, h/400) >= 1, centred, cursor off, screen black),
 `present(&[u32])` (640x400 BGRX scaled into a buffer allocated once; the GOP Blt buffer is always BGRX, so no R/B swap), `pointer()` (logical
 pixels; tablet first, then firmware absolute/simple pointer; `None` until a device reported), `key_poll()`, `close()` (whole framebuffer black,
-console cleared, cursor on). The `Gfx` trait (`open/close/present/pointer`, default `key_poll`) is implemented by `UefiGfx` and `testing::FakeGfx`.
+console cleared, cursor on). The `Gfx` trait (`open/close/present/pointer`, default `key_poll`) is implemented by `testing::FakeGfx`.
 Host builds of the free functions return `None`/do nothing.
 
 ## What is not in the skeleton

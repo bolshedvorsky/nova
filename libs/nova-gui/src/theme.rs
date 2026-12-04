@@ -6,7 +6,6 @@
 use crate::surface::*;
 
 pub const W_FACE: u32 = 0xF0F0F0;
-pub const W_SHADOW: u32 = 0xA0A0A0;
 pub const W_DARK: u32 = 0x707070;
 pub const W_HILIGHT: u32 = 0xFFFFFF;
 pub const W_TITLE_L: u32 = 0x3F3DB0;

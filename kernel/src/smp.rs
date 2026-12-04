@@ -245,8 +245,6 @@ mod imp {
         (ticks as u128 * 1_000_000 / hz as u128) as u64
     }
 
-    pub fn parts_run(core: u32) -> u64 { PARTS_RUN.get(core as usize).map_or(0, |p| p.load(Relaxed)) }
-
     /// Post a job of `parts` parts for the other cores. 0, or -ENOSYS (one core), -EINVAL, -EBUSY (a job is open).
     pub fn start(f: Option<JobFn>, arg: *mut u8, parts: u32) -> i32 {
         let Some(f) = f else { return -E_INVAL };

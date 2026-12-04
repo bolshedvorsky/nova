@@ -114,7 +114,7 @@ RAM store and disk (phase 5B; then at the prompt):
 12. Persistence: `cd bin`, `cd ..`; create files with `edit`; `reboot`; the files and directories are still there. Files saved by
     kernel commands (redirect, `copy`, `ren`, `md`, `del`, `rd`) are on the disk too: power off and boot again;
     `dir` shows the same. Deleting or renaming in the Rust kernel removes the old name on the disk.
-13. Tree copy/move (once the DOS layer's `copy`/`move` use `store::copy_tree/move_tree`, or `ren dir newdir`): copy a directory
+13. Tree copy/move (`copy`/`move`, or `ren dir newdir`): copy a directory
     with a subdirectory, the copy has all files; a directory into itself is refused; an existing file is not overwritten without asking.
 14. A program that creates a directory and a file in it (e.g. `systest`, or `md x` then a program writing `x\a`): after the
     program, `dir x` shows the file; `echo hi > x\sys.txt` works. Delete a file with a program; `dir` no longer lists it.

@@ -284,3 +284,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 272 | commit all these changes | committed and pushed after 18:30 |
 | 273 | let's try to fix the smoke test | it now types over the serial line (new `NTR? type` and `NTR? ctrl-c` requests): 7 of 8 runs passed 31/31; one run did not see the desktop after boot, cause unknown |
 | 274 | let's carry on and finish this piece of work | five more passing runs, docs, commit and push |
+| 275 | let's audit codebase and find dead code and remove it, is there a tool for rust compiler that could do that? | rustc's `dead_code` lint, with `pub` demoted to `pub(crate)` in a scratch copy so it also sees unused library items; removed unused functions, constants, types and one crate dependency, plus three leftovers in nrc |
+| 276 | what are golden files? | explained: saved known-correct outputs that tests compare against |
+| 277 | let's carry on | finished the cleanup: tests, VM check, commit and push |

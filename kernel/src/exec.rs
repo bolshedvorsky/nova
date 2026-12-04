@@ -44,8 +44,6 @@ pub fn command_line(program_abs: &str, args: &str) -> String {
     s
 }
 
-/// Text of the marker printed after a program: `[exit 0x2b]`.
-pub fn exit_marker(status: u64) -> String { format!("[exit 0x{:x}]", status) }
 
 /// The first word of a command line (for log messages).
 pub fn first_word(line: &str) -> &str { line.split(' ').next().unwrap_or("") }
@@ -181,11 +179,9 @@ mod tests {
         assert_eq!(find_program("nope", "/", "/apps", &mut |_| false), None);
     }
     #[test]
-    fn command_line_and_marker() {
+    fn command_line_and_first_word() {
         assert_eq!(command_line("/apps/hello.efi", " a \"b c\" "), "hello.efi a \"b c\"");
         assert_eq!(command_line("/apps/hello.efi", ""), "hello.efi");
-        assert_eq!(exit_marker(0), "[exit 0x0]");
-        assert_eq!(exit_marker(0x2b), "[exit 0x2b]");
         assert_eq!(first_word("hello a b"), "hello");
     }
 }

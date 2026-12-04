@@ -22,14 +22,6 @@ pub fn acct(kind: u32, bytes: u64) {
 
 fn has(s: &Services, offset: usize) -> bool { offset < s.size as usize }
 
-/// "A=1\0B=2\0\0" for `run_command` / `spawn` contexts.
-pub fn env_block(vars: &[(&str, &str)]) -> Vec<u8> {
-    let mut b = Vec::new();
-    for (k, v) in vars { b.extend_from_slice(k.as_bytes()); b.push(b'='); b.extend_from_slice(v.as_bytes()); b.push(0); }
-    b.push(0);
-    b
-}
-
 /// Split an environment block into (name, value) pairs.
 pub fn parse_env(block: &[u8]) -> Vec<(String, String)> {
     block.split(|&c| c == 0).take_while(|e| !e.is_empty()).map(|e| {
@@ -143,7 +135,6 @@ pub fn log_facility(index: u32) -> Option<String> {
     unsafe { let mut q = p; while *q != 0 { v.push(*q); q = q.add(1); } }
     Some(String::from_utf8_lossy(&v).into_owned())
 }
-pub fn log_clear() { if let Some(s) = log_service() { unsafe { (s.log_clear)(); } } }
 /// Text of a log entry.
 pub fn entry_text(e: &LogEntry) -> String { String::from_utf8_lossy(&e.text[..(e.len as usize).min(nova_sys::LOG_TEXT)]).into_owned() }
 /// A facility's log threshold, or a negative errno (-EINVAL for an unknown facility, -ENOSYS without the log service).

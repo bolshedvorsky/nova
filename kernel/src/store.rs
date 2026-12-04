@@ -14,7 +14,7 @@
 //!   deletes anything on the disk.
 //! * `StoreFs` (in `storefs.rs`) implements `nova_fs::Fs` on a store: what the DOS layer receives as `Cx::fs`.
 //! * The global store `STORE` and the free functions below are the kernel's entry points (`load`, `rescan`,
-//!   `read_ini`/`write_ini`, `seed`, `copy_tree`, `move_tree`, `chkdsk`).
+//!   `read_ini`/`write_ini`, `seed`, `chkdsk`).
 mod storefs;
 pub mod cache;
 pub mod seed;
@@ -500,18 +500,6 @@ pub fn write_ini(text: &str) -> bool {
         let Ok(i) = s.create(crate::logfile::INI, false) else { return false };
         s.get_mut(i).data = text.as_bytes().to_vec();
         s.save(i)
-    })
-}
-
-/// Copy a file or tree on the global store (`from`/`to` are user paths relative to the current directory).
-pub fn copy_tree(from: &str, to: &str, overwrite: bool) -> Result<(), FsError> { tree_global(from, to, false, overwrite) }
-/// Move a file or tree on the global store.
-pub fn move_tree(from: &str, to: &str, overwrite: bool) -> Result<(), FsError> { tree_global(from, to, true, overwrite) }
-fn tree_global(from: &str, to: &str, mv: bool, overwrite: bool) -> Result<(), FsError> {
-    let cwd = crate::dos::cwd();
-    STORE.with(|s| {
-        let (a, b) = (s.resolve(&cwd, from).ok_or(FsError::TooLong)?, s.resolve(&cwd, to).ok_or(FsError::TooLong)?);
-        if mv { s.move_(&a, &b, overwrite) } else { s.copy(&a, &b, overwrite) }
     })
 }
 

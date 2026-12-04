@@ -74,8 +74,6 @@ impl ScrollBar {
 }
 
 // ---------------------------------------------------------------- menus
-/// What a [`MenuSystem`] asks the application to do.
-pub use ui::MenuOutcome as MenuEvent;
 
 /// An optional menu bar plus the right-click popup. A popup has priority (a tall popup can slide over the bar); opening a bar
 /// menu closes the popup. The application builds items when a menu opens and acts on `Chosen(id)`.
@@ -91,7 +89,6 @@ impl MenuSystem {
         if let Some(b) = &mut self.bar { b.close(); }
         self.popup = Some(PopupMenu::open(items, x, y, bounds.0, bounds.1));
     }
-    pub fn close(&mut self) { self.popup = None; if let Some(b) = &mut self.bar { b.close(); } }
     pub fn is_open(&self) -> bool { self.popup.is_some() || self.bar.as_ref().is_some_and(|b| b.is_open()) }
     pub fn popup_rect(&self) -> Option<Rect> { self.popup.as_ref().map(|p| p.rect()) }
     pub fn bar_menu_rect(&self) -> Option<Rect> { self.bar.as_ref().and_then(|b| b.menu_rect()) }

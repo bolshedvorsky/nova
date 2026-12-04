@@ -72,7 +72,6 @@ pub fn reset_color() { let a = CON.with(|c| c.base_attr); let c = out(); unsafe 
 pub fn set_base_color(attr: u8) { CON.with(|c| c.base_attr = attr as usize); reset_color(); }
 /// Clear the whole framebuffer (black) and the text screen.
 pub fn clear() { crate::display::black(); let c = out(); unsafe { ((*c).clear_screen)(c); } }
-pub fn goto(col: usize, row: usize) { let c = out(); unsafe { ((*c).set_cursor_position)(c, col, row); } }
 pub fn cursor(on: bool) { let c = out(); unsafe { ((*c).enable_cursor)(c, on); } }
 /// (columns, rows) of the current text mode.
 pub fn size() -> Option<(usize, usize)> {

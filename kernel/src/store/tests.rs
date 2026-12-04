@@ -542,7 +542,7 @@ fn dropping_the_fs_saves_files_left_open() {
 fn ini_helpers_on_the_global_store() {
     // the global store is shared by the whole test binary: only this test touches it
     assert_eq!(read_ini(), "");
-    STORE.with(|s| { let i = s.create("etc", true).unwrap(); let i = s.create("etc/nova.ini", false).unwrap(); s.put(i, "resolution=1280x800\n").unwrap(); });
+    STORE.with(|s| { s.create("etc", true).unwrap(); let i = s.create("etc/nova.ini", false).unwrap(); s.put(i, "resolution=1280x800\n").unwrap(); });
     assert_eq!(crate::ini::get(&read_ini(), "resolution"), Some("1280x800"));
     write_ini("startup=gui\n");
     assert_eq!(read_ini(), "startup=gui\n");

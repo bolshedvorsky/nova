@@ -247,5 +247,5 @@ fn the_gui_can_run_on_a_fake_screen() {
     none.has_gfx = false;
     assert!(session(&mut none).is_none());
     // the host build of the real backend: no GOP
-    assert!(open().is_none() && pointer().is_none() && key_poll().is_none());
+    assert!(open().is_none() && pointer().is_none());
 }
