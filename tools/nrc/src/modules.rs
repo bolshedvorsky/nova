@@ -344,6 +344,17 @@ unsafe fn scan_items(from: i64, phase: i32) {
                 }
                 i = item_end(i);
                 continue;
+            } else if (streq(w, b"struct\0".as_ptr()) || streq(w, b"enum\0".as_ptr()) || streq(w, b"fn\0".as_ptr())) && named && is_generic_at(i) {
+                if phase == 0 {
+                    let full = join((*m).name, (*tok_at(i + 1)).s);
+                    declare(full);
+                    let g = if streq(w, b"struct\0".as_ptr()) { G_STRUCT } else if streq(w, b"enum\0".as_ptr()) { G_ENUM } else { G_FN };
+                    add_template(full, g, i, m);
+                }
+            } else if streq(w, b"impl\0".as_ptr()) && tok_kind(i + 1) == 60 {
+                if phase == 1 {
+                    add_generic_impl(i, m);
+                }
             } else if (streq(w, b"struct\0".as_ptr()) || streq(w, b"enum\0".as_ptr())) && named && phase == 0 {
                 let full = join((*m).name, (*tok_at(i + 1)).s);
                 declare(full);

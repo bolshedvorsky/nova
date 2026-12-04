@@ -82,7 +82,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 ### Languages, libraries and POSIX
 | Idea | Status | Notes |
 |---|---|---|
-| nrc stage 2 on: generics, `Option`/`Result`, `&str`, traits, `Vec`, closures; build more of Nova's own programs on Nova (stage 1, modules and `nova-sys`, is done) | later | [NRC.md](NRC.md) |
+| nrc stage 3 on: `&str`, traits, `Vec`, closures; build more of Nova's own programs on Nova (stages 1 and 2, modules and generics, are done) | later | [NRC.md](NRC.md) |
 | Shell: line editing across lines, tab completion, `read`, here-documents | later | `libs/nova-sh` has none of these |
 | More tools: `sed`, `awk`, `diff`, `less`, `xargs`, `date -u` | maybe | `apps/coreutils` |
 | One file API for C and Rust programs | maybe | - |

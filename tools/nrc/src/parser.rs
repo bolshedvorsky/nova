@@ -232,19 +232,44 @@ unsafe fn parse_type() -> *mut Type {
     while accept(T_COL2) {
         name = join(name, ident());
     }
+    let bound = find_binding(GENV, name);
+    if bound as usize != 0 && (*bound).ty as usize != 0 {
+        return (*bound).ty;
+    }
     if streq(name, b"Self\0".as_ptr()) && CUR_IMPL as usize != 0 {
         return CUR_IMPL;
     }
-    if streq(name, b"Option\0".as_ptr()) && accept(60) {
-        // only the nullable function pointer so far: Option<fn(..)> has the same representation
-        let f = parse_type();
-        if (*f).is_enum != 6 {
-            fail(b"Option is only known around a function pointer type\0".as_ptr(), line());
-        }
-        expect(62);
-        return f;
-    }
     name = resolve(name);
+    let g = find_template(name);
+    if g as usize != 0 && (*g).kind != G_FN {
+        let ln = line();
+        if kind() != 60 {
+            // inside its own impl the type may go without arguments
+            if CUR_IMPL as usize != 0 && (*CUR_IMPL).tmpl == g {
+                return CUR_IMPL;
+            }
+            fail2(b"missing type arguments for\0".as_ptr(), name, ln);
+        }
+        TP += 1;
+        let env = fresh_env(g);
+        let mut b = env;
+        while kind() != 62 && kind() != T_SHR {
+            if b as usize == 0 {
+                fail2(b"too many type arguments for\0".as_ptr(), name, ln);
+            }
+            (*b).ty = parse_type();
+            b = (*b).next;
+            if !accept(44) {
+                break;
+            }
+        }
+        close_angle();
+        // Option<fn(..)> is the function pointer itself, null for None (the layout rustc uses)
+        if streq(name, b"Option\0".as_ptr()) && (*env).ty as usize != 0 && (*(*env).ty).is_enum == 6 {
+            return (*env).ty;
+        }
+        return instantiate_type(g, env, ln);
+    }
     if streq(name, b"c_void\0".as_ptr()) {
         return TY_U8;
     }
@@ -567,7 +592,7 @@ unsafe fn parse_postfix() -> *mut Node {
                     // turbofish: .cast::<T>()
                     expect(60);
                     (*n).ty = parse_type();
-                    expect(62);
+                    close_angle();
                 }
                 expect(40);
                 parse_args(&mut (*n).b);
@@ -578,6 +603,11 @@ unsafe fn parse_postfix() -> *mut Node {
                 (*n).a = e;
                 e = n;
             }
+        } else if k == 63 {
+            let n = new_node(N_TRY);
+            TP += 1;
+            (*n).a = e;
+            e = n;
         } else if k == 40 {
             let n = new_node(N_ICALL);
             TP += 1;
@@ -739,6 +769,11 @@ unsafe fn parse_pattern() -> *mut Node {
     if kind() == T_ID && streq((*tk()).s, b"_\0".as_ptr()) {
         TP += 1;
         (*n).op = P_WILD;
+        return n;
+    }
+    if kind() == 40 && kind_at(1) == 41 {
+        TP += 2;
+        (*n).op = P_WILD; // `()` has one value
         return n;
     }
     if kind() == T_INT || kind() == 45 {
@@ -1093,7 +1128,7 @@ unsafe fn parse_primary() -> *mut Node {
         if kind() == 60 {
             TP += 1;
             ty = parse_type();
-            expect(62);
+            close_angle();
         } else {
             path = join(path, ident());
             segs += 1;
@@ -1105,7 +1140,11 @@ unsafe fn parse_primary() -> *mut Node {
         (*n).ty = TY_U32;
         return n;
     }
-    let full = path_name(path);
+    let mut full = path_name(path);
+    // `Self` and a generic type's own name in its impl mean this instance
+    if CUR_IMPL as usize != 0 && (*CUR_IMPL).tmpl as usize != 0 && streq(full, (*(*CUR_IMPL).tmpl).name) {
+        full = (*CUR_IMPL).name;
+    }
     let short = if segs == 1 { name } else { full };
     if streq(full, b"size_of\0".as_ptr()) && ty as usize != 0 {
         let n = new_node(N_SIZEOF);
@@ -1127,9 +1166,17 @@ unsafe fn parse_primary() -> *mut Node {
     if kind() == 123 && NO_STRUCT == 0 {
         let st = find_type_name(full);
         let vs = sym_find(full);
-        if (st as usize != 0 && (*st).kind == K_STRUCT) || (vs as usize != 0 && (*vs).kind == G_VARIANT) {
+        let mut g = find_template(full);
+        if CUR_IMPL as usize != 0 && (*CUR_IMPL).tmpl as usize != 0 && find_template(full) == (*CUR_IMPL).tmpl {
+            g = (*CUR_IMPL).tmpl;
+        }
+        let generic = g as usize != 0 && (*g).kind == G_STRUCT;
+        if (st as usize != 0 && (*st).kind == K_STRUCT) || (vs as usize != 0 && (*vs).kind == G_VARIANT) || generic {
             let n = new_node(N_SLIT);
             (*n).ty = st;
+            if generic && (st as usize == 0) {
+                (*n).full = full; // the expected type says which instance
+            }
             if vs as usize != 0 && (*vs).kind == G_VARIANT {
                 (*n).ty = (*vs).ty;
                 (*n).name = full;
@@ -1213,7 +1260,14 @@ unsafe fn parse_fn(is_extern: bool) {
     expect_kw(b"fn\0".as_ptr());
     let ln = line();
     let mut name = ident();
-    if CUR_IMPL as usize != 0 {
+    let instance = INSTANCE;
+    INSTANCE = 0 as *mut u8;
+    if kind() == 60 {
+        TP = angle_end(TP);
+    }
+    if instance as usize != 0 {
+        name = instance;
+    } else if CUR_IMPL as usize != 0 {
         name = str_cat(str_cat((*CUR_IMPL).name, b"::\0".as_ptr()), name);
     } else if !is_extern {
         name = qualify(name);
@@ -1260,6 +1314,11 @@ unsafe fn parse_fn(is_extern: bool) {
     if accept(T_ARROW) {
         ret = parse_type();
     }
+    if is_kw(b"where\0".as_ptr()) {
+        while kind() != 123 && kind() != 59 {
+            TP += 1;
+        }
+    }
     let mut s = sym_find(name);
     if s as usize == 0 {
         s = sym_new(name, G_FUNC);
@@ -1304,9 +1363,27 @@ unsafe fn skip_pub() {
     }
 }
 
+// the name of the struct or enum being parsed, past its `<..>`
+unsafe fn item_name() -> *mut u8 {
+    let mut name = qualify(ident());
+    if kind() == 60 {
+        TP = angle_end(TP);
+    }
+    if INSTANCE as usize != 0 {
+        name = INSTANCE;
+        INSTANCE = 0 as *mut u8;
+    }
+    if is_kw(b"where\0".as_ptr()) {
+        while kind() != 123 && kind() != 59 {
+            TP += 1;
+        }
+    }
+    name
+}
+
 unsafe fn parse_struct() {
     expect_kw(b"struct\0".as_ptr());
-    let name = qualify(ident());
+    let name = item_name();
     let packed = LAST_PACKED;
     LAST_PACKED = false;
     let mut t = find_type_name(name);
@@ -1380,7 +1457,7 @@ unsafe fn parse_struct() {
 
 unsafe fn parse_enum() {
     expect_kw(b"enum\0".as_ptr());
-    let name = qualify(ident());
+    let name = item_name();
     let t = find_type_name(name);
     if LAST_REPR as usize != 0 {
         (*t).size = (*LAST_REPR).size;
@@ -1422,6 +1499,7 @@ unsafe fn parse_enum() {
                     *(*f).name = 48 + idx as u8;
                 }
                 (*f).ty = parse_type();
+                check_complete((*f).ty, line());
                 let a = (*(*f).ty).align;
                 off = (off + a - 1) / a * a;
                 (*f).off = off;
@@ -1495,6 +1573,11 @@ unsafe fn parse_impl() {
         fail2(b"impl of an unknown type\0".as_ptr(), name, line());
     }
     CUR_IMPL = t;
+    parse_impl_body(false);
+    CUR_IMPL = 0 as *mut Type;
+}
+
+unsafe fn parse_impl_body(lazy: bool) {
     expect(123);
     while kind() != 125 {
         while kind() == 35 {
@@ -1507,10 +1590,13 @@ unsafe fn parse_impl() {
         }
         accept_kw(b"const\0".as_ptr());
         accept_kw(b"unsafe\0".as_ptr());
+        let before = NFUNCS;
         parse_fn(false);
+        if lazy && NFUNCS > before {
+            (**FUNCS.add(before as usize)).lazy = 1;
+        }
     }
     expect(125);
-    CUR_IMPL = 0 as *mut Type;
 }
 
 unsafe fn parse_alias() {
@@ -1609,6 +1695,14 @@ unsafe fn parse_item() {
     }
     if is_kw(b"use\0".as_ptr()) || is_kw(b"mod\0".as_ptr()) || is_kw(b"type\0".as_ptr()) || is_kw(b"extern\0".as_ptr()) && is_kw_at(1, b"crate\0".as_ptr()) {
         TP = item_end(TP); // dealt with by scan_items
+        return;
+    }
+    let mut kw = TP;
+    while tok_is(kw, b"unsafe\0".as_ptr()) || tok_is(kw, b"const\0".as_ptr()) {
+        kw += 1;
+    }
+    if (tok_is(kw, b"struct\0".as_ptr()) || tok_is(kw, b"enum\0".as_ptr()) || tok_is(kw, b"fn\0".as_ptr())) && is_generic_at(kw) || tok_is(kw, b"impl\0".as_ptr()) && tok_kind(kw + 1) == 60 {
+        TP = item_end(TP); // parsed for each use (generics.rs)
         return;
     }
     if is_kw(b"struct\0".as_ptr()) {

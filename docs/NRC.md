@@ -15,6 +15,7 @@ itself. It replaces Quine, the old self-hosting C compiler. Sources: `tools/nrc/
 | lexer | `src/lexer.rs` | text to tokens; `include!("f.rs")` splices a file in, `include_bytes!("f")` becomes a byte string |
 | modules | `src/modules.rs` | drops `#[cfg(test)]` items, declares every item and `use`, reads the module files that are named, turns paths into full names |
 | parser | `src/parser.rs` | recursive descent to an AST; items go straight into the symbol table; constants are folded with `const_eval` |
+| generics | `src/generics.rs` | remembers where each generic item is and parses it again for every set of types, naming the result `Option<i32>`; infers types from arguments and from what is expected |
 | types, symbols | `src/types.rs`, `src/defs.rs` | type constructors, struct layout (`repr(C)` rules), hashed global symbols |
 | code generator | `src/gen.rs`, `src/arm64.rs` | one pass over the AST: it types each expression and emits arm64 machine code directly (stack machine: result in `x0`, locals at `x29 + offset`, no assembler) |
 | PE writer | `src/pe.rs` | PE32+ for UEFI (`.text` + `.data` with the bss as its tail; lld-link conventions) |
@@ -39,11 +40,19 @@ output and exit status must match). It is "C written in Rust syntax":
   visibility checks. Items of the root module keep their bare names.
 - **Constants:** numbers, and structs and arrays (nested too) as read-only data, also inside `impl`. `&str` constants are
   skipped, so using one is an "unknown name". `const _: () = ..;` assertions are left to rustc.
+- **Generics:** structs, enums, `impl<T>` blocks and functions (bounds and `where` are skipped: rustc checks them, and an
+  operation a type cannot do fails when that instance is compiled). Types are inferred from arguments and from the expected
+  type (`let`, parameter, field, result, the other arm); a bare literal makes an `i32`. Write the type when nrc says it
+  cannot tell. A generic struct literal or `Type::new()` needs the expected type. No generic methods inside an `impl`,
+  and no generic tuple structs.
+- **`Option`, `Result`, `?`:** defined in the runtime. Methods: `is_some is_none is_ok is_err unwrap unwrap_or` (`unwrap`
+  of nothing prints and exits 101). `?` returns `None` or the same error type: there is no `From` conversion.
+  `Option<fn(..)>` stays a bare pointer and cannot be matched on.
 - **Function pointers:** the types (`unsafe extern "efiapi" fn(..) -> T`, `Option<..>` of one) and calls, `(table.f)(a)` or
   through a local. Scalar arguments and results only, at most 8. A function's name cannot be used as a value yet.
 - **Types:** `i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool`, `*const T`, `*mut T`, `&T`, `&mut T` (references are plain pointers),
   `[T; N]` (also of structs, enums and tuples), structs, enums, tuples `(T, U)`, slices `&[T]` / `&mut [T]` (a fat pointer `{ptr, len}`), `()`/`!` as "no value". No
-  generics, traits, floats, closures or strings other than byte strings.
+  traits, floats, closures or strings other than byte strings.
 - **Expressions:** integer arithmetic with wrap-around at the type's width, comparisons (signed or unsigned by type), `&& || !`, `as`
   casts, `&x`, `*p`, `.field`, `a[i]` on arrays, struct literals, `[v; N]` and `[a, b, c]`, `size_of::<T>()`, byte strings
   `b"abc\0"` (a pointer to the bytes, always NUL-terminated; `.len()`, `.as_ptr()`), `'x'` and `b'x'` literals, `if`/`else` as
@@ -95,9 +104,10 @@ Each stage ends with more of Nova's real source compiling.
 | Stage | What | State |
 |---|---|---|
 | 1 | modules, crates, aggregate constants, function pointer calls: programs use `nova-sys` and call the kernel | **done** (checked against rustc's layout, run on the VM) |
-| 2 | generics, `Option`, `Result`, `?` (probably after adding a typed step between parser and code generator) | next |
-| 3 | `&str`, traits, the common `derive`s | |
+| 2 | generics, `Option`, `Result`, `?` | **done** (checked against rustc) |
+| 3 | `&str`, traits, the common `derive`s; integer and slice methods (`min`, `saturating_sub`, `copy_within`...) | next |
 | 4 | `Vec` and `String` | |
 | 5 | closures, iterators, format macros: `hello`, the coreutils | |
 
-`nova-sys/src/guard.rs` needs `Result`, so it does not compile yet (it is not read unless named).
+Not yet: `nova-sys/src/guard.rs` needs closures and iterator methods (stage 5; it is not read unless named), and
+`nova-game/src/view.rs` needs the integer and slice methods of stage 3.

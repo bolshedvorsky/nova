@@ -12,6 +12,74 @@
 // FreePool 6, HandleProtocol 16, Exit 24, LocateProtocol 37); file protocol Open@8 Close@16 Delete@24 Read@32 Write@40
 // GetPosition@48 SetPosition@56.
 
+// Option and Result: what rustc's programs get from std, here for nrc's
+enum Option<T> {
+    None,
+    Some(T),
+}
+
+impl<T> Option<T> {
+    fn is_some(&self) -> bool {
+        match *self {
+            Some(_) => true,
+            None => false,
+        }
+    }
+    fn is_none(&self) -> bool {
+        !self.is_some()
+    }
+    unsafe fn unwrap(&self) -> T {
+        match *self {
+            Some(v) => v,
+            None => rt_panic(b"unwrap of None\n\0".as_ptr()),
+        }
+    }
+    fn unwrap_or(&self, other: T) -> T {
+        match *self {
+            Some(v) => v,
+            None => other,
+        }
+    }
+}
+
+enum Result<T, E> {
+    Ok(T),
+    Err(E),
+}
+
+impl<T, E> Result<T, E> {
+    fn is_ok(&self) -> bool {
+        match *self {
+            Ok(_) => true,
+            Err(_) => false,
+        }
+    }
+    fn is_err(&self) -> bool {
+        !self.is_ok()
+    }
+    unsafe fn unwrap(&self) -> T {
+        match *self {
+            Ok(v) => v,
+            Err(_) => rt_panic(b"unwrap of Err\n\0".as_ptr()),
+        }
+    }
+    fn unwrap_or(&self, other: T) -> T {
+        match *self {
+            Ok(v) => v,
+            Err(_) => other,
+        }
+    }
+}
+
+unsafe fn rt_panic(why: *const u8) -> ! {
+    let mut i: usize = 0;
+    while *why.add(i) != 0 {
+        putchar(*why.add(i) as i32);
+        i += 1;
+    }
+    exit(101);
+}
+
 static mut RT_IMAGE: usize = 0;
 static mut RT_ST: usize = 0;
 static mut RT_BS: usize = 0;

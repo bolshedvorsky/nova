@@ -58,6 +58,8 @@ struct Type {
     name: *mut u8,
     done: i32,
     is_enum: i32,
+    tmpl: *mut Template, // the generic item this type is an instance of, with its types
+    targs: *mut Binding,
     params: *mut Node, // of a function pointer type (is_enum 6; elem is what it returns)
     next: *mut Type,
 }
@@ -106,6 +108,7 @@ const N_UNIT: i32 = 33;
 const N_TUPLE: i32 = 34; // (a, b, c)
 const N_RANGE: i32 = 35; // lo..hi, ..hi, lo.., .., lo..=hi inside an index: a = lo, b = hi, val = 1 when inclusive
 const N_ICALL: i32 = 37; // a call through a function pointer: a = the pointer, b = arguments
+const N_TRY: i32 = 38; // e?
 const N_LETT: i32 = 36; // let (a, b) = e;   a = names (N_ID chain), c = the value
 
 // operators (node.op)
@@ -173,6 +176,7 @@ struct Sym {
     init: *mut Node,
     fields: *mut Field,
     nfields: i64,
+    lazy: i32, // a method of a generic type: compiled only if called
     next: *mut Sym,
 }
 

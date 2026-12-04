@@ -289,3 +289,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 277 | let's carry on | finished the cleanup: tests, VM check, commit and push |
 | 278 | let's improve nrc, Nova has a lot of rust code, I wonder if nrc could compile more bits on top of itself? | surveyed which language features block Nova's Rust code from nrc and proposed a staged plan |
 | 279 | start on stage 1 | nrc: modules and `use`, `--extern` crates, struct and array constants, function pointer calls, packed structs; compiles `nova-sys` unchanged and programs call the kernel |
+| 280 | start on stage 2 | nrc: generic structs, enums, impls and functions, `Option`, `Result`, `?`; fixed a miscompile of struct values from blocks used as arguments |
