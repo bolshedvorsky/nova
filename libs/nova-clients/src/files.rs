@@ -3,7 +3,7 @@
 //! an Up button and the address, a header row (Name / Size / Type; click to sort), the list of the folder with small icons,
 //! a scroll bar and a status bar. Folders open on double click or Enter, files go to the program that handles them
 //! (`.efi` programs run, `.rs` files open in the Code editor, everything else in the text editor). Navigation only for now: no copy, move,
-//! delete or rename (the text-mode `nc` still does those).
+//! delete or rename.
 use crate::app::Client;
 use alloc::format;
 use alloc::string::String;

@@ -305,3 +305,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 293 | let's merge it and implement mor netwroking utilities that are popular in unix | PR #4 merged; `ping`, `ifconfig`, `arp`, `netstat`, `host`, `traceroute`, `ntpdate`, `wget`, `netcat` in /bin over a TCP client, UDP exchange and TTL probes added to the stack (net service v2) |
 | 294 | let's update activity monitor in the follow up changes so it reports networkign traffic | Activity Monitor's Network tab: per-task bytes and rates (background replies counted for the system), current rate in the graph title, says when the service is not loaded |
 | 295 | let's also update Nova version and capture few screenshots of networking tools | version 0.7 (networking); screenshots from the VM in docs/HISTORY.md |
+| 296 | let's remove nc, it's not used, and let's remove civilisation game | the `nc` file manager (program, core, its golden files) and the Freeciv port removed; the next disk update deletes them from the VM |
+| 297 | let's commit all these changes | networking tools, Activity Monitor and 0.7 committed and pushed; removals and screenshots after |
+| 298 | (follow-through on prompt 295) | screenshots of the network tools and the Activity Monitor in docs/HISTORY.md, taken with input over the serial line |

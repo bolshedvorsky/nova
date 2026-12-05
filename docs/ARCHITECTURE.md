@@ -33,7 +33,7 @@ flowchart TB
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]
   end
   subgraph APPS["Programs in /bin (separate .efi files)"]
-    A1["Rust: nc, edit, nano, logview"]
+    A1["Rust: edit, nano, logview"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
     A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>C: doom (ports/doom)"]
     NETD["netd: the network service, resident<br/>(device, address, ARP cache; answers while idle)"]
@@ -184,8 +184,8 @@ flowchart LR
   subgraph rust["Rust cargo workspace (repo root)"]
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
     base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game, nova-net"]
-    cores["nc-core, edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/ and games/: nc edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine"]
+    cores["edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
+    apps["apps/ and games/: edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]
@@ -217,8 +217,8 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  subgraph prog["nc.efi (apps/nc)"]
-    core["nc-core: panels, viewer, copy/move/delete<br/>generic over Console, Fs, Spawn"]
+  subgraph prog["edit.efi (apps/edit)"]
+    core["edit-core: the editor<br/>generic over Console, Fs"]
   end
   tui["nova-tui: Console (cell grid, shadow grid, colours, keys)"]
   fsa["nova-fs: Fs and Spawn traits, path helpers"]

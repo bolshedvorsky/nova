@@ -30,7 +30,7 @@ fn terminal_replays_the_c_session_and_its_golden_text() {
         }
     }
     assert_eq!(got, script::text_lines(&case("gui_term.expected")));
-    assert!(h.gui.console.is_empty(), "nc runs inside the terminal window: no console round trip");
+    assert!(h.gui.console.is_empty(), "a text program runs inside the terminal window: no console round trip");
     assert!(h.gui.launched.is_empty());
     assert_eq!(h.app.host.envs, [("NOVA_WINDOW".to_string(), Some("1".to_string())), ("NOVA_WINDOW".to_string(), None)], "the window is handed over and taken back");
     assert!(h.app.done(), "exit closes the window");
@@ -110,12 +110,12 @@ fn terminal_cd_dir_cls_and_unknown_commands() {
 fn terminal_console_programs_get_the_cwd_and_scrollback_is_bounded() {
     let mut h = H::new(|g| Terminal::open(g, FakeHost::new()).unwrap());
     h.text("cd apps\r");
-    for p in ["edit x.txt", "NANO", "nc", "ed", "command", "doom", "diablo", "apps/winmine", "Realms", "logview"] { h.text(&format!("{}\r", p)); }
+    for p in ["edit x.txt", "NANO", "ed", "command", "doom", "diablo", "apps/winmine", "Realms", "logview"] { h.text(&format!("{}\r", p)); }
     assert_eq!(h.gui.console, ["ed", "command", "doom", "diablo", "Realms"].map(String::from), "full-screen programs still use the console");
     assert_eq!(h.gui.launched.len(), 1, "only the windowed Minesweeper starts as a task; text programs typed at the prompt run in the terminal's window");
     assert!(h.gui.launched[0].0.ends_with("winmine"), "{:?}", h.gui.launched);
-    let ran: Vec<&str> = h.app.host.commands.iter().map(|c| c.0.as_str()).filter(|c| ["edit x.txt", "NANO", "nc", "logview"].contains(c)).collect();
-    assert_eq!(ran, ["edit x.txt", "NANO", "nc", "logview"]);
+    let ran: Vec<&str> = h.app.host.commands.iter().map(|c| c.0.as_str()).filter(|c| ["edit x.txt", "NANO", "logview"].contains(c)).collect();
+    assert_eq!(ran, ["edit x.txt", "NANO", "logview"]);
     assert!(h.app.host.chdirs.iter().all(|d| d == "/apps"));
     for _ in 0..30 { h.text("long\r"); }                              // 1200+ lines: the ring holds 400
     h.scan(9); h.scan(9); h.scan(9);

@@ -18,7 +18,7 @@ crate under `apps/<name>` (one `.efi` per `[[bin]]`) on top of:
 - `nova-fs` / `nova-tui` / `nova-gui` / `nova-game`: file traits, software text console, GUI client library, game platform.
 
 Logic goes in a `<name>-core` library crate generic over those traits, so `cargo test` can run it on the Mac against fakes;
-the program crate is a few lines. Look at `apps/hello`, then `apps/nc` + `apps/nc/core`. Add the crate to
+the program crate is a few lines. Look at `apps/hello`, then `apps/edit` + `apps/edit/core`. Add the crate to
 `members` in `Cargo.toml`; `make` builds it and the disk update copies every `*.efi` to `/apps`.
 `systest` is the conformance test of the Rust runtime on Nova (175 checks; run it twice).
 
@@ -40,7 +40,7 @@ Every windowed program is built the same way, so they look and behave alike:
 **Text editors:** `edit` and `nano` (edit-core) take no file name (untitled buffer); Ctrl-O (edit) / F4 (nano) open the File menu. F10 stays Quit: the window's close button sends it.
 **The wheel:** the USB tablet's wheel byte becomes `Event::Wheel { x, y, delta }` (positive = down, `NGUI_EV_WHEEL` in `gui.h`) for the window under the pointer; Code, Files, Terminal and the Log Console scroll with it.
 All the desktop clients (Files, Calculator, Clock, Terminal, Log Console, Activity Monitor, Code, Minesweeper) draw with this palette; their pixel golden files are in `libs/nova-clients/tests/reference/pixel_hashes.txt` (`NOVA_UPDATE_GOLDEN=1` regenerates them when the look changes on purpose).
-Text-mode programs (`nc`, `edit`, `nano`, `logview`) still run in a console window (`nova_gui::console::WindowPlatform`); new applications should be desktop clients.
+Text-mode programs (`edit`, `nano`, `logview`) still run in a console window (`nova_gui::console::WindowPlatform`); new applications should be desktop clients.
 
 ## C library (libs/libc)
 `libs/libc` is a small freestanding C library for C programs on Nova. Today its user is Doom (`ports/doom`, built by `make doom`); the Rust programs do not use it. It is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,

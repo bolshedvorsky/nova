@@ -44,12 +44,12 @@ The fallback that needs nothing in the guest: `scripts/vmpaste.sh` types the Mac
 `make run` boots straight into the desktop: `scripts/make-disk.sh` adds `startup=gui` to `/etc/nova.ini` when the file has no `startup=`
 line, and the kernel runs that command after boot (before the first prompt). When the desktop ends (File > Exit Nova) the shell
 prompt follows. To get the prompt first, set an empty value or `startup=none` in `/etc/nova.ini` (it is never overwritten once present);
-any shell command works there, e.g. `startup=nc`.
+any shell command works there, e.g. `startup=gui`.
 
 ## Files and persistence
 Files and directories live on the boot disk (the VM's disk, a FAT volume) and survive reboots.
 `make run` only swaps the OS binary and `/apps` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
-relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 4096 entries, 64 MB per file (the editors and `nc`: 256 KB),
+relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 4096 entries, 64 MB per file (the editors: 256 KB),
 paths up to 95 characters, 12 levels deep. Tools: see below.
 
 ## Unix tools
@@ -88,16 +88,6 @@ a batch file can lose what it wrote; `cache=writethrough` in `/etc/nova.ini` wri
 `[exit 0x82]`), at the prompt and in the desktop Terminal. A program that only computes cannot be stopped, and the editors
 keep Ctrl-C for themselves.
 
-## nc - Nova Commander
-A separate Rust program (`/bin/nc.efi`, sources `apps/nc` and `apps/nc/core`; type `nc` or `nc <directory>`). It draws on the
-software console (the whole screen at any resolution), copies, moves, renames, makes and deletes through the firmware file
-protocol (whole directory trees; never a directory into itself, never overwriting; a move is a rename or, if the volume refuses, copy + delete), and starts the editor and programs
-through the services protocol. Names are case-insensitive like the FAT volume. Two panels; `Tab` switches the active one. `Enter` opens a directory (or runs a `.c`, `.efi` or `.bat` file / views any other file),
-`Backspace` goes up. `F2` new file · `F3` view · `F4` edit (F2 saves, Esc exits) · `F5` copy · `F6` move/rename ·
-`F7` mkdir · `F8` delete · `F9` run · `F10`/Esc quit. `F5`/`F6` default to the *other* panel's directory and work
-on whole directory trees. `p` previews the selected file in the other panel.
-Letters `n v e c r m d x q` work too (handy when F-keys need Fn).
-
 ## Code editor (`code`)
 `code <file.rs>` (or **Nova menu > Code Editor**, an untitled buffer that starts from a small working program; double-clicking a `.rs` file in Files opens it too) is a Rust editor in the spirit of
 VS Code, a **desktop client** (a pixel-drawn, resizable window; `apps/code`, logic in `apps/code/core`, widgets from `nova-gui::ui`). It has a toolbar (green **Run**, Build, Save, Find,
@@ -126,7 +116,7 @@ inserts a file. The screen and keyboard come from `nova-tui` (the software conso
   `Ctrl-K`/`Ctrl-U` cut / paste line, `Ctrl-L` line numbers, F1 lists every key.
 
 Both: `Ctrl-Z` undo and `F12` redo (typing and runs of Delete/Backspace undo as one step), auto-indent on Enter, Tab = 4
-spaces, files up to 256 KB. `nc` starts `edit` for F4. The old line-at-a-time editor is `ed` (a shell built-in).
+spaces, files up to 256 KB. The old line-at-a-time editor is `ed` (a shell built-in).
 
 ## Desktop (gui)
 The **GUI is a system service** (display, windows, pointer, keyboard focus, event routing, taskbar); every window belongs to a
@@ -152,7 +142,7 @@ Start menu; the Nova menu does that job. The desktop is as large as the screen a
     Code        File: New, Open... (Ctrl-O), Save, Save As..., Close; Edit; Run; Window sizes. `edit` / `nano`: Ctrl-O / F4 = File menu
     Calculator  buttons or keys 0-9 . + - * / = Enter, c / Esc clear, Del clear entry, Backspace, q sqrt, r 1/x, n +/-, %
     Terminal    type any shell command (output is captured into the window), Up/Down history, Left/Right/Home/End/Del/Backspace
-                line editing, PgUp/PgDn scrollback, Esc clears the line, `cd`, `cls`, `exit`; editors, `nc`, games and the
+                line editing, PgUp/PgDn scrollback, Esc clears the line, `cd`, `cls`, `exit`; editors, games and the
                 nested prompt need the whole screen and run on the console (the desktop pauses and comes back);
                 Ctrl-V or right click > Paste inserts the clipboard, right click > Copy All copies the scrollback
     Clipboard   one system clipboard for all windows: copy a path in Files, a selection in Code (Ctrl-C / Ctrl-X, or right click in the

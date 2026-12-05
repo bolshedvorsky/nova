@@ -17,8 +17,6 @@ line "cls"; line "ver"; line "svc"; line "dir /bin"; sleep 3; shot 02-shell-dir
 line "cls"; line "while true; do echo still going; done"; sleep 2; key ctrl+c; sleep 2; shot 02b-ctrl-c   # Ctrl-C stops the loop
 line "cls"; line "echo hello from nova > tour.txt"; line "nano tour.txt"; sleep 3; shot 03-nano
 key ctrl+x; sleep 1                                    # Ctrl-X
-line "cls"; line "nc"; sleep 4; shot 04-file-manager
-key f10                                                     # F10 quits nc
 line "del tour.txt"; line "cls"; sleep 1
 line "cls"; line "/bin/realms"; sleep 4; shot 08-realms-menu
 key ret; sleep 4; shot 09-realms-game

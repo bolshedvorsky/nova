@@ -121,7 +121,7 @@ mod console_window {
     #[test]
     fn programs_are_classified_by_name() {
         assert_eq!(program_kind("/apps/edit.efi"), ProgKind::Window { single: false });
-        assert_eq!(program_kind("NC"), ProgKind::Window { single: false });
+        assert_eq!(program_kind("NANO"), ProgKind::Window { single: false });
         assert_eq!(program_kind("/apps/clock"), ProgKind::Window { single: true });
         assert_eq!(program_kind("apps/doom"), ProgKind::Game);
         assert_eq!(program_kind("/apps/hello.efi"), ProgKind::Console);

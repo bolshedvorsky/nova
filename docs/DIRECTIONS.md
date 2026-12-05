@@ -13,7 +13,7 @@ desktop, a self-hosting Rust-subset compiler (nrc), Doom, an original strategy g
 verifiability matter more than completeness.
 
 ## Principles
-1. **Every application is its own program; the GUI is a system service.** `nc`, the editors, Doom, the compilers,
+1. **Every application is its own program; the GUI is a system service.** the editors, Doom, the compilers,
    the calculator/clock, Minesweeper, Realms and the other games are native programs in `/bin`, started the same
    way, with no kernel-module exceptions. The **display and window system is different: it is a system service close
    to the kernel**, not an app. It owns the screen, the pointer and keyboard focus, composes windows, and exposes a
@@ -44,7 +44,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Shell (`nova-kernel::dos`) | POSIX-style shell (`libs/nova-sh`) as the prompt and for scripts; the file and text tools are programs (`apps/coreutils`) | job control needs processes |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Files, Clock, Calculator, Terminal, Log Console and others are clients; resident image `/bin/desktop` | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `net`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `net`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 What to do next, in order, is in [IDEAS.md](IDEAS.md#2-next-up); the rest of the open ideas are in its backlog.
@@ -58,7 +58,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Area | Host tests | Real VM |
 |---|---|---|
 | Shell, Unix tools, pipes into programs, batch, directories, big files | yes | yes |
-| Editors (`edit`, `nano`) and file manager (`nc`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
+| Editors (`edit`, `nano`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
 | C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
 | Native programs (`exec`), Doom | yes | yes (Doom plays on the Rust kernel; Rust programs) |
 | GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |

@@ -27,7 +27,7 @@ host name                 DNS lookup (A records)
 traceroute host           the routers on the way
 ntpdate [server]          the time from an NTP server (shown, the clock is not set)
 wget [-O file] http://... fetch over HTTP, no HTTPS (`-O -` prints); up to 32 MB
-netcat [-w s] host port   send what is piped in, print the reply (`nc` was taken); no listening
+netcat [-w s] host port   send what is piped in, print the reply (under its long name); no listening
 ```
 They use net service version 2: `udp` (request and reply), `probe` (TTL), `arp`, `tcp_connect/send/recv/close/info`.
 The TCP client (`libs/nova-net/src/tcp.rs`) is deliberately small: one unacknowledged segment when sending, in-order
@@ -91,6 +91,10 @@ until `net down`.
 
 The QEMU runs used a scratch FAT disk with the kernel and `/bin`, `startup=` in `/etc/nova.ini`, and the guest's output
 sent back with `sertx`. `scripts/qemu.sh` now gives the machine a NIC on QEMU's user network.
+
+The Unix tools and the TCP client: host tests against a simulated server (`libs/nova-net/tests/tools.rs`), and run on
+the UTM VM (2026-12-05) against real hosts; a 300 KB `wget` matched the original byte for byte. `netcat` has only been
+seen to connect and send there, not to print a reply.
 
 ## Next
 In order: listening sockets; HTTPS; a TCP that sends more than one segment at a time; lease renewal from the idle hook (needs a DHCP state machine that does not wait). See [IDEAS.md](IDEAS.md).

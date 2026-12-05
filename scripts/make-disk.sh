@@ -58,12 +58,13 @@ rmdir "$MNT/home" 2>/dev/null || true   # the first layout kept the samples in /
 for f in "$MNT"/* "$MNT"/.[!.]*; do [ -f "$f" ] && [ "$(basename "$f")" != freedoom1.wad ] && mv_new "$f" "$MNT/root/$(basename "$f")"; done
 mv_new "$MNT/proj" "$MNT/root/proj"; mv_new "$MNT/.savegame" "$MNT/root/.savegame"
 [ -d "$MNT/apps" ] && { for f in "$MNT"/apps/*; do mv_new "$f" "$MNT/bin/$(basename "$f")"; done; }   # the user's own programs in the old /apps
-# /bin: the Rust programs (nc edit nano probe gopmodes hello systest logview clock calc terminal activity files logwin realms winmine),
+# /bin: the Rust programs (edit nano probe gopmodes hello systest logview clock calc terminal activity files logwin realms winmine),
 # copied fresh on every update. Programs earlier builds shipped under other names are removed (ONLY these known names; nothing else
 # in /bin and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
-for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest; do
+for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest nc civ; do
   rm -f "$MNT/bin/$n.efi" "$MNT/apps/$n.efi"
 done
+rm -rf "$MNT/usr/share/games/freeciv"   # the Freeciv port was removed
 # only programs the workspace builds today: the release directory also keeps the outputs of crates that were deleted (an old cc.efi
 # and run.efi kept coming back that way)
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
@@ -82,12 +83,6 @@ printf '@echo off\nrem Nova demo batch file.  Try:  demo World\necho Hello, %%1!
 # batch files are gone (sh replaced the DOS prompt): the unchanged seeded demo.bat goes, and a user's autoexec.bat is left for them to rewrite
 printf '@echo off\nrem Nova demo batch file.  Try:  demo World\necho Hello, %%1!\ndate\necho.\necho Example Rust programs (build one with: nrc /usr/src/nrc/examples/fib.rs -o fib.efi):\nls /usr/src/nrc/examples\n' | cmp -s - "$MNT/root/demo.bat" && rm -f "$MNT/root/demo.bat"
 true
-# Freeciv (optional: ports/freeciv/fetch.sh, make libc, ports/freeciv/build.sh nova): /bin/civ.efi and its tile graphics
-if [ -f build/freeciv/nova/civ.efi ] && [ -d ports/freeciv/src/data ]; then
-  cp build/freeciv/nova/civ.efi "$MNT/bin/"
-  mkdir -p "$MNT/usr/share/games/freeciv"
-  cp ports/freeciv/src/data/tiles.xpm ports/freeciv/src/data/units.xpm ports/freeciv/src/COPYING "$MNT/usr/share/games/freeciv/"
-fi
 # threads check (make libc)
 [ -f build/libc/threadtest.efi ] && cp build/libc/threadtest.efi "$MNT/bin/"
 [ -f build/libc/posixcheck.efi ] && cp build/libc/posixcheck.efi "$MNT/bin/"

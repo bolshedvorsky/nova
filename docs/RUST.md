@@ -1,5 +1,7 @@
 # Rewriting Nova in Rust: plan
 
+> The file manager `nc` mentioned below was removed in 0.7; this page records the port as it happened.
+
 Status: **DONE: phase 6 (the swap) is complete.** The Rust kernel (`kernel`) is the boot kernel and every program in
 `/apps` is Rust except Doom. The C kernel, shell, store, GUI service, apps, games, test programs and their
 host harnesses are deleted (details in "Phase 6: the swap" below); the last all-C state is the `v1` GitHub release.

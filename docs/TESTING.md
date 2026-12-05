@@ -25,7 +25,6 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 |---|---|---|
 | Shell and tools | `help`, `ls -l`, `tree`, `cat /usr/src/nrc/examples/hello.rs \| grep main`, `echo hi > a.txt`, `cp a.txt b.txt`, `mkdir x`, `cd x`, `crash read`, `crash leak` then `mem` (unchanged), `crash spin` then Ctrl-C, `ps`, `crash null`, `crash kernel`, `./demo.sh me`, a `for` loop typed over three lines, `while true; do true; done` then Ctrl-C, `threadtest` | commands work, prompt shows the directory |
 | Editors (programs `/bin/nano.efi`, `/bin/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
-| File manager (program `/bin/nc.efi`) | `nc` (Tab, Enter, F5 copy, F6 move, F7 mkdir, F8 delete, F4 edit, F9 run, F10 quit); also from the desktop (File Manager) and at 1920x1200 (`mode 1920x1200`) | two panels, copy/move of a directory tree, case-insensitive names |
 | Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |
 | Clock, Calculator | in Program Manager: Accessories > Clock, Calculator (double click or Enter) | each opens its own window; both can be open at once; drag them, click to raise/focus (title bar goes navy), calculator buttons by mouse and keys, Esc closes the Clock, minimise shows an icon at the bottom right |
 | Terminal | Main > Command Prompt | a black window; type `ver`, `dir`, `echo hi`, `cd bin`, `dir`, Up arrow recalls, PgUp scrolls, drag its border to resize, `exit` closes it; `nc` or `edit x.txt` inside it switches to the console and comes back after a key |
@@ -57,28 +56,6 @@ If something fails, note the command and what you saw; that is enough to debug.
 8. `logview` on the console: scroll, `3` (warnings), `f`, `/tablet`, Space (follow), `c`, `q`. Try after `mode 1920x1200`.
 9. `log level app debug`, `log save-config`, reboot: `log level` still shows app = debug and /etc/nova.ini keeps `resolution=`.
 10. After a reboot `/var/log/nova.log.1` holds the previous boot and `/var/log/nova.log` the current one.
-## Rust file manager (`nc`) on the VM
-Host tests (`make test`) replay the C file manager's scripted sessions on the Rust port; the GOP drawing, ConIn, the firmware
-file protocol and the services calls can only be checked here. `nc` is installed to `/apps` by `scripts/make-disk.sh`
-(power the VM off first).
-1. `mode 1920x1200`, then `nc`: the panels fill the **whole** screen (160x66 characters of 12x18 pixels, no black border at the right; the grid is centred, the last row (function-key bar)
-   is fully visible and rows of text no longer touch). Try `mode 1280x800` (106x44) and, if offered, a 4K mode (3x glyphs).
-2. Keys as in `nc`: Up/Down/PgUp/PgDn/Home/End, Tab, Enter on a directory and on `..`, Backspace goes up; `p` preview in the
-   other panel; F1 help; F3 viewer (scroll with arrows/PgDn/End, Esc closes); F10 or Esc quits.
-3. Moving the selection bar and scrolling feel instant (only changed cells are redrawn); no flicker.
-4. F7 make a directory, F2 new file (the editor opens on it: F2 saves, Esc exits and returns to a repainted `nc`), F4 edit
-   an existing file, save, come back and check the size in the panel.
-5. F5 copy a whole directory tree to the other panel's directory (give it a different name by editing the destination: the
-   prompt is prefilled with the other panel's path), check files and sizes; F6 move a tree; copying onto an existing name,
-   a directory into itself, and deleting a non-empty directory are refused with the same messages as `nc`.
-6. F9 on a `.c` file and Enter on an `.efi` file show "Running ..." on the plain console, the exit status, "Press any key",
-   then the file manager is back, repainted.
-7. Names in other letter case: rename `Notes` to `NOTES` (F6) works; opening `nc SRC` finds `src`.
-8. Quit with F10: the **shell prompt returns cleanly** (blank screen, visible text cursor, normal colours, typing works).
-   Run `nc` again afterwards, and `nc /bin`.
-9. The desktop (`gui`) File Manager / Program Manager are unaffected.
-10. If the screen stays black or the keyboard is dead: note the resolution (`mode`) and what was on screen; that is enough.
-
 ## Rust kernel (`nova-kernel`) on the VM
 Host side: `make rust && make test` must exit 0 (the Rust kernel's `log` output is compared with `tests/cases/log.expected`).
 Since the swap (phase 6) it is the only kernel. Boot it (the VM must be powered off):

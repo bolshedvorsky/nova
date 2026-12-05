@@ -30,7 +30,7 @@ block, checked when it is freed (a Rust program panics, a C program aborts with 
     libs/nova-kbase, nova-wm                 kernel foundations (Global, coroutines, threads); the window system
     libs/nova-gui, nova-clients, nova-game   GUI client library; the desktop clients as libraries; game platform
     libs/libc/             the C library + POSIX layer, used by Doom; include/nova/*.h is also the C definition of the services protocol
-    apps/<name>/           one thin crate per program: nc edit nano logview probe gopmodes hello systest
+    apps/<name>/           one thin crate per program: edit nano logview probe gopmodes hello systest
                            files clock calc terminal logwin -> /bin/<name>.efi; program logic in apps/<name>/core
     games/<name>/          realms, winmine (same layout, with core/)
     ports/doom/            the Doom port; fetch.sh downloads doomgeneric/ and assets/ (both gitignored)

@@ -8,7 +8,6 @@ ports/doom/assets/
 .claude/worktrees/
 .claude/settings.local.json
 target/
-ports/freeciv/src/
 ports/devilution/src/
 ports/devilution/assets/
 ports/libcxx/src/

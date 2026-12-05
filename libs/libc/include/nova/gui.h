@@ -113,7 +113,7 @@ typedef struct NovaGui {
 
     /* Start another client program ("/bin/clock") as a task of the desktop; returns at once (>= 0) or -errno. */
     int (*launch)(const char *path, const char *cmdline, unsigned int flags);
-    /* Leave the graphics, run a command line on the text console (editors, nc, games, the nested prompt), wait for a
+    /* Leave the graphics, run a command line on the text console (editors, games, the nested prompt), wait for a
      * key and come back. Every client is paused meanwhile. Returns the shell's exit status. */
     int (*run_console)(const char *cmdline);
     unsigned int (*ms)(void);            /* service milliseconds, the clock events are stamped with */

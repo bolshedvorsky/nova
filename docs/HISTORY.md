@@ -14,6 +14,16 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.7.298 - networking (prompts 288-298)
+
+* Nova is on the network: the resident service `netd`, Unix tools (`ping`, `ifconfig`, `arp`, `netstat`, `host`,
+  `traceroute`, `ntpdate`, `wget`, `netcat`) and per-task traffic in the Activity Monitor. The `nc` file manager and the
+  Freeciv port were removed.
+
+![ifconfig, ping, host and arp](screenshots/v0.7.298-net-tools.png)
+![wget from a server on the Mac, ntpdate and netstat](screenshots/v0.7.298-net-wget.png)
+![Activity Monitor, Network tab, after two 6 MB downloads](screenshots/v0.7.298-net-activity.png)
+
 ## v0.6.282 - nrc compiles Nova's own source (prompts 279-282)
 
 * `nrc`, the compiler that runs on Nova, grew modules, generics, `Option`/`Result`, `&str`, traits, `Drop`, `Vec` and `String`. Programs it builds

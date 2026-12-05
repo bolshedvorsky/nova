@@ -16,7 +16,7 @@ pub fn string() -> String { compose(BASE, PROMPTS) }
 
 /// The text after the logo: "Nova 0.7.300 (arm64) - ...".
 pub fn banner_line() -> String {
-    format!("Nova {} (arm64) - Rust kernel; type 'help' for commands, 'nc' for the file manager.", string())
+    format!("Nova {} (arm64) - Rust kernel; type 'help' for commands, 'gui' for the desktop.", string())
 }
 
 /// The first klog entry of a boot.

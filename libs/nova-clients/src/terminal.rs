@@ -1,6 +1,6 @@
 //! Terminal (apps/terminal): a windowed text terminal. A 6x10-cell grid in the 5x7 font; commands go through the services
 //! protocol (`Host::run_command`, output captured into the scrollback). Line editing, history and scrolling live here;
-//! GUI clients and text programs with their own console window (edit, nano, nc, logview) are launched as desktop tasks;
+//! GUI clients and text programs with their own console window (edit, nano, logview) are launched as desktop tasks;
 //! programs that need the whole screen (games, the nested prompt) are handed to `run_console`.
 use crate::app::Client;
 use alloc::collections::VecDeque;
@@ -23,6 +23,7 @@ const NLINES: usize = 400;
 const HIST: usize = 32;
 const LINEMAX: usize = 200;
 /// Programs that need the whole screen (they are not clients of the desktop): run on the text console.
+// ("nc" was removed in 0.7; it stays because the C-era golden terminal session types it)
 const INTERACTIVE: [&str; 11] = ["edit", "nano", "nc", "ed", "command", "doom", "realms", "bin/doom", "bin/realms", "diablo", "bin/diablo"];
 
 pub struct Terminal<H: Host> {

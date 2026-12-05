@@ -10,7 +10,7 @@ what they depend on). Add to it whenever a prompt, a paper or a bug teaches us s
 |---|---|---|
 | UEFI app, not a classic kernel | `BOOTAA64.EFI` runs on firmware boot services; memory, console, disk, pointer come from UEFI protocols; no own MMU/interrupts yet | `kernel/src/boot.rs` |
 | Command registry | commands register `{name, help, fn}` in `cmd.rs`; modules group registrations (`mods` lists them) | `kernel/src/cmd.rs`, `builtins.rs` |
-| Apps are separate programs | nc, edit/nano, Doom, nrc, Realms, Minesweeper, Clock, Calculator, Terminal are `/bin/*.efi`; no kernel-module exceptions | `docs/DIRECTIONS.md` principle 1 |
+| Apps are separate programs | edit/nano, Doom, nrc, Realms, Minesweeper, Clock, Calculator, Terminal are `/bin/*.efi`; no kernel-module exceptions | `docs/DIRECTIONS.md` principle 1 |
 | GUI = system service | display, windows, pointer, focus, event routing live close to the kernel; apps are clients | principle 2, GUI-service design |
 | Other cores | core 0 runs Nova; the others are started with PSCI for a job (a function run once per part) and switch off when idle; they never call the kernel or firmware | `kernel/src/smp.rs` |
 | Preemption | the timer interrupt can take the processor back from a program's own code (never from kernel or firmware code) | `kernel/src/preempt.rs` |
@@ -72,10 +72,10 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 |---|---|---|
 | Ghost second pointer after a window closes under the pointer | check | seen in an old VM screenshot |
 | Realms and Doom as exclusive full-screen clients of the window service | later | Doom has no mouse code |
-| GUI file manager with drag and drop and icon view, replacing `nc` as the default | later | prompt 85; `files` is the starting point |
+| GUI file manager with drag and drop and icon view, for the desktop | later | prompt 85; `files` is the starting point |
 | Nova menu with sub-menus, icons and keyboard; tray clock; desktop icons and folders | later | prompt 92 |
 | Context menus on the desktop background and taskbar; Ctrl-C/V in the text editors; files and images on the clipboard | later | prompt 119 |
-| Console programs in windows: resize; `nc` running a plain program prints to the hidden console; edit's exit message is lost | later | prompts 108, 109 |
+| Console programs in windows: resize; a console program running a plain program prints to the hidden console; edit's exit message is lost | later | prompts 108, 109 |
 | Windows larger than 640x400 logical; damage rectangles for `present` | later | the frame is recomposed whole |
 | Kill, not abandon, clients that ignore the close request (preemption makes it possible); kill a task from Activity Monitor (the shell has `kill`); real per-task heap | later | stacks are leaked today |
 
@@ -95,7 +95,6 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Nova Realms: more maps and units, save games; AI upgrade research (see known issues) | later | - |
 | Doom: sound, saves | later | - |
 | Package installer, `/apps` manifest | maybe | - |
-| Freeciv client stage 3: diplomacy, reports, help, save/load, rates and government, unit orders | later | `ports/freeciv/NOTES.md` |
 | Real Warcraft I via War1gus/Stratagus | maybe | user's own data, C++ runtime, SDL shim |
 
 ### Tooling

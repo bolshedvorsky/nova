@@ -24,7 +24,6 @@ The disk starts on the desktop. Choose **Nova menu > Exit Nova** for the shell.
 |---|---|
 | `help` | list the commands |
 | `ls /bin` | see the programs |
-| `nc` | browse files |
 | `nano hello.txt` | edit a file (Ctrl-X leaves) |
 | `nrc /usr/src/nrc/examples/fib.rs -o fib.efi`, then `./fib.efi` | compile and run a Rust program on Nova |
 | `cores` | compare one processor core with two |

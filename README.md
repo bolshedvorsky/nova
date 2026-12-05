@@ -13,13 +13,13 @@ Step by step, with the one-time setup: **[docs/QUICKSTART.md](docs/QUICKSTART.md
     make run                  # build and boot the VM "Nova" (macOS, UTM, Apple Silicon)
     make test                 # host-side tests
 
-Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A prebuilt snapshot is on the
+Type `help` at the prompt, `gui` for the desktop. A prebuilt snapshot is on the
 [releases page](https://github.com/bolshedvorsky/nova/releases) (`v1` = the last all-C state).
 
 ## What is in it
 - **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
-- **Every application is a separate program** in `/bin`: `nc` (file manager), `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
+- **Every application is a separate program** in `/bin`: `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
   (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (below).
 - **Desktop** (its own program, `/bin/desktop`): windows, mouse, keyboard and a taskbar along the top with a **Nova menu** that
   works like a start menu, in the Terminus 8x16 font; Files, Clock, Calculator, a windowed Terminal, the Code Editor, Minesweeper,

@@ -21,18 +21,6 @@ The port is `ports/doom/doomgeneric_uefi.c`: the platform layer (graphics output
 C library (`libs/libc`, which also provides file access). The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
 
-## Freeciv (ports/freeciv, in progress)
-A Civilization-like game: Freeciv 1.7.2's server and computer players with Nova's own client, in one program.
-
-    ports/freeciv/fetch.sh && make libc && ports/freeciv/build.sh nova && ./scripts/make-disk.sh
-    civ                  (civ --seed N for a repeatable map)
-
-Arrows and Home/PgUp/End/PgDn move the unit with the focus, Tab picks the next, Space skips, C centres, Enter ends the
-turn, a click selects a unit or centres the map. **B** founds a city with settlers, **O** (or a click) opens a city,
-**R** chooses research, **M** lists the messages; in a list, arrows and Enter or a click choose, and **U** twice buys
-what the city is building. Esc closes a screen; Esc twice on the map leaves (the game is not saved from the client yet).
-Stage 2 of 3: no diplomacy, government or rates, reports, save/load, or road and irrigation orders yet. Details: [ports/freeciv/NOTES.md](../ports/freeciv/NOTES.md).
-
 ## Nova Realms (games/realms/core, games/realms)
 
 An original real-time strategy game in the spirit of the 1990s classics: gold and lumber, peasants, a base, footmen and

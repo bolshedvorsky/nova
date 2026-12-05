@@ -251,7 +251,7 @@ fn help_mods_and_core_commands() {
                  row("exec <program.efi> [args]", "run a native ARM64 UEFI program (or just type its name)")] {
         assert!(help.contains(&line), "missing {line:?} in\n{help}");
     }
-    assert!(help.ends_with("Programs in /bin run by name: edit, nano (editors), nc (file manager), hello, ...\n"));
+    assert!(help.ends_with("Programs in /bin run by name: edit, nano (editors), hello, ...\n"));
     assert_eq!(run(&mut fs, "help CD").1, "usage:  cd [directory]\n        change the current directory (no argument: home)\nmodule: dos\n");
     assert_eq!(run(&mut fs, "help zzz").1, "No such command: zzz\n");
     let mods = run(&mut fs, "mods").1;

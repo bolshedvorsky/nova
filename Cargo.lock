@@ -164,24 +164,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nc"
-version = "0.1.0"
-dependencies = [
- "nc-core",
- "nova-gui",
- "nova-rt",
- "nova-tui",
-]
-
-[[package]]
-name = "nc-core"
-version = "0.1.0"
-dependencies = [
- "nova-fs",
- "nova-tui",
-]
-
-[[package]]
 name = "net"
 version = "0.1.0"
 dependencies = [

@@ -1,4 +1,4 @@
-//! `WindowPlatform`: the software text console (`nova_tui::Console`) inside a GUI window. A console program (nc, edit,
+//! `WindowPlatform`: the software text console (`nova_tui::Console`) inside a GUI window. A console program (edit,
 //! nano, logview) asks `WindowPlatform::open` for a window and falls back to the full-screen firmware platform when there
 //! is no desktop session, so the same program runs on the plain shell and as a desktop window.
 //!

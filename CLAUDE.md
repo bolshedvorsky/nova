@@ -5,7 +5,7 @@ of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap,
 `docs/IDEAS.md` (key concepts, idea backlog) before larger work.
 
 ## Standing rules (from the owner)
-1. **Every application is a separate program** in `/bin` (nc, editors, Doom, nrc, Realms, Clock...). No
+1. **Every application is a separate program** in `/bin` (editors, Doom, nrc, Realms, Clock...). No
    application as a kernel module. The one exception by design: the **GUI is a system service** (code in the `nova-wm` crate, hosted by the kernel today; the goal is a standalone resident image, kernel providing only hooks);
    apps (Files, Clock, Calculator...) are its clients; the desktop itself is the window manager (taskbar + Nova menu), there is no Program Manager.
    The network stack is a resident service the same way (`/bin/netd`, a boot service driver; `net` is its client).
@@ -84,7 +84,7 @@ Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/
 ## Repository map
 The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
 disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game,net}` (`nova-net`: the network stack, docs/NETWORK.md), `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
-`libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano,
+`libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (edit/nano,
 logview, probe, net, netd (the resident network service), gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
 `games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/nrc/` the
 nrc compiler (Rust subset, self-hosting, own Makefile, emulator in `tests/emu.rs`, examples in `examples/`; docs/NRC.md); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
