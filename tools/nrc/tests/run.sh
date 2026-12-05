@@ -77,6 +77,18 @@ if $B/nrc0 "${ex[@]}" ../../apps/hello/src/main.rs -o "$d/a.efi" > "$d/compile.l
 else
   echo "FAIL nova-hello (compile: $(head -1 $d/compile.log))"; fail=$((fail+1))
 fi
+# Nova's own gopmodes with its diag-core, unchanged (the emulator has no graphics output; make smoke compares on the VM)
+d=$O/nova-gopmodes; mkdir -p "$d"
+if $B/nrc0 "${ex[@]}" --extern diag_core=../../libs/diag-core/src/lib.rs ../../apps/gopmodes/src/main.rs -o "$d/a.efi" > "$d/compile.log" 2>&1; then
+  ( cd "$d" && ../../emu a.efi > out.txt 2> err.txt; echo "rc=$?" >> out.txt )
+  if printf 'no graphics output\nrc=1\n' | cmp -s - <(tr -d '\r' < "$d/out.txt"); then
+    echo "PASS nova-gopmodes"; pass=$((pass+1))
+  else
+    echo "FAIL nova-gopmodes"; cat "$d/out.txt" "$d/err.txt" | head; fail=$((fail+1))
+  fi
+else
+  echo "FAIL nova-gopmodes (compile: $(head -1 $d/compile.log))"; fail=$((fail+1))
+fi
 # programs that must not compile: rustc rejects them too, and nrc's message holds the text after "// error: " on line 1
 for f in tests/errors/*.rs; do
   n=error-$(basename "$f" .rs); want=$(sed -n '1s|^// error: ||p' "$f")

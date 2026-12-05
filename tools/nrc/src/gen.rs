@@ -1104,6 +1104,11 @@ unsafe fn view(t: *mut Type) -> *mut Type {
 }
 
 unsafe fn gen_slice_coerce(n: *mut Node, ex: *mut Type) -> *mut Type {
+    let a = (*n).a;
+    if (*a).kind == N_ALIT || (*a).kind == N_REPEAT {
+        // &[1, 2] where a &[u8] is wanted: the elements are of the slice's type
+        EXPECT = array_of((*ex).elem, (*a).val);
+    }
     let mut t = gen_addr((*n).a);
     if (*t).is_ref != 0 && (is_vec((*t).elem) || is_string((*t).elem)) {
         ldst(3, 1, 0, 0, 0); // &r where r is a reference
@@ -1197,6 +1202,93 @@ unsafe fn gen_slice_range(ix: *mut Node) -> *mut Type {
     add_imm(0, 29, (*tmp).off);
     LAST_TMP = tmp;
     st
+}
+
+// s.trim() and friends; x0 = the address of the &str, and of the result
+unsafe fn gen_trim(front: bool, back: bool, line: i32) -> *mut Type {
+    let s = alloc_local(b"\0".as_ptr(), TY_STR);
+    add_imm(1, 29, (*s).off);
+    copy_agg(16);
+    if back {
+        add_imm(0, 29, (*s).off);
+        call_runtime(b"rt_trim_to\0".as_ptr(), line);
+        store_ty(TY_U64, 0, 29, (*s).off + 8);
+    }
+    if front {
+        add_imm(0, 29, (*s).off);
+        call_runtime(b"rt_trim_from\0".as_ptr(), line);
+        load_ty(TY_U64, 1, 29, (*s).off);
+        alu(A_ADD, 1, 1, 0);
+        store_ty(TY_U64, 1, 29, (*s).off);
+        load_ty(TY_U64, 1, 29, (*s).off + 8);
+        alu(A_SUB, 1, 1, 0);
+        store_ty(TY_U64, 1, 29, (*s).off + 8);
+    }
+    add_imm(0, 29, (*s).off);
+    LAST_TMP = s;
+    TY_STR
+}
+
+// first() and last() of the slice whose address is in x0: Option<&T>
+unsafe fn gen_end_element(t: *mut Type, last: bool, line: i32) -> *mut Type {
+    let s = alloc_local(b"\0".as_ptr(), t);
+    add_imm(1, 29, (*s).off);
+    copy_agg(16);
+    let rt = ref_to((*t).elem);
+    let at = alloc_local(b"\0".as_ptr(), rt);
+    let o = alloc_local(b"\0".as_ptr(), option_of(rt, line));
+    set_option(o, 0 as *mut Local);
+    load_ty(TY_U64, 0, 29, (*s).off + 8);
+    let empty = cbz(0);
+    if last {
+        mov_imm(1, 1);
+        alu(A_SUB, 0, 0, 1);
+        mov_imm(1, (*(*t).elem).size);
+        alu(A_MUL, 0, 0, 1);
+        load_ty(TY_U64, 1, 29, (*s).off);
+        alu(A_ADD, 0, 1, 0);
+    } else {
+        load_ty(TY_U64, 0, 29, (*s).off);
+    }
+    store_ty(TY_U64, 0, 29, (*at).off);
+    set_option(o, at);
+    patch_br(empty, CODE_LEN);
+    add_imm(0, 29, (*o).off);
+    LAST_TMP = o;
+    (*o).ty
+}
+
+// v.get(i) of the slice whose address is in x0: Option<&T>
+unsafe fn gen_get(n: *mut Node, t: *mut Type) -> *mut Type {
+    let line = (*n).line;
+    let s = alloc_local(b"\0".as_ptr(), t);
+    add_imm(1, 29, (*s).off);
+    copy_agg(16);
+    if (*(*n).b).kind == N_RANGE {
+        fail(b"get() of a range is not supported\0".as_ptr(), line);
+    }
+    let rt = ref_to((*t).elem);
+    let at = alloc_local(b"\0".as_ptr(), rt);
+    let o = alloc_local(b"\0".as_ptr(), option_of(rt, line));
+    let index = alloc_local(b"\0".as_ptr(), TY_U64);
+    let ti = gen_expr((*n).b);
+    need_scalar(ti, line);
+    store_ty(TY_U64, 0, 29, (*index).off);
+    set_option(o, 0 as *mut Local);
+    load_ty(TY_U64, 0, 29, (*index).off);
+    load_ty(TY_U64, 1, 29, (*s).off + 8);
+    cmp_reg(0, 1);
+    let outside = bcond(C_HS);
+    mov_imm(1, (*(*t).elem).size);
+    alu(A_MUL, 0, 0, 1);
+    load_ty(TY_U64, 1, 29, (*s).off);
+    alu(A_ADD, 0, 1, 0);
+    store_ty(TY_U64, 0, 29, (*at).off);
+    set_option(o, at);
+    patch_br(outside, CODE_LEN);
+    add_imm(0, 29, (*o).off);
+    LAST_TMP = o;
+    (*o).ty
 }
 
 unsafe fn gen_unary(n: *mut Node) -> *mut Type {
@@ -1343,7 +1435,7 @@ unsafe fn gen_addr(n: *mut Node) -> *mut Type {
         }
         fail(b"not an lvalue\0".as_ptr(), (*n).line);
     }
-    if k == N_SLIT || k == N_CALL || k == N_BLOCK || k == N_IF {
+    if k == N_SLIT || k == N_CALL || k == N_BLOCK || k == N_IF || k == N_ALIT || k == N_REPEAT {
         let t = gen_expr(n);
         if is_aggr(t) {
             return t;
@@ -2324,9 +2416,23 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
             return TY_BOOL;
         }
     }
+    if (*t).is_str != 0 {
+        let both = streq(m, b"trim\0".as_ptr());
+        let front = both || streq(m, b"trim_start\0".as_ptr());
+        let back = both || streq(m, b"trim_end\0".as_ptr());
+        if front || back {
+            return gen_trim(front, back, (*n).line);
+        }
+    }
     // a reference to a slice or an array is looked through (it holds the same address as the value)
     if (*t).kind == K_PTR && (is_slice((*t).elem) || (*(*t).elem).kind == K_ARRAY) {
         t = (*t).elem;
+    }
+    if is_slice(t) && (streq(m, b"first\0".as_ptr()) || streq(m, b"last\0".as_ptr())) {
+        return gen_end_element(t, streq(m, b"last\0".as_ptr()), (*n).line);
+    }
+    if is_slice(t) && streq(m, b"get\0".as_ptr()) && count_args((*n).b) == 1 {
+        return gen_get(n, t);
     }
     let own_len = (*t).kind == K_STRUCT && (*t).is_enum != 4 || (*t).kind == K_PTR && (*(*t).elem).kind == K_STRUCT;
     if !own_len && (streq(m, b"len\0".as_ptr()) || streq(m, b"is_empty\0".as_ptr())) {
@@ -2405,6 +2511,26 @@ unsafe fn gen_mcall(n: *mut Node) -> *mut Type {
         let sat = streq(m, b"saturating_sub\0".as_ptr());
         if min || sat || streq(m, b"max\0".as_ptr()) {
             return gen_int_method(n, t, min, sat);
+        }
+    }
+    {
+        let mut base = t;
+        while (*base).is_ref != 0 {
+            base = (*base).elem;
+        }
+        let digit = streq(m, b"is_ascii_digit\0".as_ptr());
+        if base == TY_U8 && digit {
+            let mut r = t;
+            while (*r).is_ref != 0 {
+                r = (*r).elem;
+                load_ty(r, 0, 0, 0);
+            }
+            mov_imm(1, 48);
+            alu(A_SUB, 0, 0, 1);
+            mov_imm(1, 10);
+            cmp_reg(0, 1);
+            cset(0, C_LO);
+            return TY_BOOL;
         }
     }
     if streq(m, b"copy_within\0".as_ptr()) && (is_slice(t) || (*t).kind == K_ARRAY) {
@@ -2721,9 +2847,20 @@ unsafe fn gen_for_each(n: *mut Node) {
         t = (*t).elem;
         by_ref = true;
     }
+    let mut values = false;
     if is_vec(t) {
         if !by_ref {
-            fail(b"`for` over a Vec by value is not supported: use `&v` or `.iter()`\0".as_ptr(), (*n).line);
+            // `for x in v`: the loop takes the Vec and drops it at the end. Its elements are copied out.
+            if needs_drop((*(*t).targs).ty) {
+                fail(b"`for` by value over elements that own something is not supported: use `&v` or `.iter()`\0".as_ptr(), (*n).line);
+            }
+            take(src, t, true);
+            let held = alloc_local(b"\0".as_ptr(), t);
+            add_imm(1, 29, (*held).off);
+            copy_agg((*t).size);
+            own_local(held, 1);
+            add_imm(0, 29, (*held).off);
+            values = true;
         }
         t = view(t);
     }
@@ -2747,7 +2884,7 @@ unsafe fn gen_for_each(n: *mut Node) {
         fail(b"`for` needs a range, an array or a slice\0".as_ptr(), (*n).line);
     }
     let et = (*t).elem;
-    let copy = !by_ref || (*n).op == 1;
+    let copy = values || !by_ref || (*n).op == 1;
     if copy && needs_drop(et) {
         fail(b"`for` by value over owned elements is not supported: use `&` or `.iter()`\0".as_ptr(), (*n).line);
     }
@@ -2783,6 +2920,7 @@ unsafe fn gen_for_each(n: *mut Node) {
     patch_br(out, CODE_LEN);
     patch_all(LOOP_BRK[i], CODE_LEN);
     NLOOP -= 1;
+    drop_scope(save_locals); // a Vec the loop took
     NLOCALS = save_locals;
     FRAME_OFF = save_off;
 }
@@ -2974,6 +3112,15 @@ unsafe fn pat_test(p: *mut Node, t: *mut Type, slot: i64, off: i64, list: *mut P
     }
     if (*p).op == P_VARIANT {
         fail(b"unknown variant in pattern\0".as_ptr(), (*p).line);
+    }
+    if (*t).is_ref != 0 && !is_aggr((*t).elem) {
+        // Some(b'-') against an Option<&u8>: the pattern is about what is referred to
+        let at = alloc_local(b"\0".as_ptr(), TY_U64);
+        ldst(3, 1, 1, 29, slot);
+        add_imm(1, 1, off);
+        ldst(3, 1, 0, 1, 0);
+        store_ty(TY_U64, 0, 29, (*at).off);
+        return pat_test(p, (*t).elem, (*at).off, 0, fails);
     }
     if is_aggr(t) {
         fail(b"this pattern cannot match an enum or struct\0".as_ptr(), (*p).line);

@@ -58,6 +58,12 @@ expect "$(grep -c 'services version' services.txt)" 1 "nrc example nova/services
 nrc --extern nova_sys=/usr/src/nova-sys/lib.rs --extern nova_rt=/usr/src/nrc/rt/nova_rt.rs /usr/src/nrc/nova-hello.rs -o nhello.efi > /dev/null; expect $? 0 "nrc compiles apps/hello unchanged"
 ./nhello.efi > nhello.txt; expect $? 43 "and it runs"
 expect "$(grep -c 'squares: ' nhello.txt)$(grep -c 'services: version' nhello.txt)" 11 "and prints what hello prints"
+# Nova's gopmodes and diag-core, unchanged: it must print what the rustc build in /bin prints
+nrc --extern nova_sys=/usr/src/nova-sys/lib.rs --extern nova_rt=/usr/src/nrc/rt/nova_rt.rs --extern diag_core=/usr/src/diag-core/lib.rs /usr/src/nrc/nova-gopmodes.rs -o ngop.efi > /dev/null; expect $? 0 "nrc compiles apps/gopmodes unchanged"
+gopmodes > gop.want; ./ngop.efi > gop.txt; expect $? 0 "and it runs"
+cmp gop.want gop.txt > /dev/null; expect $? 0 "and lists the modes as the rustc build does"
+gopmodes 999 > gop.want; ./ngop.efi 999 > gop.txt; expect $? 1 "and refuses a mode that does not exist"
+cmp gop.want gop.txt > /dev/null; expect $? 0 "with the same message"
 
 cd /tmp; rm -rf smoke
 report "SMOKE DONE"

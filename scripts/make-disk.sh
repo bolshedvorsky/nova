@@ -122,7 +122,9 @@ if [ -f build/nrc/nrc2.efi ]; then
   for d in build/nrc/tests/example-* build/nrc/tests/aoc2025-*; do
     [ -f "$d/expected.txt" ] && cp "$d/expected.txt" "$MNT/usr/src/nrc/expected/$(basename "$d").txt"
   done
+  rm -rf "$MNT/usr/src/diag-core"; cp -R libs/diag-core/src "$MNT/usr/src/diag-core"
   cp apps/hello/src/main.rs "$MNT/usr/src/nrc/nova-hello.rs"   # Nova's own hello, for nrc (make smoke)
+  cp apps/gopmodes/src/main.rs "$MNT/usr/src/nrc/nova-gopmodes.rs"
   cp -R tools/nrc/src tools/nrc/rt tools/nrc/examples "$MNT/usr/src/nrc/"; mkdir -p "$MNT/usr/src/nrc/tests" && cp tools/nrc/tests/cases/*.rs "$MNT/usr/src/nrc/tests/"
 fi
 mv_new "$MNT/freedoom1.wad" "$MNT/usr/share/games/freedoom1.wad"; rm -f "$MNT/freedoom1.wad"

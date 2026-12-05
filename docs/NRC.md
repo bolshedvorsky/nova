@@ -58,6 +58,12 @@ output and exit status must match). It is "C written in Rust syntax":
 - **Iterator chains** become one loop and must be consumed where written. Sources: a range, `.iter()`, `.bytes()`.
   Adaptors: `map filter enumerate take skip copied cloned rev` (right after the source). Ends: `for`, `sum count any all
   find position max min fold collect` (to a `Vec`) `for_each`. No iterating over owned values.
+- **Borrowed temporaries:** `f(&format!(..))` and `&make()` work for a `String` or a `Vec` whose elements are silent
+  when dropped; it lives to the end of the statement. `let x = &make();` is refused.
+- **More methods:** `trim trim_start trim_end` (ASCII white space only), `first last get(i)` on slices,
+  `u8::is_ascii_digit`. `let Some(x) = e else { .. };` (one name). A `Vec` can be iterated by value if its elements own
+  nothing.
+- **`libs/diag-core`** and **`apps/gopmodes`** compile unchanged (gopmodes with the stand-in `nova_rt`).
 - **`apps/hello`** compiles unchanged with `--extern nova_rt=rt/nova_rt.rs`, a small stand-in for `libs/nova-rt` (which
   nrc cannot compile), and `--extern nova_sys=..`. `nova_main!` is built into the compiler.
 - **`Vec` and `String`** (in the runtime): `new push pop len is_empty clear clone`, `String::from push_str`, indexing,

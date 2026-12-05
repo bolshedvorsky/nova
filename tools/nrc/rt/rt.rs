@@ -797,6 +797,21 @@ unsafe fn rt_panic_prefix() {
 pub unsafe fn rt_str_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && memcmp(a.as_ptr(), b.as_ptr(), a.len()) == 0
 }
+// where the text begins and ends without the ASCII white space around it
+pub unsafe fn rt_trim_from(s: &[u8]) -> usize {
+    let mut i = 0;
+    while i < s.len() && (s[i] == 32 || s[i] >= 9 && s[i] <= 13) {
+        i += 1;
+    }
+    i
+}
+pub unsafe fn rt_trim_to(s: &[u8]) -> usize {
+    let mut n = s.len();
+    while n > 0 && (s[n - 1] == 32 || s[n - 1] >= 9 && s[n - 1] <= 13) {
+        n -= 1;
+    }
+    n
+}
 pub unsafe fn rt_starts_with(s: &[u8], p: &[u8]) -> bool {
     s.len() >= p.len() && memcmp(s.as_ptr(), p.as_ptr(), p.len()) == 0
 }

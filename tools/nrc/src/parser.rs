@@ -737,6 +737,39 @@ unsafe fn parse_stmt() -> *mut Node {
         expect(59);
         return n;
     }
+    if is_kw(b"let\0".as_ptr()) && kind_at(1) == T_ID && (kind_at(2) == 40 || kind_at(2) == T_COL2) {
+        // let P(x) = e else { .. };  ==>  let x = match e { P(x) => x, _ => { .. } };
+        TP += 1;
+        let m = new_node(N_MATCH);
+        let arm1 = new_node(N_ARM);
+        let pat = parse_pattern();
+        let bound = (*pat).a;
+        if (*pat).op != P_VARIANT || bound as usize == 0 || (*bound).next as usize != 0 || (*bound).op != P_NAME {
+            fail(b"`let ... else` is supported for a variant that binds one name, like Some(x)\0".as_ptr(), line());
+        }
+        (*arm1).a = pat;
+        let id = new_node(N_ID);
+        (*id).name = (*bound).name;
+        (*id).full = (*bound).full;
+        (*arm1).b = id;
+        expect(61);
+        (*m).a = parse_expr();
+        if !accept_kw(b"else\0".as_ptr()) {
+            fail(b"this `let` pattern needs an `else`\0".as_ptr(), line());
+        }
+        let arm2 = new_node(N_ARM);
+        let w = new_node(N_PAT);
+        (*w).op = P_WILD;
+        (*arm2).a = w;
+        (*arm2).b = parse_block();
+        (*arm1).next = arm2;
+        (*m).b = arm1;
+        expect(59);
+        let n = new_node(N_LET);
+        (*n).name = (*bound).name;
+        (*n).a = m;
+        return n;
+    }
     if is_kw(b"let\0".as_ptr()) {
         let n = new_node(N_LET);
         TP += 1;
