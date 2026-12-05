@@ -33,6 +33,7 @@ pub fn image() -> Handle { unsafe { IMAGE } }
 pub mod fs;
 pub mod svc;
 pub mod devices;
+pub mod net;
 pub mod log;
 pub mod smp;
 

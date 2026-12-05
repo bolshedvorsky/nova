@@ -182,6 +182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "net"
+version = "0.1.0"
+dependencies = [
+ "nova-net",
+ "nova-rt",
+]
+
+[[package]]
 name = "nova-clients"
 version = "0.1.0"
 dependencies = [
@@ -234,6 +242,10 @@ dependencies = [
  "nova-tui",
  "nova-wm",
 ]
+
+[[package]]
+name = "nova-net"
+version = "0.1.0"
 
 [[package]]
 name = "nova-rt"

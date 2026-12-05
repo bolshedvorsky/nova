@@ -82,9 +82,9 @@ Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/
 
 ## Repository map
 The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
-disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game}`, `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
+disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game,net}` (`nova-net`: the network stack, docs/NETWORK.md), `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
 `libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano,
-logview, probe, gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
+logview, probe, net, gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
 `games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/nrc/` the
 nrc compiler (Rust subset, self-hosting, own Makefile, emulator in `tests/emu.rs`, examples in `examples/`; docs/NRC.md); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
 documentation.

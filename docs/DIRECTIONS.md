@@ -44,7 +44,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Shell (`nova-kernel::dos`) | POSIX-style shell (`libs/nova-sh`) as the prompt and for scripts; the file and text tools are programs (`apps/coreutils`) | job control needs processes |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Files, Clock, Calculator, Terminal, Log Console and others are clients; resident image `/bin/desktop` | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `net`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 What to do next, in order, is in [IDEAS.md](IDEAS.md#2-next-up); the rest of the open ideas are in its backlog.
@@ -52,7 +52,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 
 **Open questions**
 - Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
-- Sound (none today), networking (none yet).
+- Sound (none today). Networking has started ([NETWORK.md](NETWORK.md)): where the stack should live once it outlives one program (a kernel service or a resident image like the desktop).
 
 ## Status (what is verified where)
 | Area | Host tests | Real VM |
@@ -79,6 +79,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Full-screen games get the whole screen (Diablo included) | yes (menu list, Terminal) | yes (menu and Command Prompt) |
 | UTM as the host (disk update keeps files, `make smoke`) | - | yes (31 checks) |
 | EL2 start, as on real hardware (PSCI by `smc` or `hvc` from ACPI) | yes (FADT parsing) | QEMU only (`scripts/qemu.sh`): smoke script 29/29, Ctrl-C, 2 cores, reboot, shutdown; not on real hardware |
+| Networking: `net` (list devices, DHCP, ping) on `nova-net` (Ethernet, ARP, IPv4, ICMP, UDP, DHCP) over the firmware's Simple Network Protocol | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence, SNP layout) | QEMU with EDK2 ArmVirt and user networking: DHCP and ping work; **UTM not yet** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

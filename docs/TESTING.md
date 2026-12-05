@@ -180,6 +180,15 @@ only the firmware side is checked here. Power the VM off, `./scripts/make-disk.s
    `mode` back to the usual resolution).
 8. `probe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
    (move the mouse), then the pointer devices before/after "connect all" like `probe`. 
+## Networking (`net`) on the VM
+UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci). Details: [NETWORK.md](NETWORK.md).
+1. `net` lists `net0: mac ...  link connected  mtu 1500  [.../pci/mac]` (plus a note about the firmware's own handles), exit 0.
+   "no network device" means the firmware offers no Simple Network Protocol: check the VM's network card.
+2. `net dhcp` prints an address (UTM shared network: usually 192.168.64.x/24), router and DNS, exit 0.
+3. `net ping` gets 4 replies from the router, exit 0; `net ping <router> 2` again (the device is given back and taken again).
+4. `net ping 192.0.2.1 1` (nobody there): `no answer`, exit 1; `net ping 1.2.3`: `not an address`, exit 2.
+5. `log -n 10` shows `net: dhcp ...` and `net: ping ...` lines (facility `app`).
+
 ## Rust editors (`edit`, `nano`) and log viewer (`logview`) on the VM
 Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)
 byte for byte; the GOP drawing, ConIn, the firmware file protocol and the log service calls can only be checked here. Power the

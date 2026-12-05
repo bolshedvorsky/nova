@@ -1,0 +1,9 @@
+[package]
+name = "net"
+version = "0.1.0"
+edition = "2021"
+description = "Network devices, DHCP and ping over the firmware's Simple Network Protocol (docs/NETWORK.md)"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-net = { path = "../../libs/nova-net" }

@@ -34,7 +34,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 
 | # | Task | Size | Why now |
 |---|---|---|---|
-| 1 | Networking: first check whether the VM firmware offers UEFI SNP | medium | the kernel groundwork (crashes, cleanup, preemption) is done |
+| 1 | Networking, next steps: verify `net` on the UTM VM; keep the interface configured beyond one program (a service); UDP sockets + DNS; then TCP | medium | started (prompt 288): the firmware offers SNP (seen in QEMU), `net` gets a DHCP lease and pings; [NETWORK.md](NETWORK.md) |
 | 2 | POSIX leftovers when ported software needs them: cancellation, semaphores, signals from Ctrl-C, `setitimer`; rebuild Diablo against the threaded libc | small | `libs/libc/src/thread.c` |
 
 ## 3. Backlog
@@ -59,7 +59,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Host: UTM (prompts 248-259) | done | `scripts/utm.py`: AppleScript for the VM, export/import for the disk, QMP and VNC to drive it. Later: plain QEMU would use the disk in place |
 | A full-screen program started any other way (a script, `sh -c`) still runs under the desktop and flickers (prompt 252) | later | the lists in `nova-wm/src/service.rs` and `nova-clients/src/terminal.rs`; better: notice when a program takes the screen |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
-| Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompts 110, 209; first step: check whether the VM firmware offers UEFI SNP |
+| Networking: ARP/IPv4/ICMP/UDP/DHCP over UEFI SNP (prompt 288) | done (QEMU) | [NETWORK.md](NETWORK.md). Later: a stack that stays up (service), sockets in the services protocol, DNS, TCP, per-process counters, our own virtio-net driver, a network log sink; prompts 110, 209 |
 
 ### Console
 | Idea | Status | Notes |

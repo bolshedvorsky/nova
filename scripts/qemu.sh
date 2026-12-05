@@ -4,7 +4,7 @@
 #   scripts/qemu.sh [el1|el2]        default el2; runs in the foreground until the VM powers off
 # Drive it with: NOVA_QMP_PORT=4445 NOVA_VNC_PORT=5908 python3 scripts/utm.py type|shot|...   (no password: localhost)
 # NOVA_CORES=n gives the machine n cores (default 2).
-# The serial port is the file build/qemu/serial.log.
+# The serial port is the file build/qemu/serial.log. The NIC is on QEMU's user network (DHCP gives 10.0.2.15, router 10.0.2.2).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 level=${1:-el2}
@@ -25,5 +25,5 @@ exec qemu-system-aarch64 -M virt,virtualization=$virt -cpu cortex-a72 -accel tcg
   -bios $share/edk2-aarch64-code.fd \
   -drive if=none,id=nova,format=raw,file=$D/disk.raw -device virtio-blk-pci,drive=nova,bootindex=0 \
   -device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet -device virtio-rng-pci \
-  -serial file:$D/serial.log -display none -nic none \
+  -serial file:$D/serial.log -display none -nic user,model=virtio-net-pci \
   -qmp tcp:127.0.0.1:4445,server=on,wait=off -vnc 127.0.0.1:8
