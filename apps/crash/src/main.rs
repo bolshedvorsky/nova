@@ -1,6 +1,7 @@
 //! crash: fault on purpose, to check that the kernel ends the program and carries on (docs/TESTING.md).
 //! `crash read|write|jump|undef|abort|panic`, `crash leak` (take memory, a file and a timer, then fault),
-//! `crash spin` (compute for ever, printing nothing),
+//! `crash spin [seconds]` (compute for ever, or for that long, printing nothing and never calling the kernel: like a game
+//! that only draws),
 //! `crash null` (write through a null pointer), `crash kernel` (write into the kernel's code)
 #![no_std]
 #![no_main]
@@ -33,8 +34,26 @@ fn leak() {
     println!("holding 64 MB, a file ({}) and a timer", if open.is_ok() { "open" } else { "not opened" });
 }
 
+/// Compute for `seconds` by the processor's own counter, without a single kernel or firmware call.
+fn spin_for(seconds: u64) -> usize {
+    let (freq, start): (u64, u64);
+    // SAFETY: the generic timer's frequency and virtual count are readable at EL1 and EL2.
+    unsafe { core::arch::asm!("mrs {0}, cntfrq_el0", "mrs {1}, cntvct_el0", out(reg) freq, out(reg) start); }
+    let end = start + seconds * freq;
+    let mut rounds = 0u64;
+    loop {
+        let now: u64;
+        unsafe { core::arch::asm!("mrs {0}, cntvct_el0", out(reg) now); }
+        if now >= end { break; }
+        rounds = core::hint::black_box(rounds + 1);
+    }
+    println!("crash: spun {} s ({} rounds)", seconds, rounds);
+    0
+}
+
 fn main(args: &[String]) -> usize {
     let kind = args.get(1).map(String::as_str).unwrap_or("");
+    if kind == "spin" { if let Some(s) = args.get(2).and_then(|a| a.parse().ok()) { return spin_for(s); } }
     println!("crash: {}", kind);
     // SAFETY: none. Every arm is meant to raise a processor exception.
     unsafe {

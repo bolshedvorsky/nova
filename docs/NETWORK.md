@@ -36,7 +36,13 @@ The service logs to the `app` facility (`log -n 20`).
   timer wakes it while hooks exist), the desktop's input loop and `sleep`, at most every 10 ms, never nested and never
   from a firmware callback (the kernel and the firmware calls the hook makes are not reentrant). `netd`'s hook handles
   what arrived (up to 32 frames) and returns; it never waits. So Nova answers ARP and pings at the prompt and while the
-  desktop runs, not while a program runs that never waits in the kernel (Doom).
+  desktop runs.
+- **Inside a computing program too.** A program that never calls the kernel (Doom, `crash spin 30`) would starve the
+  hooks. The timer interrupt that finds the processor in the program's own code at the application priority level is a
+  safe point as well (the kernel and the firmware are not in the middle of anything): the preemption code that Ctrl-C
+  uses diverts the program into a trampoline, which runs the hooks on the system stack (64 KiB of their own) and resumes
+  the program where it was. The program and the services share the processor like two tasks, in one address space.
+  Measured: about 60 rounds a second during `crash spin`, which lost 1.4% of its speed.
 - **One caller at a time.** A call into the service runs on the caller's stack; a flag keeps the idle hook out while a
   call is inside the stack (a nested call gets "busy").
 - **The driver is the firmware's.** UEFI's Simple Network Protocol (SNP) moves whole Ethernet frames. Our own virtio-net
@@ -60,7 +66,7 @@ The service logs to the `app` facility (`log -n 20`).
 | SNP, NetService and services v9 layouts | yes (offsets from the UEFI spec; services.h parsed) | - | - |
 | Wire formats | yes (bytes laid out by hand from the RFCs, checksum example, damaged packets) | - | - |
 | DHCP (loss, NAK, silence, other transactions, renewal), ARP, ping, answering ARP and ping | yes (simulated network) | yes, QEMU user network: `net up` 10.0.2.15/24, `net ping` the router, the lease kept between programs, `down` and `up` again | **not yet** |
-| Idle hooks | yes (period, no nesting) | yes: a test peer on QEMU's socket network got 5/5 ARP replies and 5/5 ping replies from Nova idle at the prompt, and again with the desktop running | **not yet** |
+| Idle hooks | yes (period, no nesting, the preemption decision) | yes: a test peer on QEMU's socket network got 5/5 ARP replies and 5/5 ping replies from Nova idle at the prompt, with the desktop running, and during `crash spin 30` (0/5 before the change; also at EL2); Ctrl-C still ends an endless spin (exit 130) | **not yet** |
 
 The QEMU runs used a scratch FAT disk with the kernel and `/bin`, `startup=` in `/etc/nova.ini`, and the guest's output
 sent back with `sertx`. `scripts/qemu.sh` now gives the machine a NIC on QEMU's user network.

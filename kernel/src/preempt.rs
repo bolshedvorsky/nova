@@ -7,19 +7,22 @@
 //! stack with every register preserved. Two reasons:
 //! * Ctrl-C is pending: the program is ended (a program that only computes could not be stopped before);
 //! * the desktop gave a task a time slice and it ran out: the task yields, whether the code is a window's program or a
-//!   command it runs (`turn` keeps their shell state apart).
+//!   command it runs (`turn` keeps their shell state apart);
+//! * the system services' background work is due (`idle.rs`: the network service answers ARP and pings): it runs on the
+//!   system stack, then the program continues. So a program that never calls the kernel (a game) no longer stops it.
 //!
 //! Only a program's own code is ever interrupted this way: never the kernel, the firmware or the desktop, which are not
 //! reentrant. A program that spends its time inside firmware calls is stopped at its next console output instead.
 
 /// A time slice: when it ends, and what to call. Kept apart from the hardware so that it can be tested.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Action { None, Kill, Yield }
+pub enum Action { None, Kill, Yield, Service }
 
 /// What to do with the program whose code was interrupted. `kill`: Ctrl-C wants this very image. `deadline`: end of the
-/// running slice (0 = none; one only runs while a desktop task does), `now` in the same clock.
-pub fn decide(kill: bool, deadline: u64, now: u64) -> Action {
-    if kill { Action::Kill } else if deadline != 0 && now >= deadline { Action::Yield } else { Action::None }
+/// running slice (0 = none; one only runs while a desktop task does), `now` in the same clock. `service`: the system's
+/// background work is due.
+pub fn decide(kill: bool, deadline: u64, now: u64, service: bool) -> Action {
+    if kill { Action::Kill } else if deadline != 0 && now >= deadline { Action::Yield } else if service { Action::Service } else { Action::None }
 }
 
 #[cfg(target_os = "uefi")]
@@ -64,7 +67,8 @@ mod imp {
     /// program: the kernel is then not in the middle of anything.
     fn wanted(pc: u64) -> Action {
         let Some(image) = fault::owner(pc) else { return Action::None };
-        decide(interrupt::victim() == Some(image) && fault::newest(image), DEADLINE.load(Relaxed), platform::ms64())
+        let now = platform::ms64();
+        decide(interrupt::victim() == Some(image) && fault::newest(image), DEADLINE.load(Relaxed), now, crate::idle::due(now))
     }
 
     /// Called by the stub inside the interrupt: send the return to the trampoline when there is something to do.
@@ -93,6 +97,7 @@ mod imp {
         match wanted(pc) {
             Action::Kill => console::stop_if_interrupted(),    // does not return
             Action::Yield => crate::turn::pass(),
+            Action::Service => crate::idle::run_on_system_stack(),
             Action::None => {}
         }
     }
@@ -236,9 +241,11 @@ mod tests {
     use super::*;
     #[test]
     fn who_is_interrupted_and_why() {
-        assert_eq!(decide(true, 0, 5), Action::Kill);
-        assert_eq!(decide(false, 10, 9), Action::None);
-        assert_eq!(decide(false, 10, 10), Action::Yield);
-        assert_eq!(decide(false, 0, 99), Action::None);           // no slice running: nobody to give way to
+        assert_eq!(decide(true, 0, 5, true), Action::Kill);
+        assert_eq!(decide(false, 10, 9, false), Action::None);
+        assert_eq!(decide(false, 10, 10, true), Action::Yield);      // the task's turn is over first; the services run in the loop
+        assert_eq!(decide(false, 0, 99, false), Action::None);       // no slice running: nobody to give way to
+        assert_eq!(decide(false, 0, 99, true), Action::Service);
+        assert_eq!(decide(false, 10, 9, true), Action::Service);
     }
 }

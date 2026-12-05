@@ -45,7 +45,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 |---|---|---|
 | Track protocols and key notifications a program installs, and undo them | maybe | `reclaim.rs` |
 | Reload `desktop.efi` without a reboot | later | service registry |
-| Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project; until then `guard.rs` protects only the kernel's code and constants (owner chose this over user processes) |
+| Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project; until then `guard.rs` protects only the kernel's code and constants (owner chose this over user processes). Prompt 290 asked for programs in separate processes so that networking keeps running: done as time sharing instead (preemption runs the services' background work on the system stack), which needs no address spaces |
 | Intrusive list helpers in libc; walk and print all threads | later | Pintos |
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |

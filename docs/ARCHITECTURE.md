@@ -48,7 +48,7 @@ flowchart TB
   GUI --> GOPdev
   NET --> NETD
   A3 -- "service_lookup(\"net\")" --> NETD
-  SVC -- "idle hooks" --> NETD
+  SVC -- "idle hooks: while the kernel waits,<br/>and from the timer inside a computing program" --> NETD
   NETD -. "frames via the firmware (SNP)" .-> NIC
   USB --> FW
 ```

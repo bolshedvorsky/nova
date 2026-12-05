@@ -31,6 +31,8 @@ pub fn list() -> Vec<Service> { SERVICES.with(|s| s.clone()) }
 fn c_svc(cx: &mut Cx, _: &str) {
     out!(cx.io, "Registered services:\n");
     for s in list() { out!(cx.io, "  {:<14} version {}\n", s.name, s.version); }
+    let n = crate::idle::count();
+    if n > 0 { out!(cx.io, "Background work: {} hook(s), {} rounds, {} of them inside programs\n", n, crate::idle::rounds(), crate::idle::preempted_rounds()); }
 }
 
 /// Register the `svc` command (boot step).

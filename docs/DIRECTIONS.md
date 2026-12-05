@@ -79,7 +79,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Full-screen games get the whole screen (Diablo included) | yes (menu list, Terminal) | yes (menu and Command Prompt) |
 | UTM as the host (disk update keeps files, `make smoke`) | - | yes (31 checks) |
 | EL2 start, as on real hardware (PSCI by `smc` or `hvc` from ACPI) | yes (FADT parsing) | QEMU only (`scripts/qemu.sh`): smoke script 29/29, Ctrl-C, 2 cores, reboot, shutdown; not on real hardware |
-| Networking: the resident service `netd` (`nova-net`: Ethernet, ARP, IPv4, ICMP, UDP, DHCP over the firmware's Simple Network Protocol) and its client `net` (up, down, status, ping); services v9 (resident services, idle hooks) | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence/renewal, SNP and services layouts, idle hooks) | QEMU with EDK2 ArmVirt: DHCP, ping, the lease kept between programs; a test peer's ARP and pings answered 5/5 while idle at the prompt and with the desktop up; **UTM not yet** |
+| Networking: the resident service `netd` (`nova-net`: Ethernet, ARP, IPv4, ICMP, UDP, DHCP over the firmware's Simple Network Protocol) and its client `net` (up, down, status, ping); services v9 (resident services, idle hooks) | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence/renewal, SNP and services layouts, idle hooks) | QEMU with EDK2 ArmVirt: DHCP, ping, the lease kept between programs; a test peer's ARP and pings answered 5/5 while idle at the prompt, with the desktop up, and while a program computes without calling the kernel (`crash spin 30`, also at EL2; 1.4% of its speed); Ctrl-C still stops it; **UTM not yet** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
@@ -116,9 +116,13 @@ exclusively, so EDK2's own stack stops polling it), the DHCP lease, the ARP cach
 `service_lookup("net")`; `net` loads it on first use. Its background work (answering ARP and pings, later timers and
 sockets) runs in an **idle hook** (services v9 `idle_add`): the kernel calls it at safe points while it waits (the key wait
 at the prompt, the desktop's input loop, `sleep`), never from a firmware callback, because the kernel and the firmware
-calls it makes are not reentrant. Limits: nothing is answered while a program runs that never waits in the kernel
-(Doom); a call of the service runs on the caller's stack; the lease is renewed when a call notices that half of it has
-passed, not in the background. Details: [NETWORK.md](NETWORK.md).
+calls it makes are not reentrant. A program that never waits in the kernel (Doom, a long computation) does not stop
+it: the timer interrupt that finds the processor in the program's own code (the preemption Ctrl-C uses) runs the hooks
+on the **system stack** and lets the program continue (prompt 290), so the program and the services share the processor
+like two tasks. They still share one address space: true processes (own page tables, EL0) would need Nova to leave UEFI
+boot services, since every program calls the firmware (graphics, files, network) directly; that stays a backlog item.
+Limits: a call of the service runs on the caller's stack; while a program sits inside a long firmware call nothing runs;
+the lease is renewed when a call notices that half of it has passed, not in the background. Details: [NETWORK.md](NETWORK.md).
 
 ## How we work
 

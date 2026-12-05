@@ -84,8 +84,10 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    Resident drivers keep theirs. Protocols and key notifications a program installs are not tracked.
 8. **Preemption** (`preempt.rs`): Nova's vector table sits in front of the firmware's. On a timer interrupt taken in a
    program's own code, the return goes to a trampoline that saves every register and then either ends the program (Ctrl-C)
-   or, for a desktop client past its 30 ms slice, yields its thread. The kernel, firmware and desktop are never preempted,
-   because none of them is reentrant. `ps` lists the running programs.
+   or, for a desktop client past its 30 ms slice, yields its thread, or, when the system services' background work is
+   due (`idle.rs`, every 10 ms), runs it on the system stack (64 KiB of its own) and lets the program continue: so a game
+   that never calls the kernel shares the processor with the network service. The kernel, firmware and desktop are never
+   preempted, because none of them is reentrant. `ps` lists the running programs; `svc` the background work done.
 9. **Guard** (`guard.rs`): the kernel's code and constants, the vector table and page zero are read-only
    (`SetMemoryAttributes`), so a stray or null write faults the program that made it. Kernel data stays writable.
 10. **Turns** (`turn.rs`): a desktop task running a command gives way on a used-up slice, in a program's `Stall` (hooked),

@@ -189,7 +189,9 @@ UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci
 4. `net ping` gets 4 replies from the router, exit 0. `net ping 192.0.2.1 1` (nobody there): `no answer`, exit 1;
    `net ping 1.2.3`: `not an address`, exit 2.
 5. In background: from the Mac, `ping -c 5 <Nova's address>` while Nova sits at the prompt: 5 replies; `net` then shows
-   "answered N ping". Again with the desktop up (`gui`, then ping from the Mac).
+   "answered N ping". Again with the desktop up (`gui`, then ping from the Mac), during `crash spin 30` (a program that
+   never calls the kernel) and while Doom plays. `svc` shows how many background rounds ran inside programs.
+   `crash spin` (endless) still stops with Ctrl-C.
 6. `net down`, `net` shows down; `net ping` brings it up again by itself.
 7. `log -n 20` shows `net: service loaded`, `net: device ... up`, `net: address ...` (facility `app`).
 
