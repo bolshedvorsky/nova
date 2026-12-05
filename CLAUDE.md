@@ -10,7 +10,7 @@ of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap,
    apps (Files, Clock, Calculator...) are its clients; the desktop itself is the window manager (taskbar + Nova menu), there is no Program Manager.
    The network stack is a resident service the same way (`/bin/netd`, a boot service driver; `net` is its client).
 2. **Log every user prompt** as the next numbered row in `docs/PROMPTS.md` (`| # | Prompt | Delivered |`), never
-   renumber. The row count is stamped into the version (`Nova 0.6.<count>`, shown by `ver`; 0.6 started with the Windows 2000 desktop, prompt 98).
+   renumber. The row count is stamped into the version (`Nova 0.7.<count>`, shown by `ver`; the base is the `VERSION` file: 0.6 started with the Windows 2000 desktop, prompt 98, 0.7 with networking, prompt 295).
 3. **No commits, pushes, tags or releases on weekdays (Mon-Fri) 08:30-18:30 local time** (owner rule, prompt 74): accumulate changes uncommitted, back them up with a local stash (`git stash create` + `git stash store -m "..." <sha>`), and commit/push in the evening (after 18:30) or at weekends. Check `date` first. Agents: do not commit or push during that window either (leave changes in the worktree and report); a merge that creates a commit is also a commit (use `git merge --squash` to stage without committing).
 3b. **Commit as you go, once tests pass** (outside that window), with a message ending in `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
    Push `main` to `origin` (github.com/bolshedvorsky/nova) after tested commits.

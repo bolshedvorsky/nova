@@ -18,11 +18,13 @@ pub struct Counters {
 
 /// What kind of traffic a call reports (the numbers of the services `acct` call).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind { DiskRead = 0, DiskWrite = 1, NetRx = 2, NetTx = 3 }
+pub enum Kind { DiskRead = 0, DiskWrite = 1, NetRx = 2, NetTx = 3,
+    /// network traffic of background work: counted for the system (slot 0), whatever task happens to run
+    SysRx = 4, SysTx = 5 }
 
 impl Kind {
     pub fn from_u32(k: u32) -> Option<Kind> {
-        Some(match k { 0 => Kind::DiskRead, 1 => Kind::DiskWrite, 2 => Kind::NetRx, 3 => Kind::NetTx, _ => return None })
+        Some(match k { 0 => Kind::DiskRead, 1 => Kind::DiskWrite, 2 => Kind::NetRx, 3 => Kind::NetTx, 4 => Kind::SysRx, 5 => Kind::SysTx, _ => return None })
     }
 }
 
@@ -33,7 +35,10 @@ fn slot_of(tag: Option<i32>) -> usize { match tag { Some(t) if (t as usize) < SL
 /// Count `bytes` of traffic for the running task (the kernel slot when no client task is running).
 /// When another image keeps the per-task numbers (the desktop program), this one only passes traffic on.
 pub fn add(kind: Kind, bytes: u64) {
-    match FORWARD.with(|f| *f) { Some(f) => f(kind, bytes), None => add_for(thread::current_tag(), kind, bytes) }
+    match FORWARD.with(|f| *f) { Some(f) => f(kind, bytes), None => {
+        let tag = if matches!(kind, Kind::SysRx | Kind::SysTx) { None } else { thread::current_tag() };
+        add_for(tag, kind, bytes)
+    } }
 }
 static FORWARD: Global<Option<fn(Kind, u64)>> = Global::new(None);
 pub fn set_forward(f: Option<fn(Kind, u64)>) { FORWARD.with(|s| *s = f); }
@@ -44,8 +49,8 @@ pub fn add_for(tag: Option<i32>, kind: Kind, bytes: u64) {
         match kind {
             Kind::DiskRead => { s.disk_read += bytes; s.disk_ops += 1; }
             Kind::DiskWrite => { s.disk_write += bytes; s.disk_ops += 1; }
-            Kind::NetRx => s.net_rx += bytes,
-            Kind::NetTx => s.net_tx += bytes,
+            Kind::NetRx | Kind::SysRx => s.net_rx += bytes,
+            Kind::NetTx | Kind::SysTx => s.net_tx += bytes,
         }
     });
 }
@@ -79,5 +84,8 @@ mod tests {
         assert_eq!(counters(Some(2)), Counters::default());
         assert_eq!(Kind::from_u32(3), Some(Kind::NetTx));
         assert_eq!(Kind::from_u32(9), None);
+        let before = counters(None).net_rx;
+        add(Kind::from_u32(4).unwrap(), 60);
+        assert_eq!(counters(None).net_rx, before + 60, "background traffic is the system's");
     }
 }

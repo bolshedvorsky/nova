@@ -20,6 +20,12 @@ pub fn acct(kind: u32, bytes: u64) {
     if let Some(s) = services() { if has(s, offset_of!(Services, acct)) { unsafe { (s.acct)(kind, bytes) } } }
 }
 
+/// A safe point for a program that waits in a loop without printing: Ctrl-C ends it here, and in the desktop the other
+/// tasks get a turn. Call only with nothing held that ending the program would leave behind.
+pub fn checkpoint() {
+    if let Some(s) = services() { if has(s, offset_of!(Services, acct)) { unsafe { (s.acct)(2, 0) } } }
+}
+
 fn has(s: &Services, offset: usize) -> bool { offset < s.size as usize }
 
 /// Split an environment block into (name, value) pairs.

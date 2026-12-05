@@ -71,7 +71,7 @@ pub type CloseProtocolFn = unsafe extern "efiapi" fn(crate::Handle, *const Guid,
 /// The name `/bin/netd` registers its `NetService` table under (services v9 `service_lookup`).
 pub const NET_SERVICE: &str = "net";
 /// Add fields at the end only and raise this when you do.
-pub const NET_SERVICE_VERSION: u32 = 1;
+pub const NET_SERVICE_VERSION: u32 = 2;
 
 /// Results of the service's calls.
 pub const NET_OK: i32 = 0;
@@ -85,6 +85,22 @@ pub const NET_REFUSED: i32 = -4;
 pub const NET_DOWN: i32 = -5;
 /// The device refused to send.
 pub const NET_LINK: i32 = -6;
+/// Another call is inside the service.
+pub const NET_BUSY: i32 = -7;
+/// The connection was reset or is gone.
+pub const NET_RESET: i32 = -8;
+/// Every connection is in use.
+pub const NET_NO_SOCKET: i32 = -9;
+
+/// What `probe` found (not an error).
+pub const PROBE_REPLY: i32 = 0;
+pub const PROBE_TIME_EXCEEDED: i32 = 1;
+pub const PROBE_UNREACHABLE: i32 = 2;
+
+/// A connection, as `netstat` shows it.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct NetConn { pub peer: [u8; 4], pub peer_port: u16, pub port: u16, /** 1 connecting, 2 established, 3 closed by the peer, 4 reset */ pub state: u32, pub queued: u32 }
 
 /// What `status` reports. Addresses are in network order.
 #[repr(C)]
@@ -115,4 +131,20 @@ pub struct NetService {
     pub status: unsafe extern "efiapi" fn(out: *mut NetStatus) -> i32,
     /// One echo request to `ip` (network order as a big-endian u32): NET_OK and the round trip in *rtt_ms, or an error.
     pub ping: unsafe extern "efiapi" fn(ip: u32, seq: u16, timeout_ms: u32, rtt_ms: *mut u32) -> i32,
+    // ---- version 2: what the Unix network tools need
+    /// Send a UDP datagram to `ip:port` and wait for the reply: its length (cut at `max`), or an error.
+    pub udp: unsafe extern "efiapi" fn(ip: u32, port: u16, data: *const u8, len: usize, out: *mut u8, max: usize, timeout_ms: u32) -> i32,
+    /// An echo request living `ttl` hops: a PROBE_ value with the answering address in *from, or an error.
+    pub probe: unsafe extern "efiapi" fn(ip: u32, ttl: u32, seq: u16, timeout_ms: u32, from: *mut u32, rtt_ms: *mut u32) -> i32,
+    /// Row `index` of the ARP cache: 1, or 0 past the end.
+    pub arp: unsafe extern "efiapi" fn(index: u32, ip: *mut [u8; 4], mac: *mut [u8; 6]) -> i32,
+    /// A connection handle (0 or more), or an error.
+    pub tcp_connect: unsafe extern "efiapi" fn(ip: u32, port: u16, timeout_ms: u32) -> i32,
+    /// Send up to one segment and wait for its acknowledgement: the bytes taken, or an error.
+    pub tcp_send: unsafe extern "efiapi" fn(handle: i32, data: *const u8, len: usize, timeout_ms: u32) -> i32,
+    /// Received bytes: their number, 0 at the end of the stream, or an error (NET_TIMEOUT: nothing yet).
+    pub tcp_recv: unsafe extern "efiapi" fn(handle: i32, out: *mut u8, max: usize, timeout_ms: u32) -> i32,
+    pub tcp_close: unsafe extern "efiapi" fn(handle: i32),
+    /// Slot `index` of the connection table: 1 filled, 0 free, -1 past the end.
+    pub tcp_info: unsafe extern "efiapi" fn(index: u32, out: *mut NetConn) -> i32,
 }

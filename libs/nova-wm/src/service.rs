@@ -33,6 +33,8 @@ pub trait Env {
     /// Size of the desktop in logical pixels once graphics are open (the platform picks it from the screen and the theme).
     /// The kernel heap in KiB: (in use, most ever in use). 0 when unknown.
     fn heap_kb(&self) -> (u32, u32) { (0, 0) }
+    /// Is the network service loaded?
+    fn net_present(&self) -> bool { false }
     fn desktop_size(&self) -> (i32, i32) { (crate::wm::GW, crate::wm::GH) }
     /// Show a BGRX frame of `desktop_size()`.
     fn present(&self, frame: &[u32]);
@@ -409,7 +411,7 @@ pub fn api_sys_info() -> GuiSys {
     let t = nova_kbase::acct::total();
     let (heap, peak) = env().map_or((0, 0), |e| e.heap_kb());
     GuiSys { uptime_ms: env().map_or(0, |e| e.ms()), tasks: tasks_alive() as u32, windows: with_wm(|w| w.window_count()) as u32,
-             heap_kb: heap, heap_peak_kb: peak, net_present: 0, disk_read: t.disk_read, disk_write: t.disk_write, disk_ops: t.disk_ops, net_rx: t.net_rx, net_tx: t.net_tx }
+             heap_kb: heap, heap_peak_kb: peak, net_present: env().is_some_and(|e| e.net_present()) as u32, disk_read: t.disk_read, disk_write: t.disk_write, disk_ops: t.disk_ops, net_rx: t.net_rx, net_tx: t.net_tx }
 }
 unsafe extern "efiapi" fn t_proc(index: i32, p: *mut GuiProc) -> i32 {
     if p.is_null() { return -E_INVAL; }

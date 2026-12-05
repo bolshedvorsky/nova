@@ -2,7 +2,7 @@
 
 Nova's network support (prompts 288-289). The stack is a **resident service**, `/bin/netd`, like the desktop: loaded
 once, it keeps the network device, the address and the ARP cache, and answers ARP and pings in the background. The
-`net` program is its user interface. There are no sockets yet.
+`net` program is its user interface, and the Unix tools below use it too. There is no BSD socket API.
 
 ## Using it
 ```
@@ -15,6 +15,24 @@ svc                     lists `net` once the service is loaded
 ```
 `netd` can also be started by hand (or from `/etc/nova.ini`, `startup=netd`); a second start says "already loaded".
 The service logs to the `app` facility (`log -n 20`).
+
+## The Unix tools
+Separate programs in `/bin` (one crate, `apps/netutils`); each loads the service and asks for an address if needed.
+```
+ping [-c n] host          echo requests, with loss and round-trip times
+ifconfig [up | down]      the interface and its addresses
+arp                       the ARP cache
+netstat                   TCP connections and counters
+host name                 DNS lookup (A records)
+traceroute host           the routers on the way
+ntpdate [server]          the time from an NTP server (shown, the clock is not set)
+wget [-O file] http://... fetch over HTTP, no HTTPS (`-O -` prints); up to 32 MB
+netcat [-w s] host port   send what is piped in, print the reply (`nc` was taken); no listening
+```
+They use net service version 2: `udp` (request and reply), `probe` (TTL), `arp`, `tcp_connect/send/recv/close/info`.
+The TCP client (`libs/nova-net/src/tcp.rs`) is deliberately small: one unacknowledged segment when sending, in-order
+data only when receiving, no listening, no TIME-WAIT. A program ended by Ctrl-C leaves its connection (of eight) open
+until `net down`.
 
 ## How it is built
 ```
@@ -75,5 +93,4 @@ The QEMU runs used a scratch FAT disk with the kernel and `/bin`, `startup=` in 
 sent back with `sertx`. `scripts/qemu.sh` now gives the machine a NIC on QEMU's user network.
 
 ## Next
-In order: verify on UTM (checklist in [TESTING.md](TESTING.md)); UDP sockets in the `net` service and DNS (a `host`
-program); TCP; lease renewal from the idle hook (needs a DHCP state machine that does not wait). See [IDEAS.md](IDEAS.md).
+In order: listening sockets; HTTPS; a TCP that sends more than one segment at a time; lease renewal from the idle hook (needs a DHCP state machine that does not wait). See [IDEAS.md](IDEAS.md).

@@ -1,0 +1,157 @@
+//! TCP against a small server on a simulated link, and the DNS, SNTP and HTTP formats.
+use nova_net::dhcp::Lease;
+use nova_net::stack::Probe;
+use nova_net::tcp::{self, Segment, ACK, FIN, PSH, RST, SYN};
+use nova_net::wire::*;
+use nova_net::{dns, http, sntp, Link, NetError, Stack};
+use std::collections::VecDeque;
+
+const ME: Mac = Mac([2, 0, 0, 0, 0, 1]);
+const PEER_MAC: Mac = Mac([2, 0, 0, 0, 0, 2]);
+const MY_IP: Ip = Ip([10, 0, 0, 2]);
+const PEER: Ip = Ip([10, 0, 0, 1]);
+
+/// A server on port 80: accepts, collects what we send, answers the first data with `reply` and closes.
+#[derive(Default)]
+struct Server { now: u64, inbox: VecDeque<Vec<u8>>, got: Vec<u8>, reply: Vec<u8>, seq: u32, drop: usize, flags: Vec<u8>, refuse: bool }
+
+impl Server {
+    fn ip(&mut self, src: Ip, proto: u8, payload: &[u8]) { self.inbox.push_back(eth_frame(ME, PEER_MAC, ETH_IPV4, &ipv4_packet(src, MY_IP, proto, 1, payload))); }
+    fn seg(&mut self, to: u16, seq: u32, ack: u32, flags: u8, data: &[u8]) {
+        let b = tcp::build(PEER, MY_IP, &Segment { src_port: 80, dst_port: to, seq, ack, flags, window: 4096, data });
+        self.ip(PEER, tcp::PROTO_TCP, &b);
+    }
+}
+
+impl Link for Server {
+    fn mac(&self) -> Mac { ME }
+    fn now_ms(&mut self) -> u64 { self.now }
+    fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
+        self.now += 1;
+        let f = self.inbox.pop_front()?;
+        buf[..f.len()].copy_from_slice(&f);
+        Some(f.len())
+    }
+    fn send(&mut self, f: &[u8]) -> bool {
+        if self.drop > 0 { self.drop -= 1; return true; }
+        let e = parse_eth(f).unwrap();
+        if e.ethertype == ETH_ARP {
+            let a = parse_arp(e.payload).unwrap();
+            let r = Arp { op: ARP_REPLY, sha: PEER_MAC, spa: a.tpa, tha: ME, tpa: MY_IP };
+            self.inbox.push_back(eth_frame(ME, PEER_MAC, ETH_ARP, &r.encode()));
+            return true;
+        }
+        let ip = parse_ipv4(e.payload).unwrap();
+        if ip.proto == PROTO_ICMP {                                   // a router that drops the first hop
+            let kind = if ip.ttl == 1 { ICMP_TIME_EXCEEDED } else { ICMP_ECHO_REPLY };
+            let i = parse_icmp(ip.payload).unwrap();
+            let reply = if ip.ttl == 1 {
+                let quoted = &e.payload[..28];
+                let mut m = vec![kind, 0, 0, 0, 0, 0, 0, 0]; m.extend_from_slice(quoted);
+                let c = checksum(&m); m[2..4].copy_from_slice(&c.to_be_bytes()); m
+            } else { icmp_echo(kind, i.id, i.seq, i.data) };
+            let from = if ip.ttl == 1 { PEER } else { ip.dst };
+            self.ip(from, PROTO_ICMP, &reply);
+            return true;
+        }
+        let s = tcp::parse(ip.src, ip.dst, ip.payload).expect("a valid segment");
+        self.flags.push(s.flags);
+        if self.refuse { self.seg(s.src_port, 0, s.seq + 1, RST | ACK, &[]); return true; }
+        if s.flags & SYN != 0 { self.seq = 1000; self.seg(s.src_port, 999, s.seq + 1, SYN | ACK, &[]); return true; }
+        if !s.data.is_empty() {
+            self.got.extend_from_slice(s.data);
+            let ack = s.seq + s.data.len() as u32;
+            self.seg(s.src_port, self.seq, ack, ACK, &[]);
+            let reply = std::mem::take(&mut self.reply);
+            if !reply.is_empty() {
+                for part in reply.chunks(1000) { self.seg(s.src_port, self.seq, ack, ACK | PSH, part); self.seq += part.len() as u32; }
+                self.seg(s.src_port, self.seq, ack, ACK | FIN, &[]); self.seq += 1;
+            }
+        } else if s.flags & FIN != 0 { self.seg(s.src_port, self.seq, s.seq + 1, ACK, &[]); }
+        true
+    }
+}
+
+fn stack(server: Server) -> Stack<Server> {
+    let mut s = Stack::new(server);
+    s.lease = Some(Lease { ip: MY_IP, mask: Ip([255, 255, 255, 0]), router: Some(PEER), dns: vec![], server: PEER, lease_secs: 0 });
+    s
+}
+
+#[test]
+fn tcp_request_and_reply() {
+    let reply: Vec<u8> = (0..5000u32).map(|i| i as u8).collect();
+    let mut s = stack(Server { reply: reply.clone(), ..Default::default() });
+    let c = s.tcp_connect(PEER, 80, 7000, 3000).unwrap();
+    assert_eq!(s.tcp_send(c, b"hello", 3000), Ok(5));
+    let mut got = Vec::new();
+    let mut buf = [0u8; 700];
+    loop { match s.tcp_recv(c, &mut buf, 1000).unwrap() { 0 => break, n => got.extend_from_slice(&buf[..n]) } }
+    assert_eq!(got, reply);
+    assert_eq!(s.link.got, b"hello");
+    s.tcp_close(c);
+    assert!(s.conns[c].is_none());
+    assert!(s.link.flags.iter().any(|f| f & FIN != 0));
+}
+
+#[test]
+fn tcp_retransmits_and_reports_refusal_and_silence() {
+    let mut s = stack(Server::default());
+    let c = s.tcp_connect(PEER, 80, 1, 3000).unwrap();
+    s.link.drop = 1;
+    assert_eq!(s.tcp_send(c, b"again", 5000), Ok(5));
+    assert!(s.link.now >= 1000, "sent again after a second");
+    assert_eq!(s.link.got, b"again");
+    assert_eq!(s.tcp_recv(c, &mut [0; 16], 500), Err(NetError::Timeout));
+    let mut s = stack(Server { refuse: true, ..Default::default() });
+    assert_eq!(s.tcp_connect(PEER, 80, 1, 3000), Err(NetError::Reset));
+    assert!(s.conns.iter().all(|c| c.is_none()));
+}
+
+#[test]
+fn probes_see_the_hops() {
+    let mut s = stack(Server::default());
+    let far = Ip([9, 9, 9, 9]);
+    assert_eq!(s.probe(far, 1, 5, 1, 1000).map(|r| (r.0, r.1)), Ok((PEER, Probe::TimeExceeded)));
+    assert_eq!(s.probe(far, 2, 5, 2, 1000).map(|r| (r.0, r.1)), Ok((far, Probe::Reply)));
+}
+
+#[test]
+fn dns_query_and_answer() {
+    let q = dns::query(0x1234, "example.com").unwrap();
+    assert_eq!(&q[12..], b"\x07example\x03com\x00\x00\x01\x00\x01");
+    assert!(dns::query(1, "a..b").is_none());
+    let mut a = q.clone();
+    a[2] = 0x81; a[3] = 0x80; a[7] = 2;
+    a.extend_from_slice(&[0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 2, 0xc0, 12]);        // a CNAME, skipped
+    a.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34]);
+    assert_eq!(dns::answer(0x1234, &a), Ok(vec![Ip([93, 184, 216, 34])]));
+    assert_eq!(dns::answer(1, &a), Err(dns::Error::Malformed));
+    a[3] = 0x83;
+    assert_eq!(dns::answer(0x1234, &a), Err(dns::Error::NoSuchName));
+    assert_eq!(dns::answer(0x1234, &a[..11]), Err(dns::Error::Malformed));
+}
+
+#[test]
+fn sntp_time() {
+    let mut r = sntp::request();
+    assert_eq!(sntp::unix_time(&r), None, "our own request is no reply");
+    r[0] = 0x24; r[1] = 2;
+    r[40..44].copy_from_slice(&(2_208_988_800u32 + 1_000_000_000).to_be_bytes());
+    assert_eq!(sntp::unix_time(&r), Some(1_000_000_000));
+    assert_eq!(sntp::civil(1_000_000_000), (2001, 9, 9, 1, 46, 40));
+}
+
+#[test]
+fn http_urls_and_heads() {
+    let u = http::url("http://example.com:8080/a/b.txt?x=1").unwrap();
+    assert_eq!((u.host.as_str(), u.port, u.path.as_str(), u.file_name()), ("example.com", 8080, "/a/b.txt?x=1", "b.txt"));
+    assert!(u.request().starts_with("GET /a/b.txt?x=1 HTTP/1.0\r\nHost: example.com:8080\r\n"));
+    assert_eq!(http::url("example.com").unwrap().file_name(), "index.html");
+    assert_eq!(http::url("https://example.com"), None);
+    assert_eq!(http::url("http://a:b/"), None);
+    let r = b"HTTP/1.1 301 Moved\r\nContent-Length: 3\r\nLocation: http://x/\r\n\r\nabc";
+    let h = http::head(r).unwrap();
+    assert_eq!((h.status, h.length, h.location.as_deref(), &r[h.body_at..]), (301, Some(3), Some("http://x/"), &b"abc"[..]));
+    assert_eq!(http::head(b"HTTP/1.0 200 OK\r\n"), None);
+}

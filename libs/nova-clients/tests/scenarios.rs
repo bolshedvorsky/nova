@@ -423,7 +423,7 @@ mod activity {
     }
 
     #[test]
-    fn paints_every_tab_and_says_networking_is_missing() {
+    fn paints_every_tab_and_says_the_network_is_down() {
         let mut h = H::new(|g| {
             g.procs = vec![kernel(10), proc(1, "files", 5, 10, 10)];
             g.sys = Some(GuiSys::default());
@@ -440,6 +440,23 @@ mod activity {
         assert_eq!(h.app.sys().net_present, 0);
         h.key('\u{1b}');
         assert!(h.app.done(), "Esc closes");
+    }
+
+    #[test]
+    fn network_traffic_shows_per_task_with_rates() {
+        let mut h = H::new(|g| {
+            g.procs = vec![kernel(10), proc(1, "wget", 5, 0, 0)];
+            g.sys = Some(GuiSys { net_present: 1, ..GuiSys::default() });
+            Monitor::open(g).unwrap()
+        });
+        h.gui.now += 1000;
+        h.gui.procs[1].net_rx = 8000; h.gui.procs[1].net_tx = 500;
+        h.gui.sys = Some(GuiSys { net_present: 1, net_rx: 8000, net_tx: 500, ..GuiSys::default() });
+        h.app.tick(&mut h.gui);
+        h.app.set_tab(Tab::Network);
+        let top = &h.app.rows()[0];
+        assert_eq!((top.name.as_str(), top.net_rx, top.rx_rate, top.tx_rate), ("wget", 8000, 8000, 500));
+        h.app.draw(&mut h.gui);
     }
 
     #[test]

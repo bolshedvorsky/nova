@@ -1,0 +1,11 @@
+[package]
+name = "netutils"
+version = "0.1.0"
+edition = "2021"
+description = "Unix network tools over the network service (docs/NETWORK.md), one program per file in src/bin"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-sys = { path = "../../libs/nova-sys" }
+nova-net = { path = "../../libs/nova-net" }
+nova-fs = { path = "../../libs/nova-fs" }

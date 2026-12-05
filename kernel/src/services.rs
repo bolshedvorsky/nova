@@ -229,6 +229,8 @@ mod imp {
     unsafe extern "efiapi" fn log_clear() { klog::global().clear(); }
     unsafe extern "efiapi" fn acct(kind: u32, bytes: u64) {
         if let Some(k) = nova_kbase::acct::Kind::from_u32(kind) { nova_kbase::acct::add(k, bytes); }
+        // no bytes: a program waiting inside a service asks for its turn to be taken (desktop) and for Ctrl-C
+        if bytes == 0 { crate::turn::pass_if_due(); }
         console::stop_if_interrupted();
     }
 

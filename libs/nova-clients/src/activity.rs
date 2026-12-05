@@ -1,8 +1,9 @@
 //! Activity Monitor (apps/activity): the running tasks and what they use. One row per task from the GUI service's
 //! `proc_info` (row 0 is the kernel: desktop and shell), four tabs like the macOS monitor: CPU, Memory, Disk, Network.
 //! Rates are differences between two samples taken half a second apart; the graph below the table keeps the last two minutes.
-//! Memory per task is an estimate (stack plus window surfaces); the heap line is the kernel's real allocator. Networking is
-//! not supported yet, so that tab shows zeros and says so.
+//! Memory per task is an estimate (stack plus window surfaces); the heap line is the kernel's real allocator. The Network
+//! tab counts the frames the network service moved for each task (what it answers by itself, ARP and pings, is the
+//! system's) and says when the service is not loaded.
 use crate::app::Client;
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
@@ -240,8 +241,8 @@ impl Monitor {
             Tab::Network => {
                 let d: Vec<u64> = self.net_hist.iter().copied().collect();
                 let m = d.iter().copied().max().unwrap_or(1).max(4096);
-                let t = if self.sys.net_present != 0 { format!("Network received {} sent {}", bytes(self.sys.net_rx), bytes(self.sys.net_tx)) }
-                        else { String::from("No network interface: networking is not supported yet") };
+                let t = if self.sys.net_present != 0 { format!("Network received {}  sent {}  now {}", bytes(self.sys.net_rx), bytes(self.sys.net_tx), rate(d.last().copied().unwrap_or(0))) }
+                        else { String::from("The network service is not loaded (net up)") };
                 (t, d, m)
             }
         };

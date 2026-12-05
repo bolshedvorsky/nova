@@ -115,11 +115,12 @@ pub fn parse_ipv4(b: &[u8]) -> Option<Ipv4<'_>> {
     if be16(b, 6) & 0x3fff != 0 { return None; }   // a fragment (more-fragments set or an offset): not reassembled
     Some(Ipv4 { src: Ip::at(b, 12), dst: Ip::at(b, 16), proto: b[9], ttl: b[8], id: be16(b, 4), payload: &b[ihl..total] })
 }
-pub fn ipv4_packet(src: Ip, dst: Ip, proto: u8, id: u16, payload: &[u8]) -> Vec<u8> {
+pub fn ipv4_packet(src: Ip, dst: Ip, proto: u8, id: u16, payload: &[u8]) -> Vec<u8> { ipv4_packet_ttl(src, dst, proto, id, 64, payload) }
+pub fn ipv4_packet_ttl(src: Ip, dst: Ip, proto: u8, id: u16, ttl: u8, payload: &[u8]) -> Vec<u8> {
     let total = (20 + payload.len()) as u16;
     let mut b = Vec::with_capacity(total as usize);
     b.extend_from_slice(&[0x45, 0]); b.extend_from_slice(&total.to_be_bytes()); b.extend_from_slice(&id.to_be_bytes());
-    b.extend_from_slice(&[0x40, 0, 64, proto, 0, 0]);   // don't fragment, TTL 64
+    b.extend_from_slice(&[0x40, 0, ttl, proto, 0, 0]);   // don't fragment
     b.extend_from_slice(&src.0); b.extend_from_slice(&dst.0);
     let c = checksum(&b); b[10..12].copy_from_slice(&c.to_be_bytes());
     b.extend_from_slice(payload);
@@ -129,6 +130,8 @@ pub fn ipv4_packet(src: Ip, dst: Ip, proto: u8, id: u16, payload: &[u8]) -> Vec<
 // ---------------------------------------------------------------- ICMP (RFC 792): echo only
 pub const ICMP_ECHO_REPLY: u8 = 0;
 pub const ICMP_ECHO_REQUEST: u8 = 8;
+pub const ICMP_UNREACHABLE: u8 = 3;
+pub const ICMP_TIME_EXCEEDED: u8 = 11;
 pub struct Icmp<'a> { pub kind: u8, pub code: u8, pub id: u16, pub seq: u16, pub data: &'a [u8] }
 pub fn parse_icmp(b: &[u8]) -> Option<Icmp<'_>> {
     if b.len() < 8 || checksum(b) != 0 { return None; }

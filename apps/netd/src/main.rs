@@ -11,6 +11,8 @@ use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use nova_kbase::Global;
+use nova_net::stack::Probe;
+use nova_net::tcp::State;
 use nova_net::{Ip, Link, Mac, NetError, Stack};
 use nova_rt::net::{net_devices, NetDevice};
 use nova_rt::{nova_main, println};
@@ -22,9 +24,11 @@ static SENT: AtomicU64 = AtomicU64::new(0);
 
 /// Count the traffic for the program on whose behalf it moved. `acct` ends that program when Ctrl-C is pending, so it
 /// is only called once nothing of the stack is borrowed or marked busy.
-fn flush() {
-    nova_rt::svc::acct(2, RECEIVED.swap(0, Relaxed));
-    nova_rt::svc::acct(3, SENT.swap(0, Relaxed));
+/// `system`: the traffic of the background work, which belongs to no program.
+fn flush(system: bool) {
+    let (rx, tx) = if system { (4, 5) } else { (2, 3) };
+    nova_rt::svc::acct(rx, RECEIVED.swap(0, Relaxed));
+    nova_rt::svc::acct(tx, SENT.swap(0, Relaxed));
 }
 
 /// The firmware device as the stack's link.
@@ -48,21 +52,28 @@ static STACK: Global<Option<Stack<Snp>>> = Global::new(None);
 /// Set while a call is inside the stack: the idle hook then stays out (and a nested call is refused).
 static BUSY: AtomicBool = AtomicBool::new(false);
 static IDLE_ROUNDS: AtomicU64 = AtomicU64::new(0);
-const NET_BUSY: i32 = -7;
 
 fn log(level: usize, msg: &str) { nova_rt::log::write("app", level, msg); }
 
 /// Run `f` on the stack unless another call is inside it.
-fn exclusive<R>(busy: R, f: impl FnOnce(&mut Option<Stack<Snp>>) -> R) -> R {
+fn exclusive<R>(busy: R, f: impl FnOnce(&mut Option<Stack<Snp>>) -> R) -> R { enter(false, busy, f) }
+fn enter<R>(system: bool, busy: R, f: impl FnOnce(&mut Option<Stack<Snp>>) -> R) -> R {
     if BUSY.swap(true, Relaxed) { return busy; }
     let r = STACK.with(f);
     BUSY.store(false, Relaxed);
-    flush();
+    flush(system);
     r
 }
 
+/// `exclusive` on a configured stack.
+fn configured(f: impl FnOnce(&mut Stack<Snp>) -> i32) -> i32 {
+    exclusive(NET_BUSY, |slot| match slot.as_mut().filter(|s| s.lease.is_some()) { Some(s) => f(s), None => NET_DOWN })
+}
+fn addr(ip: u32) -> Ip { Ip(ip.to_be_bytes()) }
+
 fn code(e: NetError) -> i32 {
-    match e { NetError::Link => NET_LINK, NetError::Timeout => NET_TIMEOUT, NetError::Refused => NET_REFUSED, NetError::NotConfigured => NET_DOWN }
+    match e { NetError::Link => NET_LINK, NetError::Timeout => NET_TIMEOUT, NetError::Refused => NET_REFUSED, NetError::NotConfigured => NET_DOWN,
+              NetError::Reset => NET_RESET, NetError::NoSocket => NET_NO_SOCKET }
 }
 
 fn xid(mac: Mac) -> u32 {
@@ -144,14 +155,78 @@ unsafe extern "efiapi" fn ping(ip: u32, seq: u16, timeout_ms: u32, rtt_ms: *mut 
 
 /// Background work while the kernel waits: handle what arrived (answer ARP and pings). Never blocks.
 unsafe extern "efiapi" fn idle() {
-    exclusive((), |slot| {
+    enter(true, (), |slot| {
         let Some(s) = slot.as_mut() else { return };
         for _ in 0..32 { if s.poll().is_none() { break; } }
         IDLE_ROUNDS.fetch_add(1, Relaxed);
     })
 }
 
-static SERVICE: NetService = NetService { version: NET_SERVICE_VERSION, size: core::mem::size_of::<NetService>() as u32, up, down, status, ping };
+unsafe extern "efiapi" fn udp(ip: u32, port: u16, data: *const u8, len: usize, out: *mut u8, max: usize, timeout_ms: u32) -> i32 {
+    if data.is_null() || out.is_null() || len > 1472 { return NET_LINK; }
+    // SAFETY: the caller's buffers of the stated lengths.
+    let (data, out) = unsafe { (core::slice::from_raw_parts(data, len), core::slice::from_raw_parts_mut(out, max)) };
+    configured(|s| {
+        let from = 49152 + (xid(s.mac) % 16000) as u16;
+        match s.udp_exchange(addr(ip), port, from, data, timeout_ms as u64) {
+            Ok(r) => { let n = r.len().min(out.len()); out[..n].copy_from_slice(&r[..n]); n as i32 }
+            Err(e) => code(e),
+        }
+    })
+}
+
+unsafe extern "efiapi" fn probe(ip: u32, ttl: u32, seq: u16, timeout_ms: u32, from: *mut u32, rtt_ms: *mut u32) -> i32 {
+    configured(|s| match s.probe(addr(ip), ttl.min(255) as u8, 0x6e76, seq, timeout_ms as u64) {
+        Ok((who, kind, ms)) => {
+            // SAFETY: optional out pointers of the caller.
+            unsafe { if !from.is_null() { *from = who.to_u32(); } if !rtt_ms.is_null() { *rtt_ms = ms as u32; } }
+            match kind { Probe::Reply => PROBE_REPLY, Probe::TimeExceeded => PROBE_TIME_EXCEEDED, Probe::Unreachable => PROBE_UNREACHABLE }
+        }
+        Err(e) => code(e),
+    })
+}
+
+unsafe extern "efiapi" fn arp(index: u32, ip: *mut [u8; 4], mac: *mut [u8; 6]) -> i32 {
+    if ip.is_null() || mac.is_null() { return 0; }
+    exclusive(0, |slot| match slot.as_ref().and_then(|s| s.arp_cache().get(index as usize)) {
+        // SAFETY: checked for null above.
+        Some(&(i, m)) => { unsafe { *ip = i.0; *mac = m.0; } 1 }
+        None => 0,
+    })
+}
+
+unsafe extern "efiapi" fn tcp_connect(ip: u32, port: u16, timeout_ms: u32) -> i32 {
+    configured(|s| { let isn = xid(s.mac); match s.tcp_connect(addr(ip), port, isn, timeout_ms as u64) { Ok(h) => h as i32, Err(e) => code(e) } })
+}
+unsafe extern "efiapi" fn tcp_send(handle: i32, data: *const u8, len: usize, timeout_ms: u32) -> i32 {
+    if data.is_null() { return NET_LINK; }
+    // SAFETY: the caller's buffer of `len` bytes.
+    let data = unsafe { core::slice::from_raw_parts(data, len) };
+    configured(|s| match s.tcp_send(handle as usize, data, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) })
+}
+unsafe extern "efiapi" fn tcp_recv(handle: i32, out: *mut u8, max: usize, timeout_ms: u32) -> i32 {
+    if out.is_null() || max == 0 { return NET_LINK; }
+    // SAFETY: the caller's buffer of `max` bytes.
+    let out = unsafe { core::slice::from_raw_parts_mut(out, max) };
+    configured(|s| match s.tcp_recv(handle as usize, out, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) })
+}
+unsafe extern "efiapi" fn tcp_close(handle: i32) {
+    exclusive((), |slot| { if let Some(s) = slot.as_mut() { s.tcp_close(handle as usize); } });
+}
+unsafe extern "efiapi" fn tcp_info(index: u32, out: *mut NetConn) -> i32 {
+    if out.is_null() { return -1; }
+    exclusive(-1, |slot| {
+        let Some(c) = slot.as_ref().and_then(|s| s.conns.get(index as usize)) else { return -1 };
+        let Some(c) = c else { return 0 };
+        let state = match c.state { State::SynSent => 1, State::Established if c.peer_closed => 3, State::Established => 2, State::Reset => 4 };
+        // SAFETY: checked for null above.
+        unsafe { *out = NetConn { peer: c.peer.0, peer_port: c.peer_port, port: c.port, state, queued: c.rx.len() as u32 }; }
+        1
+    })
+}
+
+static SERVICE: NetService = NetService { version: NET_SERVICE_VERSION, size: core::mem::size_of::<NetService>() as u32, up, down, status, ping,
+                                               udp, probe, arp, tcp_connect, tcp_send, tcp_recv, tcp_close, tcp_info };
 
 fn main(_args: &[String]) -> usize {
     if nova_rt::svc::service_lookup(NET_SERVICE).is_some() { println!("netd: already loaded"); return 1; }

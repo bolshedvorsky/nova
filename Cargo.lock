@@ -201,6 +201,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "netutils"
+version = "0.1.0"
+dependencies = [
+ "nova-fs",
+ "nova-net",
+ "nova-rt",
+ "nova-sys",
+]
+
+[[package]]
 name = "nova-clients"
 version = "0.1.0"
 dependencies = [

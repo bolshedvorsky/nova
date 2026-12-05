@@ -24,13 +24,23 @@ pub enum NetError {
     Refused,
     /// No address yet (run DHCP first).
     NotConfigured,
+    /// The connection was reset (or is gone).
+    Reset,
+    /// Every connection is in use.
+    NoSocket,
 }
+
+/// What answered a TTL probe.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Probe { Reply, TimeExceeded, Unreachable }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Stats { pub rx: u64, pub tx: u64, pub rx_bad: u64, pub arp_answered: u64, pub echo_answered: u64 }
 
 /// A frame the stack did not consume itself, already parsed down to IPv4 when it is one.
-pub enum Incoming { Arp(Arp), Icmp { src: Ip, kind: u8, id: u16, seq: u16 }, Udp { src: Ip, src_port: u16, dst_port: u16, payload: Vec<u8> }, Other }
+pub enum Incoming { Arp(Arp), Icmp { src: Ip, kind: u8, id: u16, seq: u16 }, Udp { src: Ip, src_port: u16, dst_port: u16, payload: Vec<u8> },
+    /// An ICMP error about an echo request of ours (its identifier and sequence number).
+    IcmpError { src: Ip, kind: u8, id: u16, seq: u16 }, Other }
 
 pub struct Stack<L: Link> {
     pub link: L,
@@ -40,6 +50,7 @@ pub struct Stack<L: Link> {
     pub lease_at: u64,
     pub stats: Stats,
     arp: Vec<(Ip, Mac)>,
+    pub conns: Vec<Option<crate::tcp::Conn>>,
     ip_id: u16,
     buf: Vec<u8>,
 }
@@ -50,7 +61,7 @@ const RETRY_MS: u64 = 1000;
 impl<L: Link> Stack<L> {
     pub fn new(link: L) -> Stack<L> {
         let mac = link.mac();
-        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), ip_id: 1, buf: vec![0u8; 2048] }
+        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), conns: Vec::new(), ip_id: 1, buf: vec![0u8; 2048] }
     }
 
     pub fn ip(&self) -> Ip { self.lease.as_ref().map(|l| l.ip).unwrap_or(Ip::ZERO) }
@@ -63,10 +74,18 @@ impl<L: Link> Stack<L> {
         self.stats.tx += 1;
         Ok(())
     }
-    fn send_ip(&mut self, dst_mac: Mac, src: Ip, dst: Ip, proto: u8, payload: &[u8]) -> Result<(), NetError> {
+    pub(crate) fn send_ip(&mut self, dst_mac: Mac, src: Ip, dst: Ip, proto: u8, payload: &[u8]) -> Result<(), NetError> {
         let p = ipv4_packet(src, dst, proto, self.ip_id, payload);
         self.ip_id = self.ip_id.wrapping_add(1);
         self.send(dst_mac, ETH_IPV4, &p)
+    }
+    /// An IPv4 packet to `dst` by way of its next hop.
+    pub(crate) fn send_to(&mut self, dst: Ip, proto: u8, ttl: u8, payload: &[u8], arp_timeout_ms: u64) -> Result<(), NetError> {
+        let hop = self.next_hop(dst)?;
+        let mac = self.resolve(hop, arp_timeout_ms)?;
+        let p = ipv4_packet_ttl(self.ip(), dst, proto, self.ip_id, ttl, payload);
+        self.ip_id = self.ip_id.wrapping_add(1);
+        self.send(mac, ETH_IPV4, &p)
     }
     fn learn(&mut self, ip: Ip, mac: Mac) {
         if ip == Ip::ZERO { return; }
@@ -106,12 +125,22 @@ impl<L: Link> Stack<L> {
                 match ip.proto {
                     PROTO_ICMP if for_us => {
                         let Some(i) = parse_icmp(ip.payload) else { self.stats.rx_bad += 1; return Incoming::Other };
+                        if i.kind == ICMP_TIME_EXCEEDED || i.kind == ICMP_UNREACHABLE {
+                            // the error quotes our packet: its header and at least the first 8 bytes of what it carried
+                            let q = i.data;
+                            let ihl = q.first().map_or(0, |b| (b & 0x0f) as usize * 4);
+                            if ihl >= 20 && q.len() >= ihl + 8 && q[9] == PROTO_ICMP && q[ihl] == ICMP_ECHO_REQUEST {
+                                let be = |k: usize| u16::from_be_bytes([q[ihl + k], q[ihl + k + 1]]);
+                                return Incoming::IcmpError { src: ip.src, kind: i.kind, id: be(4), seq: be(6) };
+                            }
+                        }
                         if i.kind == ICMP_ECHO_REQUEST {
                             let reply = icmp_echo(ICMP_ECHO_REPLY, i.id, i.seq, i.data);
                             if self.send_ip(eth.src, me, ip.src, PROTO_ICMP, &reply).is_ok() { self.stats.echo_answered += 1; }
                         }
                         Incoming::Icmp { src: ip.src, kind: i.kind, id: i.id, seq: i.seq }
                     }
+                    crate::tcp::PROTO_TCP if for_us => { self.tcp_input(eth.src, ip.src, ip.payload); Incoming::Other }
                     PROTO_UDP if for_us || ip.dst == Ip::BROADCAST || me == Ip::ZERO => {
                         let Some(u) = parse_udp(&ip) else { self.stats.rx_bad += 1; return Incoming::Other };
                         Incoming::Udp { src: ip.src, src_port: u.src_port, dst_port: u.dst_port, payload: u.payload.to_vec() }
@@ -206,6 +235,37 @@ impl<L: Link> Stack<L> {
             if let Some(Incoming::Arp(a)) = self.poll() {
                 if a.op == ARP_REPLY && a.spa == ip { self.learn(a.spa, a.sha); return Ok(a.sha); }
             }
+        }
+    }
+
+    /// Send `request` to `dst:port` from `from_port` and return the first reply from there, asking again once a second.
+    pub fn udp_exchange(&mut self, dst: Ip, port: u16, from_port: u16, request: &[u8], timeout_ms: u64) -> Result<Vec<u8>, NetError> {
+        let datagram = udp_datagram(self.ip(), dst, from_port, port, request);
+        let deadline = self.link.now_ms() + timeout_ms;
+        let mut next = 0;
+        loop {
+            let now = self.link.now_ms();
+            if now >= deadline { return Err(NetError::Timeout); }
+            if now >= next { self.send_to(dst, PROTO_UDP, 64, &datagram, timeout_ms)?; next = now + RETRY_MS; }
+            if let Some(Incoming::Udp { src, src_port, dst_port, payload }) = self.poll() {
+                if src == dst && src_port == port && dst_port == from_port { return Ok(payload); }
+            }
+        }
+    }
+
+    /// An echo request that lives for `ttl` hops: who answered, how, and after how long (traceroute).
+    pub fn probe(&mut self, dst: Ip, ttl: u8, id: u16, seq: u16, timeout_ms: u64) -> Result<(Ip, Probe, u64), NetError> {
+        let sent = self.link.now_ms();
+        self.send_to(dst, PROTO_ICMP, ttl, &icmp_echo(ICMP_ECHO_REQUEST, id, seq, b"nova traceroute"), timeout_ms)?;
+        loop {
+            if self.link.now_ms() >= sent + timeout_ms { return Err(NetError::Timeout); }
+            let found = match self.poll() {
+                Some(Incoming::Icmp { src, kind: ICMP_ECHO_REPLY, id: i, seq: s }) if i == id && s == seq => Some((src, Probe::Reply)),
+                Some(Incoming::IcmpError { src, kind, id: i, seq: s }) if i == id && s == seq =>
+                    Some((src, if kind == ICMP_TIME_EXCEEDED { Probe::TimeExceeded } else { Probe::Unreachable })),
+                _ => None,
+            };
+            if let Some((from, p)) = found { return Ok((from, p, self.link.now_ms() - sent)); }
         }
     }
 

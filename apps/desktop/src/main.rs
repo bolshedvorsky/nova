@@ -66,6 +66,7 @@ impl Env for HostEnv {
     fn host_detach(&self) { unsafe { (host().host_detach)() } }
     fn host_read(&self, buf: &mut [u8]) -> usize { unsafe { (host().host_read)(buf.as_mut_ptr(), buf.len()) } }
     fn host_write(&self, d: &[u8]) { unsafe { (host().host_write)(d.as_ptr(), d.len()) } }
+    fn net_present(&self) -> bool { nova_rt::svc::service_lookup(nova_sys::net::NET_SERVICE).is_some() }
     fn split_usage(&self) -> Option<(u64, u32)> { Some((KERNEL_MS.load(Ordering::Relaxed) as u64, (nova_rt::heap_stats().0 / 1024) as u32)) }
     fn run_program(&self, path: &str, cmd: &str) -> i32 { unsafe { (host().run_program)(path.as_ptr(), path.len(), cmd.as_ptr(), cmd.len()) } }
     fn console_run(&self, cmd: &str) -> i32 { unsafe { (host().console_run)(cmd.as_ptr(), cmd.len()) } }
