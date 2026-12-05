@@ -16,18 +16,29 @@ use nova_rt::net::{net_devices, NetDevice};
 use nova_rt::{nova_main, println};
 use nova_sys::net::*;
 
-/// The firmware device as the stack's link; traffic is counted for the program on whose behalf it moves.
+/// Traffic not yet counted for a program (`flush`).
+static RECEIVED: AtomicU64 = AtomicU64::new(0);
+static SENT: AtomicU64 = AtomicU64::new(0);
+
+/// Count the traffic for the program on whose behalf it moved. `acct` ends that program when Ctrl-C is pending, so it
+/// is only called once nothing of the stack is borrowed or marked busy.
+fn flush() {
+    nova_rt::svc::acct(2, RECEIVED.swap(0, Relaxed));
+    nova_rt::svc::acct(3, SENT.swap(0, Relaxed));
+}
+
+/// The firmware device as the stack's link.
 struct Snp { dev: NetDevice, mac: Mac }
 impl Link for Snp {
     fn mac(&self) -> Mac { self.mac }
     fn send(&mut self, frame: &[u8]) -> bool {
         let ok = self.dev.send(frame) == nova_sys::SUCCESS;
-        if ok { nova_rt::svc::acct(3, frame.len() as u64); }
+        if ok { SENT.fetch_add(frame.len() as u64, Relaxed); }
         ok
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let n = self.dev.recv(buf).ok()?;
-        nova_rt::svc::acct(2, n as u64);
+        RECEIVED.fetch_add(n as u64, Relaxed);
         Some(n)
     }
     fn now_ms(&mut self) -> u64 { nova_rt::ms() }
@@ -46,6 +57,7 @@ fn exclusive<R>(busy: R, f: impl FnOnce(&mut Option<Stack<Snp>>) -> R) -> R {
     if BUSY.swap(true, Relaxed) { return busy; }
     let r = STACK.with(f);
     BUSY.store(false, Relaxed);
+    flush();
     r
 }
 

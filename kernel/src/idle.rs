@@ -43,6 +43,10 @@ pub fn run() { if count() != 0 { run_at(crate::platform::ms64()); } }
 /// Are hooks due at `now`? Only atomics: the interrupt handler asks.
 pub fn due(now: u64) -> bool { count() != 0 && !BUSY.load(Relaxed) && now.wrapping_sub(LAST.load(Relaxed)) >= PERIOD_MS }
 
+/// Is a round of hooks running? Ctrl-C must then wait (`console::stop_if_interrupted`): ending the program from inside a
+/// hook would leave this module and the service marked busy for ever.
+pub fn running() -> bool { BUSY.load(Relaxed) }
+
 /// Rounds run from inside a program (by preemption), and all rounds.
 static PREEMPTED_ROUNDS: AtomicU64 = AtomicU64::new(0);
 pub fn preempted_rounds() -> u64 { PREEMPTED_ROUNDS.load(Relaxed) }
@@ -94,7 +98,7 @@ pub fn run_on_system_stack() { hooks_now(); }
 mod tests {
     use super::*;
     static CALLS: AtomicUsize = AtomicUsize::new(0);
-    unsafe extern "efiapi" fn hook() { CALLS.fetch_add(1, Relaxed); assert!(!run_at(u64::MAX / 2), "no hook runs inside another"); }
+    unsafe extern "efiapi" fn hook() { CALLS.fetch_add(1, Relaxed); assert!(running()); assert!(!run_at(u64::MAX / 2), "no hook runs inside another"); }
 
     #[test]
     fn hooks_run_when_due_and_not_nested() {
@@ -104,6 +108,7 @@ mod tests {
         assert_eq!(count(), 1);
         let t = LAST.load(Relaxed) + 1000;
         assert!(run_at(t));
+        assert!(!running());
         assert_eq!(CALLS.load(Relaxed), 1);
         assert!(!run_at(t + PERIOD_MS - 1), "not again before the period is over");
         assert!(run_at(t + PERIOD_MS));

@@ -43,6 +43,9 @@ The service logs to the `app` facility (`log -n 20`).
   uses diverts the program into a trampoline, which runs the hooks on the system stack (64 KiB of their own) and resumes
   the program where it was. The program and the services share the processor like two tasks, in one address space.
   Measured: about 60 rounds a second during `crash spin`, which lost 1.4% of its speed.
+- **Ctrl-C never unwinds the service.** The kernel ends a program from inside certain calls (`acct` is one), which throws
+  the stack away. netd therefore counts traffic only after it has left the stack, and the kernel holds Ctrl-C back
+  while an idle hook runs.
 - **One caller at a time.** A call into the service runs on the caller's stack; a flag keeps the idle hook out while a
   call is inside the stack (a nested call gets "busy").
 - **The driver is the firmware's.** UEFI's Simple Network Protocol (SNP) moves whole Ethernet frames. Our own virtio-net
@@ -66,7 +69,7 @@ The service logs to the `app` facility (`log -n 20`).
 | SNP, NetService and services v9 layouts | yes (offsets from the UEFI spec; services.h parsed) | - | - |
 | Wire formats | yes (bytes laid out by hand from the RFCs, checksum example, damaged packets) | - | - |
 | DHCP (loss, NAK, silence, other transactions, renewal), ARP, ping, answering ARP and ping | yes (simulated network) | yes, QEMU user network: `net up` 10.0.2.15/24, `net ping` the router, the lease kept between programs, `down` and `up` again | **not yet** |
-| Idle hooks | yes (period, no nesting, the preemption decision) | yes: a test peer on QEMU's socket network got 5/5 ARP replies and 5/5 ping replies from Nova idle at the prompt, with the desktop running, and during `crash spin 30` (0/5 before the change; also at EL2); Ctrl-C still ends an endless spin (exit 130) | **not yet** |
+| Idle hooks | yes (period, no nesting, the preemption decision) | yes: a test peer on QEMU's socket network got 5/5 ARP replies and 5/5 ping replies from Nova idle at the prompt, with the desktop running, and during `crash spin 30` (0/5 before the change; also at EL2); Ctrl-C still ends an endless spin (exit 130) | yes (2026-12-05): 5/5 pings from the Mac at the prompt and during `crash spin 30`; Ctrl-C in `net ping` leaves the service usable |
 
 The QEMU runs used a scratch FAT disk with the kernel and `/bin`, `startup=` in `/etc/nova.ini`, and the guest's output
 sent back with `sertx`. `scripts/qemu.sh` now gives the machine a NIC on QEMU's user network.

@@ -185,6 +185,7 @@ pub fn capturing() -> bool { CON.with(|c| !c.captures.is_empty()) }
 /// End the innermost program if Ctrl-C asked for it. Does not return then, so call it only where nothing is borrowed
 /// or owned (the program's stack is thrown away).
 pub fn stop_if_interrupted() {
+    if crate::idle::running() { return; }                   // a hook's kernel call is not the program's
     let Some(image) = interrupt::victim() else { return };
     if capturing() { capture_push("^C\n"); } else { puts("^C\n"); }
     klog_warn!(Fac::Exec, "program stopped by Ctrl-C");
