@@ -611,6 +611,8 @@ unsafe fn gen_chain(n: *mut Node, src: *mut Node, ex: *mut Type) -> *mut Type {
     let position = streq(m, b"position\0".as_ptr());
     let collect = streq(m, b"collect\0".as_ptr());
     let for_each = streq(m, b"for_each\0".as_ptr());
+    // what is allocated from here lives across iterations: it must not share a slot with the loop body's locals
+    FRAME_OFF = FRAME_MAX;
     if sum {
         let mut t = it;
         while (*t).is_ref != 0 {

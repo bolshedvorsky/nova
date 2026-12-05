@@ -12,7 +12,18 @@ struct Item {
     size: u64,
 }
 
+// the running result of a chain lives across iterations: a body with many locals must not write over it
+fn crowded() {
+    let total: u64 = (0..5u64).map(|i| { let a = i + 1; let b = a * 2; let c = b + a; c }).sum();
+    let top = (0..5u64).map(|i| { let a = i; let b = 10 - a; let c = b * a; c }).max();
+    let low = (1..5u64).map(|i| { let a = i; let b = a * 7; b }).min();
+    let hit = (0..9u64).map(|i| { let a = i * 3; let b = a + 1; b }).find(|&v| v > 10);
+    let names: u64 = (0..4u64).map(|i| { let s = format!("{i}{i}"); let t = format!("{s}!"); t.len() as u64 }).sum();
+    println!("{total} {top:?} {low:?} {hit:?} {names}");
+}
+
 unsafe fn run() {
+    crowded();
     let limit = 10u64;
     let below = |x: u64| x < limit;
     println!("{} {}", below(3), below(30));

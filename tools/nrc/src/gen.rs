@@ -21,6 +21,8 @@ static mut RET_PATCHES: *mut Patch = 0 as *mut Patch;
 static mut CUR_FN: *mut Sym = 0 as *mut Sym;
 static mut LOOP_BRK: [*mut Patch; 32] = [0 as *mut Patch; 32];
 static mut LOOP_BASE: [i64; 32] = [0; 32]; // the locals there were when the loop began
+static mut LOOP_TMPS: [i64; 32] = [0; 32]; // and the borrowed temporaries
+static mut BORROW_LET: *mut Node = 0 as *mut Node; // `let x = &make();`: it would have to outlive the statement
 static mut LOOP_CONT: [*mut Patch; 32] = [0 as *mut Patch; 32];
 static mut NLOOP: i64 = 0;
 static mut EXPECT: *mut Type = 0 as *mut Type; // the declared type of the value being generated (array literals take their element type from it)
@@ -73,6 +75,16 @@ unsafe fn alloc_local(name: *const u8, t: *mut Type) -> *mut Local {
         al = 8;
     }
     FRAME_OFF = (FRAME_OFF + al - 1) / al * al;
+    // stay clear of the temporaries that are still alive
+    let mut i: i64 = 0;
+    while i < NTMPS {
+        let tmp = TMPS.add(i as usize);
+        let end = (*tmp).flag + 8;
+        if FRAME_OFF < end && FRAME_OFF + (*t).size > (*tmp).off {
+            FRAME_OFF = (end + al - 1) / al * al;
+        }
+        i += 1;
+    }
     let l = LOCALS.add(NLOCALS as usize);
     NLOCALS += 1;
     (*l).name = name as *mut u8;
@@ -850,6 +862,7 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
                 need_scalar(t, (*n).line);
             }
         }
+        drop_temps(0);
         drop_scope(0);
         RET_PATCHES = add_patch(RET_PATCHES, br());
         return TY_VOID;
@@ -859,6 +872,7 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
             fail(b"break outside a loop\0".as_ptr(), (*n).line);
         }
         let i = (NLOOP - 1) as usize;
+        drop_temps(LOOP_TMPS[i]);
         drop_scope(LOOP_BASE[i]);
         LOOP_BRK[i] = add_patch(LOOP_BRK[i], br());
         return TY_VOID;
@@ -868,6 +882,7 @@ unsafe fn gen_value(n: *mut Node) -> *mut Type {
             fail(b"continue outside a loop\0".as_ptr(), (*n).line);
         }
         let i = (NLOOP - 1) as usize;
+        drop_temps(LOOP_TMPS[i]);
         drop_scope(LOOP_BASE[i]);
         LOOP_CONT[i] = add_patch(LOOP_CONT[i], br());
         return TY_VOID;
@@ -1315,6 +1330,18 @@ unsafe fn gen_addr(n: *mut Node) -> *mut Type {
         pop_to(1);
         alu(A_ADD, 0, 1, 0);
         return (*t).elem;
+    }
+    if (k == N_CALL || k == N_MCALL || k == N_FORMAT || k == N_VEC) && n != BORROW_LET {
+        // a call that makes a value which owns something, borrowed where it is made
+        let t = gen_value(n);
+        if needs_drop(t) {
+            keep_temp(t, (*n).line);
+            return t;
+        }
+        if k == N_CALL && is_aggr(t) {
+            return t;
+        }
+        fail(b"not an lvalue\0".as_ptr(), (*n).line);
     }
     if k == N_SLIT || k == N_CALL || k == N_BLOCK || k == N_IF {
         let t = gen_expr(n);
@@ -1912,6 +1939,7 @@ unsafe fn gen_try(n: *mut Node) -> *mut Type {
     }
     add_imm(0, 29, (*out).off);
     ret_copy(ret);
+    drop_temps(0);
     drop_scope(0);
     RET_PATCHES = add_patch(RET_PATCHES, br());
     patch_br(ok, CODE_LEN);
@@ -2487,7 +2515,14 @@ unsafe fn gen_block(b: *mut Node) -> *mut Type {
     while s as usize != 0 {
         t = TY_VOID;
         let k = (*s).kind;
+        let mark = NTMPS;
+        let start = br();
+        patch_br(start, CODE_LEN);
         if k == N_LET {
+            let init = (*s).a;
+            if init as usize != 0 && (*init).kind == N_UN && (*init).op == O_ADDR {
+                BORROW_LET = (*init).a;
+            }
             gen_let(s);
         } else if k == N_LETT {
             gen_lett(s);
@@ -2503,6 +2538,8 @@ unsafe fn gen_block(b: *mut Node) -> *mut Type {
         } else {
             fail(b"bad statement\0".as_ptr(), (*s).line);
         }
+        BORROW_LET = 0 as *mut Node;
+        end_temps(mark, start);
         s = (*s).next;
     }
     drop_scope(save_locals);
@@ -2629,6 +2666,7 @@ unsafe fn loop_begin() {
         fail(b"loops nested too deeply\0".as_ptr(), 0);
     }
     LOOP_BASE[NLOOP as usize] = NLOCALS;
+    LOOP_TMPS[NLOOP as usize] = NTMPS;
     LOOP_BRK[NLOOP as usize] = 0 as *mut Patch;
     LOOP_CONT[NLOOP as usize] = 0 as *mut Patch;
     NLOOP += 1;
@@ -2763,6 +2801,7 @@ unsafe fn gen_for_chain(n: *mut Node, src: *mut Node) {
     let c = chain_begin((*n).a, src);
     let i = (NLOOP - 1) as usize;
     LOOP_BASE[i] = NLOCALS;
+    LOOP_TMPS[i] = NTMPS;
     bind(pat, (*c).item, false, (*n).line);
     let nl = NLOCALS;
     let before = flow_save();

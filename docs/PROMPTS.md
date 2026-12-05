@@ -296,3 +296,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 284 | let's carry on with stage 5 | nrc stage 5 (format macros, closures, iterators) |
 | 285 | let's also add all examples to nrc smoke tests | the VM smoke test compiles and runs every nrc example and compares with rustc's output (51 checks) |
 | 286 | let's try to build some of the existing nova code with updated compiler, let's run smoke tests | VM smoke test 55/55; survey of which Nova sources nrc compiles; `alloc` imports of built-ins accepted |
+| 287 | yes please | nrc: ownership review, borrowed temporaries, string and slice methods; diag-core, gopmodes and probe |

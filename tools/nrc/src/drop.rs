@@ -246,3 +246,83 @@ unsafe fn check_takes_all(p: *mut Node) {
         idx += 1;
     }
 }
+
+// ---- borrowed temporaries ----
+// `f(&format!(..))`: the unnamed value lives until its statement ends. Only a String, or a Vec whose elements say nothing
+// when dropped, so that the moment of freeing cannot be observed.
+static mut TMPS: *mut Local = 0 as *mut Local; // those of the statements being generated
+static mut NTMPS: i64 = 0;
+
+unsafe fn silent_drop(t: *mut Type) -> bool {
+    if is_string(t) {
+        return true;
+    }
+    if !is_vec(t) {
+        return false;
+    }
+    let elem = (*(*t).targs).ty;
+    !needs_drop(elem) || silent_drop(elem)
+}
+
+// x0 = the address of the value: it moves into a temporary, whose address is left in x0
+unsafe fn keep_temp(t: *mut Type, line: i32) {
+    if !silent_drop(t) {
+        fail(b"this value would never be dropped: bind it with `let` first\0".as_ptr(), line);
+    }
+    if TMPS as usize == 0 {
+        TMPS = zalloc(64 * core::mem::size_of::<Local>()) as *mut Local;
+    }
+    if NTMPS >= 64 {
+        fail(b"too many temporaries in one statement\0".as_ptr(), line);
+    }
+    push0();
+    // above everything: no block inside the statement may hand the slot out again (see alloc_local)
+    let save_locals = NLOCALS;
+    FRAME_OFF = FRAME_MAX;
+    let value = alloc_local(b"\0".as_ptr(), t);
+    let flag = alloc_local(b"\0".as_ptr(), TY_U64);
+    let l = TMPS.add(NTMPS as usize);
+    memcpy(l as *mut u8, value as *const u8, core::mem::size_of::<Local>());
+    (*l).flag = (*flag).off;
+    NLOCALS = save_locals;
+    drop_local(l); // what an earlier turn of a loop left here
+    pop_to(0);
+    add_imm(1, 29, (*l).off);
+    copy_agg((*t).size);
+    set_flag(l, 1);
+    NTMPS += 1;
+    add_imm(0, 29, (*l).off);
+}
+
+// drops the temporaries from `from` on, newest first, keeping x0 (they stay listed: this may be an early exit)
+unsafe fn drop_temps(from: i64) {
+    if NTMPS <= from {
+        return;
+    }
+    push0();
+    let mut i = NTMPS - 1;
+    while i >= from {
+        drop_local(TMPS.add(i as usize));
+        i -= 1;
+    }
+    pop_to(0);
+}
+
+// after a statement that began with the branch at `start`: if it made temporaries, drop them, and send the branch
+// through a piece of code that marks their places empty
+unsafe fn end_temps(mark: i64, start: i64) {
+    if NTMPS <= mark {
+        return;
+    }
+    drop_temps(mark);
+    let over = br();
+    patch_br(start, CODE_LEN);
+    let mut i = mark;
+    while i < NTMPS {
+        set_flag(TMPS.add(i as usize), 0);
+        i += 1;
+    }
+    br_to(start + 4);
+    patch_br(over, CODE_LEN);
+    NTMPS = mark;
+}
