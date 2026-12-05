@@ -1,6 +1,12 @@
 // println!, format! and friends: byte for byte what rustc prints
 #![no_main]
 #![allow(warnings)]
+// the imports a no_std crate writes for what nrc has built in
+extern crate alloc;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 
 extern "C" {
     fn putchar(c: i32) -> i32;

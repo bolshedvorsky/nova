@@ -212,6 +212,10 @@ unsafe fn strip_tests() {
 }
 
 unsafe fn add_use(m: *mut Module, alias: *mut u8, path: *mut u8) {
+    // `Vec`, `String`, `format!` and `vec!` are built in: importing them from `alloc` or `std` changes nothing
+    if streq(path, b"alloc::vec::Vec\0".as_ptr()) || streq(path, b"alloc::string::String\0".as_ptr()) || streq(path, b"alloc::format\0".as_ptr()) || streq(path, b"alloc::vec\0".as_ptr()) {
+        return;
+    }
     let u = zalloc(core::mem::size_of::<Use>()) as *mut Use;
     (*u).alias = alias;
     (*u).path = path;

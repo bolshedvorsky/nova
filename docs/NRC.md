@@ -37,7 +37,7 @@ output and exit status must match). It is "C written in Rust syntax":
   (`&self`, `&mut self`; `x.method(..)` passes the address of `x`), tuple structs (`struct P(i64, i64);`, `P(1, 2)`, `p.0`).
 - **Modules:** `mod x { .. }` and `mod x;` (reads `x.rs` beside the file, and only if some path names `x`), `use` with
   `{..}`, `as` and `*`, `crate::`, `self::`, `super::`, and other crates given as `--extern name=lib.rs`. There are no
-  visibility checks. Items of the root module keep their bare names.
+  visibility checks. Items of the root module keep their bare names. Imports from `alloc` of `Vec`, `String`, `format!` and `vec!` are accepted (they are built in).
 - **Constants:** numbers, and structs and arrays (nested too) as read-only data, also inside `impl`. `&str` constants work.
   A struct held by value has to be defined before the one holding it. `const _: () = ..;` assertions are left to rustc.
 - **Strings:** `&str` (a fat pointer), literals, constants, `len`, `is_empty`, `as_bytes`, `as_ptr`, `starts_with`,
