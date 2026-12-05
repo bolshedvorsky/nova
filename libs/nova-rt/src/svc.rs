@@ -141,3 +141,36 @@ pub fn entry_text(e: &LogEntry) -> String { String::from_utf8_lossy(&e.text[..(e
 pub fn log_get_level(facility: &str) -> i32 {
     match log_service() { Some(s) => unsafe { (s.log_get_level)(cstr(facility).as_ptr()) }, None => ENOSYS }
 }
+
+// ---------------------------------------------------------------- resident services (version 9)
+/// Offer `table` (a static `#[repr(C)]` table of a resident image) under `name`: 0, -17 taken, -22 invalid, -38 old kernel.
+pub fn service_register(name: &str, version: u32, table: *const core::ffi::c_void) -> i32 {
+    let Some(s) = services() else { return ENOSYS };
+    if !has(s, offset_of!(Services, service_register)) { return ENOSYS; }
+    let n = cstr(name);
+    unsafe { (s.service_register)(n.as_ptr(), version, table) }
+}
+/// The table registered under `name` and its version.
+pub fn service_lookup(name: &str) -> Option<(*const core::ffi::c_void, u32)> {
+    let s = services()?;
+    if !has(s, offset_of!(Services, service_lookup)) { return None; }
+    let n = cstr(name);
+    let mut v = 0u32;
+    let t = unsafe { (s.service_lookup)(n.as_ptr(), &mut v) };
+    (!t.is_null()).then_some((t, v))
+}
+/// Have the kernel call `f` while it waits (background work of a resident image): 0, -28 full, -38 old kernel.
+pub fn idle_add(f: nova_sys::IdleFn) -> i32 {
+    let Some(s) = services() else { return ENOSYS };
+    if !has(s, offset_of!(Services, idle_add)) { return ENOSYS; }
+    unsafe { (s.idle_add)(f) }
+}
+
+/// Fill `buf` with random bytes from the kernel: Some(true) seeded by hardware, Some(false) by timing only, None without
+/// the call (version 7).
+pub fn entropy(buf: &mut [u8]) -> Option<bool> {
+    let s = services()?;
+    if !has(s, offset_of!(Services, entropy)) { return None; }
+    let r = unsafe { (s.entropy)(buf.as_mut_ptr(), buf.len() as u64) };
+    (r >= 0).then_some(r == 0)
+}

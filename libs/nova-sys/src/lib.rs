@@ -8,6 +8,7 @@ use core::ffi::c_void;
 pub mod desktop;
 pub mod gui;
 pub mod guard;
+pub mod net;
 
 pub type Status = usize;
 pub type Handle = *mut c_void;
@@ -190,7 +191,7 @@ pub struct LoadedImage {
 }
 
 // ---- the Nova services protocol (nova/services.h), versions 1..4, new functions only ever appended ----
-pub const SERVICES_VERSION: u32 = 8;
+pub const SERVICES_VERSION: u32 = 9;
 
 #[repr(C)]
 pub struct Services {
@@ -233,7 +234,14 @@ pub struct Services {
     pub job_start: unsafe extern "efiapi" fn(f: JobFn, arg: *mut u8, parts: u32) -> i32,
     pub job_poll: unsafe extern "efiapi" fn() -> i32,
     pub core_busy_us: unsafe extern "efiapi" fn(core: u32) -> u64,
+    // ---- version 9: resident services (see services.h) ----
+    pub service_register: unsafe extern "efiapi" fn(name: *const u8, version: u32, table: *const c_void) -> i32,
+    pub service_lookup: unsafe extern "efiapi" fn(name: *const u8, version: *mut u32) -> *const c_void,
+    pub idle_add: unsafe extern "efiapi" fn(f: IdleFn) -> i32,
 }
+
+/// A resident image's background work, called by the kernel while it waits (version 9).
+pub type IdleFn = unsafe extern "efiapi" fn();
 
 /// One part of a job for another core.
 pub type JobFn = unsafe extern "efiapi" fn(arg: *mut u8, part: u32, parts: u32);

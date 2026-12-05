@@ -171,7 +171,8 @@ class Qmp:
         time.sleep(0.05)
 
     def key(self, names):
-        self.cmd('send-key', keys=[{'type': 'qcode', 'data': n} for n in names])
+        # released before the next one is sent (the default hold of 100 ms overlaps it and loses characters)
+        self.cmd('send-key', keys=[{'type': 'qcode', 'data': n} for n in names], **{'hold-time': 40})
         time.sleep(0.08)
 
     def type(self, text):

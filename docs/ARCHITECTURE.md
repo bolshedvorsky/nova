@@ -13,19 +13,21 @@ flowchart TB
     GOPdev[Display: virtio-gpu]
     USB[USB keyboard + tablet]
     DISK[VirtIO disk: FAT volume]
+    NIC[virtio-net NIC]
   end
   FW["UEFI firmware<br/>boot services: console, GOP, pointer, file protocol, LoadImage/StartImage"]
   subgraph K["Rust kernel nova-kernel.efi = BOOTAA64.EFI (kernel)"]
     SH["Shell (nova-sh)<br/>pipes, scripts, PATH lookup"]
     REG["Command registry (cmd, builtins)"]
     FS["RAM file store + disk mirror"]
-    SVC["Services protocol v8<br/>(run, capture, rescan, gui, log, pointer)"]
+    SVC["Services protocol v9<br/>(run, capture, rescan, gui, log, pointer, cores,<br/>resident services + idle hooks)"]
     GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
     DISP["display: mode, /etc/nova.ini"]
     TXT["textcon: own ConOut on the nova-tui grid<br/>interrupt: Ctrl-C<br/>registry: named services (resident desktop)"]
   end
   subgraph LIB["Runtime libraries (Rust crates, no third-party code)"]
     RT["nova-sys + nova-rt<br/>UEFI/services bindings, entry, allocator"]
+    NET["nova-net  Ethernet, ARP, IPv4, ICMP, UDP, DHCP<br/>over the firmware's Simple Network Protocol"]
     TUI["nova-tui  software text console"]
     GUICLI["nova-gui + nova-clients  GUI client library and desktop clients"]
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]
@@ -33,16 +35,21 @@ flowchart TB
   subgraph APPS["Programs in /bin (separate .efi files)"]
     A1["Rust: nc, edit, nano, logview"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
-    A3["Rust: realms, winmine, hello, probe, gopmodes, systest<br/>C: doom (ports/doom)"]
+    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>C: doom (ports/doom)"]
+    NETD["netd: the network service, resident<br/>(device, address, ARP cache; answers while idle)"]
     A4["nrc: the Rust-subset compiler (/bin/nrc.efi) and the programs it builds"]
   end
   HW --> FW --> K
   K --> SVC
-  RT & TUI & GUICLI --> APPS
+  RT & TUI & GUICLI & NET --> APPS
   LIBC --> A3
   APPS -- "calls back through" --> SVC
   FS <--> DISK
   GUI --> GOPdev
+  NET --> NETD
+  A3 -- "service_lookup(\"net\")" --> NETD
+  SVC -- "idle hooks: while the kernel waits,<br/>and from the timer inside a computing program" --> NETD
+  NETD -. "frames via the firmware (SNP)" .-> NIC
   USB --> FW
 ```
 
@@ -176,9 +183,9 @@ debug, verbose. Details: [LOGGING.md](LOGGING.md).
 flowchart LR
   subgraph rust["Rust cargo workspace (repo root)"]
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
-    base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game"]
+    base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game, nova-net"]
     cores["nc-core, edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/ and games/: nc edit nano logview probe gopmodes hello systest progman clock calc terminal logwin realms winmine"]
+    apps["apps/ and games/: nc edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]
@@ -263,7 +270,7 @@ flowchart TB
     shell["shell + cmd registry + builtins<br/>line editor, history"]
     dos["dos (home: pipes, batch, DOS commands)<br/>+ shell session: cwd, env, status"]
     exec["exec: PATH lookup, LoadImage/StartImage, capture"]
-    svc["services table, version 8 (one file)"]
+    svc["services table, version 9 (one file)"]
     klog["klog ring + logfile sink + log command"]
     con["console: puts, colours, keys, capture proxy"]
     store["store (home: RAM store, rescan) + disk (firmware volume)"]

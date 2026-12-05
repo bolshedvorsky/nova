@@ -1,0 +1,11 @@
+[package]
+name = "netd"
+version = "0.1.0"
+edition = "2021"
+description = "Nova network service (netd.efi): a resident image that keeps the network device and its address (docs/NETWORK.md)"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-sys = { path = "../../libs/nova-sys" }
+nova-net = { path = "../../libs/nova-net" }
+nova-kbase = { path = "../../libs/nova-kbase" }

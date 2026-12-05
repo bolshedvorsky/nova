@@ -34,7 +34,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 
 | # | Task | Size | Why now |
 |---|---|---|---|
-| 1 | Networking: first check whether the VM firmware offers UEFI SNP | medium | the kernel groundwork (crashes, cleanup, preemption) is done |
+| 1 | Networking, next steps: verify `net`/`netd` on the UTM VM; UDP sockets in the `net` service + DNS (a `host` program); then TCP | medium | the resident service `netd` is done (prompt 289) and runs in QEMU; [NETWORK.md](NETWORK.md) |
 | 2 | POSIX leftovers when ported software needs them: cancellation, semaphores, signals from Ctrl-C, `setitimer`; rebuild Diablo against the threaded libc | small | `libs/libc/src/thread.c` |
 
 ## 3. Backlog
@@ -45,7 +45,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 |---|---|---|
 | Track protocols and key notifications a program installs, and undo them | maybe | `reclaim.rs` |
 | Reload `desktop.efi` without a reboot | later | service registry |
-| Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project; until then `guard.rs` protects only the kernel's code and constants (owner chose this over user processes) |
+| Leave UEFI boot services: own MMU, processes, real `fork` | maybe | large, a separate project; until then `guard.rs` protects only the kernel's code and constants (owner chose this over user processes). Prompt 290 asked for programs in separate processes so that networking keeps running: done as time sharing instead (preemption runs the services' background work on the system stack), which needs no address spaces |
 | Intrusive list helpers in libc; walk and print all threads | later | Pintos |
 | Red zones in nrc programs | maybe | `make DEBUG=1` has them for Rust and libc; nrc only poisons |
 | Capture boot messages at the configured log level before `/etc/nova.ini` is read | maybe | - |
@@ -59,7 +59,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Host: UTM (prompts 248-259) | done | `scripts/utm.py`: AppleScript for the VM, export/import for the disk, QMP and VNC to drive it. Later: plain QEMU would use the disk in place |
 | A full-screen program started any other way (a script, `sh -c`) still runs under the desktop and flickers (prompt 252) | later | the lists in `nova-wm/src/service.rs` and `nova-clients/src/terminal.rs`; better: notice when a program takes the screen |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
-| Networking: NIC driver or UEFI SNP, ARP/IP/UDP/TCP, DHCP, DNS, sockets, per-process counters | later | prompts 110, 209; first step: check whether the VM firmware offers UEFI SNP |
+| Networking: ARP/IPv4/ICMP/UDP/DHCP over UEFI SNP (prompt 288), the resident service `netd` with idle hooks (prompt 289) | done (QEMU) | [NETWORK.md](NETWORK.md). Later: sockets, DNS, TCP, lease renewal in the background, `netd` loaded at boot from `/etc/nova.ini`, our own virtio-net driver, a network log sink; prompts 110, 209 |
 
 ### Console
 | Idea | Status | Notes |

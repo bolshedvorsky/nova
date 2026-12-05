@@ -1,0 +1,5 @@
+[package]
+name = "nova-net"
+version = "0.1.0"
+edition = "2021"
+description = "Nova's network stack: Ethernet, ARP, IPv4, ICMP, UDP and a DHCP client over a raw frame link (host-testable)"

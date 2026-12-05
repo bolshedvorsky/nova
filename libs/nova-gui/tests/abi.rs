@@ -93,7 +93,8 @@ fn services_v4_log_functions_match_services_h() {
     assert_eq!(at("acct") + 1, at("read_stdin"), "version 6 appends the standard streams");
     assert_eq!(at("read_stdin") + 2, at("entropy"), "version 7");
     assert_eq!(at("entropy") + 1, at("cores"), "version 8");
-    assert_eq!(at("cores") + 4, names.len());
+    assert_eq!(at("cores") + 4, at("service_register"), "version 9: resident services");
+    assert_eq!(at("service_register") + 3, names.len());
     assert_eq!(offset_of!(Services, acct), offset_of!(Services, log_clear) + 8);
     assert!(at("pointer") < at("log_write"));
     assert_eq!(rust[0].1, offset_of!(Services, gui) + 8);

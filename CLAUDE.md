@@ -8,6 +8,7 @@ of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap,
 1. **Every application is a separate program** in `/bin` (nc, editors, Doom, nrc, Realms, Clock...). No
    application as a kernel module. The one exception by design: the **GUI is a system service** (code in the `nova-wm` crate, hosted by the kernel today; the goal is a standalone resident image, kernel providing only hooks);
    apps (Files, Clock, Calculator...) are its clients; the desktop itself is the window manager (taskbar + Nova menu), there is no Program Manager.
+   The network stack is a resident service the same way (`/bin/netd`, a boot service driver; `net` is its client).
 2. **Log every user prompt** as the next numbered row in `docs/PROMPTS.md` (`| # | Prompt | Delivered |`), never
    renumber. The row count is stamped into the version (`Nova 0.6.<count>`, shown by `ver`; 0.6 started with the Windows 2000 desktop, prompt 98).
 3. **No commits, pushes, tags or releases on weekdays (Mon-Fri) 08:30-18:30 local time** (owner rule, prompt 74): accumulate changes uncommitted, back them up with a local stash (`git stash create` + `git stash store -m "..." <sha>`), and commit/push in the evening (after 18:30) or at weekends. Check `date` first. Agents: do not commit or push during that window either (leave changes in the worktree and report); a merge that creates a commit is also a commit (use `git merge --squash` to stage without committing).
@@ -82,9 +83,9 @@ Host tests: `kernel/tests/log.rs` (`tests/cases/log.expected`), `kernel/src/gui/
 
 ## Repository map
 The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `kernel/` (nova-kernel: boot, console, shell/DOS, store,
-disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game}`, `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
+disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game,net}` (`nova-net`: the network stack, docs/NETWORK.md), `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
 `libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (nc, edit/nano,
-logview, probe, gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
+logview, probe, net, netd (the resident network service), gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
 `games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/nrc/` the
 nrc compiler (Rust subset, self-hosting, own Makefile, emulator in `tests/emu.rs`, examples in `examples/`; docs/NRC.md); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
 documentation.

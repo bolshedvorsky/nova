@@ -8,26 +8,29 @@
 //! parses the C header and fails until both agree. Functions that wait for phase 5 return `-ENOSYS` (38) and carry a
 //! `TODO(phase5)` marker. Return convention (as in the C kernel): 0 / a count on success, `-errno` on failure.
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 pub const E_NOENT: i32 = 2;
 pub const E_NOEXEC: i32 = 8;
 pub const E_INVAL: i32 = 22;
 pub const E_RANGE: i32 = 34;
+pub const E_EXIST: i32 = 17;
+pub const E_NOSPC: i32 = 28;
 
 /// The table the kernel installs: `nova_sys::Services` (one definition for kernel and programs; its layout is checked
 /// against services.h by nova-sys' own test and again here).
 pub use nova_sys::Services;
 
 /// The field names in order, as declared in services.h (checked against the header by the tests).
-pub const FIELD_NAMES: [&str; 28] = [
+pub const FIELD_NAMES: [&str; 31] = [
     "version", "size", "get_context", "run_command", "shell_getcwd", "shell_chdir", "shell_getenv", "shell_setenv",
     "shell_environ", "disk_rescan", "spawn", "ms", "gui", "pointer", "log_write", "log_read", "log_get_level",
     "log_set_level", "log_facility", "log_clear", "acct",
     "read_stdin", "stdout_captured", "entropy",
     "cores", "job_start", "job_poll", "core_busy_us",
+    "service_register", "service_lookup", "idle_add",
 ];
 
-/// Where every field must sit (the C struct: two u32, then twenty-six 8-byte slots).
+/// Where every field must sit (the C struct: two u32, then twenty-nine 8-byte slots).
 pub fn expected_offset(index: usize) -> usize { if index == 0 { 0 } else if index == 1 { 4 } else { 8 + 8 * (index - 2) } }
 
 /// Copy `s` plus NUL into a caller buffer of `max` bytes; `-ERANGE` when it was cut.
@@ -263,13 +266,33 @@ mod imp {
     unsafe extern "efiapi" fn job_poll() -> i32 { console::stop_if_interrupted(); crate::smp::poll() }
     unsafe extern "efiapi" fn core_busy_us(core: u32) -> u64 { crate::smp::busy_us(core) }
 
+    // ---- resident services (version 9)
+    unsafe fn cname<'a>(p: *const u8) -> Option<&'a str> {
+        if p.is_null() { return None; }
+        let mut n = 0; while n < 64 && *p.add(n) != 0 { n += 1; }
+        core::str::from_utf8(core::slice::from_raw_parts(p, n)).ok()
+    }
+    unsafe extern "efiapi" fn service_register(name: *const u8, version: u32, table: *const c_void) -> i32 {
+        let Some(n) = cname(name).filter(|n| !n.is_empty()) else { return -E_INVAL };
+        if table.is_null() { return -E_INVAL; }
+        if crate::registry::register(n, version, table as usize) { klog_info!(Fac::Posix, "service \"{}\" version {} registered", n, version); 0 } else { -E_EXIST }
+    }
+    unsafe extern "efiapi" fn service_lookup(name: *const u8, version: *mut u32) -> *const c_void {
+        let Some(s) = cname(name).and_then(crate::registry::lookup) else { return core::ptr::null() };
+        if !version.is_null() { *version = s.version; }
+        s.table as *const c_void
+    }
+    unsafe extern "efiapi" fn idle_add(f: nova_sys::IdleFn) -> i32 {
+        if crate::idle::add(f as usize) { 0 } else { -E_NOSPC }
+    }
+
     fn build() -> Services {
         Services {
             version: VERSION, size: core::mem::size_of::<Services>() as u32,
             get_context, run_command, shell_getcwd, shell_chdir, shell_getenv, shell_setenv, shell_environ, disk_rescan, spawn, ms,
             gui: null_mut(), pointer,               // set while the desktop runs (`set_gui`)
             log_write, log_read, log_get_level, log_set_level, log_facility, log_clear, acct, read_stdin, stdout_captured, entropy,
-            cores, job_start, job_poll, core_busy_us,
+            cores, job_start, job_poll, core_busy_us, service_register, service_lookup, idle_add,
         }
     }
 
@@ -328,9 +351,10 @@ mod tests {
             offset_of!(Services, gui), offset_of!(Services, pointer), offset_of!(Services, log_write), offset_of!(Services, log_read),
             offset_of!(Services, log_get_level), offset_of!(Services, log_set_level), offset_of!(Services, log_facility), offset_of!(Services, log_clear), offset_of!(Services, acct),
             offset_of!(Services, read_stdin), offset_of!(Services, stdout_captured), offset_of!(Services, entropy),
-            offset_of!(Services, cores), offset_of!(Services, job_start), offset_of!(Services, job_poll), offset_of!(Services, core_busy_us)];
+            offset_of!(Services, cores), offset_of!(Services, job_start), offset_of!(Services, job_poll), offset_of!(Services, core_busy_us),
+            offset_of!(Services, service_register), offset_of!(Services, service_lookup), offset_of!(Services, idle_add)];
         for (i, o) in offs.iter().enumerate() { assert_eq!(*o, expected_offset(i), "offset of {}", FIELD_NAMES[i]); }
-        assert_eq!(core::mem::size_of::<Services>(), 8 + 26 * 8);
+        assert_eq!(core::mem::size_of::<Services>(), 8 + 29 * 8);
         assert_eq!(core::mem::size_of::<Services>(), expected_offset(FIELD_NAMES.len()));
     }
 

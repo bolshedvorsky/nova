@@ -26,7 +26,7 @@
 #ifndef NOVA_SERVICES_H
 #define NOVA_SERVICES_H
 
-#define NOVA_SERVICES_VERSION 8        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams; 7: entropy */
+#define NOVA_SERVICES_VERSION 9        /* 2: added `gui` (the GUI service, nova/gui.h); 3: added `pointer`; 4: the log functions; 5: acct; 6: standard streams; 7: entropy; 8: other cores; 9: resident services */
 
 struct NovaGui;
 
@@ -46,6 +46,9 @@ typedef struct NovaLogEntry {
 
 /* One part of a job for another processor core (version 8). */
 typedef void (*NovaJobFn)(void *arg, unsigned int part, unsigned int parts);
+
+/* Background work of a resident image, called by the kernel while it waits (version 9, idle_add). */
+typedef void (*NovaIdleFn)(void);
 
 typedef struct NovaServices {
     unsigned int version;                 /* NOVA_SERVICES_VERSION */
@@ -136,6 +139,18 @@ typedef struct NovaServices {
     int (*job_start)(NovaJobFn fn, void *arg, unsigned int parts);
     int (*job_poll)(void);
     unsigned long long (*core_busy_us)(unsigned int core);
+
+    /* version 9: resident services. A resident image (a boot service driver such as /bin/netd, which stays in memory
+     * after its entry point returns) offers a table of functions under a name; programs find it by that name. `svc`
+     * lists them.
+     * service_register: 0, -EEXIST when the name is taken, -EINVAL for an empty name or a NULL table.
+     * service_lookup: the table registered under `name` and its version in *version (may be NULL); NULL when none.
+     * idle_add: the kernel calls fn while it waits (for a key at the prompt, in the desktop's input loop, in `sleep`),
+     * at most every 10 ms and never from a firmware callback, so fn may call the firmware and these services but must
+     * return quickly. 0, -ENOSPC (8 hooks), -EINVAL. A resident image uses it to do background work. */
+    int (*service_register)(const char *name, unsigned int version, const void *table);
+    const void *(*service_lookup)(const char *name, unsigned int *version);
+    int (*idle_add)(NovaIdleFn fn);
 } NovaServices;
 
 #endif

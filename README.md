@@ -44,6 +44,7 @@ Type `help` at the prompt, `nc` for the file manager, `gui` for the desktop. A p
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | diagrams: layers, boot, program execution, files, GUI, Rust crates |
 | [docs/DIRECTIONS.md](docs/DIRECTIONS.md) | principles, roadmap, what is verified where |
 | [docs/LOGGING.md](docs/LOGGING.md) | log levels, facilities, the `log` command, log console |
+| [docs/NETWORK.md](docs/NETWORK.md) | networking: the `net` program (DHCP, ping) and the `nova-net` stack |
 | [docs/NRC.md](docs/NRC.md) | nrc: the self-hosting Rust-subset compiler that ships in Nova |
 | [docs/RUST.md](docs/RUST.md) | the Rust migration: plan, phases, what was deleted and what stays C |
 | [docs/IDEAS.md](docs/IDEAS.md) | key concepts and the idea backlog |

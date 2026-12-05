@@ -30,7 +30,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | `dos` | the DOS layer: session (cwd, env, status), `engine` (expansion, pipes, `>`, batch, lookup, `run_ex`, `autoexec`, `startup=`), `files`, `filters`, `misc`, `vol` | shell/DOS (done) | pure |
 | `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | shell/DOS | pure |
 | `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
-| `services` | the services protocol table (version 8), all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
+| `services` | the services protocol table (version 9), all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
 | `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels (done, 5D) | skeleton (done) | pure + firmware |
 | `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
 | `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
@@ -44,7 +44,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 `klog init` -> "Nova X (git Y) starting" -> watchdog off, cursor, clear -> `disk::init` ("boot volume opened") ->
 `store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (/etc/nova.ini log keys, rotate the previous
 log, install the sink, first flush) -> `tablet::start` -> `display::apply_saved` -> banner -> register commands ("N modules,
-M commands registered") -> `services::install` ("services protocol published (version 8, 216 bytes)") -> `/etc/autoexec.bat`
+M commands registered") -> `services::install` ("services protocol published (version 9, 240 bytes)") -> `/etc/autoexec.bat`
 hook -> /etc/nova.ini `startup=<command>` (run after autoexec; `make run` sets `startup=gui`) -> "boot complete after T ms, shell ready" -> `shell::run_loop`.
 
 ## Ownership of global state
@@ -84,8 +84,10 @@ start a program**. Exceptions by design: `klog` (atomics + `busy` flag: callable
    Resident drivers keep theirs. Protocols and key notifications a program installs are not tracked.
 8. **Preemption** (`preempt.rs`): Nova's vector table sits in front of the firmware's. On a timer interrupt taken in a
    program's own code, the return goes to a trampoline that saves every register and then either ends the program (Ctrl-C)
-   or, for a desktop client past its 30 ms slice, yields its thread. The kernel, firmware and desktop are never preempted,
-   because none of them is reentrant. `ps` lists the running programs.
+   or, for a desktop client past its 30 ms slice, yields its thread, or, when the system services' background work is
+   due (`idle.rs`, every 10 ms), runs it on the system stack (64 KiB of its own) and lets the program continue: so a game
+   that never calls the kernel shares the processor with the network service. The kernel, firmware and desktop are never
+   preempted, because none of them is reentrant. `ps` lists the running programs; `svc` the background work done.
 9. **Guard** (`guard.rs`): the kernel's code and constants, the vector table and page zero are read-only
    (`SetMemoryAttributes`), so a stray or null write faults the program that made it. Kernel data stays writable.
 10. **Turns** (`turn.rs`): a desktop task running a command gives way on a used-up slice, in a program's `Stall` (hooked),

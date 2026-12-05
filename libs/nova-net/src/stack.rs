@@ -1,0 +1,230 @@
+//! The stack: one interface over a [`Link`], polled by the caller. Every blocking operation (DHCP, ARP, ping) loops on
+//! [`Stack::poll`], which also does the stack's own duties: learn and answer ARP, answer pings to our address.
+use crate::dhcp::{self, Lease};
+use crate::wire::*;
+use alloc::vec;
+use alloc::vec::Vec;
+
+/// Whole Ethernet frames in and out (no CRC), and a millisecond clock.
+pub trait Link {
+    fn mac(&self) -> Mac;
+    /// Send one frame; false when the device refused it.
+    fn send(&mut self, frame: &[u8]) -> bool;
+    /// One received frame into `buf` (its length), None when nothing is waiting.
+    fn recv(&mut self, buf: &mut [u8]) -> Option<usize>;
+    fn now_ms(&mut self) -> u64;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NetError {
+    /// The device refused to send.
+    Link,
+    Timeout,
+    /// The DHCP server refused our request.
+    Refused,
+    /// No address yet (run DHCP first).
+    NotConfigured,
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Stats { pub rx: u64, pub tx: u64, pub rx_bad: u64, pub arp_answered: u64, pub echo_answered: u64 }
+
+/// A frame the stack did not consume itself, already parsed down to IPv4 when it is one.
+pub enum Incoming { Arp(Arp), Icmp { src: Ip, kind: u8, id: u16, seq: u16 }, Udp { src: Ip, src_port: u16, dst_port: u16, payload: Vec<u8> }, Other }
+
+pub struct Stack<L: Link> {
+    pub link: L,
+    pub mac: Mac,
+    pub lease: Option<Lease>,
+    /// When the lease was granted (the link's clock).
+    pub lease_at: u64,
+    pub stats: Stats,
+    arp: Vec<(Ip, Mac)>,
+    ip_id: u16,
+    buf: Vec<u8>,
+}
+
+/// How often unanswered DHCP and ARP requests are sent again.
+const RETRY_MS: u64 = 1000;
+
+impl<L: Link> Stack<L> {
+    pub fn new(link: L) -> Stack<L> {
+        let mac = link.mac();
+        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), ip_id: 1, buf: vec![0u8; 2048] }
+    }
+
+    pub fn ip(&self) -> Ip { self.lease.as_ref().map(|l| l.ip).unwrap_or(Ip::ZERO) }
+    /// The ARP cache, oldest first.
+    pub fn arp_cache(&self) -> &[(Ip, Mac)] { &self.arp }
+
+    fn send(&mut self, dst: Mac, ethertype: u16, payload: &[u8]) -> Result<(), NetError> {
+        let f = eth_frame(dst, self.mac, ethertype, payload);
+        if !self.link.send(&f) { return Err(NetError::Link); }
+        self.stats.tx += 1;
+        Ok(())
+    }
+    fn send_ip(&mut self, dst_mac: Mac, src: Ip, dst: Ip, proto: u8, payload: &[u8]) -> Result<(), NetError> {
+        let p = ipv4_packet(src, dst, proto, self.ip_id, payload);
+        self.ip_id = self.ip_id.wrapping_add(1);
+        self.send(dst_mac, ETH_IPV4, &p)
+    }
+    fn learn(&mut self, ip: Ip, mac: Mac) {
+        if ip == Ip::ZERO { return; }
+        self.arp.retain(|e| e.0 != ip);
+        if self.arp.len() >= 64 { self.arp.remove(0); }
+        self.arp.push((ip, mac));
+    }
+
+    /// Receive and handle one frame. None when nothing was waiting.
+    pub fn poll(&mut self) -> Option<Incoming> {
+        let mut buf = core::mem::take(&mut self.buf);
+        let r = self.link.recv(&mut buf).map(|n| self.handle(&buf[..n.min(buf.len())]));
+        self.buf = buf;
+        r
+    }
+
+    /// Handle one received frame (the stack's own duties) and say what it was.
+    pub fn handle(&mut self, frame: &[u8]) -> Incoming {
+        self.stats.rx += 1;
+        let Some(eth) = parse_eth(frame) else { self.stats.rx_bad += 1; return Incoming::Other };
+        if eth.dst != self.mac && eth.dst != Mac::BROADCAST { return Incoming::Other; }
+        let me = self.ip();
+        match eth.ethertype {
+            ETH_ARP => {
+                let Some(a) = parse_arp(eth.payload) else { self.stats.rx_bad += 1; return Incoming::Other };
+                // RFC 826: update an entry we have, add one when the request is for us
+                if a.tpa == me && me != Ip::ZERO || self.arp.iter().any(|e| e.0 == a.spa) { self.learn(a.spa, a.sha); }
+                if a.op == ARP_REQUEST && a.tpa == me && me != Ip::ZERO {
+                    let r = Arp { op: ARP_REPLY, sha: self.mac, spa: me, tha: a.sha, tpa: a.spa };
+                    if self.send(a.sha, ETH_ARP, &r.encode()).is_ok() { self.stats.arp_answered += 1; }
+                }
+                Incoming::Arp(a)
+            }
+            ETH_IPV4 => {
+                let Some(ip) = parse_ipv4(eth.payload) else { self.stats.rx_bad += 1; return Incoming::Other };
+                let for_us = ip.dst == me && me != Ip::ZERO;
+                match ip.proto {
+                    PROTO_ICMP if for_us => {
+                        let Some(i) = parse_icmp(ip.payload) else { self.stats.rx_bad += 1; return Incoming::Other };
+                        if i.kind == ICMP_ECHO_REQUEST {
+                            let reply = icmp_echo(ICMP_ECHO_REPLY, i.id, i.seq, i.data);
+                            if self.send_ip(eth.src, me, ip.src, PROTO_ICMP, &reply).is_ok() { self.stats.echo_answered += 1; }
+                        }
+                        Incoming::Icmp { src: ip.src, kind: i.kind, id: i.id, seq: i.seq }
+                    }
+                    PROTO_UDP if for_us || ip.dst == Ip::BROADCAST || me == Ip::ZERO => {
+                        let Some(u) = parse_udp(&ip) else { self.stats.rx_bad += 1; return Incoming::Other };
+                        Incoming::Udp { src: ip.src, src_port: u.src_port, dst_port: u.dst_port, payload: u.payload.to_vec() }
+                    }
+                    _ => Incoming::Other,
+                }
+            }
+            _ => Incoming::Other,
+        }
+    }
+
+    // ------------------------------------------------------------ DHCP
+    fn dhcp_exchange(&mut self, msg: &[u8], xid: u32, want: u8, deadline: u64) -> Result<dhcp::Message, NetError> {
+        let mut next = 0;
+        loop {
+            let now = self.link.now_ms();
+            if now >= deadline { return Err(NetError::Timeout); }
+            if now >= next {
+                let udp = udp_datagram(Ip::ZERO, Ip::BROADCAST, dhcp::CLIENT_PORT, dhcp::SERVER_PORT, msg);
+                self.send_ip(Mac::BROADCAST, Ip::ZERO, Ip::BROADCAST, PROTO_UDP, &udp)?;
+                next = now + RETRY_MS;
+            }
+            if let Some(Incoming::Udp { src_port: dhcp::SERVER_PORT, dst_port: dhcp::CLIENT_PORT, payload, .. }) = self.poll() {
+                let Some(m) = dhcp::parse(&payload) else { continue };
+                if m.op != 2 || m.xid != xid || m.chaddr != self.mac { continue; }
+                if m.kind == want { return Ok(m); }
+                if m.kind == dhcp::NAK { return Err(NetError::Refused); }
+            }
+        }
+    }
+
+    /// Get an address: DISCOVER, OFFER, REQUEST, ACK. `xid` should differ between runs.
+    pub fn dhcp(&mut self, xid: u32, timeout_ms: u64) -> Result<Lease, NetError> {
+        let deadline = self.link.now_ms() + timeout_ms;
+        let discover = dhcp::client_message(dhcp::DISCOVER, xid, self.mac, None, None);
+        let offer = self.dhcp_exchange(&discover, xid, dhcp::OFFER, deadline)?;
+        let server = offer.server_id.unwrap_or(offer.siaddr);
+        let request = dhcp::client_message(dhcp::REQUEST, xid, self.mac, Some(offer.yiaddr), Some(server));
+        let ack = self.dhcp_exchange(&request, xid, dhcp::ACK, deadline)?;
+        Ok(self.take_lease(&ack))
+    }
+
+    fn take_lease(&mut self, ack: &dhcp::Message) -> Lease {
+        let lease = dhcp::lease_from(ack);
+        self.lease = Some(lease.clone());
+        self.lease_at = self.link.now_ms();
+        lease
+    }
+
+    /// Half the lease has passed (RFC 2131 T1): time to renew. Never for a lease without a length.
+    pub fn renew_due(&mut self) -> bool {
+        let Some(l) = self.lease.as_ref() else { return false };
+        l.lease_secs != 0 && self.link.now_ms().saturating_sub(self.lease_at) >= l.lease_secs as u64 * 500
+    }
+
+    /// Ask for the address we have again (a REQUEST without DISCOVER, as after a reboot: RFC 2131 4.3.2). A refusal
+    /// drops the address.
+    pub fn renew(&mut self, xid: u32, timeout_ms: u64) -> Result<Lease, NetError> {
+        let ip = self.lease.as_ref().ok_or(NetError::NotConfigured)?.ip;
+        let deadline = self.link.now_ms() + timeout_ms;
+        let request = dhcp::client_message(dhcp::REQUEST, xid, self.mac, Some(ip), None);
+        match self.dhcp_exchange(&request, xid, dhcp::ACK, deadline) {
+            Ok(ack) => Ok(self.take_lease(&ack)),
+            Err(NetError::Refused) => { self.lease = None; Err(NetError::Refused) }
+            Err(e) => Err(e),
+        }
+    }
+
+    // ------------------------------------------------------------ ARP and ping
+    /// Where a packet for `dst` goes first: `dst` itself on our subnet, else the router.
+    pub fn next_hop(&self, dst: Ip) -> Result<Ip, NetError> {
+        let l = self.lease.as_ref().ok_or(NetError::NotConfigured)?;
+        if dst == Ip::BROADCAST || dst.same_net(l.ip, l.mask) { Ok(dst) } else { l.router.ok_or(NetError::NotConfigured) }
+    }
+
+    /// The hardware address of a neighbour (from the cache, else by asking).
+    pub fn resolve(&mut self, ip: Ip, timeout_ms: u64) -> Result<Mac, NetError> {
+        if ip == Ip::BROADCAST { return Ok(Mac::BROADCAST); }
+        if let Some(e) = self.arp.iter().find(|e| e.0 == ip) { return Ok(e.1); }
+        let me = self.ip();
+        if me == Ip::ZERO { return Err(NetError::NotConfigured); }
+        let deadline = self.link.now_ms() + timeout_ms;
+        let mut next = 0;
+        loop {
+            let now = self.link.now_ms();
+            if now >= deadline { return Err(NetError::Timeout); }
+            if now >= next {
+                let a = Arp { op: ARP_REQUEST, sha: self.mac, spa: me, tha: Mac::ZERO, tpa: ip };
+                self.send(Mac::BROADCAST, ETH_ARP, &a.encode())?;
+                next = now + RETRY_MS;
+            }
+            if let Some(Incoming::Arp(a)) = self.poll() {
+                if a.op == ARP_REPLY && a.spa == ip { self.learn(a.spa, a.sha); return Ok(a.sha); }
+            }
+        }
+    }
+
+    /// One echo request to `dst`; the round trip in milliseconds.
+    pub fn ping(&mut self, dst: Ip, id: u16, seq: u16, timeout_ms: u64) -> Result<u64, NetError> {
+        let start = self.link.now_ms();
+        let hop = self.next_hop(dst)?;
+        let mac = self.resolve(hop, timeout_ms)?;
+        let mut data = [0u8; 32];
+        for (i, b) in data.iter_mut().enumerate() { *b = b'a' + (i % 23) as u8; }   // the usual payload, as other systems send
+        let me = self.ip();
+        let sent = self.link.now_ms();
+        self.send_ip(mac, me, dst, PROTO_ICMP, &icmp_echo(ICMP_ECHO_REQUEST, id, seq, &data))?;
+        loop {
+            let now = self.link.now_ms();
+            if now >= start + timeout_ms { return Err(NetError::Timeout); }
+            if let Some(Incoming::Icmp { src, kind: ICMP_ECHO_REPLY, id: i, seq: s }) = self.poll() {
+                if src == dst && i == id && s == seq { return Ok(self.link.now_ms() - sent); }
+            }
+        }
+    }
+}

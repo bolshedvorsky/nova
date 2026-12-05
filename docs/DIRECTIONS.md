@@ -44,7 +44,7 @@ Since phase 6 of the Rust migration the whole system is Rust except Doom; there 
 | Shell (`nova-kernel::dos`) | POSIX-style shell (`libs/nova-sh`) as the prompt and for scripts; the file and text tools are programs (`apps/coreutils`) | job control needs processes |
 | Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Files, Clock, Calculator, Terminal, Log Console and others are clients; resident image `/bin/desktop` | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `nc`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `net`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 What to do next, in order, is in [IDEAS.md](IDEAS.md#2-next-up); the rest of the open ideas are in its backlog.
@@ -52,7 +52,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 
 **Open questions**
 - Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
-- Sound (none today), networking (none yet).
+- Sound (none today).
 
 ## Status (what is verified where)
 | Area | Host tests | Real VM |
@@ -79,6 +79,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Full-screen games get the whole screen (Diablo included) | yes (menu list, Terminal) | yes (menu and Command Prompt) |
 | UTM as the host (disk update keeps files, `make smoke`) | - | yes (31 checks) |
 | EL2 start, as on real hardware (PSCI by `smc` or `hvc` from ACPI) | yes (FADT parsing) | QEMU only (`scripts/qemu.sh`): smoke script 29/29, Ctrl-C, 2 cores, reboot, shutdown; not on real hardware |
+| Networking: the resident service `netd` (`nova-net`: Ethernet, ARP, IPv4, ICMP, UDP, DHCP over the firmware's Simple Network Protocol) and its client `net` (up, down, status, ping); services v9 (resident services, idle hooks) | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence/renewal, SNP and services layouts, idle hooks) | QEMU with EDK2 ArmVirt: DHCP, ping, the lease kept between programs; a test peer's ARP and pings answered 5/5 while idle at the prompt, with the desktop up, and while a program computes without calling the kernel (`crash spin 30`, also at EL2; 1.4% of its speed); Ctrl-C still stops it; **UTM not yet** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
@@ -106,6 +107,22 @@ kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory
   that is not the most recently started image would fail; our clients return from `main` instead) - **unverified on the VM**;
   (4) clients that ignore the close request at session end are abandoned (leaked), not killed; (5) games (Realms, Minesweeper, Doom)
   are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.
+
+## Network service design
+The network stack is a **resident image like the desktop**: `/bin/netd` (`apps/netd`) is a boot service driver whose entry
+point registers the `net` service (`nova_sys::net::NetService`: `up`, `down`, `status`, `ping`) with the kernel's
+registry (services v9 `service_register`) and returns; the firmware keeps the image. It owns the first NIC (opened
+exclusively, so EDK2's own stack stops polling it), the DHCP lease, the ARP cache and the counters. Programs find it with
+`service_lookup("net")`; `net` loads it on first use. Its background work (answering ARP and pings, later timers and
+sockets) runs in an **idle hook** (services v9 `idle_add`): the kernel calls it at safe points while it waits (the key wait
+at the prompt, the desktop's input loop, `sleep`), never from a firmware callback, because the kernel and the firmware
+calls it makes are not reentrant. A program that never waits in the kernel (Doom, a long computation) does not stop
+it: the timer interrupt that finds the processor in the program's own code (the preemption Ctrl-C uses) runs the hooks
+on the **system stack** and lets the program continue (prompt 290), so the program and the services share the processor
+like two tasks. They still share one address space: true processes (own page tables, EL0) would need Nova to leave UEFI
+boot services, since every program calls the firmware (graphics, files, network) directly; that stays a backlog item.
+Limits: a call of the service runs on the caller's stack; while a program sits inside a long firmware call nothing runs;
+the lease is renewed when a call notices that half of it has passed, not in the background. Details: [NETWORK.md](NETWORK.md).
 
 ## How we work
 
