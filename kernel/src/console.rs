@@ -104,6 +104,7 @@ fn serial_key() -> Option<Key> {
 pub fn key_poll() -> Option<Key> { CON.with(|c| c.keys.pop()).or_else(serial_key).or_else(raw_poll) }
 /// `key_poll` that also tells whether Alt was held (only the extended input protocol knows; type-ahead has forgotten).
 pub fn key_poll_alt() -> Option<(Key, bool)> {
+    crate::idle::run();                                     // the desktop's input loop is a safe point
     if let Some(k) = CON.with(|c| c.keys.pop()).or_else(serial_key) { return Some((k, false)); }
     let ex = INPUT_EX.load(Ordering::Relaxed);
     if ex.is_null() { return raw_poll().map(|k| (k, false)); }
@@ -118,15 +119,36 @@ pub fn key_poll_alt() -> Option<(Key, bool)> {
     let ch = if ctrl && !alt && (d.key.unicode | 0x20) >= b'a' as u16 && (d.key.unicode | 0x20) <= b'z' as u16 { d.key.unicode & 0x1f } else { d.key.unicode };
     Some((Key { scan: d.key.scan_code, ch }, alt))
 }
+/// A periodic 10 ms timer that wakes the key wait while idle hooks exist (null without hooks or when it cannot be made).
+fn idle_tick() -> *mut core::ffi::c_void {
+    static TICK: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(core::ptr::null_mut());
+    if crate::idle::count() == 0 { return core::ptr::null_mut(); }
+    let t = TICK.load(Ordering::Relaxed);
+    if !t.is_null() { return t; }
+    type CreateEvent = unsafe extern "efiapi" fn(u32, usize, *mut core::ffi::c_void, *mut core::ffi::c_void, *mut *mut core::ffi::c_void) -> nova_sys::Status;
+    type SetTimer = unsafe extern "efiapi" fn(*mut core::ffi::c_void, u32, u64) -> nova_sys::Status;
+    let bs = nova_rt::boot_services();
+    let mut e = core::ptr::null_mut();
+    // SAFETY: CreateEvent(EVT_TIMER, no notify) and SetTimer(TimerPeriodic, 10 ms in 100 ns units): the spec's slots.
+    unsafe {
+        let (create, set): (CreateEvent, SetTimer) = (core::mem::transmute(bs.create_event), core::mem::transmute(bs.set_timer));
+        if create(0x8000_0000, 0, core::ptr::null_mut(), core::ptr::null_mut(), &mut e) != SUCCESS || e.is_null() { return core::ptr::null_mut(); }
+        if set(e, 1, 100_000) != SUCCESS { return core::ptr::null_mut(); }
+    }
+    TICK.store(e, Ordering::Relaxed);
+    e
+}
 /// Blocking key read.
 pub fn read_key() -> Key {
     loop {
         if let Some(k) = key_poll() { return k; }
         let con_in = input();
         let mut idx = 0usize;
+        crate::idle::run();
         // SAFETY: ConIn is valid.
-        let mut events = [unsafe { (*con_in).wait_for_key }, crate::trace::arrived_event()];
-        let n = if events[1].is_null() { 1 } else { 2 };
+        let mut events = [unsafe { (*con_in).wait_for_key }, null_mut(), null_mut()];
+        let mut n = 1;
+        for e in [crate::trace::arrived_event(), idle_tick()] { if !e.is_null() { events[n] = e; n += 1; } }
         crate::trace::waiting(true);
         // SAFETY: wait for a key or for the serial line.
         unsafe { (nova_rt::boot_services().wait_for_event)(n, events.as_mut_ptr(), &mut idx); }
@@ -147,6 +169,7 @@ pub fn interrupt_reset() {
 }
 pub fn sleep_ms(ms: u32) {
     crate::turn::pass_if_due();                             // a kernel command that waits lets the desktop run
+    crate::idle::run();
     unsafe { (nova_rt::boot_services().stall)(ms as usize * 1000); }
 }
 /// Take the captured output aside, and put it back (`turn`).

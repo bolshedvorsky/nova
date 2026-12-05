@@ -52,7 +52,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 
 **Open questions**
 - Whether the RAM file store should go away entirely in favour of direct disk access through the POSIX layer.
-- Sound (none today). Networking has started ([NETWORK.md](NETWORK.md)): where the stack should live once it outlives one program (a kernel service or a resident image like the desktop).
+- Sound (none today).
 
 ## Status (what is verified where)
 | Area | Host tests | Real VM |
@@ -79,7 +79,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Full-screen games get the whole screen (Diablo included) | yes (menu list, Terminal) | yes (menu and Command Prompt) |
 | UTM as the host (disk update keeps files, `make smoke`) | - | yes (31 checks) |
 | EL2 start, as on real hardware (PSCI by `smc` or `hvc` from ACPI) | yes (FADT parsing) | QEMU only (`scripts/qemu.sh`): smoke script 29/29, Ctrl-C, 2 cores, reboot, shutdown; not on real hardware |
-| Networking: `net` (list devices, DHCP, ping) on `nova-net` (Ethernet, ARP, IPv4, ICMP, UDP, DHCP) over the firmware's Simple Network Protocol | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence, SNP layout) | QEMU with EDK2 ArmVirt and user networking: DHCP and ping work; **UTM not yet** |
+| Networking: the resident service `netd` (`nova-net`: Ethernet, ARP, IPv4, ICMP, UDP, DHCP over the firmware's Simple Network Protocol) and its client `net` (up, down, status, ping); services v9 (resident services, idle hooks) | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence/renewal, SNP and services layouts, idle hooks) | QEMU with EDK2 ArmVirt: DHCP, ping, the lease kept between programs; a test peer's ARP and pings answered 5/5 while idle at the prompt and with the desktop up; **UTM not yet** |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design
@@ -107,6 +107,18 @@ kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory
   that is not the most recently started image would fail; our clients return from `main` instead) - **unverified on the VM**;
   (4) clients that ignore the close request at session end are abandoned (leaked), not killed; (5) games (Realms, Minesweeper, Doom)
   are not yet exclusive-surface clients; (6) windows are at most 640x400 logical pixels; (7) client windows have no keyboard system menu.
+
+## Network service design
+The network stack is a **resident image like the desktop**: `/bin/netd` (`apps/netd`) is a boot service driver whose entry
+point registers the `net` service (`nova_sys::net::NetService`: `up`, `down`, `status`, `ping`) with the kernel's
+registry (services v9 `service_register`) and returns; the firmware keeps the image. It owns the first NIC (opened
+exclusively, so EDK2's own stack stops polling it), the DHCP lease, the ARP cache and the counters. Programs find it with
+`service_lookup("net")`; `net` loads it on first use. Its background work (answering ARP and pings, later timers and
+sockets) runs in an **idle hook** (services v9 `idle_add`): the kernel calls it at safe points while it waits (the key wait
+at the prompt, the desktop's input loop, `sleep`), never from a firmware callback, because the kernel and the firmware
+calls it makes are not reentrant. Limits: nothing is answered while a program runs that never waits in the kernel
+(Doom); a call of the service runs on the caller's stack; the lease is renewed when a call notices that half of it has
+passed, not in the background. Details: [NETWORK.md](NETWORK.md).
 
 ## How we work
 

@@ -20,7 +20,7 @@ flowchart TB
     SH["Shell (nova-sh)<br/>pipes, scripts, PATH lookup"]
     REG["Command registry (cmd, builtins)"]
     FS["RAM file store + disk mirror"]
-    SVC["Services protocol v8<br/>(run, capture, rescan, gui, log, pointer)"]
+    SVC["Services protocol v9<br/>(run, capture, rescan, gui, log, pointer, cores,<br/>resident services + idle hooks)"]
     GUI["GUI service<br/>window manager, compositor, pointer/keys router, coroutine tasks"]
     DISP["display: mode, /etc/nova.ini"]
     TXT["textcon: own ConOut on the nova-tui grid<br/>interrupt: Ctrl-C<br/>registry: named services (resident desktop)"]
@@ -36,6 +36,7 @@ flowchart TB
     A1["Rust: nc, edit, nano, logview"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
     A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>C: doom (ports/doom)"]
+    NETD["netd: the network service, resident<br/>(device, address, ARP cache; answers while idle)"]
     A4["nrc: the Rust-subset compiler (/bin/nrc.efi) and the programs it builds"]
   end
   HW --> FW --> K
@@ -45,7 +46,10 @@ flowchart TB
   APPS -- "calls back through" --> SVC
   FS <--> DISK
   GUI --> GOPdev
-  NET -. "frames via the firmware (SNP)" .-> NIC
+  NET --> NETD
+  A3 -- "service_lookup(\"net\")" --> NETD
+  SVC -- "idle hooks" --> NETD
+  NETD -. "frames via the firmware (SNP)" .-> NIC
   USB --> FW
 ```
 
@@ -181,7 +185,7 @@ flowchart LR
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
     base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game, nova-net"]
     cores["nc-core, edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/ and games/: nc edit nano logview probe gopmodes net hello systest progman clock calc terminal logwin realms winmine"]
+    apps["apps/ and games/: nc edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]
@@ -266,7 +270,7 @@ flowchart TB
     shell["shell + cmd registry + builtins<br/>line editor, history"]
     dos["dos (home: pipes, batch, DOS commands)<br/>+ shell session: cwd, env, status"]
     exec["exec: PATH lookup, LoadImage/StartImage, capture"]
-    svc["services table, version 8 (one file)"]
+    svc["services table, version 9 (one file)"]
     klog["klog ring + logfile sink + log command"]
     con["console: puts, colours, keys, capture proxy"]
     store["store (home: RAM store, rescan) + disk (firmware volume)"]

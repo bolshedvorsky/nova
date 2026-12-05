@@ -95,7 +95,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 2. `ver` and `about` show the version and git hash; `help` lists commands by group; `help dir` explains one.
 3. `log -n 40` shows the boot entries in C order: starting, boot volume (debug), volume loaded: N files, M directories, previous
    log moved to /var/log/nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
-   (version 8, 216 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
+   (version 9, 240 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
 4. `dir`, `dir bin`, `cd bin`, `cd ..`, `type /etc/nova.ini` (temporary commands on the RAM store), `cd nothere` complains.
 5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `hello` (shows `[exit 0x2b]`, argv, and
    `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `nc`, `edit`, `logview` (shows the kernel log through
@@ -180,14 +180,18 @@ only the firmware side is checked here. Power the VM off, `./scripts/make-disk.s
    `mode` back to the usual resolution).
 8. `probe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
    (move the mouse), then the pointer devices before/after "connect all" like `probe`. 
-## Networking (`net`) on the VM
+## Networking (`net`, `netd`) on the VM
 UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci). Details: [NETWORK.md](NETWORK.md).
-1. `net` lists `net0: mac ...  link connected  mtu 1500  [.../pci/mac]` (plus a note about the firmware's own handles), exit 0.
+1. `net`: "the network service is not loaded", then `net0: mac ...  link connected  mtu 1500  [.../pci/mac]`, exit 0.
    "no network device" means the firmware offers no Simple Network Protocol: check the VM's network card.
-2. `net dhcp` prints an address (UTM shared network: usually 192.168.64.x/24), router and DNS, exit 0.
-3. `net ping` gets 4 replies from the router, exit 0; `net ping <router> 2` again (the device is given back and taken again).
-4. `net ping 192.0.2.1 1` (nobody there): `no answer`, exit 1; `net ping 1.2.3`: `not an address`, exit 2.
-5. `log -n 10` shows `net: dhcp ...` and `net: ping ...` lines (facility `app`).
+2. `net up`: an address (UTM shared network: usually 192.168.64.x/24), router, DNS and lease, exit 0. `svc` lists `net`.
+3. `net`: the same address and counters; `netd`: "already loaded", exit 1.
+4. `net ping` gets 4 replies from the router, exit 0. `net ping 192.0.2.1 1` (nobody there): `no answer`, exit 1;
+   `net ping 1.2.3`: `not an address`, exit 2.
+5. In background: from the Mac, `ping -c 5 <Nova's address>` while Nova sits at the prompt: 5 replies; `net` then shows
+   "answered N ping". Again with the desktop up (`gui`, then ping from the Mac).
+6. `net down`, `net` shows down; `net ping` brings it up again by itself.
+7. `log -n 20` shows `net: service loaded`, `net: device ... up`, `net: address ...` (facility `app`).
 
 ## Rust editors (`edit`, `nano`) and log viewer (`logview`) on the VM
 Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)

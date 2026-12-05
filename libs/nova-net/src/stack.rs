@@ -36,6 +36,8 @@ pub struct Stack<L: Link> {
     pub link: L,
     pub mac: Mac,
     pub lease: Option<Lease>,
+    /// When the lease was granted (the link's clock).
+    pub lease_at: u64,
     pub stats: Stats,
     arp: Vec<(Ip, Mac)>,
     ip_id: u16,
@@ -48,7 +50,7 @@ const RETRY_MS: u64 = 1000;
 impl<L: Link> Stack<L> {
     pub fn new(link: L) -> Stack<L> {
         let mac = link.mac();
-        Stack { link, mac, lease: None, stats: Stats::default(), arp: Vec::new(), ip_id: 1, buf: vec![0u8; 2048] }
+        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), ip_id: 1, buf: vec![0u8; 2048] }
     }
 
     pub fn ip(&self) -> Ip { self.lease.as_ref().map(|l| l.ip).unwrap_or(Ip::ZERO) }
@@ -149,9 +151,33 @@ impl<L: Link> Stack<L> {
         let server = offer.server_id.unwrap_or(offer.siaddr);
         let request = dhcp::client_message(dhcp::REQUEST, xid, self.mac, Some(offer.yiaddr), Some(server));
         let ack = self.dhcp_exchange(&request, xid, dhcp::ACK, deadline)?;
-        let lease = dhcp::lease_from(&ack);
+        Ok(self.take_lease(&ack))
+    }
+
+    fn take_lease(&mut self, ack: &dhcp::Message) -> Lease {
+        let lease = dhcp::lease_from(ack);
         self.lease = Some(lease.clone());
-        Ok(lease)
+        self.lease_at = self.link.now_ms();
+        lease
+    }
+
+    /// Half the lease has passed (RFC 2131 T1): time to renew. Never for a lease without a length.
+    pub fn renew_due(&mut self) -> bool {
+        let Some(l) = self.lease.as_ref() else { return false };
+        l.lease_secs != 0 && self.link.now_ms().saturating_sub(self.lease_at) >= l.lease_secs as u64 * 500
+    }
+
+    /// Ask for the address we have again (a REQUEST without DISCOVER, as after a reboot: RFC 2131 4.3.2). A refusal
+    /// drops the address.
+    pub fn renew(&mut self, xid: u32, timeout_ms: u64) -> Result<Lease, NetError> {
+        let ip = self.lease.as_ref().ok_or(NetError::NotConfigured)?.ip;
+        let deadline = self.link.now_ms() + timeout_ms;
+        let request = dhcp::client_message(dhcp::REQUEST, xid, self.mac, Some(ip), None);
+        match self.dhcp_exchange(&request, xid, dhcp::ACK, deadline) {
+            Ok(ack) => Ok(self.take_lease(&ack)),
+            Err(NetError::Refused) => { self.lease = None; Err(NetError::Refused) }
+            Err(e) => Err(e),
+        }
     }
 
     // ------------------------------------------------------------ ARP and ping

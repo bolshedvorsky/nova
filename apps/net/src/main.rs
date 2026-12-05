@@ -1,78 +1,83 @@
-//! net: Nova's first network program (docs/NETWORK.md).
-//!   net                     list the network devices the firmware offers
-//!   net dhcp                get an address
-//!   net ping [a.b.c.d] [n]  get an address, then ping (default: the router, 4 times)
+//! net: the user's side of the network service (`/bin/netd`, resident; docs/NETWORK.md).
+//!   net                     the interface: address, router, lease, counters (or the devices when it is down)
+//!   net up | dhcp           load the service if needed and get an address
+//!   net down                give the address up and the device back to the firmware
+//!   net ping [a.b.c.d] [n]  ping (default: the router, 4 times); brings the interface up first when it is down
+//!   net devices             the network devices the firmware offers
 #![no_std]
 #![no_main]
 extern crate alloc;
 
 use alloc::string::String;
-use nova_net::{Ip, Link, Mac, NetError, Stack};
-use nova_rt::net::{net_devices, NetDevice};
+use nova_net::{Ip, Mac};
+use nova_rt::net::net_devices;
 use nova_rt::{nova_main, println};
-
-/// The firmware device as a link for the stack.
-struct Snp { dev: NetDevice, mac: Mac }
-impl Link for Snp {
-    fn mac(&self) -> Mac { self.mac }
-    fn send(&mut self, frame: &[u8]) -> bool { self.dev.send(frame) == nova_rt::sys::SUCCESS }
-    fn recv(&mut self, buf: &mut [u8]) -> Option<usize> { self.dev.recv(buf).ok() }
-    fn now_ms(&mut self) -> u64 { nova_rt::ms() }
-}
-
-fn log(msg: &str) { nova_rt::log::write("app", 3, msg); }
+use nova_sys::net::*;
 
 fn state_name(s: u32) -> &'static str { match s { 0 => "stopped", 1 => "started", 2 => "initialized", _ => "?" } }
 
-/// The NICs (not the copies on the firmware stack's child handles) and how many handles were left out; when there are
-/// none, start the firmware's drivers on every handle and look again.
-fn devices() -> (alloc::vec::Vec<NetDevice>, usize) {
-    let mut d = net_devices();
-    if d.is_empty() { nova_rt::devices::connect_all(); d = net_devices(); }
-    let all = d.len();
-    let nics: alloc::vec::Vec<NetDevice> = d.into_iter().filter(|n| nova_net::device::is_nic(&n.path())).collect();
-    let left = all - nics.len();
-    (nics, left)
-}
-
-fn list() -> usize {
-    let (devs, left) = devices();
+fn devices() -> usize {
+    let mut devs = net_devices();
+    if devs.is_empty() { nova_rt::devices::connect_all(); devs = net_devices(); }
     if devs.is_empty() { println!("net: no network device (the firmware offers no Simple Network Protocol)"); return 1; }
-    for (i, d) in devs.iter().enumerate() {
-        let Some(n) = d.info() else { println!("net{}: no mode information", i); continue };
+    let mut shown = 0;
+    for d in devs.iter() {
+        let path = d.path();
+        if !nova_net::device::is_nic(&path) { continue; }
+        let Some(n) = d.info() else { continue };
         let media = if !n.media_present_supported { "unknown" } else if n.media_present { "connected" } else { "no cable" };
-        println!("net{}: mac {}  {}  link {}  mtu {}  [{}]", i, Mac(n.mac), state_name(n.state), media, n.max_packet, nova_net::device::describe(&d.path()));
+        println!("net{}: mac {}  {}  link {}  mtu {}  [{}]", shown, Mac(n.mac), state_name(n.state), media, n.max_packet, nova_net::device::describe(&path));
+        shown += 1;
     }
-    if left > 0 { println!("({} more handle(s) of the firmware's own network stack on the same device)", left); }
+    if devs.len() > shown { println!("({} more handle(s) of the firmware's own network stack on the same device)", devs.len() - shown); }
     0
 }
 
-fn err_text(e: NetError) -> &'static str {
-    match e { NetError::Link => "the device refused to send", NetError::Timeout => "no answer", NetError::Refused => "refused by the server",
-              NetError::NotConfigured => "no address" }
+/// The resident service, loading `/bin/netd` first when `load`.
+fn service(load: bool) -> Option<&'static NetService> {
+    let find = || nova_rt::svc::service_lookup(NET_SERVICE).filter(|s| s.1 >= NET_SERVICE_VERSION)
+        // SAFETY: the table is a static of the resident netd image, registered under this name by netd only.
+        .map(|s| unsafe { &*(s.0 as *const NetService) });
+    if let Some(s) = find() { return Some(s); }
+    if !load { return None; }
+    match nova_rt::svc::spawn("/bin/netd.efi", "netd", None, None, false) {
+        Ok((0, _)) => {}
+        Ok((st, _)) => { println!("net: the network service did not load (status {})", st); return None; }
+        Err(e) => { println!("net: cannot start /bin/netd.efi ({})", e); return None; }
+    }
+    let s = find();
+    if s.is_none() { println!("net: the network service registered nothing (is the kernel older than services 9?)"); }
+    s
 }
 
-/// Take the first device, bring it up and get an address.
-fn configure() -> Result<Stack<Snp>, usize> {
-    let Some(mut dev) = devices().0.into_iter().next() else { println!("net: no network device"); return Err(1) };
-    let st = dev.take();
-    if st != nova_rt::sys::SUCCESS { println!("net: could not open the device alone (0x{:x}); sharing it with the firmware", st); }
-    let st = dev.up();
-    if st != nova_rt::sys::SUCCESS { println!("net: the device did not start (0x{:x})", st); return Err(1); }
-    let Some(info) = dev.info() else { println!("net: no mode information"); return Err(1) };
-    let mac = Mac(info.mac);
-    let mut stack = Stack::new(Snp { dev, mac });
-    let m = info.mac;
-    let xid = (nova_rt::ms() as u32).wrapping_mul(2654435761) ^ u32::from_be_bytes([m[2], m[3], m[4], m[5]]);
-    println!("net0: {}, asking for an address...", mac);
-    match stack.dhcp(xid, 10_000) {
-        Ok(lease) => {
-            for l in lease.lines() { println!("  {}", l); }
-            log(&alloc::format!("net: dhcp {} via {}", lease.ip, lease.server));
-            Ok(stack)
-        }
-        Err(e) => { println!("net: dhcp: {}", err_text(e)); log("net: dhcp failed"); Err(1) }
+fn err_text(e: i32) -> &'static str {
+    match e {
+        NET_NO_DEVICE => "no network device", NET_DEVICE => "the device did not start", NET_TIMEOUT => "no answer",
+        NET_REFUSED => "refused by the DHCP server", NET_DOWN => "the interface is down", NET_LINK => "the device refused to send",
+        -7 => "the service is busy", _ => "failed",
     }
+}
+
+fn status_of(s: &NetService) -> NetStatus {
+    let mut st = NetStatus::default();
+    unsafe { (s.status)(&mut st) };
+    st
+}
+
+fn show(st: &NetStatus) {
+    if st.up == 0 { println!("net0: down"); return; }
+    let dns = if st.dns == [0; 4] { String::from("none") } else { alloc::format!("{}", Ip(st.dns)) };
+    println!("net0: {}  address {}/{}  router {}  dns {}", Mac(st.mac), Ip(st.ip), Ip(st.mask).prefix_len(), Ip(st.router), dns);
+    println!("  lease {} s from {}, {} s ago", st.lease_secs, Ip(st.server), st.lease_age_secs);
+    println!("  frames in {} (bad {}) out {}; answered {} ARP, {} ping; {} background rounds", st.rx, st.rx_bad, st.tx, st.arp_answered, st.echo_answered, st.idle_rounds);
+}
+
+fn up(s: &NetService) -> usize {
+    println!("net0: asking for an address...");
+    let r = unsafe { (s.up)(10_000) };
+    if r != NET_OK { println!("net: {}", err_text(r)); return 1; }
+    show(&status_of(s));
+    0
 }
 
 fn ping(args: &[String]) -> usize {
@@ -80,34 +85,37 @@ fn ping(args: &[String]) -> usize {
         Some(a) => match Ip::parse(a) { Some(ip) => Some(ip), None => { println!("net ping: not an address: {}", a); return 2; } },
         None => None,
     };
-    let mut stack = match configure() { Ok(s) => s, Err(e) => return e };
-    let target = match given.or(stack.lease.as_ref().and_then(|l| l.router)) {
-        Some(ip) => ip,
-        None => { println!("net ping: no router to ping"); return 2; }
-    };
-    let count: u16 = args.get(3).and_then(|c| c.parse().ok()).unwrap_or(4);
-    let id = (nova_rt::ms() as u16) | 1;
+    let count: u16 = match args.get(3) { Some(c) => match c.parse() { Ok(n) if n > 0 => n, _ => { println!("net ping: not a count: {}", c); return 2; } }, None => 4 };
+    let Some(s) = service(true) else { return 1 };
+    if status_of(s).up == 0 && up(s) != 0 { return 1; }
+    let st = status_of(s);
+    let target = match given.or((st.router != [0; 4]).then_some(Ip(st.router))) { Some(ip) => ip, None => { println!("net ping: no router to ping"); return 2; } };
     let mut ok = 0;
     for seq in 1..=count {
         let t0 = nova_rt::ms();
-        match stack.ping(target, id, seq, 2000) {
-            Ok(ms) => { ok += 1; println!("reply from {}: seq {} time {} ms", target, seq, ms); }
-            Err(e) => println!("{}: seq {}: {}", target, seq, err_text(e)),
+        let mut rtt = 0u32;
+        match unsafe { (s.ping)(u32::from_be_bytes(target.0), seq, 2000, &mut rtt) } {
+            NET_OK => { ok += 1; println!("reply from {}: seq {} time {} ms", target, seq, rtt); }
+            e => println!("{}: seq {}: {}", target, seq, err_text(e)),
         }
-        while nova_rt::ms() < t0 + 1000 { stack.poll(); }   // one per second, answering ARP and pings meanwhile
+        if seq < count { while nova_rt::ms() < t0 + 1000 { nova_rt::sleep_ms(10); } }   // one a second
     }
-    let s = stack.stats;
-    println!("{} sent, {} answered; frames in {} out {}", count, ok, s.rx, s.tx);
-    log(&alloc::format!("net: ping {} {}/{}", target, ok, count));
+    println!("{} sent, {} answered", count, ok);
+    nova_rt::log::write("app", 3, &alloc::format!("net: ping {} {}/{}", target, ok, count));
     if ok > 0 { 0 } else { 1 }
 }
 
 fn main(args: &[String]) -> usize {
     match args.get(1).map(|s| s.as_str()) {
-        None | Some("list") => list(),
-        Some("dhcp") => match configure() { Ok(_) => 0, Err(e) => e },
+        None | Some("status") => match service(false) {
+            Some(s) => { let st = status_of(s); show(&st); if st.up == 0 { devices(); } 0 }
+            None => { println!("net: the network service is not loaded (net up)"); devices() }
+        },
+        Some("up") | Some("dhcp") => match service(true) { Some(s) => up(s), None => 1 },
+        Some("down") => { if let Some(s) = service(false) { unsafe { (s.down)() }; } println!("net0: down"); 0 }
         Some("ping") => ping(args),
-        Some(_) => { println!("usage: net [list | dhcp | ping [a.b.c.d] [count]]"); 2 }
+        Some("devices") => devices(),
+        Some(_) => { println!("usage: net [status | up | down | ping [a.b.c.d] [count] | devices]"); 2 }
     }
 }
 

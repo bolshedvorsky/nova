@@ -66,3 +66,53 @@ pub const OPEN_EXCLUSIVE: u32 = 0x20;
 pub type OpenProtocolFn = unsafe extern "efiapi" fn(crate::Handle, *const Guid, *mut *mut c_void, crate::Handle, crate::Handle, u32) -> Status;
 /// CloseProtocol(handle, protocol, agent, controller)
 pub type CloseProtocolFn = unsafe extern "efiapi" fn(crate::Handle, *const Guid, crate::Handle, crate::Handle) -> Status;
+
+// ---------------------------------------------------------------- the resident network service (/bin/netd)
+/// The name `/bin/netd` registers its `NetService` table under (services v9 `service_lookup`).
+pub const NET_SERVICE: &str = "net";
+/// Add fields at the end only and raise this when you do.
+pub const NET_SERVICE_VERSION: u32 = 1;
+
+/// Results of the service's calls.
+pub const NET_OK: i32 = 0;
+pub const NET_NO_DEVICE: i32 = -1;
+/// The device would not start.
+pub const NET_DEVICE: i32 = -2;
+pub const NET_TIMEOUT: i32 = -3;
+/// The DHCP server said no.
+pub const NET_REFUSED: i32 = -4;
+/// The interface is not up (`up` first).
+pub const NET_DOWN: i32 = -5;
+/// The device refused to send.
+pub const NET_LINK: i32 = -6;
+
+/// What `status` reports. Addresses are in network order.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct NetStatus {
+    /// 0 down, 1 up (configured)
+    pub up: u32,
+    /// seconds the lease lasts, and how many of them have passed
+    pub lease_secs: u32,
+    pub lease_age_secs: u32,
+    pub mac: [u8; 6],
+    pub _pad: [u8; 2],
+    pub ip: [u8; 4], pub mask: [u8; 4], pub router: [u8; 4], pub dns: [u8; 4], pub server: [u8; 4],
+    pub rx: u64, pub tx: u64, pub rx_bad: u64, pub arp_answered: u64, pub echo_answered: u64,
+    /// rounds of background work (idle hooks) so far
+    pub idle_rounds: u64,
+}
+
+/// The network service. Every call may be made from any program; they run on the caller's stack.
+#[repr(C)]
+pub struct NetService {
+    pub version: u32,
+    pub size: u32,
+    /// Take the first network device and get an address (again, if it has one): NET_OK or an error.
+    pub up: unsafe extern "efiapi" fn(timeout_ms: u32) -> i32,
+    /// Give the address up and the device back to the firmware.
+    pub down: unsafe extern "efiapi" fn(),
+    pub status: unsafe extern "efiapi" fn(out: *mut NetStatus) -> i32,
+    /// One echo request to `ip` (network order as a big-endian u32): NET_OK and the round trip in *rtt_ms, or an error.
+    pub ping: unsafe extern "efiapi" fn(ip: u32, seq: u16, timeout_ms: u32, rtt_ms: *mut u32) -> i32,
+}

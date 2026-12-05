@@ -213,6 +213,26 @@ fn answers_arp_and_ping_for_its_address() {
 }
 
 #[test]
+fn renew_after_half_the_lease() {
+    let mut s = configured();
+    assert!(!s.renew_due());
+    s.link.now += 43_199_000;
+    assert!(!s.renew_due());
+    s.link.now += 1000;
+    assert!(s.renew_due(), "T1 = half of 86400 s");
+    let n = s.link.sent.len();
+    assert_eq!(s.renew(9, 2000).map(|l| l.ip), Ok(OFFERED));
+    assert!(!s.renew_due(), "the lease starts again");
+    let m = dhcp::parse(parse_udp(&parse_ipv4(parse_eth(&s.link.sent[n]).unwrap().payload).unwrap()).unwrap().payload).unwrap();
+    assert_eq!((m.kind, m.requested, m.server_id), (dhcp::REQUEST, Some(OFFERED), None), "no DISCOVER, no server id");
+    assert_eq!(s.link.sent.len(), n + 1);
+    s.link.nak = true;
+    assert_eq!(s.renew(10, 2000), Err(NetError::Refused));
+    assert!(s.lease.is_none(), "a refused renewal drops the address");
+    assert_eq!(s.renew(11, 2000), Err(NetError::NotConfigured));
+}
+
+#[test]
 fn next_hop() {
     let s = configured();
     assert_eq!(s.next_hop(Ip([10, 0, 2, 3])), Ok(Ip([10, 0, 2, 3])));
