@@ -176,6 +176,18 @@ UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci
 9. `nc` prints a reply: put a request with its closing blank line in a file, `cat req.txt | nc example.com 80`.
 10. Ctrl-C in a transfer (`nc -w 60` to a server that stays silent): `netstat` shows the connection, and 30 s
     later it is gone.
+11. Listening: `httpd /www` (a folder with a few files), then from the Mac `curl http://<Nova's address>:8080/file`: 200 and the
+    same bytes (`cmp`), `/` a listing, a missing file 404, `/../x` 403; every request is printed; Ctrl-C stops it, and the port is
+    free again 8 s later. `nc -l -o /tmp/up 9000`, then `nc <Nova> 9000 < file` on the Mac: `saved /tmp/up (N bytes)`, `cmp`
+    equal. `netstat` shows `LISTEN` while one waits.
+12. Sending: `nc -w 1 -i /www/big.bin <Mac> 8002` to a listener on the Mac (`python3` socket server): all bytes arrive, a
+    546 KB file in well under a second. `log` shows `tcp_send ... sent again` only when frames were lost.
+13. Background lease renewal: boot, `net up`, leave Nova alone for half the lease (30 min of the usual hour): `log` then has
+    `net: lease renewed in the background` (the DHCP server shows the REQUEST).
+14. HTTPS (host: `NOVA_ONLINE_TESTS=1 cargo test -p nova-net --test tls_interop` also checks real web sites with the Mac's roots). On the VM: `wget -O /tmp/e.html https://example.com` says `TLS 1.3, certificate checked (N trusted roots)` and `saved`, exit 0
+    (needs /etc/ssl/cacert.pem from make-disk.sh and a set clock). `wget https://192.168.64.1:4433/` (a Mac `openssl s_server` with a
+    self-signed certificate) is refused ("not trusted" or "not for this host name"); with `-k` it works and says the certificate
+    was NOT checked. A wrong clock (`date`) makes real sites fail with "not valid yet" or "expired".
 
 ## The manual (`man`) on the VM
 1. At the prompt `man`: the index, grouped (The shell, System, Files...); Down/PgDn move, Enter opens a page, `q` back, `q` quits to a clean prompt.

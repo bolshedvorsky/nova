@@ -71,7 +71,7 @@ pub type CloseProtocolFn = unsafe extern "efiapi" fn(crate::Handle, *const Guid,
 /// The name `/bin/netd` registers its `NetService` table under (services v9 `service_lookup`).
 pub const NET_SERVICE: &str = "net";
 /// Add fields at the end only and raise this when you do.
-pub const NET_SERVICE_VERSION: u32 = 2;
+pub const NET_SERVICE_VERSION: u32 = 3;
 
 /// Results of the service's calls.
 pub const NET_OK: i32 = 0;
@@ -91,6 +91,8 @@ pub const NET_BUSY: i32 = -7;
 pub const NET_RESET: i32 = -8;
 /// Every connection is in use.
 pub const NET_NO_SOCKET: i32 = -9;
+/// The port is already being listened on.
+pub const NET_IN_USE: i32 = -10;
 
 /// What `probe` found (not an error).
 pub const PROBE_REPLY: i32 = 0;
@@ -100,7 +102,7 @@ pub const PROBE_UNREACHABLE: i32 = 2;
 /// A connection, as `netstat` shows it.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-pub struct NetConn { pub peer: [u8; 4], pub peer_port: u16, pub port: u16, /** 1 connecting, 2 established, 3 closed by the peer, 4 reset */ pub state: u32, pub queued: u32 }
+pub struct NetConn { pub peer: [u8; 4], pub peer_port: u16, pub port: u16, /** 1 connecting, 2 established, 3 closed by the peer, 4 reset, 5 arriving (SYN received), 6 listening (peer is 0) */ pub state: u32, pub queued: u32 }
 
 /// What `status` reports. Addresses are in network order.
 #[repr(C)]
@@ -140,11 +142,18 @@ pub struct NetService {
     pub arp: unsafe extern "efiapi" fn(index: u32, ip: *mut [u8; 4], mac: *mut [u8; 6]) -> i32,
     /// A connection handle (0 or more), or an error.
     pub tcp_connect: unsafe extern "efiapi" fn(ip: u32, port: u16, timeout_ms: u32) -> i32,
-    /// Send up to one segment and wait for its acknowledgement: the bytes taken, or an error.
+    /// Send, with several segments on the way at once: the bytes acknowledged (up to 64 KiB a call), or an error.
     pub tcp_send: unsafe extern "efiapi" fn(handle: i32, data: *const u8, len: usize, timeout_ms: u32) -> i32,
     /// Received bytes: their number, 0 at the end of the stream, or an error (NET_TIMEOUT: nothing yet).
     pub tcp_recv: unsafe extern "efiapi" fn(handle: i32, out: *mut u8, max: usize, timeout_ms: u32) -> i32,
     pub tcp_close: unsafe extern "efiapi" fn(handle: i32),
     /// Slot `index` of the connection table: 1 filled, 0 free, -1 past the end.
     pub tcp_info: unsafe extern "efiapi" fn(index: u32, out: *mut NetConn) -> i32,
+    // ---- version 3: listening
+    /// Start listening on `port`: a listener handle (0 or more), or an error (NET_IN_USE, NET_NO_SOCKET).
+    pub tcp_listen: unsafe extern "efiapi" fn(port: u16) -> i32,
+    /// Wait for a connection to a listener: its connection handle (use tcp_send/recv/close), or NET_TIMEOUT.
+    pub tcp_accept: unsafe extern "efiapi" fn(listener: i32, timeout_ms: u32) -> i32,
+    /// Stop listening (connections already accepted go on).
+    pub tcp_unlisten: unsafe extern "efiapi" fn(listener: i32),
 }

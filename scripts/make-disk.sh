@@ -90,6 +90,11 @@ true
 mkdir -p "$MNT/var"
 head -c 32 /dev/urandom > "$MNT/var/random-seed"
 cp scripts/smoke.sh "$MNT/usr/share/smoke.sh"   # make smoke
+# the trusted root certificates for wget https:// (public data, taken from the Mac's system roots; /etc/ssl/cacert.pem)
+mkdir -p "$MNT/etc/ssl"
+if command -v security >/dev/null 2>&1; then
+  security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain > "$MNT/etc/ssl/cacert.pem" 2>/dev/null || rm -f "$MNT/etc/ssl/cacert.pem"
+fi
 # C++ runtime check (optional: ports/libcxx/fetch.sh, make libc, ports/libcxx/build.sh)
 [ -f build/libcxx/cxxtest.efi ] && cp build/libcxx/cxxtest.efi "$MNT/bin/"
 # SDL check (optional: ports/sdl2/fetch.sh, make libc, ports/sdl2/build.sh)

@@ -239,3 +239,49 @@ fn next_hop() {
     assert_eq!(s.next_hop(Ip([8, 8, 8, 8])), Ok(ROUTER));
     assert_eq!(Stack::new(Sim::new()).next_hop(ROUTER), Err(NetError::NotConfigured));
 }
+
+#[test]
+fn the_lease_is_renewed_in_the_background_without_waiting() {
+    let mut s = configured();
+    s.link.now += 43_200_000;
+    assert!(s.renew_due());
+    let n = s.link.sent.len();
+    assert_eq!(s.background(100), None, "the request goes out, nobody has answered yet");
+    assert_eq!(s.link.sent.len(), n + 1);
+    assert!(s.renew_due(), "still the old lease");
+    let mut event = None;
+    for _ in 0..20 { if let Some(e) = s.background(101) { event = Some(e); break; } }
+    assert_eq!(event, Some(nova_net::stack::LeaseEvent::Renewed));
+    assert!(!s.renew_due());
+    assert_eq!(s.link.sent.len(), n + 1, "one request was enough");
+    assert_eq!(s.background(102), None);
+}
+
+#[test]
+fn background_renewal_repeats_gives_up_and_tries_again_later() {
+    let mut s = configured();
+    s.link.silent = true;
+    s.link.now += 43_200_000;
+    let n = s.link.sent.len();
+    let mut events = Vec::new();
+    for _ in 0..40_000 { s.link.now += 5; if let Some(e) = s.background(7) { events.push(e); } }
+    assert!(events.contains(&nova_net::stack::LeaseEvent::GaveUp), "{:?}", events);
+    assert!(s.link.sent.len() > n + 3, "asked again with growing gaps: {}", s.link.sent.len() - n);
+    assert!(s.lease.is_some(), "the address is kept while the lease runs");
+    s.link.silent = false;
+    s.link.now += 61_000;
+    let mut e = None;
+    for _ in 0..50 { e = e.or(s.background(8)); }
+    assert_eq!(e, Some(nova_net::stack::LeaseEvent::Renewed));
+}
+
+#[test]
+fn background_renewal_refused_drops_the_address() {
+    let mut s = configured();
+    s.link.now += 43_200_000;
+    s.link.nak = true;
+    let mut e = None;
+    for _ in 0..20 { e = e.or(s.background(9)); }
+    assert_eq!(e, Some(nova_net::stack::LeaseEvent::Dropped));
+    assert!(s.lease.is_none());
+}

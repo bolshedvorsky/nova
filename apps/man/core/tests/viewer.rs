@@ -43,11 +43,11 @@ fn the_index_lists_every_group_and_opens_a_page() {
 
 #[test]
 fn a_page_can_be_opened_at_once_scrolled_and_searched() {
-    // 1600x320 at scale 2: 100x10 cells, eight rows of page; wget is 15 rows long
+    // 1600x320 at scale 2: 100x10 cells, eight rows of page; wget is 22 rows long
     let s = session_on("<dump><pgdn><dump>/redirections<enter><dump>q<dump>q", Some("wget"), 320);
-    assert!(s[0][0].starts_with(" man wget   line 1-8 of 15"), "{:?}", s[0][0]);
-    assert_eq!(s[0][1], "WGET(Network) fetch a file over HTTP");
-    assert!(s[1][0].starts_with(" man wget   line 8-15 of 15"), "PgDn scrolls a page less one row: {:?}", s[1][0]);
+    assert!(s[0][0].starts_with(" man wget   line 1-8 of 22"), "{:?}", s[0][0]);
+    assert_eq!(s[0][1], "WGET(Network) fetch a file over HTTP or HTTPS");
+    assert!(s[1][0].starts_with(" man wget   line 8-15 of 22"), "PgDn scrolls a page less one row: {:?}", s[1][0]);
     assert!(s[2].iter().any(|l| l.contains("redirections")), "the hit is on screen");
     assert!(s[3][0].starts_with(" Nova manual"), "q goes back to the index");
 }

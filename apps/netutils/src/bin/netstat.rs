@@ -18,8 +18,9 @@ fn main(_args: &[String]) -> usize {
     loop {
         match unsafe { (s.tcp_info)(i, &mut c) } {
             1 => {
-                let state = match c.state { 1 => "SYN_SENT", 2 => "ESTABLISHED", 3 => "CLOSE_WAIT", _ => "RESET" };
-                println!("tcp   {:<21} {:<21} {:<12} {}", alloc::format!("{}:{}", Ip(st.ip), c.port), alloc::format!("{}:{}", Ip(c.peer), c.peer_port), state, c.queued);
+                let state = match c.state { 1 => "SYN_SENT", 2 => "ESTABLISHED", 3 => "CLOSE_WAIT", 5 => "SYN_RECV", 6 => "LISTEN", _ => "RESET" };
+                let foreign = if c.state == 6 { String::from("*:*") } else { alloc::format!("{}:{}", Ip(c.peer), c.peer_port) };
+                println!("tcp   {:<21} {:<21} {:<12} {}", alloc::format!("{}:{}", Ip(st.ip), c.port), foreign, state, c.queued);
             }
             0 => {}
             _ => break,

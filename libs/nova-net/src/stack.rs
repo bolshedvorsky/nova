@@ -28,6 +28,8 @@ pub enum NetError {
     Reset,
     /// Every connection is in use.
     NoSocket,
+    /// The port is already listened on.
+    InUse,
 }
 
 /// What answered a TTL probe.
@@ -51,11 +53,27 @@ pub struct Stack<L: Link> {
     pub stats: Stats,
     arp: Vec<(Ip, Mac)>,
     pub conns: Vec<Option<crate::tcp::Conn>>,
+    pub listeners: Vec<Option<crate::tcp::Listener>>,
     /// The connection the last TCP segment was for (the caller clears it): whose traffic that frame was.
     pub touched: Option<usize>,
     ip_id: u16,
     buf: Vec<u8>,
+    /// A renewal in progress that does not block (`background`): its transaction, when to ask again, how often it did.
+    renewal: Option<Renewal>,
+    /// Not before this time (the link's clock) is a new renewal started.
+    renew_after: u64,
+    /// How often `tcp_send` went back and sent again what the peer had not acknowledged in time.
+    pub tcp_resends: u64,
 }
+
+struct Renewal { xid: u32, next: u64, tries: u32 }
+
+/// What the background work did to the lease.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LeaseEvent { Renewed, Dropped, GaveUp }
+
+/// Renewal requests before it waits a minute (a router that is gone is asked again and again, slowly).
+const RENEW_TRIES: u32 = 6;
 
 /// How often unanswered DHCP and ARP requests are sent again.
 const RETRY_MS: u64 = 1000;
@@ -63,7 +81,7 @@ const RETRY_MS: u64 = 1000;
 impl<L: Link> Stack<L> {
     pub fn new(link: L) -> Stack<L> {
         let mac = link.mac();
-        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), conns: Vec::new(), touched: None, ip_id: 1, buf: vec![0u8; 2048] }
+        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), conns: Vec::new(), listeners: Vec::new(), touched: None, ip_id: 1, buf: vec![0u8; 2048], renewal: None, renew_after: 0, tcp_resends: 0 }
     }
 
     pub fn ip(&self) -> Ip { self.lease.as_ref().map(|l| l.ip).unwrap_or(Ip::ZERO) }
@@ -89,6 +107,7 @@ impl<L: Link> Stack<L> {
         self.ip_id = self.ip_id.wrapping_add(1);
         self.send(mac, ETH_IPV4, &p)
     }
+    pub(crate) fn learn_neighbour(&mut self, ip: Ip, mac: Mac) { self.learn(ip, mac); }
     fn learn(&mut self, ip: Ip, mac: Mac) {
         if ip == Ip::ZERO { return; }
         self.arp.retain(|e| e.0 != ip);
@@ -209,6 +228,55 @@ impl<L: Link> Stack<L> {
             Err(NetError::Refused) => { self.lease = None; Err(NetError::Refused) }
             Err(e) => Err(e),
         }
+    }
+
+    /// The work that never waits, for the idle hook: handle what has arrived (up to 32 frames), and keep the lease: at
+    /// half its time a renewal is sent, repeated with growing gaps, until the server answers (ACK: a new lease, NAK: the
+    /// address is gone). `xid` should differ between calls.
+    pub fn background(&mut self, xid: u32) -> Option<LeaseEvent> {
+        let mut event = None;
+        for _ in 0..32 {
+            match self.poll() {
+                None => break,
+                Some(Incoming::Udp { src_port: dhcp::SERVER_PORT, dst_port: dhcp::CLIENT_PORT, payload, .. }) => {
+                    if let Some(e) = self.renewal_reply(&payload) { event = Some(e); }
+                }
+                Some(_) => {}
+            }
+        }
+        match (self.renewal_tick(xid), event) { (Some(e), _) | (None, Some(e)) => Some(e), _ => None }
+    }
+
+    pub fn renewal_reply(&mut self, payload: &[u8]) -> Option<LeaseEvent> {
+        let r = self.renewal.as_ref()?;
+        let m = dhcp::parse(payload)?;
+        if m.op != 2 || m.xid != r.xid || m.chaddr != self.mac { return None; }
+        match m.kind {
+            dhcp::ACK => { self.take_lease(&m); self.renewal = None; Some(LeaseEvent::Renewed) }
+            dhcp::NAK => { self.lease = None; self.renewal = None; Some(LeaseEvent::Dropped) }
+            _ => None,
+        }
+    }
+
+    pub fn renewal_tick(&mut self, xid: u32) -> Option<LeaseEvent> {
+        let ip = self.lease.as_ref()?.ip;
+        let now = self.link.now_ms();
+        let start = self.renewal.is_none() && now >= self.renew_after && self.renew_due();
+        let x = match &mut self.renewal {
+            Some(r) if now >= r.next => {
+                r.tries += 1;
+                if r.tries > RENEW_TRIES { self.renewal = None; self.renew_after = now + 60_000; return Some(LeaseEvent::GaveUp); }
+                r.next = now + RETRY_MS * (1 << r.tries.min(4));
+                r.xid
+            }
+            Some(_) => return None,
+            None if start => { self.renewal = Some(Renewal { xid, next: now + RETRY_MS, tries: 0 }); xid }
+            None => return None,
+        };
+        let request = dhcp::client_message(dhcp::REQUEST, x, self.mac, Some(ip), None);
+        let udp = udp_datagram(Ip::ZERO, Ip::BROADCAST, dhcp::CLIENT_PORT, dhcp::SERVER_PORT, &request);
+        let _ = self.send_ip(Mac::BROADCAST, Ip::ZERO, Ip::BROADCAST, PROTO_UDP, &udp);
+        None
     }
 
     // ------------------------------------------------------------ ARP and ping

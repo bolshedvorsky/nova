@@ -26,13 +26,43 @@ netstat                   TCP connections and counters
 host name                 DNS lookup (A records)
 traceroute host           the routers on the way
 ntpdate [server]          the time from an NTP server (shown, the clock is not set)
-wget [-O file] http://... fetch over HTTP, no HTTPS (`-O -` prints); up to 32 MB
-nc [-w s] host port       send what is piped in, print the reply; no listening
+wget [-k] [-O file] url  fetch over HTTP or HTTPS (`-O -` prints; HTTPS needs -k, see below); up to 32 MB
+nc [-w s] [-i f] [-o f] host port | nc -l port    send what is piped in (or a file), print the reply (or save it); listens with -l
+httpd [-p port] [dir]    a small web server (GET, HEAD), one connection at a time, port 8080
 ```
-They use net service version 2: `udp` (request and reply), `probe` (TTL), `arp`, `tcp_connect/send/recv/close/info`.
-The TCP client (`libs/nova-net/src/tcp.rs`) is deliberately small: one unacknowledged segment when sending, in-order
-data only when receiving, no listening, no TIME-WAIT. A program ended by Ctrl-C cannot close its connection (of eight):
-netd resets and frees one that no call has asked about for 30 s.
+They use the net service (version 3): `udp` (request and reply), `probe` (TTL), `arp`, `tcp_connect/send/recv/close/info`, and
+`tcp_listen/accept/unlisten`. The TCP (`libs/nova-net/src/tcp.rs`) is small but not naive:
+* **Sending** puts up to 8 segments (11 KB) on the wire before the first is acknowledged, as far as the peer's window
+  allows, and goes back to the first missing byte when nothing is acknowledged for a second (go back N). 546 KB went from
+  Nova to the Mac in 25 ms.
+* **Listening**: `nc -l` and `httpd` wait for a connection; a SYN to a listened port gets a SYN-ACK (the half-open
+  connection takes one of the eight slots), the handshake completes in the background, `tcp_accept` hands the connection
+  out. The answer goes to the hardware address the SYN came from, so it never waits for ARP.
+* Still missing: congestion control beyond a fixed window, selective acknowledgements, window scaling, out-of-order
+  buffering (the peer sends it again), TIME-WAIT, IPv6.
+* A program ended by Ctrl-C cannot give anything back: netd resets a connection nobody has called about for 30 s and drops a
+  listener whose program has not waited for a connection for 8 s.
+
+## HTTPS (TLS 1.3)
+All written for Nova, no third-party code (`libs/nova-net/src`):
+* `crypto.rs`: SHA-256/384/512, HMAC, HKDF, AES-128-GCM, X25519, each tested against the published vectors (FIPS 180-4, RFC
+  4231, 5869, 7748, 8448, FIPS 197, NIST GCM).
+* `bignum.rs`, `ecdsa.rs`, `rsa.rs`: Montgomery arithmetic, ECDSA on P-256 and P-384 (the constants are self-checked: the
+  generator has the order n), RSA PKCS#1 v1.5 and PSS with SHA-256/384/512. Tested against signatures made by OpenSSL, and
+  against damaged ones.
+* `x509.rs`: a DER parser, certificates (names, validity, key, CA flags), host name matching (wildcards), chain building and
+  checking against a set of roots, PEM.
+* `tls.rs`: a TLS 1.3 client: TLS_AES_128_GCM_SHA256, X25519, ECDSA P-256/P-384 and RSA-PSS server signatures; checks the
+  server's Finished; hands the certificates and the CertificateVerify data to a `verify` function (`verify_server`: chain to a
+  trusted root, valid now, right host, the handshake signed by the certificate's key).
+`wget https://...` loads the roots from `/etc/ssl/cacert.pem` (`scripts/make-disk.sh` copies the Mac's 151 system roots there: public
+data, not code; `-c file` names another set) and uses the real-time clock for the dates. `-k` skips the check and says so.
+Tested on the host against `openssl s_server` (both key types, a chain through an intermediate, refusals for an unknown root, a
+wrong host name, an expired certificate) and against example.com, wikipedia.org, github.com, google.com and apple.com with the
+Mac's roots.
+Not done: keys given with explicit curve parameters (LibreSSL's `openssl req` writes those; PKIX wants a named curve) are refused as "not understood", revocation (CRL/OCSP), certificate transparency, name constraints, IP addresses in certificates, ECDSA P-521, Ed25519,
+RSA-PSS certificate signatures, session resumption, client certificates, TLS 1.2, ChaCha20-Poly1305, HelloRetryRequest (a server
+that insists on another group). Not constant-time: fine for fetching a page, not for long-lived secrets.
 
 ## How it is built
 ```
@@ -76,8 +106,9 @@ netd resets and frees one that no call has asked about for 30 s.
 - **Transmit buffers.** SNP may read a transmit buffer after `Transmit` returns, until `GetStatus` hands it back; `send`
   waits for that (up to 50 ms) and leaks the buffer if it never comes back rather than free it early.
 - **The lease.** `up` runs DISCOVER/OFFER/REQUEST/ACK (repeated once a second until the timeout); with an address
-  already, it asks for the same one again (REQUEST alone, RFC 2131 4.3.2). A `ping` that finds half the lease gone
-  renews it first. There is no renewal in the background yet.
+  already, it asks for the same one again (REQUEST alone, RFC 2131 4.3.2). The idle hook renews the lease by
+  itself once half of it has passed (a REQUEST that nobody waits for; repeated with growing gaps, a minute's pause after six
+  tries, a NAK drops the address); the log says `net: lease renewed in the background`.
 - **Traffic accounting.** Frames moved during a call are counted for the calling program (services `acct`, kinds 2/3),
   so the Activity Monitor shows network traffic per task. A connection's frames that the idle hook handles are held and
   counted at the program's next call; other background traffic (ARP, pings to Nova) is the system's.
@@ -99,4 +130,5 @@ server's reply (2026-12-06), 30 `wget`s in a row succeeded, an abandoned connect
 was counted for the terminal, and Nova answered the Mac's pings during Doom (20/20) and with the desktop up (5/5).
 
 ## Next
-In order: listening sockets; HTTPS; a TCP that sends more than one segment at a time; lease renewal from the idle hook (needs a DHCP state machine that does not wait). See [IDEAS.md](IDEAS.md).
+TLS 1.2 for older servers, ChaCha20-Poly1305, revocation checking, IPv6, a DNS cache, `wget` for big files without holding them in
+memory, an HTTPS option for `httpd`. See [IDEAS.md](IDEAS.md).

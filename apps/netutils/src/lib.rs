@@ -13,6 +13,7 @@ pub fn err_text(e: i32) -> &'static str {
         NET_NO_DEVICE => "no network device", NET_DEVICE => "the device did not start", NET_TIMEOUT => "no answer",
         NET_REFUSED => "refused by the DHCP server", NET_DOWN => "the network is down", NET_LINK => "the device refused to send",
         NET_BUSY => "the network service is busy", NET_RESET => "connection refused or reset", NET_NO_SOCKET => "too many connections",
+        NET_IN_USE => "the port is already in use",
         _ => "failed",
     }
 }
@@ -67,6 +68,17 @@ pub fn target(tool: &str, host: &str) -> Option<(&'static NetService, Ip)> {
     match resolve(s, host) { Ok(a) => Some((s, a[0])), Err(e) => { println!("{}: {}: {}", tool, host, e); None } }
 }
 
+/// The wall clock as seconds since 1970 (UTC), from the firmware's real-time clock.
+pub fn unix_now() -> Option<i64> {
+    let rt = nova_rt::system_table().runtime_services as *const nova_sys::gui::RuntimeServicesHead;
+    if rt.is_null() { return None; }
+    let mut t = nova_sys::EfiTime { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0, pad1: 0, nanosecond: 0, timezone: 0, daylight: 0, pad2: 0 };
+    // SAFETY: the firmware's GetTime, with a struct of the right layout.
+    if unsafe { ((*rt).get_time)(&mut t, core::ptr::null_mut()) } != nova_sys::SUCCESS { return None; }
+    if t.year < 2020 { return None; }                       // an unset clock
+    Some(nova_net::x509::unix_time(t.year as i64, t.month as i64, t.day as i64, t.hour as i64, t.minute as i64, t.second as i64))
+}
+
 /// Wait `ms` in short steps, so that Ctrl-C and the other tasks get their turn.
 pub fn pause(ms: u64) {
     let end = nova_rt::ms() + ms;
@@ -105,6 +117,31 @@ impl Tcp {
 }
 impl Drop for Tcp {
     fn drop(&mut self) { unsafe { (self.s.tcp_close)(self.h) } }
+}
+
+/// A port being listened on, given up when dropped.
+pub struct Listener { s: &'static NetService, h: i32, pub port: u16 }
+
+impl Listener {
+    /// Listen on `port` (needs net service version 3).
+    pub fn bind(s: &'static NetService, port: u16) -> Result<Listener, i32> {
+        if nova_rt::svc::service_lookup(NET_SERVICE).is_none_or(|v| v.1 < 3) { return Err(NET_DOWN); }
+        let h = unsafe { (s.tcp_listen)(port) };
+        if h < 0 { Err(h) } else { Ok(Listener { s, h, port }) }
+    }
+    /// The next connection, waiting up to `wait_ms` (Ctrl-C acts between short waits); None when nobody came.
+    pub fn accept(&self, wait_ms: u64) -> Option<Tcp> {
+        let end = nova_rt::ms() + wait_ms;
+        loop {
+            let h = unsafe { (self.s.tcp_accept)(self.h, 100) };
+            nova_rt::svc::checkpoint();
+            if h >= 0 { return Some(Tcp { s: self.s, h }); }
+            if h != NET_TIMEOUT || nova_rt::ms() >= end { return None; }
+        }
+    }
+}
+impl Drop for Listener {
+    fn drop(&mut self) { unsafe { (self.s.tcp_unlisten)(self.h) } }
 }
 
 /// `tool!(main_function);` is the whole frame of a program.

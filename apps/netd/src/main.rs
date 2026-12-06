@@ -9,20 +9,36 @@ extern crate alloc;
 
 use alloc::format;
 use alloc::string::String;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use nova_kbase::Global;
-use nova_net::stack::Probe;
+use nova_net::stack::{Incoming, LeaseEvent, Probe};
 use nova_net::tcp::{State, MAX_CONNS};
 use nova_net::{Ip, Link, Mac, NetError, Stack};
 use nova_rt::net::{net_devices, NetDevice};
 use nova_rt::{nova_main, println};
 use nova_sys::net::*;
 
+/// What the background lease work did, logged by the next call from a program (a hook does not call the log service).
+static LEASE_EVENTS: AtomicU32 = AtomicU32::new(0);
+fn note(e: LeaseEvent) { LEASE_EVENTS.fetch_or(1 << e as u32, Relaxed); }
+fn log_lease_events() {
+    let ev = LEASE_EVENTS.swap(0, Relaxed);
+    if ev & (1 << LeaseEvent::Renewed as u32) != 0 { log(3, "net: lease renewed in the background"); }
+    if ev & (1 << LeaseEvent::Dropped as u32) != 0 { log(1, "net: the server refused the renewal: address dropped"); }
+    if ev & (1 << LeaseEvent::GaveUp as u32) != 0 { log(2, "net: no answer to the lease renewal, will ask again"); }
+}
+
 /// Traffic not yet counted for a program (`flush`).
 static RECEIVED: AtomicU64 = AtomicU64::new(0);
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// Frames of a connection handled in the background, (received, sent): counted for its program at its next call.
 static HELD: [(AtomicU64, AtomicU64); MAX_CONNS] = [const { (AtomicU64::new(0), AtomicU64::new(0)) }; MAX_CONNS];
+
+/// The held traffic of a connection that has just been handed out belongs to the program that accepted it.
+fn claim_into(rx: &AtomicU64, tx: &AtomicU64) {
+    RECEIVED.fetch_add(rx.swap(0, Relaxed), Relaxed);
+    SENT.fetch_add(tx.swap(0, Relaxed), Relaxed);
+}
 
 /// Hand the held traffic of connection `handle` to the call in progress (`flush` then counts it).
 fn claim(handle: usize) {
@@ -72,6 +88,7 @@ fn enter<R>(system: bool, busy: R, f: impl FnOnce(&mut Option<Stack<Snp>>) -> R)
     let r = STACK.with(f);
     BUSY.store(false, Relaxed);
     flush(system);
+    if !system { log_lease_events(); }
     r
 }
 
@@ -83,7 +100,7 @@ fn addr(ip: u32) -> Ip { Ip(ip.to_be_bytes()) }
 
 fn code(e: NetError) -> i32 {
     match e { NetError::Link => NET_LINK, NetError::Timeout => NET_TIMEOUT, NetError::Refused => NET_REFUSED, NetError::NotConfigured => NET_DOWN,
-              NetError::Reset => NET_RESET, NetError::NoSocket => NET_NO_SOCKET }
+              NetError::Reset => NET_RESET, NetError::NoSocket => NET_NO_SOCKET, NetError::InUse => NET_IN_USE }
 }
 
 fn xid(mac: Mac) -> u32 {
@@ -170,7 +187,11 @@ unsafe extern "efiapi" fn idle() {
         for _ in 0..32 {
             let before = (RECEIVED.load(Relaxed), SENT.load(Relaxed));
             s.touched = None;
-            if s.poll().is_none() { break; }
+            match s.poll() {
+                None => break,
+                Some(Incoming::Udp { src_port: 67, dst_port: 68, payload, .. }) => { if let Some(e) = s.renewal_reply(&payload) { note(e); } }
+                Some(_) => {}
+            }
             let Some((rx, tx)) = s.touched.and_then(|i| HELD.get(i)) else { continue };
             rx.fetch_add(RECEIVED.load(Relaxed) - before.0, Relaxed);
             tx.fetch_add(SENT.load(Relaxed) - before.1, Relaxed);
@@ -178,6 +199,8 @@ unsafe extern "efiapi" fn idle() {
             SENT.store(before.1, Relaxed);
         }
         s.tcp_reap();
+        let seed = (nova_rt::ms() as u32).wrapping_mul(2654435761) ^ u32::from_be_bytes([s.mac.0[2], s.mac.0[3], s.mac.0[4], s.mac.0[5]]);
+        if let Some(e) = s.renewal_tick(seed) { note(e); }
         IDLE_ROUNDS.fetch_add(1, Relaxed);
     })
 }
@@ -230,7 +253,14 @@ unsafe extern "efiapi" fn tcp_send(handle: i32, data: *const u8, len: usize, tim
     if data.is_null() { return NET_LINK; }
     // SAFETY: the caller's buffer of `len` bytes.
     let data = unsafe { core::slice::from_raw_parts(data, len) };
-    configured(|s| { claim(handle as usize); match s.tcp_send(handle as usize, data, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) } })
+    configured(|s| {
+        claim(handle as usize);
+        let (t0, r0) = (s.link.now_ms(), s.tcp_resends);
+        let r = s.tcp_send(handle as usize, data, timeout_ms as u64);
+        let (ms, resends) = (s.link.now_ms() - t0, s.tcp_resends - r0);
+        if resends > 0 || ms > 500 { log(3, &format!("net: tcp_send {} of {} bytes in {} ms, sent again {} time(s)", r.unwrap_or(0), data.len(), ms, resends)); }
+        match r { Ok(n) => n as i32, Err(e) => code(e) }
+    })
 }
 unsafe extern "efiapi" fn tcp_recv(handle: i32, out: *mut u8, max: usize, timeout_ms: u32) -> i32 {
     if out.is_null() || max == 0 { return NET_LINK; }
@@ -244,17 +274,36 @@ unsafe extern "efiapi" fn tcp_close(handle: i32) {
 unsafe extern "efiapi" fn tcp_info(index: u32, out: *mut NetConn) -> i32 {
     if out.is_null() { return -1; }
     exclusive(-1, |slot| {
-        let Some(c) = slot.as_ref().and_then(|s| s.conns.get(index as usize)) else { return -1 };
+        let Some(s) = slot.as_ref() else { return -1 };
+        let index = index as usize;
+        if index >= s.conns.len() {
+            // after the connections: the listeners
+            let Some(l) = s.listeners.get(index - s.conns.len()) else { return -1 };
+            let Some(l) = l else { return 0 };
+            unsafe { *out = NetConn { peer: [0; 4], peer_port: 0, port: l.port, state: 6, queued: 0 }; }
+            return 1;
+        }
+        let Some(c) = s.conns.get(index) else { return -1 };
         let Some(c) = c else { return 0 };
-        let state = match c.state { State::SynSent => 1, State::Established if c.peer_closed => 3, State::Established => 2, State::Reset => 4 };
+        let state = match c.state { State::SynSent => 1, State::Established if c.peer_closed => 3, State::Established => 2, State::Reset => 4, State::SynRcvd => 5 };
         // SAFETY: checked for null above.
         unsafe { *out = NetConn { peer: c.peer.0, peer_port: c.peer_port, port: c.port, state, queued: c.rx.len() as u32 }; }
         1
     })
 }
 
+unsafe extern "efiapi" fn tcp_listen(port: u16) -> i32 {
+    configured(|s| match s.tcp_listen(port) { Ok(h) => h as i32, Err(e) => code(e) })
+}
+unsafe extern "efiapi" fn tcp_accept(listener: i32, timeout_ms: u32) -> i32 {
+    configured(|s| match s.tcp_accept(listener as usize, timeout_ms as u64) { Ok(h) => { if let Some((rx, tx)) = HELD.get(h) { claim_into(rx, tx); } h as i32 } Err(e) => code(e) })
+}
+unsafe extern "efiapi" fn tcp_unlisten(listener: i32) {
+    exclusive((), |slot| { if let Some(s) = slot.as_mut() { s.tcp_unlisten(listener as usize); } });
+}
+
 static SERVICE: NetService = NetService { version: NET_SERVICE_VERSION, size: core::mem::size_of::<NetService>() as u32, up, down, status, ping,
-                                               udp, probe, arp, tcp_connect, tcp_send, tcp_recv, tcp_close, tcp_info };
+                                               udp, probe, arp, tcp_connect, tcp_send, tcp_recv, tcp_close, tcp_info, tcp_listen, tcp_accept, tcp_unlisten };
 
 fn main(_args: &[String]) -> usize {
     if nova_rt::svc::service_lookup(NET_SERVICE).is_some() { println!("netd: already loaded"); return 1; }

@@ -14,14 +14,33 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
-## v0.7.302 - the manual (prompts 299-301)
+## v0.7.304 - the manual, and more networking (prompts 299-303)
 
-* `man`: a page for every command and program (97), grouped, searchable, in a window (Nova menu > Manual) or full screen;
-  `man -l`, `-k`, `-p` print text. A test fails when a program or kernel command has no page. Network connections nobody
-  uses for 30 s are freed, a connection's traffic is counted for its program, and `netcat` became `nc`.
+* **`man`**: a page for every command and program (97), grouped and searchable, in a window (Nova menu > Manual) or full
+  screen; `man -l`, `-k`, `-p` print text. A test fails when a program or kernel command has no page. `netcat` became `nc`.
 
 ![The manual's index, full screen](screenshots/v0.7.302-man-index.png)
 ![A page in the desktop window](screenshots/v0.7.302-man-window.png)
+
+* **Listening sockets and `httpd`**: Nova serves files to the Mac (546 KB in 90 ms), `nc -l` receives them. Paths that leave the
+  directory get 403. A program stopped with Ctrl-C loses its port after 8 s.
+
+![httpd serving the Mac's requests: 200, 404 and a refused ../](screenshots/v0.7.304-httpd.png)
+
+* **Pipelined TCP sending**: up to 8 segments on the wire before the first acknowledgement, go-back-N after a second of silence. A
+  546 KB file left Nova for the Mac in 25 ms, byte for byte (the 1.1 s on the screen is `nc -w 1` waiting for an answer).
+
+![nc sending /www/doom.bin to the Mac](screenshots/v0.7.304-tcp-upload.png)
+
+* **Background lease renewal**: after half the lease the idle hook renewed the address by itself, unattended (half an hour on the VM).
+
+![the log after 32 minutes: lease renewed in the background, lease age 119 s](screenshots/v0.7.304-lease-renewal.png)
+
+* **HTTPS**: a TLS 1.3 client and everything under it written for Nova (SHA-2, HMAC/HKDF, AES-GCM, X25519, big numbers, ECDSA P-256/P-384,
+  RSA PKCS#1/PSS, X.509 chains, host names, dates), tested against the published vectors, against OpenSSL and against five real web sites.
+  `wget https://...` checks the certificate chain against the Mac's 150 system roots (copied to `/etc/ssl/cacert.pem` by `make-disk.sh`).
+
+![wget over HTTPS on the VM: example.com and Wikipedia checked; the Mac's self-signed server only with -k](screenshots/v0.7.304-https-more.png)
 
 ## v0.7.298 - networking (prompts 288-298)
 

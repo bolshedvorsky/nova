@@ -94,7 +94,7 @@ fn pages_wrap_to_the_width() {
     assert!(rows[0].heading && rows[0].text.starts_with("WGET(Network) fetch a file over HTTP"));
     assert!(rows.iter().any(|r| r.heading && r.text == "OPTIONS"));
     let t = plain(p, 78);
-    assert!(t.contains("  wget [-O file] http://host[:port]/path\n"), "preformatted lines are kept");
+    assert!(t.contains("  wget [-k] [-c cafile] [-O file] http[s]://host[:port]/path\n"), "preformatted lines are kept");
 }
 
 #[test]

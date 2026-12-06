@@ -178,28 +178,52 @@ Page { name: "ntpdate", group: Network, summary: "ask a time server for the time
 Default server pool.ntp.org. Query only: the clock is shown, not set.
 ## SEE ALSO
 time, date" },
-Page { name: "wget", group: Network, summary: "fetch a file over HTTP", body: "\
+Page { name: "wget", group: Network, summary: "fetch a file over HTTP or HTTPS", body: "\
 ## SYNOPSIS
-  wget [-O file] http://host[:port]/path
+  wget [-k] [-c cafile] [-O file] http[s]://host[:port]/path
 ## OPTIONS
-  -O file  save under this name (default: the last part of the address)
-  -O -     print instead of saving
+  -O file    save under this name (default: the last part of the address)
+  -O -       print instead of saving
+  -c cafile  the trusted root certificates, PEM (default /etc/ssl/cacert.pem)
+  -k         for HTTPS: do not check the server's certificate
 ## DESCRIPTION
-HTTP only, no HTTPS. Follows up to five redirections. The download is kept in memory (32 MB at most) and written at the
-end. Says which step failed: connecting, sending, receiving.
+Follows up to five redirections. The download is kept in memory (32 MB at most) and written at the end. Says which
+step failed: connecting, sending, receiving.
+HTTPS is TLS 1.3 (AES-128-GCM, X25519), written for Nova. The server must show a certificate chain that leads to one of
+the trusted roots, is valid now (the real-time clock is used) and names the host, and it must sign the handshake with
+that certificate's key (ECDSA P-256/P-384, RSA). make-disk.sh installs the Mac's root certificates as
+/etc/ssl/cacert.pem. A host given as an IP address cannot match a certificate's names. With -k nothing is checked:
+do not send anything secret that way.
 ## SEE ALSO
-nc, host" },
-Page { name: "nc", group: Network, summary: "a TCP connection: send what is piped in, print the reply", body: "\
+nc, httpd, host" },
+Page { name: "nc", group: Network, summary: "a TCP connection: connect to a port, or wait for one", body: "\
 ## SYNOPSIS
-  nc [-w seconds] host port
+  nc [-w seconds] [-i file] [-o file] host port
+  nc -l [-w seconds] [-i file] [-o file] port
 ## DESCRIPTION
-What is piped in is sent; what comes back is printed until the other side closes or is silent for the -w time
-(default 5 s). No listening, no typing interactively.
+Connects (or, with -l, listens on the port and takes the first connection, waiting up to a minute). What is piped in
+is sent; what comes back is printed until the other side closes or is silent for the -w time (default 5 s). One
+connection, no typing interactively.
+Pipes and the console carry text only, so for binary data use -i file (send this file instead of the input) and -o file
+(save what arrives instead of printing it).
 ## EXAMPLES
   echo hello | nc 192.168.64.1 8000
   cat request.txt | nc example.com 80
+  nc -l 9000                     (then, on the Mac: echo hi | nc <Nova's address> 9000)
+  nc -l -o /tmp/up 9000          save a file the Mac sends
+  nc -i big.bin 192.168.64.1 8002   send a file
 ## SEE ALSO
-wget, netstat" },
+wget, httpd, netstat" },
+Page { name: "httpd", group: Network, summary: "a small web server for a directory", body: "\
+## SYNOPSIS
+  httpd [-p port] [directory]
+## DESCRIPTION
+Serves the files below the directory (default: the current one) on a port (default 8080), one connection at a time,
+HTTP/1.0, GET and HEAD. A directory shows its index.html, or a listing. Paths that try to leave the directory are
+refused. Every request is printed. Ctrl-C stops it. Open http://<Nova's address>:8080/ from the Mac (ifconfig shows
+the address).
+## SEE ALSO
+nc, wget, netstat" },
 Page { name: "edit", group: Editors, summary: "full-screen text editor (blue)", body: "\
 ## SYNOPSIS
   edit [file]

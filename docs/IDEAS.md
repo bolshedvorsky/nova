@@ -34,7 +34,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 
 | # | Task | Size | Why now |
 |---|---|---|---|
-| 1 | Networking, next steps: listening sockets, HTTPS, TCP send window, background lease renewal | medium | the resident service `netd` is done (prompt 289) and runs in QEMU; [NETWORK.md](NETWORK.md) |
+| 1 | Networking, next: TLS 1.2 and ChaCha20-Poly1305, revocation checks, IPv6, DNS cache. Done: listening sockets, `httpd`, TCP send window, background lease renewal, HTTPS (TLS 1.3 with certificate checking) | medium | [NETWORK.md](NETWORK.md) |
 | 2 | POSIX leftovers when ported software needs them: cancellation, semaphores, signals from Ctrl-C, `setitimer`; rebuild Diablo against the threaded libc | small | `libs/libc/src/thread.c` |
 
 ## 3. Backlog
