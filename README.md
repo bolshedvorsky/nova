@@ -2,7 +2,7 @@
 
 A hobby operating system for ARM64 (UEFI), written from scratch and run in UTM on Apple Silicon: a Unix-flavoured
 shell, an indigo desktop with a taskbar and a start menu, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
-Rust; Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
+Rust; the ported games (Doom in C, Diablo in C++ on SDL2) are the exception. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 
 ![The Nova desktop: nrc building and running an Advent of Code solution in the Terminal, with Clock and Calculator](docs/screenshots/v0.6.195-terminal-aoc.png)
 
@@ -20,7 +20,7 @@ Type `help` at the prompt, `gui` for the desktop. A prebuilt snapshot is on the
 - **Kernel and shell** (Rust, `kernel`): UEFI application with a command registry, pipes, redirection, batch files,
   `PATH` lookup, and a persistent FAT disk mirrored in a RAM file store.
 - **Every application is a separate program** in `/bin`: `edit` and `nano`, **`code`** (a GUI code editor: Rust syntax colours, Run = build with `nrc` and run, output panel), Nova Realms
-  (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom in C; `nrc` is a self-hosting compiler for a Rust subset (below).
+  (RTS), Minesweeper and the diagnostics (`probe`, `gopmodes`, `systest`) in Rust; Doom (C) and Diablo (C++) are ports; `nrc` is a self-hosting compiler for a Rust subset (below).
 - **Desktop** (its own program, `/bin/desktop`): windows, mouse, keyboard and a taskbar along the top with a **Nova menu** that
   works like a start menu, in the Terminus 8x16 font; Files, Clock, Calculator, a windowed Terminal, the Code Editor, Minesweeper,
   the Log Console and an Activity Monitor are its clients, all built on one standard shell and widget set (`nova-gui::ui`, [docs/PROGRAMMING.md](docs/PROGRAMMING.md)).
@@ -39,7 +39,7 @@ Type `help` at the prompt, `gui` for the desktop. A prebuilt snapshot is on the
 | [docs/USING.md](docs/USING.md) | shell, files, keyboard, desktop, file manager, editors (incl. the code editor) |
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | Rust programs, the C library and POSIX layer (Doom), nrc |
 | [docs/FILESYSTEM.md](docs/FILESYSTEM.md) | the Linux-like directory layout of the disk (/bin /etc /root /var/log ...) |
-| [docs/GAMES.md](docs/GAMES.md) | Doom, Nova Realms, Minesweeper |
+| [docs/GAMES.md](docs/GAMES.md) | Doom, Diablo, Nova Realms, Minesweeper |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | source layout, build and test, versioning, adding a module |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | diagrams: layers, boot, program execution, files, GUI, Rust crates |
 | [docs/DIRECTIONS.md](docs/DIRECTIONS.md) | principles, roadmap, what is verified where |

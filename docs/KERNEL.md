@@ -11,34 +11,39 @@ Code that touches the firmware is `#[cfg(target_os = "uefi")]`; everything else 
 crates; `unsafe` only at firmware calls, each with a safety comment. Dependencies: `nova-fs` (paths, the `Fs` trait),
 and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`.
 
-## Module map and owners
-| module | what it is | owner | pure / firmware |
-|---|---|---|---|
-| `global` | `Global<T>`: the one pattern for global state | skeleton | pure |
-| `version` | `0.7.<prompts>` + git (env vars, see below) | skeleton | pure |
-| `klog` | ring buffer, levels, facilities (`facilities!` table), thresholds, ini keys, `klog_*!` macros | skeleton (done) | pure |
-| `logfile` | `/var/log/nova.log` sink, rotation, `Volume`/`VolFile` traits | skeleton (done) | pure |
-| `logcmd` | the `log` / `dmesg` command | skeleton (done) | pure |
-| `io` | `Io` trait (what commands print/read through) + `testing::TestIo` | skeleton | pure |
-| `keys`, `lineedit` | key type + type-ahead queue; line editor + history | skeleton | pure |
-| `console` | ConOut/ConIn layer: puts, colours, clear, cursor, keys, **capture**, ConOut proxy, `Console: Io` | skeleton (done) | firmware |
-| `cmd` | command registry, `Cx`, `Command`, module table for `mods` | shell/DOS (done) | pure |
-| `shell` | prompt, loop, nested `command` prompt; `run_line` = `dos::execute` | shell/DOS (done) | pure |
-| `builtins` | module `core`: `help mods about time mem color clear command reboot shutdown calc ed` | shell/DOS (done) | pure |
-| `dos` | the DOS layer: session (cwd, env, status), `engine` (expansion, pipes, `>`, batch, lookup, `run_ex`, `autoexec`, `startup=`), `files`, `filters`, `misc`, `vol` | shell/DOS (done) | pure |
-| `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | shell/DOS | pure |
-| `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | skeleton (done) | pure + firmware |
-| `services` | the services protocol table (version 9), all functions in one file | skeleton; agents fill the TODO(phase5) ones | pure layout + firmware |
-| `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels (done, 5D) | skeleton (done) | pure + firmware |
-| `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. **Done (5B)** | **store agent** | pure + firmware |
-| `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). **Done (5B)** | **store agent** | pure + firmware |
-| `gui` | glue only: the window system is the `nova-wm` crate (window manager, `NovaGui` table, session loop, `Env` seam; coroutines in `nova-kbase::task`); here: the `gui` command, `log_to_klog`, the UEFI platform (`gui/kenv.rs`). **Done (5C), split out of the kernel in prompt 83** | **GUI agent** | pure + firmware |
-| `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `testing::FakeGfx`, free fns `open/close/present/pointer`. **Done (5D)** | **display/input agent** | pure + firmware |
-| `ini` | `key=value` helpers for /etc/nova.ini | skeleton | pure |
-| `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | skeleton | both |
-| `boot` | the boot sequence and `run_command_line` | skeleton; each agent adds its step | firmware |
+## Module map
+| module | what it is | pure / firmware |
+|---|---|---|
+| `global` | `Global<T>`: the one pattern for global state | pure |
+| `version` | `0.7.<prompts>` + git (env vars, see below) | pure |
+| `klog` | ring buffer, levels, facilities (`facilities!` table), thresholds, ini keys, `klog_*!` macros | pure |
+| `logfile` | `/var/log/nova.log` sink, rotation, `Volume`/`VolFile` traits | pure |
+| `logcmd` | the `log` / `dmesg` command | pure |
+| `io` | `Io` trait (what commands print/read through) + `testing::TestIo` | pure |
+| `keys`, `lineedit` | key type + type-ahead queue; line editor + history | pure |
+| `console` | ConOut/ConIn layer: puts, colours, clear, cursor, keys, **capture**, ConOut proxy, `Console: Io` | firmware |
+| `cmd` | command registry, `Cx`, `Command`, module table for `mods` | pure |
+| `shell` | prompt, loop, nested `command` prompt; `run_line` = `dos::execute` | pure |
+| `builtins` | module `core`: `help mods about time mem color clear command reboot shutdown calc ed` | pure |
+| `dos` | the DOS layer: session (cwd, env, status), `engine` (expansion, pipes, `>`, batch, lookup, `run_ex`, `autoexec`, `startup=`), `files`, `filters`, `misc`, `vol` | pure |
+| `memfs` | `MemFs`: in-memory `nova_fs::Fs` for host tests (case-insensitive, virtual big files) | pure |
+| `exec` | program lookup (cwd, PATH, `.efi` optional), command line, `LoadImage`/`StartImage`, `[exit 0x..]` | pure + firmware |
+| `services` | the services protocol table (version 9), all functions in one file | pure layout + firmware |
+| `tablet` | USB tablet reader (EFI_USB_IO async interrupt transfer), `pointer` state; `display::gfx::pointer` maps it to logical pixels | pure + firmware |
+| `disk` | boot volume: `RawVolume`/`RawHandle` traits (the UEFI file protocol), `VolBackend` (write-through, fresh-handle directory scans), firmware `FwVolume`, `FirmwareVolume: Volume` for the log. | pure + firmware |
+| `store` | RAM file store (limits of the C store), disk mirror, `load`/`rescan`, seed files, tree copy/move, `chkdsk`, `read_ini`/`write_ini`, `StoreFs: nova_fs::Fs` (`store/storefs.rs`). | pure + firmware |
+| `gui` | glue only: the window system is the `nova-wm` crate (window manager, `NovaGui` table, session loop, `Env` seam; coroutines in `nova-kbase::task`); here: the `gui` command, `log_to_klog`, the UEFI platform (`gui/host.rs`). | pure + firmware |
+| `display` | saved resolution, GOP modes (`Modes` trait, `Firmware`), `black*`, the `mode` command, `apply_saved`; **`display::gfx`**: `layout`, `scale_frame`, `PointerState`, `Gfx` trait + `testing::FakeGfx`, free fns `open/close/present/pointer`. | pure + firmware |
+| `registry` | the service registry: named, versioned function tables (`svc` lists them) | pure |
+| `idle`, `preempt`, `turn` | idle hooks of resident images, preemption by timer interrupt, taking turns between desktop tasks (call rules 8 and 10) | pure + firmware |
+| `fault`, `guard`, `reclaim`, `interrupt` | program faults, read-only kernel code, resources given back when a program ends, Ctrl-C (rules 6, 7, 9) | firmware |
+| `cpu`, `smp`, `entropy`, `trace`, `ps` | privilege level and PSCI, the other cores, random numbers, the system trace, the `ps` command | both |
+| `textcon` | Nova's own text console (software grid, replaces ConOut) | firmware |
+| `ini` | `key=value` helpers for /etc/nova.ini | pure |
+| `platform` | `ms64`, `reset`, `system_volume` (host stand-ins) | both |
+| `boot` | the boot sequence and `run_command_line` | firmware |
 
-## Boot order (the log messages are the ones of the former C kernel)
+## Boot order
 `klog init` -> "Nova X (git Y) starting" -> watchdog off, cursor, clear -> `disk::init` ("boot volume opened") ->
 `store::load` ("volume loaded: N files, M directories in T ms") -> `logfile.init` (/etc/nova.ini log keys, rotate the previous
 log, install the sink, first flush) -> `tablet::start` -> `display::apply_saved` -> banner -> register commands ("N modules,
@@ -169,7 +174,7 @@ Status of the functions: `get_context`, `run_command` (commands, programs, captu
 ## The GUI service
 Port of src/gui/{wm,task,gfx,gui}.c; clients (C and Rust) run unchanged. Layers:
 * `gui::wm::Wm` (pure): 24 window slots with client-owned 640-stride BGRX surfaces, z-order and focus, frames/titlebars/icons drawn with
-  `nova_gui::Look` into a 640x400 `Buffer` (the same Win 3.1 code the Rust clients use: no third copy of gfx.c; the 5x7 font is nova-tui's),
+  `nova_gui::Look` into a 640x400 `Buffer` (the same Windows 2000 look code the Rust clients use: no third copy of gfx.c; the 5x7 font is nova-tui's),
   per-window 64-entry event queues with coalesced pointer moves, move/raise/minimise (icons bottom right)/maximise/border resize, system menu
   (double click on the gadget closes), exclusive full-screen window, pointer and key routing.
 * `gui::task`: `Co` = one coroutine per client on a 2 MiB stack (`naked_asm!` switch saving x19-x30, sp, d8-d15, like task.c).
@@ -221,7 +226,7 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
   (left side captured with `CaptureIo`, becomes stdin of the right: `dos::stdin()` for filters, `RunRequest::input` for
   native programs); `>` / `>>` (captured text written to the file, big files refused); then the command word: registered
   command, `name[.bat]` in the cwd, `name[.c]` (rewritten to `run /name.c args`), native program (cwd, then PATH, default
-  `/apps`, `.efi` optional; a name with a path only directly), else `Bad command or file name` (127).
+  `/bin`, `.efi` optional; a name with a path only directly), else `Bad command or file name` (127).
 * **Status** = `%ERRORLEVEL%`: every command resets it to 0 and sets it on failure (1 for errors of the file commands, 126
   program could not start, 127 not found, a program's exit code & 0xFF). `%ERRORLEVEL%` is a real variable when one is set.
   The C shell had no such variable: this is an addition (golden-tested in `tests/dos.rs`).
@@ -243,8 +248,6 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
   `Fs` (4096 entries and 64 MB per file are the store's limits, `dos::vol::{MAX_ENTRIES, FILE_MAX}`).
   Big files (above 64 MB) are listed, run and deleted by the shell but refused by type/copy/xcopy/ren/redirect, as in C.
 
-## What is not in the skeleton
-`mode`, the GUI service (their agents). `exec` of a native program with stdin (UEFI has no stdin pipe).
 ## Display and graphics
 `mode [list|N|WxH|default]` is the C output byte for byte (`display::tests` compares with `tests/cases/display.expected`); it saves
 `resolution=WxH` in /etc/nova.ini through `store::write_ini`, keeping every other key. `display::apply_saved` runs before the banner.

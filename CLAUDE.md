@@ -1,6 +1,6 @@
 # Nova: instructions for Claude Code
 
-Nova is a hobby ARM64 UEFI operating system written in Rust (only Doom stays C; `nrc`, our self-hosting Rust-subset compiler, replaced the Quine C compiler), run in UTM on macOS (VM named `Nova`, a copy
+Nova is a hobby ARM64 UEFI operating system written in Rust (only the ports, Doom and Diablo, are C/C++; `nrc`, our self-hosting Rust-subset compiler, replaced the Quine C compiler), run in UTM on macOS (VM named `Nova`, a copy
 of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap, status), `docs/ARCHITECTURE.md` (diagrams) and
 `docs/IDEAS.md` (key concepts, idea backlog) before larger work.
 
@@ -16,7 +16,7 @@ of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap,
    Push `main` to `origin` (github.com/bolshedvorsky/nova) after tested commits.
 4. **Verify on the real VM**, not only on the host. Check exit codes, not greps (`make test; echo $?`).
 5. **Original work**: no third-party code in the tree (no third-party crates either). One exception, asked for by the owner: the Terminus font data (`libs/nova-tui/src/terminus.rs`, OFL, `libs/nova-tui/OFL.TXT`). Doom (doomgeneric + Freedoom) is fetched by
-   `ports/doom/fetch.sh` into gitignored `ports/doom/doomgeneric/` and `ports/doom/assets/`.
+   `ports/doom/fetch.sh` into gitignored `ports/doom/doomgeneric/` and `ports/doom/assets/`; Diablo (DevilutionX, non-commercial licence, an owner exception) likewise by `ports/devilution/fetch.sh` (see `ports/devilution/NOTES.md`; never in releases).
 5b. **Every program and kernel command has a manual page** (`apps/man/core/src/pages*.rs`, shown by `man` and Nova menu > Manual); a test fails without one. Update the page when options change.
 6. **README stays short** (overview + links); details live in `docs/` (USING, PROGRAMMING, GAMES, DEVELOPMENT, ARCHITECTURE, DIRECTIONS, RUST, IDEAS, TESTING, HISTORY). Do not paste long sections into README.md; add or extend a doc and link it from the README table.
 7. **Keep docs alive**: update `docs/DIRECTIONS.md` status table, `docs/IDEAS.md` and the diagrams in
@@ -52,7 +52,7 @@ of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap,
   recursion in libc objects (whitelist: `fm`, `strftime`, `strptime`, `intro`).
 - **UEFI directory handles keep their read position**; restart with a fresh `Open` or `SetPosition(0)`. Host fakes
   must model this (`kernel/src/store/tests.rs`).
-- The golden files in `tests/cases` and the hash files (`libs/nova-clients/tests/reference/c_hashes.txt`,
+- The golden files in `tests/cases` and the hash files (`libs/nova-clients/tests/reference/pixel_hashes.txt`,
   `kernel/tests/reference/c_frames.txt`, hashes inside the realms/winmine tests) are the oracle; they were made by C
   programs that are deleted, so a change to them needs a justification.
 - `libs/libc/include/nova/{services,gui}.h` define the protocol for C; `nova-sys` and the kernel are tested against them.
@@ -87,7 +87,7 @@ The cargo workspace is at the repo root (`Cargo.toml`, output in `target/`): `ke
 disk, display, services, GUI service, klog); `libs/` the Rust libraries `nova-{sys,rt,fs,tui,gui,clients,game,net}` (`nova-net`: the network stack, docs/NETWORK.md), `nova-kbase` (Global, coroutines, cooperative threads + semaphore/lock/condvar) and `nova-wm` (the window system: wm, service table, session loop, `Env` seam) + `diag-core`, and
 `libs/libc` the C library (+ `nova/*.h` protocol headers) for Doom; `apps/<name>` one crate per program (edit/nano,
 logview, probe, net, netd (the resident network service), gopmodes, hello, systest, files, clock, calc, terminal, logwin), program logic in `apps/<name>/core`;
-`games/{realms,winmine}` (same layout); `ports/doom` (port, `fetch.sh`, gitignored `doomgeneric/` and `assets/`); `tools/nrc/` the
+`games/{realms,winmine}` (same layout); `ports/{doom,devilution,sdl2,libcxx}` (ports, each with `fetch.sh`; fetched sources and assets are gitignored); `tools/nrc/` the
 nrc compiler (Rust subset, self-hosting, own Makefile, emulator in `tests/emu.rs`, examples in `examples/`; docs/NRC.md); `tests/cases` the golden files shared by the Rust tests (libc host tests live in `libs/libc/tests`); `scripts/` disk/VM helpers; `docs/` all
 documentation.
 

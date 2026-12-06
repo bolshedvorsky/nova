@@ -25,16 +25,15 @@ Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host 
 |---|---|---|
 | Shell and tools | `help`, `ls -l`, `tree`, `cat /usr/src/nrc/examples/hello.rs \| grep main`, `echo hi > a.txt`, `cp a.txt b.txt`, `mkdir x`, `cd x`, `crash read`, `crash leak` then `mem` (unchanged), `crash spin` then Ctrl-C, `ps`, `crash null`, `crash kernel`, `./demo.sh me`, a `for` loop typed over three lines, `while true; do true; done` then Ctrl-C, `threadtest` | commands work, prompt shows the directory |
 | Editors (programs `/bin/nano.efi`, `/bin/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
-| Desktop (GUI service) | `gui` | Program Manager appears; **mouse** moves the arrow; click, double-click an icon, drag group title bars, open menus (also F10 + arrows); `File > Exit Nova...` then OK returns to `nova:/>` |
-| Clock, Calculator | in Program Manager: Accessories > Clock, Calculator (double click or Enter) | each opens its own window; both can be open at once; drag them, click to raise/focus (title bar goes navy), calculator buttons by mouse and keys, Esc closes the Clock, minimise shows an icon at the bottom right |
-| Terminal | Main > Command Prompt | a black window; type `ver`, `dir`, `echo hi`, `cd bin`, `dir`, Up arrow recalls, PgUp scrolls, drag its border to resize, `exit` closes it; `nc` or `edit x.txt` inside it switches to the console and comes back after a key |
-| DOS Box | Accessories > DOS Box | nested shell full screen; `exit` returns to the desktop |
-| Games from the desktop | Games > Minesweeper, Doom; Realms via Run... `apps/realms` | full-screen program, quitting returns to the desktop (key press) |
+| Desktop (GUI service) | `gui` | the indigo desktop with a taskbar appears; **mouse** moves the arrow; click the Nova button and the menu items, drag windows; Nova menu > Exit Nova returns to `nova:/>` |
+| Clock, Calculator | Nova menu > Clock, Calculator | each opens its own window; both can be open at once; drag them, click to raise/focus (title bar goes navy), calculator buttons by mouse and keys, Esc closes the Clock, minimise leaves a taskbar button |
+| Terminal | Nova menu > Command Prompt | a black window; type `ver`, `dir`, `echo hi`, `cd bin`, `dir`, Up arrow recalls, PgUp scrolls, drag its border to resize, `exit` closes it; `edit x.txt` inside it switches to the console and comes back after a key |
+| Games from the desktop | Nova menu > Minesweeper, Realms, Doom, Diablo | full-screen program, quitting returns to the desktop (key press) |
 | Resolution | `mode 1920x1200`, then `gui` | the desktop is 3x scaled, mouse position matches |
 | Runtime conformance | `systest` (run it twice) | every group `PASS`, `175 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |
 | Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` (Rust `hello`) |
 | Doom | `/bin/doom` (arrows, `z` fire, Space use, Esc menu) | game runs, quitting returns to Nova |
-| Strategy game | `apps/realms` (mouse: select, drag box, right-click orders) | title screen, playable skirmish |
+| Strategy game | `games/realms` (mouse: select, drag box, right-click orders) | title screen, playable skirmish |
 | Compiler ON Nova | `nrc /usr/src/nrc/examples/hello.rs -o /hello.efi`, then `reset` the VM (Nova sees new files at boot), then `hello` | `Hello from Nova!` |
 | Self-hosting | `nrc /usr/src/nrc/src/main.rs -o /nrc2.efi`, reset, `fc nrc2.efi /bin/nrc.efi` | `FC: no differences encountered` |
 
@@ -74,7 +73,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
    log moved to /var/log/nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
    (version 9, 240 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
 4. `dir`, `dir bin`, `cd bin`, `cd ..`, `type /etc/nova.ini` (temporary commands on the RAM store), `cd nothere` complains.
-5. Programs by name, with or without `.efi`, from the cwd and from `/apps`: `hello`, `hello` (shows `[exit 0x2b]`, argv, and
+5. Programs by name, with or without `.efi`, from the cwd and from `/bin`: `hello`, `hello` (shows `[exit 0x2b]`, argv, and
    `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `nc`, `edit`, `logview` (shows the kernel log through
    the services `log_*` functions), `cc`/`run`. After a program that wrote files, `dir` shows them.
 6. Graphics programs after a mode with `mode` are NOT available (no `mode` command yet): check Minesweeper/Realms only at the
@@ -106,7 +105,7 @@ RAM store and disk (then at the prompt):
 16. /etc/nova.ini: with `/etc/nova.ini` edited behind the kernel's back by `mode` (display agent) the next rescan reloads it; `type /etc/nova.ini` shows the new line.
 10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
 ## Rust games (`realms`, `winmine`) on the VM
-Install with `./scripts/make-disk.sh` (it copies every `target/.../*.efi` to `/apps`). Run from the shell prompt AND from
+Install with `./scripts/make-disk.sh` (it copies every `target/.../*.efi` to `/bin`). Run from the shell prompt AND from
 the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 and once after `mode 1920x1200`.
 1. `realms`: the title screen appears centred and scaled (2x / 3x), cursor visible. Move the mouse: **the arrow follows the
    pointer exactly** (this is the services `pointer` path; if it only works with arrows/keys, say so). Left click on map buttons,
@@ -125,26 +124,22 @@ the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 
 7. `winmine` exits: **click the window's close box (top-left)**, **Esc with nothing open** (Esc with a menu open only closes
    the menu), Game > Exit. Each returns to a clean shell prompt.
 8. Keyboard play: arrows move a dotted cursor, Space/Enter reveal (chord on a number), F flag, M question mark, C chord, F2 new game.
-## Rust desktop clients (`progman`, `clock`, `calc`, `terminal`, `logwin`) on the VM
+## Rust desktop clients (`clock`, `calc`, `terminal`, `logwin`) on the VM
 Host tests (`make test`) draw every client into memory and compare the pixels with the hashes of the former C clients
-(`libs/nova-clients/tests/reference/c_hashes.txt`), replay the C scenarios (menus, ini, terminal session) and drive
+(`libs/nova-clients/tests/reference/pixel_hashes.txt`), replay the C scenarios (menus, ini, terminal session) and drive
 each client with keys and mouse on a fake GUI service. What only the VM can show: the real service, the mouse, the RTC, the
-firmware file protocol. `scripts/make-disk.sh` copies the programs to `/apps` (power the VM off first).
-1. `gui` starts the desktop. In Program Manager run `Run...` (File menu) and type `@clock`, then `@calc`, `@terminal`,
-   `@logwin`: each opens its window (Clock at 420,60, Calculator at 200,80, Terminal at 60,50, Log Console at 40,30) with
-   the Windows 3.1 look. Starting one twice raises the window.
+firmware file protocol. `scripts/make-disk.sh` copies the programs to `/bin` (power the VM off first).
+1. `gui` starts the desktop. From the Nova menu open Clock, Calculator, Command Prompt and Log Console: each opens its window.
+   Starting one twice raises the window.
 2. Clock: hands move once a second, digital time and date (RTC) match `time`/`date`; Esc and the close gadget close it.
 3. Calculator: mouse presses show the pushed look and fire on release over the same button, a press released elsewhere does
    nothing; keys 0-9 + - * / = % . , Enter, Backspace, Esc (C), Del (CE), `q` sqrt, `r` 1/x, `n` +/-; MS/MR/M+/MC show an `M`.
 4. Terminal: `ver`, `dir`, `echo hi`, `cd bin`, `cd ..`, `cls`, Up/Down history, Left/Right/Home/End/Del/Esc editing,
-   PgUp/PgDn scrollback, resize the window (the grid follows), `nc` and `edit x.txt` leave the desktop and come back,
+   PgUp/PgDn scrollback, resize the window (the grid follows), `edit x.txt` leaves the desktop and come back,
    `exit` closes. Long output wraps at the window width.
 5. Log Console: lines appear while you work in other windows, keys `1`..`6`, `f`/`F`, Space, `c`, Up/Down/PgUp/PgDn/Home/End,
    mouse buttons (left = next, right = previous), the scroll bar pages; Clear empties the kernel log too (`log` shows it).
-6. Program Manager: the `gui` command starts `/bin/progman.efi`: groups tiled, menus (F10, mouse hover and accelerators), Run/About/Exit dialogs, double click
-   and Enter start items, minimise/maximise/drag group windows, Window > Tile/Cascade, Tab cycles, `/progman.ini` extra groups
-   and items appear, `[Launch]` aliases (`clock=clock`) start the programs, games (`/bin/doom`, `winmine`) return to the
-   desktop without "Press any key".
+6. Games (`/bin/doom`, `winmine`) return to the desktop without "Press any key".
 7. Mouse works in every window; typing goes to the focused window only; after leaving the desktop (`Exit Nova`) the shell
    prompt is clean.
 ## System programs on the VM (`probe`, `gopmodes`, `systest`)
@@ -219,7 +214,7 @@ VM off, `./scripts/make-disk.sh`, boot.
    appear within a fraction of a second without flicker.
 
 18. GUI service (5C; riskiest: interleaved `StartImage` on the 2 MiB task stacks and the AArch64 coroutine
-    switch on real hardware): `gui` shows the desktop with Program Manager , the mouse arrow follows the tablet.
+    switch on real hardware): `gui` shows the desktop, the mouse arrow follows the tablet.
     Double-click Clock, Calculator, Terminal (type `dir`, `ver`), Log Console: each opens in its own window and all stay responsive while
     others are open (tick of the clock, calculator buttons, typing in the Terminal). Move, raise, minimise (icons bottom right, double click
     restores), maximise/restore, resize at the borders, system menu double click closes. Minesweeper and Realms (full screen, `!` games return
@@ -259,18 +254,16 @@ On the VM (then at the prompt):
 9. A program calling `run_command` with input (Rust `terminal`, `systest`) gets the captured output of `echo hi` and `sort` with stdin text.
 
 
-## Checklist after the swap: the Rust kernel is the only kernel
+## Checklist: a fresh system
 Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts/make-disk.sh` (VM powered off) on the old disk and boot:
-1. The disk keeps your files; `dir bin` lists `nc edit nano probe gopmodes hello systest logview clock calc terminal logwin
-   progman realms winmine doom` and `q`, and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
-2. Boot straight onto the desktop (`startup=gui`); Program Manager groups; Clock, Calculator, Terminal, Log Console; the
-   `[Launch]` aliases `@clock`, `@calc`, `@terminal`, `@logwin`; games from the desktop (Minesweeper, Realms, Doom).
-3. At the prompt: `nc`, `edit`, `nano`, `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
+1. The disk keeps your files; `ls /bin` lists the programs (`man -l` lists every one that should be there: `edit nano code probe gopmodes hello systest logview clock calc terminal logwin files activity realms winmine doom nrc ...`), and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
+2. Boot straight onto the desktop (`startup=gui`); Clock, Calculator, Terminal, Log Console, Files, Activity Monitor, Manual from the Nova menu; games from the desktop (Minesweeper, Realms, Doom).
+3. At the prompt: `edit`, `nano`, `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
 4. `mode 1280x800`, `reboot`: resolution kept; files made before the reboot are still there; `shutdown` powers off.
 5. Doom (`/bin/doom`) starts, plays, quits. nrc: `nrc /usr/src/nrc/examples/hello.rs -o /hello.efi`, reboot, `hello` (`Hello from Nova!`); self-hosting `fc` check as in section 2.
 
 ## Windows 2000 desktop, taskbar and Files (0.6) on the VM
-1. `gui` (or boot with `startup=gui`): an indigo desktop and a grey taskbar along the top with a **Nova** button; no Program Manager.
+1. `gui` (or boot with `startup=gui`): an indigo desktop and a grey taskbar along the top with a **Nova** button.
 2. Click Nova: a menu opens (Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, games, Exit Nova); hover highlights an
    entry; click outside closes it. Choose Calculator: a window opens and a pressed taskbar button appears.
 3. Windows: gradient title bar, minimise / maximise / close at the right, drag the title bar (stops below the taskbar), maximise
@@ -278,5 +271,5 @@ Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts
 4. Files: lists `/` with folder and file icons, sizes and types; double click or Enter opens a folder (address and title follow),
    Up and Backspace go up, header clicks sort, the scroll bar and PgUp/PgDn scroll, a letter jumps; Enter on a `.efi` runs it,
    on a text file opens the editor on the console and comes back.
-5. File Manager text mode (`nc`) still works from Command Prompt; **Exit Nova** returns to the prompt.
+5. **Exit Nova** returns to the prompt.
 

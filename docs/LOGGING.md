@@ -64,9 +64,9 @@ when `log save-config` rewrites the file.
 - `/bin/logview.efi` (text mode, `nova-tui`): Up/Down/PgUp/PgDn/Home/End scroll, End or Space = follow, `1`..`6` show
   critical..everything, `f`/`F` facility, `/` search, `n`/`N` next/previous match, `c` clear the kernel log, Left/Right
   scroll sideways, `q`/Esc/F10 quit. Works at any resolution the console supports.
-- `/bin/logwin.efi` (desktop, `nova-clients`): window "Log Console" in Program Manager's Accessories: Level and Facility
+- `/bin/logwin.efi` (desktop, `nova-clients`): window "Log Console" (Nova menu): Level and Facility
   buttons (left click next, right click previous), Follow check box, Clear, scroll bar; keys `1`..`6`, `f`/`F`, Space,
-  `c`, arrows, Esc. Program Manager also has "Log (text)" which runs logview on the console.
+  `c`, arrows, Esc.
 - Each has its own model (`logview-core::model`, `nova-clients::logmodel`: local copy of the log, filters, search, line text).
 
 ## Services protocol (version 4)

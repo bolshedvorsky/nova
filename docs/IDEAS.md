@@ -86,7 +86,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Shell: line editing across lines, tab completion, `read`, here-documents | later | `libs/nova-sh` has none of these |
 | More tools: `sed`, `awk`, `diff`, `less`, `xargs`, `date -u` | maybe | `apps/coreutils` |
 | One file API for C and Rust programs | maybe | - |
-| Trim unused libc modules, or rewrite libc in Rust | maybe | owner decides; Doom is the only C user |
+| Trim unused libc modules, or rewrite libc in Rust | maybe | owner decides; the ports (Doom, Diablo) are the only C/C++ users |
 | Editors: Unicode, block select, logging; log viewer colours per facility | maybe | - |
 
 ### Applications and games
@@ -94,7 +94,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 |---|---|---|
 | Nova Realms: more maps and units, save games; AI upgrade research (see known issues) | later | - |
 | Doom: sound, saves | later | - |
-| Package installer, `/apps` manifest | maybe | - |
+| Package installer, `/bin` manifest | maybe | - |
 | Real Warcraft I via War1gus/Stratagus | maybe | user's own data, C++ runtime, SDL shim |
 
 ### Tooling

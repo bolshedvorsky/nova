@@ -7,7 +7,7 @@ protocol, kept in sync with `libs/nova-sys` by tests).
 ## Native programs
 `exec prog.efi [args]` (or just type `prog`) loads a native ARM64 UEFI application from the disk with the firmware's
 image loader, passes the arguments as its command line, shows its exit status and returns to the shell.
-`make` builds every Rust program (`apps/*`) and `scripts/make-disk.sh` puts them in `/apps` on the disk:
+`make` builds every Rust program (`apps/*`) and `scripts/make-disk.sh` puts them in `/bin` on the disk:
 `apps/hello first second`. Programs run in the same address space with full access: only run ones you trust.
 
 ## Rust programs
@@ -19,7 +19,7 @@ crate under `apps/<name>` (one `.efi` per `[[bin]]`) on top of:
 
 Logic goes in a `<name>-core` library crate generic over those traits, so `cargo test` can run it on the Mac against fakes;
 the program crate is a few lines. Look at `apps/hello`, then `apps/edit` + `apps/edit/core`. Add the crate to
-`members` in `Cargo.toml`; `make` builds it and the disk update copies every `*.efi` to `/apps`.
+`members` in `Cargo.toml`; `make` builds it and the disk update copies every `*.efi` to `/bin`.
 `systest` is the conformance test of the Rust runtime on Nova (175 checks; run it twice).
 
 ## Desktop applications: the standard shell
@@ -43,7 +43,7 @@ All the desktop clients (Files, Calculator, Clock, Terminal, Log Console, Activi
 Text-mode programs (`edit`, `nano`, `logview`) still run in a console window (`nova_gui::console::WindowPlatform`); new applications should be desktop clients.
 
 ## C library (libs/libc)
-`libs/libc` is a small freestanding C library for C programs on Nova. Today its user is Doom (`ports/doom`, built by `make doom`); the Rust programs do not use it. It is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,
+`libs/libc` is a small freestanding C library for C programs on Nova. Its users are the ports: Doom (`ports/doom`, `make doom`) and Diablo (`ports/devilution`, with `ports/sdl2` and `ports/libcxx`); the Rust programs do not use it. It is a small freestanding C library for native Nova programs (ARM64 UEFI, `--target=aarch64-unknown-windows-msvc`,
 so `long` is 32 bits and `long long`/`size_t` are 64). No third-party code. `make libc` builds `build/libc/libc.a` (`make everything` does it); the linker
 only pulls in the objects a program uses.
 

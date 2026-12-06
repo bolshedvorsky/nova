@@ -1,6 +1,6 @@
 # Games
 
-Doom (C, a port), Nova Realms and Minesweeper (Rust): how they are built, run and tested.
+Doom (C) and Diablo (C++), both ports, Nova Realms and Minesweeper (Rust): how they are built, run and tested.
 
 In the desktop, games take the whole screen, from the Nova menu or typed in the Command Prompt.
 
@@ -20,6 +20,19 @@ game instead, copy `doom1.wad` to the disk and run `/bin/doom -iwad doom1.wad`.
 The port is `ports/doom/doomgeneric_uefi.c`: the platform layer (graphics output, timer, input) on top of the
 C library (`libs/libc`, which also provides file access). The 29 MB game data is read straight from the disk (Nova lists files over
 256 KB without loading them).
+
+## Diablo (DevilutionX 1.5.5, C++)
+`ports/devilution` builds [DevilutionX](https://github.com/diasurgical/devilutionx) (Sustainable Use License, non-commercial: an
+owner-approved exception, never put it in a release) for Nova on top of `ports/sdl2` (SDL 2.32.0 with Nova screen, keyboard, mouse,
+timer and folder back ends) and `ports/libcxx` (libc++, our own `new`/`delete`, no exceptions or RTTI). None of it is stored in git:
+
+    ports/devilution/fetch.sh && ports/devilution/host.sh      # sources + shareware spawn.mpq; Mac reference build
+    make libc && ports/libcxx/build.sh && ports/sdl2/build.sh && python3 ports/devilution/build.py
+    make run                  # /bin/diablo.efi, data in /usr/share/games/diablo, saves in /root/.devilution
+
+`make-disk.sh` installs your own `ports/devilution/assets/DIABDAT.MPQ` if you put one there, else the shareware data. Start it
+from Nova menu > Diablo or `diablo`. Works on the VM: intro, menus, town, walking by mouse, saving. Not done: sound, Shift/Ctrl/Alt
+alone (so no Shift+click), a measured frame rate, long play. Details and status: `ports/devilution/NOTES.md`.
 
 ## Nova Realms (games/realms/core, games/realms)
 

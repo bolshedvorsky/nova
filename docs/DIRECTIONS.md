@@ -8,8 +8,8 @@ about *direction*. Keep it short and update it when a decision changes.
 ## What Nova is
 A small hand-built operating system for **ARM64 UEFI**, developed and run as a UTM (QEMU) VM on Apple Silicon. It
 boots straight from the firmware into a DOS-flavoured command-line shell, has its own file system layer on top of a
-FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 3.1-style
-desktop, a self-hosting Rust-subset compiler (nrc), Doom, an original strategy game). The kernel and the programs are written in Rust; only Doom stays C. It is a learning/hobby system: clarity and
+FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 2000-style
+desktop, a self-hosting Rust-subset compiler (nrc), Doom and Diablo, an original strategy game, a network stack with HTTPS). The kernel and the programs are written in Rust; only the ports (Doom, Diablo) are C/C++. It is a learning/hobby system: clarity and
 verifiability matter more than completeness.
 
 ## Principles
@@ -28,13 +28,13 @@ verifiability matter more than completeness.
 4. **Verify on the real thing.** Host tests (fake console/screen/keyboard, golden outputs, sanitizers) catch logic
    bugs; only the VM catches firmware and target bugs (ABI and layout, compiler self-calls in C, GOP/pointer behaviour).
    A feature is not "done" until it has run in the VM. Always check exit codes, never just grep for "OK".
-5. **Originality and licensing.** No proprietary assets or code. Third-party engines (doomgeneric, Freedoom) are
+5. **Originality and licensing.** No proprietary assets or code. Third-party engines (doomgeneric, Freedoom; DevilutionX, SDL2, libc++ for Diablo) are
    fetched by script and never committed; games use original art and names.
 6. **Commit as we go.** Small, tested commits with clear messages. Parallel work happens on agent branches in isolated
    worktrees and is merged only after build + tests pass.
 
 ## Architecture: today and target
-The whole system is Rust except Doom; there is no C kernel.
+The whole system is Rust except the ports (Doom, Diablo); there is no C kernel.
 
 | Layer | Today | Target |
 |---|---|---|
@@ -42,9 +42,9 @@ The whole system is Rust except Doom; there is no C kernel.
 | Kernel (`kernel`) | Rust: boot, console, disk driver, command registry, shell/DOS layer, **log** (`klog` ring, `logfile` sink, `logcmd`), services protocol, service registry, own text console, Ctrl-C, display/mode, USB tablet | use the cooperative threads (`nova-kbase`) for pipes and `select`/`poll` |
 | File store (`nova-kernel::store`) | RAM store mirrored to FAT through a write-back cache; big files listed but not loaded | programs use the file API; kernel resyncs after programs run |
 | Shell (`nova-kernel::dos`) | POSIX-style shell (`libs/nova-sh`) as the prompt and for scripts; the file and text tools are programs (`apps/coreutils`) | job control needs processes |
-| Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by Doom) | + more POSIX |
+| Libraries | Rust: `nova-sys`, `nova-rt`, `nova-fs`, `nova-tui` (software console), `nova-gui`, `nova-clients`, `nova-game`; `nova-net` (network stack, TLS); C: `libs/libc` (freestanding, tested against the host libc, with the POSIX layer; used by the ports) | + more POSIX |
 | GUI service | **done:** `nova-kernel::gui` (window manager + compositor + pointer/keyboard router + coroutine client tasks); client API `nova/gui.h` via `NovaServices.gui`; Files, Clock, Calculator, Terminal, Log Console and others are clients; resident image `/bin/desktop` | native-resolution surfaces, games as exclusive-surface clients |
-| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `logview`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `net`, `nrc`; C: Doom | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
+| Applications | **separate programs in `/bin`:** Rust `files` (right-click menu), `clock`, `calc`, `terminal`, `logwin`, `activity` (Activity Monitor), `edit`, `nano`, `logview`, `code`, `man`, `realms`, `winmine`, `hello`, `probe`, `gopmodes`, `systest`, `netd` + the network tools (`net`, `ping`, `wget`, `nc`, `httpd`, ...), the coreutils, `nrc`; ports: Doom (C), Diablo (C++) | windowed apps are GUI-service clients, full-screen ones request an exclusive surface |
 
 ## Roadmap
 What to do next, in order, is in [IDEAS.md](IDEAS.md#2-next-up); the rest of the open ideas are in its backlog.
@@ -59,7 +59,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 |---|---|---|
 | Shell, Unix tools, pipes into programs, batch, directories, big files | yes | yes |
 | Editors (`edit`, `nano`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
-| C library (`libs/libc`, now for Doom only) | yes (4.8M checks) | yes (Doom runs on it) |
+| C library (`libs/libc`, for the ports) | yes (4.8M checks) | yes (Doom runs on it) |
 | Native programs (`exec`), Doom | yes | yes (Doom plays on the Rust kernel; Rust programs) |
 | GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
 | Code Editor (`code`, a GUI client: Rust colours, Run = nrc build + run, output panel, mouse) + `nova-gui::ui` widgets | yes (syntax tests, fake-GUI sessions: keys, mouse, pixels, a canned compiler) | yes (Run button on an untitled buffer: builds and runs, output in the panel) |
@@ -93,7 +93,7 @@ kernel's registry (`kernel/src/registry.rs`, `svc` lists it) and stays in memory
 (`libs/libc/include/nova/gui.h`, versioned and additive like the services protocol).
 - **Windows:** a client creates a window (title, client size, flags) and gets a handle; the service allocates the pixel surface
   (32-bit BGRX, shared memory in the single address space) and the client draws into it and calls `present`. The service draws the
-  Windows 3.1 frame (title bar, sys/min/max gadgets, borders) and does move, raise, focus, minimise, maximise, border resize and the
+  Windows 2000 frame (gradient title bar, min/max/close buttons, borders) and does move, raise, focus, minimise, maximise, border resize and the
   system menu itself. Flags: resizable, no frame (a shell client's full-screen desktop window; the default desktop has none), desktop layer (always at the back),
   no minimise, **full screen** (exclusive: only that window is composed and all input goes to it).
 - **Events:** one queue per window (key with scan code + character, pointer move and button with client-relative coordinates,

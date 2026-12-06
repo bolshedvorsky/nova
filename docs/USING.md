@@ -53,7 +53,7 @@ any shell command works there, e.g. `startup=gui`.
 
 ## Files and persistence
 Files and directories live on the boot disk (the VM's disk, a FAT volume) and survive reboots.
-`make run` only swaps the OS binary and `/apps` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
+`make run` only swaps the OS binary and `/bin` on that disk; `FRESH=1 make disk` wipes it. Paths use `/` or `\`, can be
 relative (`..`, `sub/x`) and the prompt shows the current directory. Limits: 4096 entries, 64 MB per file (the editors: 256 KB),
 paths up to 95 characters, 12 levels deep. Tools: see below.
 
@@ -107,7 +107,7 @@ Auto-indent: a level deeper after `{`, `}` steps back, Enter between `{}` opens 
   nrc compiles ([NRC.md](NRC.md)): `main` is `pub unsafe extern "C" fn main(argc: i32, argv: *mut *mut u8) -> i32` with `#![no_main]`.
 
 ## Text editors
-Two full-screen editors are **separate programs in `/apps`** (`edit.efi`, `nano.efi`, found by the shell's PATH lookup, so
+Two full-screen editors are **separate programs in `/bin`** (`edit.efi`, `nano.efi`, found by the shell's PATH lookup, so
 `nano file.txt` just works; the sources are `apps/edit` and `apps/edit/core`). They are the same code (buffer, undo history, search, clipboard) with
 a different default key style, and read and write files through the firmware file protocol (`nova-rt`):
 a new file is created by its first save (one that is never saved leaves nothing behind), `^O` saves under another name, `^R`
@@ -130,8 +130,8 @@ look: grey 3D windows with gradient title bars and small minimise / maximise / c
 **taskbar along the top** with the **Nova menu** button and one button per open window. There is no Program Manager and no
 Start menu; the Nova menu does that job. The desktop is as large as the screen allows at 2x pixels (960x600 at 1920x1200).
 
-    Nova menu   click the Nova button: Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, Activity Monitor, Minesweeper, Realms,
-                Doom, Exit Nova (ends the session and returns to the prompt). Clients start as windows (one instance);
+    Nova menu   click the Nova button: Files, Command Prompt, Text Editor, Code Editor, Calculator, Clock, Log Console, Activity Monitor, Manual, Minesweeper, Realms,
+                Doom, Diablo, Exit Nova (ends the session and returns to the prompt). Clients start as windows (one instance);
                 text-mode and full-screen programs take over the screen and come back ("Press any key to return to the desktop...")
     Taskbar     one button per window: click raises it, clicks the active one to minimise it, restores a minimised one
     Windows     drag the title bar, buttons at the right minimise / maximise / close, double click the title bar to maximise,
@@ -157,6 +157,6 @@ The programs are separate Rust programs (`apps/*`, `libs/nova-clients`): `/bin/f
 they only work inside a session (`apps/clock` from the prompt says so). The window system is the `nova-wm` crate hosted by the
 kernel; the look is `nova_gui::Look` (two-layer 3D edges, gradient title bars) with a proportional anti-aliased font. The client API
 (windows with shared pixel surfaces, per-window event queues, `wait_event`, full-screen mode, `launch`, `run_console`) is
-`libs/libc/include/nova/gui.h`, reached through `NovaServices.gui` (services protocol, version 4 today); see docs/DIRECTIONS.md.
+`libs/libc/include/nova/gui.h`, reached through `NovaServices.gui` (GUI table version 1, services protocol version 9); see docs/DIRECTIONS.md.
 The Rust tests (`cargo test -p nova-wm -p nova-kernel -p nova-clients`) run the real service and the clients on the host with a
 scripted mouse and keyboard (`tests/cases/gui_*.in`).

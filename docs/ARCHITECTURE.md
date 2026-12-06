@@ -34,8 +34,8 @@ flowchart TB
   end
   subgraph APPS["Programs in /bin (separate .efi files)"]
     A1["Rust: edit, nano, logview, man (the manual)"]
-    A2["Rust: progman, clock, calc, terminal, logwin"]
-    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>ping, ifconfig, arp, netstat, host, traceroute,<br/>ntpdate, wget, nc, httpd<br/>C: doom (ports/doom)"]
+    A2["Rust: files, clock, calc, terminal, logwin, activity, code"]
+    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>ping, ifconfig, arp, netstat, host, traceroute,<br/>ntpdate, wget, nc, httpd<br/>C/C++ ports: doom, diablo (ports/)"]
     NETD["netd: the network service, resident<br/>(device, address, ARP cache; answers while idle)"]
     A4["nrc: the Rust-subset compiler (/bin/nrc.efi) and the programs it builds"]
   end
@@ -54,7 +54,7 @@ flowchart TB
 ```
 
 **Built:** all boxes above. **Rule:** apps are never kernel modules; the GUI is the one service close to the kernel.
-Everything except Doom (third-party C) is Rust, including nrc (the self-hosting compiler for a Rust subset); there is no C kernel.
+Everything except the ports (Doom, Diablo: third-party C/C++) is Rust, including nrc (the self-hosting compiler for a Rust subset); there is no C kernel.
 
 ## 2. Boot sequence
 
@@ -119,11 +119,11 @@ flowchart TB
     SCHED["Cooperative scheduler: one coroutine task per client, 2 MiB stacks"]
   end
   WM --> Q --> SCHED
-  SCHED -- resume until wait_event --> PM[progman]
+  SCHED -- resume until wait_event --> FL[files]
   SCHED --> CK[clock]
   SCHED --> CA[calc]
   SCHED --> TM[terminal]
-  PM -- launch --> SCHED
+  FL -- launch --> SCHED
   PM & CK & CA & TM -- "surface + present(damage)" --> COMP
   COMP --> GOP[Graphics output]
   TM -- run_command / run_console --> SHELL[Shell]
@@ -185,7 +185,7 @@ flowchart LR
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
     base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game, nova-net"]
     cores["edit-core, logview-core, man-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/ and games/: edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine netutils"]
+    apps["apps/ and games/: edit nano code logview man probe gopmodes net netd netutils coreutils hello systest files clock calc terminal logwin activity desktop cores crash sertx realms winmine"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]
@@ -278,7 +278,7 @@ flowchart TB
     disp["display (modes, mode cmd, saved resolution) + display::gfx (scale, present, pointer) + tablet (USB IO)"]
   end
   fw["UEFI firmware"]
-  progs["programs in /bin (Rust, Doom in C)"]
+  progs["programs in /bin (Rust; Doom, Diablo ports)"]
   boot --> shell & svc & klog & store & disp
   shell --> dos & exec & klog
   exec --> con
@@ -327,12 +327,12 @@ flowchart TB
 ```mermaid
 flowchart TB
   subgraph progs["programs (apps/*, one .efi each)"]
-    clock["clock"] ~~~ calc["calc"] ~~~ rterm["terminal"] ~~~ rlog["logwin"] ~~~ rpm["progman"]
+    clock["clock"] ~~~ calc["calc"] ~~~ rterm["terminal"] ~~~ rlog["logwin"] ~~~ rfl["files"]
   end
-  clients["nova-clients: Clock, Calc, Terminal, LogWin + LogModel, ProgMan + ini<br/>generic over Gui, Host, LogSource (trait Client: event, tick, draw, run loop)"]
-  gui["nova-gui: Gui / Host / LogSource traits, Event enum,<br/>Surface (clipped primitives, 5x7 text) + Look (Win 3.1 widgets, icons, frames)"]
+  clients["nova-clients: Clock, Calc, Terminal, LogWin + LogModel, Files, Activity + ini<br/>generic over Gui, Host, LogSource (trait Client: event, tick, draw, run loop)"]
+  gui["nova-gui: Gui / Host / LogSource traits, Event enum,<br/>Surface (clipped primitives, 5x7 text) + Look (Windows 2000 style widgets, icons, frames)"]
   font["nova-tui font table (shared, not copied)"]
-  sys["nova-sys::gui: NovaGui table, events, surfaces, services v4 log record (checked against gui.h)"]
+  sys["nova-sys::gui: NovaGui table, events, surfaces, services log record (checked against gui.h)"]
   uefi["nova-gui::uefi: UefiGui, UefiHost, UefiLog (all unsafe here)"]
   svc[("kernel GUI service (nova-kernel gui)<br/>windows, surfaces, events, launch, run_console")]
   fake["host tests: FakeGui (real pixel buffers, event queue, virtual clock), FakeHost, FakeLog"]
@@ -343,10 +343,10 @@ flowchart TB
   progs -->|"UefiGui::connect()"| uefi
   uefi --> svc
   fake -.-> clients
-  ch[("tests/reference/c_hashes.txt: pixel hashes of the former C clients")] -.->|"same pixels"| clients
+  ch[("tests/reference/pixel_hashes.txt: pixel hashes of the former C clients")] -.->|"same pixels"| clients
 ```
 
-Program Manager resolves `@clock` to `/bin/clock`; a `[Launch]` group in `/progman.ini` (`clock=clock`) maps launch names to programs.
+The desktop resolves `@clock` to `/bin/clock` (the Nova menu's `@name` entries); other names run as programs.
 
 ## 11. Other cores (built)
 
