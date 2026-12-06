@@ -80,7 +80,8 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | UTM as the host (disk update keeps files, `make smoke`) | - | yes (31 checks) |
 | EL2 start, as on real hardware (PSCI by `smc` or `hvc` from ACPI) | yes (FADT parsing) | QEMU only (`scripts/qemu.sh`): smoke script 29/29, Ctrl-C, 2 cores, reboot, shutdown; not on real hardware |
 | Networking: the resident service `netd` (`nova-net`: Ethernet, ARP, IPv4, ICMP, UDP, DHCP over the firmware's Simple Network Protocol) and its client `net` (up, down, status, ping); services v9 (resident services, idle hooks) | yes (wire formats against RFC bytes, simulated network with loss/NAK/silence/renewal, SNP and services layouts, idle hooks) | QEMU with EDK2 ArmVirt: DHCP, ping, the lease kept between programs; a test peer's ARP and pings answered 5/5 while idle at the prompt, with the desktop up, and while a program computes without calling the kernel (`crash spin 30`, also at EL2; 1.4% of its speed); Ctrl-C still stops it; **UTM not yet** |
-| Unix network tools (`ping`, `ifconfig`, `arp`, `netstat`, `host`, `traceroute`, `ntpdate`, `wget`, `netcat`), TCP client, traffic in the Activity Monitor (0.7) | done, run on the UTM VM |
+| `man`: the manual, a page for every command and program (viewer in a window or full screen, Nova menu > Manual, `man -k`), completeness tested | done |
+| Unix network tools (`ping`, `ifconfig`, `arp`, `netstat`, `host`, `traceroute`, `ntpdate`, `wget`, `nc`), TCP client, traffic in the Activity Monitor (0.7) | done, run on the UTM VM |
 | POSIX Tier 1 (libs/libc POSIX layer, kernel services protocol) | yes (4.8M library checks + 489 fd/fs checks + services) | **yes (was `posixtest` 282/282 on the C kernel; the Rust conformance test `systest` passes 175/175)** |
 
 ## GUI service design

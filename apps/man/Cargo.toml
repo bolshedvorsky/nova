@@ -1,0 +1,11 @@
+[package]
+name = "man"
+version = "0.1.0"
+edition = "2021"
+description = "Nova manual (man.efi): every command and program, with its options, in a full-screen viewer or as plain text"
+
+[dependencies]
+nova-rt = { path = "../../libs/nova-rt" }
+nova-tui = { path = "../../libs/nova-tui" }
+nova-gui = { path = "../../libs/nova-gui" }
+man-core = { path = "core" }

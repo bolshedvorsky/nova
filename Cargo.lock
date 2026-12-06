@@ -164,6 +164,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "man"
+version = "0.1.0"
+dependencies = [
+ "man-core",
+ "nova-gui",
+ "nova-rt",
+ "nova-tui",
+]
+
+[[package]]
+name = "man-core"
+version = "0.1.0"
+dependencies = [
+ "nova-tui",
+]
+
+[[package]]
 name = "net"
 version = "0.1.0"
 dependencies = [

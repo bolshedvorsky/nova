@@ -1,0 +1,11 @@
+[package]
+name = "man-core"
+version = "0.1.0"
+edition = "2021"
+description = "The Nova manual: a page for every command and program, and the viewer (generic over the screen)"
+
+[dependencies]
+nova-tui = { path = "../../../libs/nova-tui" }
+
+[dev-dependencies]
+nova-tui = { path = "../../../libs/nova-tui", features = ["std"] }

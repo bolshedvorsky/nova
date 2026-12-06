@@ -14,10 +14,19 @@ Earlier iterations (shell, MiniC, `nc`, Doom, first desktop) were not captured a
 
 ---
 
+## v0.7.302 - the manual (prompts 299-301)
+
+* `man`: a page for every command and program (97), grouped, searchable, in a window (Nova menu > Manual) or full screen;
+  `man -l`, `-k`, `-p` print text. A test fails when a program or kernel command has no page. Network connections nobody
+  uses for 30 s are freed, a connection's traffic is counted for its program, and `netcat` became `nc`.
+
+![The manual's index, full screen](screenshots/v0.7.302-man-index.png)
+![A page in the desktop window](screenshots/v0.7.302-man-window.png)
+
 ## v0.7.298 - networking (prompts 288-298)
 
 * Nova is on the network: the resident service `netd`, Unix tools (`ping`, `ifconfig`, `arp`, `netstat`, `host`,
-  `traceroute`, `ntpdate`, `wget`, `netcat`) and per-task traffic in the Activity Monitor. The `nc` file manager and the
+  `traceroute`, `ntpdate`, `wget`, `nc`) and per-task traffic in the Activity Monitor. The `nc` file manager and the
   Freeciv port were removed.
 
 ![ifconfig, ping, host and arp](screenshots/v0.7.298-net-tools.png)

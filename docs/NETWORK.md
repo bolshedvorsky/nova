@@ -27,7 +27,7 @@ host name                 DNS lookup (A records)
 traceroute host           the routers on the way
 ntpdate [server]          the time from an NTP server (shown, the clock is not set)
 wget [-O file] http://... fetch over HTTP, no HTTPS (`-O -` prints); up to 32 MB
-netcat [-w s] host port   send what is piped in, print the reply (under its long name); no listening
+nc [-w s] host port       send what is piped in, print the reply; no listening
 ```
 They use net service version 2: `udp` (request and reply), `probe` (TTL), `arp`, `tcp_connect/send/recv/close/info`.
 The TCP client (`libs/nova-net/src/tcp.rs`) is deliberately small: one unacknowledged segment when sending, in-order
@@ -94,7 +94,7 @@ The QEMU runs used a scratch FAT disk with the kernel and `/bin`, `startup=` in 
 sent back with `sertx`. `scripts/qemu.sh` now gives the machine a NIC on QEMU's user network.
 
 The Unix tools and the TCP client: host tests against a simulated server (`libs/nova-net/tests/tools.rs`), and run on
-the UTM VM (2026-12-05) against real hosts; a 300 KB `wget` matched the original byte for byte. `netcat` printed a
+the UTM VM (2026-12-05) against real hosts; a 300 KB `wget` matched the original byte for byte. `nc` printed a
 server's reply (2026-12-06), 30 `wget`s in a row succeeded, an abandoned connection was reset after 30 s, a 1 MB download
 was counted for the terminal, and Nova answered the Mac's pings during Doom (20/20) and with the desktop up (5/5).
 

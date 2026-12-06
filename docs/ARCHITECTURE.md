@@ -33,9 +33,9 @@ flowchart TB
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]
   end
   subgraph APPS["Programs in /bin (separate .efi files)"]
-    A1["Rust: edit, nano, logview"]
+    A1["Rust: edit, nano, logview, man (the manual)"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
-    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>ping, ifconfig, arp, netstat, host, traceroute,<br/>ntpdate, wget, netcat<br/>C: doom (ports/doom)"]
+    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>ping, ifconfig, arp, netstat, host, traceroute,<br/>ntpdate, wget, nc<br/>C: doom (ports/doom)"]
     NETD["netd: the network service, resident<br/>(device, address, ARP cache; answers while idle)"]
     A4["nrc: the Rust-subset compiler (/bin/nrc.efi) and the programs it builds"]
   end
@@ -184,7 +184,7 @@ flowchart LR
   subgraph rust["Rust cargo workspace (repo root)"]
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
     base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game, nova-net"]
-    cores["edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
+    cores["edit-core, logview-core, man-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
     apps["apps/ and games/: edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine netutils"]
   end
   subgraph C["what stays C"]

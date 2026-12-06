@@ -17,6 +17,7 @@ of its disk in `disk/nova.raw`). Read `docs/DIRECTIONS.md` (principles, roadmap,
 4. **Verify on the real VM**, not only on the host. Check exit codes, not greps (`make test; echo $?`).
 5. **Original work**: no third-party code in the tree (no third-party crates either). One exception, asked for by the owner: the Terminus font data (`libs/nova-tui/src/terminus.rs`, OFL, `libs/nova-tui/OFL.TXT`). Doom (doomgeneric + Freedoom) is fetched by
    `ports/doom/fetch.sh` into gitignored `ports/doom/doomgeneric/` and `ports/doom/assets/`.
+5b. **Every program and kernel command has a manual page** (`apps/man/core/src/pages*.rs`, shown by `man` and Nova menu > Manual); a test fails without one. Update the page when options change.
 6. **README stays short** (overview + links); details live in `docs/` (USING, PROGRAMMING, GAMES, DEVELOPMENT, ARCHITECTURE, DIRECTIONS, RUST, IDEAS, TESTING, HISTORY). Do not paste long sections into README.md; add or extend a doc and link it from the README table.
 7. **Keep docs alive**: update `docs/DIRECTIONS.md` status table, `docs/IDEAS.md` and the diagrams in
    `docs/ARCHITECTURE.md` when the design changes; at major milestones run `scripts/tour.sh` and add the screenshots to

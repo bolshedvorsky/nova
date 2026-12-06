@@ -61,7 +61,8 @@ fn c_help(cx: &mut Cx, args: &str) {
     }
     cx.io.write_str("\nPipes and redirection: cat big.txt | grep -i main | sort      for f in *.rs; do wc -l $f; done\n\
                      Scripts: sh file, or ./name.sh. /etc/profile runs at boot. Words: if for while case test [ cd echo export set exit\n\
-                     Unix tools (programs in /bin): ls cat cp mv rm mkdir rmdir touch find grep head tail wc sort uniq cut tr du cmp xxd\nPrograms in /bin run by name: edit, nano (editors), hello, ...\n");
+                     Unix tools (programs in /bin): ls cat cp mv rm mkdir rmdir touch find grep head tail wc sort uniq cut tr du cmp xxd\nPrograms in /bin run by name: edit, nano (editors), hello, ...\n\
+                     man: every command and program with its options (man -k word searches; Nova menu > Manual)\n");
 }
 
 fn c_mods(cx: &mut Cx, _: &str) {

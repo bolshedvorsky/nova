@@ -61,7 +61,7 @@ mv_new "$MNT/proj" "$MNT/root/proj"; mv_new "$MNT/.savegame" "$MNT/root/.savegam
 # /bin: the Rust programs (edit nano probe gopmodes hello systest logview clock calc terminal activity files logwin realms winmine),
 # copied fresh on every update. Programs earlier builds shipped under other names are removed (ONLY these known names; nothing else
 # in /bin and nothing outside it is touched): the Rust programs' old r-prefixed names and the C library test programs.
-for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest nc civ; do
+for n in rnc redit rnano rcc rrun cc run rprobe rgopmodes rhello rsystest rclock rcalc rterminal rprogman progman rlogview rlogwin rrealms rwinmine posixtest libctest civ; do
   rm -f "$MNT/bin/$n.efi" "$MNT/apps/$n.efi"
 done
 rm -rf "$MNT/usr/share/games/freeciv"   # the Freeciv port was removed

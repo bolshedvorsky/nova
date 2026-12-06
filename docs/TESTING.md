@@ -173,9 +173,14 @@ UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci
 7. `log -n 20` shows `net: service loaded`, `net: device ... up`, `net: address ...` (facility `app`).
 8. The tools: `ifconfig`, `arp`, `ping -c 3 <router>`, `host example.com`, `traceroute <host>`, `ntpdate`,
    `wget http://example.com` exit 0; `netstat` shows no connection afterwards.
-9. `netcat` prints a reply: put a request with its closing blank line in a file, `cat req.txt | netcat example.com 80`.
-10. Ctrl-C in a transfer (`netcat -w 60` to a server that stays silent): `netstat` shows the connection, and 30 s
+9. `nc` prints a reply: put a request with its closing blank line in a file, `cat req.txt | nc example.com 80`.
+10. Ctrl-C in a transfer (`nc -w 60` to a server that stays silent): `netstat` shows the connection, and 30 s
     later it is gone.
+
+## The manual (`man`) on the VM
+1. At the prompt `man`: the index, grouped (The shell, System, Files...); Down/PgDn move, Enter opens a page, `q` back, `q` quits to a clean prompt.
+2. `man ls` opens the page at once; `man -l | more` lists everything; `man -k network`; `man -p ping` prints text; `man nosuch` says so, exit 1.
+3. Desktop: **Nova menu > Manual** opens a window with the index; `/` searches, Enter opens, Esc/`q` closes it. In the Command Prompt window `man wget` opens the viewer in that window.
 
 ## Rust editors (`edit`, `nano`) and log viewer (`logview`) on the VM
 Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)

@@ -3,7 +3,12 @@
 How to use the system: the shell, files, keyboard, the desktop, the file manager and the editors. For a quick start see [QUICKSTART.md](QUICKSTART.md); to test everything see [TESTING.md](TESTING.md).
 
 ## Using it
-`help` lists everything (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
+**`man` is the manual**: a page for every command and program with its options, in a full-screen viewer (Nova menu > Manual on the
+desktop). `man` opens the index (grouped; `/` searches, Enter opens a page, `q` goes back), `man ls` opens one page, `man -l` lists
+everything as text, `man -k word` searches names and summaries, `man -p ls` prints a page (also when piped: `man ls | more`).
+The pages are in `apps/man/core/src/pages*.rs`; a test fails when a program or kernel command has no page, so write one with
+every new tool.
+`help` lists the kernel's commands (generated from the registry); `help <cmd>` explains one; `mods` lists modules.
 Up/Down recall command history. The prompt is a POSIX-style shell (`libs/nova-sh`):
 
     ls -l *.rs | sort -r              grep -in main big.txt | head -5

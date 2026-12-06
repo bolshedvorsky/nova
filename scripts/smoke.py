@@ -22,7 +22,7 @@ def typed(serial, text):
 
 
 def leave_desktop():
-    for x, y in (('80', '30'), ('144', '644')):          # Nova menu, Exit Nova
+    for x, y in (('80', '30'), ('144', '688')):          # Nova menu, Exit Nova (the last of 16 items)
         tool('click', x, y)
         time.sleep(1.5)
 

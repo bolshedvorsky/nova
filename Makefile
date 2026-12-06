@@ -160,7 +160,7 @@ test-rust:
 	@if [ -f "$$HOME/.cargo/env" ]; then . "$$HOME/.cargo/env"; fi; \
 	if command -v cargo >/dev/null 2>&1; then \
 	  mkdir -p $(BUILD); \
-	  if (RUST_TEST_THREADS=1 cargo test -p nova-sys -p nova-sh -p nova-fs -p nova-tui -p edit-core -p code-core -p logview-core -p coreutils-core -p diag-core -p nova-net -p systest-core -p nova-kbase -p nova-wm -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
+	  if (RUST_TEST_THREADS=1 cargo test -p nova-sys -p nova-sh -p nova-fs -p nova-tui -p edit-core -p code-core -p logview-core -p man-core -p coreutils-core -p diag-core -p nova-net -p systest-core -p nova-kbase -p nova-wm -p nova-gui -p nova-clients -p realms-core -p winmine-core -p nova-game -p nova-kernel) > $(BUILD)/rust-test.log 2>&1; then \
 	    echo "rust ($$(grep -h '^test result: ok' $(BUILD)/rust-test.log | sed 's/.* ok. \([0-9]*\) passed.*/\1/' | paste -sd+ - | bc) tests: nova-sys vs services.h, nova-fs, nova-tui, edit, logview, systest, nova-gui + desktop clients, nova-kernel (shell, store, disk, log, GUI service, services layout), Realms and Minesweeper; golden files and pixel hashes): OK"; \
 	  else cat $(BUILD)/rust-test.log; exit 1; fi; \
 	else echo "rust tests: SKIPPED (cargo not found, see docs/RUST.md)"; fi
