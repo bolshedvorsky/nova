@@ -47,14 +47,14 @@ flowchart TB
   FS <--> DISK
   GUI --> GOPdev
   NET --> NETD
-  A3 -- "service_lookup(\"net\")" --> NETD
+  A3 -- "service_lookup net" --> NETD
   SVC -- "idle hooks: while the kernel waits,<br/>and from the timer inside a computing program" --> NETD
   NETD -. "frames via the firmware (SNP)" .-> NIC
   USB --> FW
 ```
 
 **Built:** all boxes above. **Rule:** apps are never kernel modules; the GUI is the one service close to the kernel.
-Everything except Doom (third-party C) is Rust, including nrc (the self-hosting compiler for a Rust subset); since phase 6 there is no C kernel.
+Everything except Doom (third-party C) is Rust, including nrc (the self-hosting compiler for a Rust subset); there is no C kernel.
 
 ## 2. Boot sequence
 
@@ -68,7 +68,7 @@ sequenceDiagram
   K->>D: disk init, store::load (FAT to RAM store)
   K->>K: seed default files
   K->>K: display::apply_saved (/etc/nova.ini resolution)
-  K->>K: banner (Nova 0.5.N)
+  K->>K: banner (Nova 0.7.N)
   K->>K: register commands, install services protocol
   K->>S: run /etc/autoexec.bat, startup=, then the shell loop
 ```
@@ -288,7 +288,7 @@ flowchart TB
   progs -- "services protocol (header: libs/libc/include/nova/services.h)" --> svc
   exec -- "StartImage" --> progs
 ```
-The store mirrors the boot volume (phase 5B):
+The store mirrors the boot volume:
 
 ```mermaid
 flowchart LR

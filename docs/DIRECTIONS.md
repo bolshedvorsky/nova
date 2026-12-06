@@ -9,7 +9,7 @@ about *direction*. Keep it short and update it when a decision changes.
 A small hand-built operating system for **ARM64 UEFI**, developed and run as a UTM (QEMU) VM on Apple Silicon. It
 boots straight from the firmware into a DOS-flavoured command-line shell, has its own file system layer on top of a
 FAT disk, runs native programs, and ships a growing set of applications (editors, file manager, a Windows 3.1-style
-desktop, a self-hosting Rust-subset compiler (nrc), Doom, an original strategy game). The kernel and the programs are written in Rust; only Doom stays C (see [RUST.md](RUST.md)). It is a learning/hobby system: clarity and
+desktop, a self-hosting Rust-subset compiler (nrc), Doom, an original strategy game). The kernel and the programs are written in Rust; only Doom stays C. It is a learning/hobby system: clarity and
 verifiability matter more than completeness.
 
 ## Principles
@@ -34,7 +34,7 @@ verifiability matter more than completeness.
    worktrees and is merged only after build + tests pass.
 
 ## Architecture: today and target
-Since phase 6 of the Rust migration the whole system is Rust except Doom; there is no C kernel.
+The whole system is Rust except Doom; there is no C kernel.
 
 | Layer | Today | Target |
 |---|---|---|
@@ -65,7 +65,6 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Code Editor (`code`, a GUI client: Rust colours, Run = nrc build + run, output panel, mouse) + `nova-gui::ui` widgets | yes (syntax tests, fake-GUI sessions: keys, mouse, pixels, a canned compiler) | yes (Run button on an untitled buffer: builds and runs, output in the panel) |
 | nrc compiler (Rust subset, replaced Quine) | yes (tests against rustc, emulator, fixed point) | yes: compiles and runs programs on Nova and compiles itself there (`fc` shows the result is byte-identical); programs use `nova-sys` and call the kernel |
 | Nova Realms (Rust), Minesweeper (a desktop window on `nova-gui::ui`) | yes (sims, UI, frame hashes; fake-GUI sessions for Minesweeper) | yes (Realms: Start Game, mouse; Minesweeper: play with the mouse, resize by level, best times) |
-| Rust migration, phase 6 (the swap) | yes (`make test`) | the swapped system is to be re-verified: see the checklist in [TESTING.md](TESTING.md) |
 | Logging (`klog` ring buffer, levels, facilities, `/var/log/nova.log`, `log` command, `logview`, `logwin`, services v4, `syslog`) | yes (formatter, ring wrap/drops, filters, cursors, ini, file sink on a fake volume, `log` goldens, viewers' keys, GUI snapshots, libc mapping) | **yes: `log`, `log -f`, `log level`, `log save`, `/var/log/nova.log` and `/var/log/nova.log.1` rotation, `run` logging to `app`, and the Log Console window verified on the VM; `logview`, `syslog` from a C program and `log save-config` verified too** |
 | Program faults (bad access, bad jump, undefined instruction, `brk`) end the program, not the system | yes (blame and report) | yes (`crash`, from the console and the desktop Command Prompt) |
 | Memory, events and open files of an ended program are given back | yes (ledger) | yes (`crash leak`, `nrc` runs leave free memory unchanged) |

@@ -2,7 +2,7 @@
 
 Writing programs for Nova: Rust programs on `nova-rt` (the normal way), C programs on the C library and POSIX layer (Doom is one),
 and the nrc compiler. The kernel interface is `libs/libc/include/nova/services.h` (the C definition of the
-protocol, kept in sync with `libs/nova-sys` by tests); the migration story is in [RUST.md](RUST.md).
+protocol, kept in sync with `libs/nova-sys` by tests).
 
 ## Native programs
 `exec prog.efi [args]` (or just type `prog`) loads a native ARM64 UEFI application from the disk with the firmware's

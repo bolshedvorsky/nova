@@ -1,6 +1,6 @@
 //! Pure game logic: port of games/minesweeper/test/test_logic.c (first-click safety, flood fill vs a brute-force
 //! reference, chord rules, win/lose, counters, marks, best-times round trip) plus an oracle hash over 3000 boards
-//! produced by the former C logic (generator removed, see docs/RUST.md) which the Rust port must reproduce.
+//! produced by the former C logic (generator removed) which the Rust port must reproduce.
 use winmine_core::mine::*;
 
 fn from_picture(w: i32, h: i32, pic: &str) -> Board {

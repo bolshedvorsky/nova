@@ -74,7 +74,7 @@ game. Keys: arrows move a cell cursor, Space/Enter reveal (or chord on a number)
 F2 new game, F10 opens the menu (arrows, Enter, Esc, underlined letters); Game > Exit leaves. The code is split into
 pure logic (`mine.rs`), drawing into caller-supplied surfaces (`render.rs`) and the front end (`app.rs`) behind a `Platform` trait; the game window is rendered into its own window-sized surface.
 
-## How the games are built (Rust, phase 3D of [RUST.md](RUST.md); the C games were deleted in phase 6)
+## How the games are built (Rust; the former C games were deleted)
 
 Both games are Rust programs (`/bin/realms.efi`, `/bin/winmine.efi`). They replaced the original C games with the same maps,
 rules, AI, art (pixel for pixel), menus and key bindings.
@@ -96,7 +96,7 @@ the window's close box** (top-left control box), **Esc when no menu/dialog is op
 
 How the port is verified (host tests, `cargo test`): the C tests are re-created with the same scripts and assertions
 (Minesweeper: all 40 logic and 63 UI checks; Realms: the simulation scenarios and the scripted UI session), and the C games
-themselves served as oracle: small C programs (removed in phase 6, see RUST.md) printed the C game's results, which
+themselves served as oracle: small C programs (since removed) printed the C game's results, which
 the Rust tests hard-code: the three generated maps (terrain hash and RNG state), six complete AI-vs-AI games (winner, duration,
 kills, gold, world hash), 13 Realms and 14 Minesweeper frames (a hash of all 256000 pixels each, so the renderers are
 byte-identical) and a hash over 3000 Minesweeper boards. Set `REALMS_SHOTS=dir` / `WINMINE_SHOTS=dir` to write the frames as PNG.

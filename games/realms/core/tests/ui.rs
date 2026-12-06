@@ -1,7 +1,7 @@
 //! Drives the whole app through scripted keyboard/mouse input and asserts on the resulting game state: port of
 //! games/realms/test/test_ui.c. Every "screenshot" of the C test (title, mid-game with fog, build ghost, battle,
 //! minimap, menu, end screen) is compared by hash of the 640x400 frame with what the C renderer produced for the same
-//! script (former C generator, removed; see docs/RUST.md), so the Rust renderer is pixel-identical to the C one. Set REALMS_SHOTS=dir to also
+//! script (former C generator, removed), so the Rust renderer is pixel-identical to the C one. Set REALMS_SHOTS=dir to also
 //! write the frames as PNG files.
 use realms_core::app::*;
 use realms_core::game::*;

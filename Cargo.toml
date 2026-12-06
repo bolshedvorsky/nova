@@ -1,4 +1,4 @@
-# Nova in Rust (docs/RUST.md). Build: `make rust` (needs `. "$HOME/.cargo/env"`; target aarch64-unknown-uefi).
+# Nova (docs/DEVELOPMENT.md). Build: `make rust` (needs `. "$HOME/.cargo/env"`; target aarch64-unknown-uefi).
 # Host tests: `make rust-test` (cargo test -p nova-sys -p nova-fs -p nova-tui -p edit-core -p logview-core, on the Mac).
 # No third-party crates: only `core`/`alloc` from the toolchain plus the crates in this workspace.
 [workspace]

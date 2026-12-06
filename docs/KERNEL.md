@@ -1,10 +1,8 @@
 # The Rust kernel (`nova-kernel`)
 
-The kernel of Nova since phase 6 of [RUST.md](RUST.md): `kernel` builds `nova-kernel.efi`, which
+The kernel of Nova: `kernel` builds `nova-kernel.efi`, which
 `scripts/make-disk.sh` installs as `EFI/BOOT/BOOTAA64.EFI`. It boots, publishes the services protocol, runs programs, has the
-DOS-flavoured shell, the RAM store mirrored to the disk, the display/mode code, the GUI service and the USB tablet. The module
-map below was the contract the phase 5 agents filled in; "C kernel" in this page means the former all-C kernel (release `v1`),
-which these modules replaced and which is deleted. Boot it with `make run` (see [TESTING.md](TESTING.md)).
+DOS-flavoured shell, the RAM store mirrored to the disk, the display/mode code, the GUI service and the USB tablet. "C kernel" in this page means the former all-C kernel (release `v1`), which these modules replaced. Boot it with `make run` (see [TESTING.md](TESTING.md)).
 
 ## Crate layout
 `kernel` is a **library** (`nova_kernel`, `src/lib.rs`: every module, testable with `cargo test -p nova-kernel`
@@ -17,7 +15,7 @@ and on UEFI `nova-rt` (allocator, panic handler, entry, `UefiFs`) and `nova-sys`
 | module | what it is | owner | pure / firmware |
 |---|---|---|---|
 | `global` | `Global<T>`: the one pattern for global state | skeleton | pure |
-| `version` | `0.5.<prompts>` + git (env vars, see below) | skeleton | pure |
+| `version` | `0.7.<prompts>` + git (env vars, see below) | skeleton | pure |
 | `klog` | ring buffer, levels, facilities (`facilities!` table), thresholds, ini keys, `klog_*!` macros | skeleton (done) | pure |
 | `logfile` | `/var/log/nova.log` sink, rotation, `Volume`/`VolFile` traits | skeleton (done) | pure |
 | `logcmd` | the `log` / `dmesg` command | skeleton (done) | pure |
@@ -166,9 +164,9 @@ fails until the header and the struct agree (`layout_matches_header` parses the 
 on a new handle with the same GUID as the C kernel, so C and Rust programs work unchanged.
 
 Status of the functions: `get_context`, `run_command` (commands, programs, capture, `input` as stdin through `dos::run_ex`), `shell_*`, `spawn`,
-`ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (the real resync; `exec` calls it after every program too). `gui` is the real `NovaGui` table of `gui::table()` (phase 5C, below).
+`ms`, `pointer`, `log_*` work. `disk_rescan` calls `store::rescan` (the real resync; `exec` calls it after every program too). `gui` is the real `NovaGui` table of `gui::table()` (below).
 
-## The GUI service (phase 5C)
+## The GUI service
 Port of src/gui/{wm,task,gfx,gui}.c; clients (C and Rust) run unchanged. Layers:
 * `gui::wm::Wm` (pure): 24 window slots with client-owned 640-stride BGRX surfaces, z-order and focus, frames/titlebars/icons drawn with
   `nova_gui::Look` into a 640x400 `Buffer` (the same Win 3.1 code the Rust clients use: no third copy of gfx.c; the 5x7 font is nova-tui's),
@@ -184,18 +182,10 @@ Port of src/gui/{wm,task,gfx,gui}.c; clients (C and Rust) run unchanged. Layers:
 * Limits (as C): 24 windows, 8 tasks, 64 events/window, 2 MiB stacks; a client that does not wait is preempted after 30 ms (`preempt.rs`).
 Differences from C: windows are `Vec`s (allocation failure gives -ENOMEM, not a crash); a destroyed window also clears drag/capture/menu state that C left dangling.
 
-## Extension points for phase 5 (the contract)
-| agent | replaces / adds | must keep |
-|---|---|---|
-| shell/DOS | `dos::execute(cx, line)` (pipes, `>`, batch, `.c` run), DOS commands, `autoexec`; stdin for `run_command` | `shell::run_line` signature, `dos::{cwd,set_cwd,getenv,setenv,environ_block,status}` used by `services`/`exec` |
-| store (done) | `StoreFs: nova_fs::Fs` as `Cx::fs`, `store::{load, rescan, read_ini, write_ini, seed, chkdsk}` | `logfile::Volume`, the "volume loaded" log line |
-| GUI (done) | `gui::{table, register, install_env, screen_owned}`, `services::run_client` (clients via `exec::run_file`) | services `gui` field semantics (`nova/gui.h`) |
-| display/input | `mode` command, graphics open/present/close, pointer mapping | `display::{apply_saved, black, black_outside_text}`, `tablet::latest()` |
-
 ## Version stamp
 `make rust` passes `NOVA_VERSION_BASE` (VERSION file), `NOVA_PROMPTS` (row count of docs/PROMPTS.md) and `NOVA_GIT`
 (`git rev-parse --short HEAD`, `+` when dirty) to cargo; `version.rs` reads them with `option_env!` (no build.rs), so the
-banner says `Nova 0.5.<prompts> (arm64)` like the C kernel. A plain `cargo build` shows `0.5.0` / `nogit`.
+banner says `Nova 0.7.<prompts> (arm64)`. A plain `cargo build` shows `0.7.0` / `nogit`.
 
 ## Tests (`make test`, `cargo test -p nova-kernel`)
 Unit tests in every module (klog ring/filters/ini keys, line editor, history, registry, path/PATH resolution, command line
@@ -205,7 +195,7 @@ and exit marker, version, tablet report parsing, resolution parsing, shell sessi
 `services.h` (field order, offsets, version, GUID, log entry size). The firmware parts (console, disk, exec, tablet, boot)
 can only be exercised on the VM.
 
-## The RAM store and the disk (phase 5B)
+## The RAM store and the disk
 `store::STORE` holds every file and directory (limits: 4096 entries, 64 MB per file (files over 256 KB are loaded only when opened), paths under 96
 characters; bigger files on the disk are listed as size-only "big" stubs: deletable and executable, nothing else).
 Writes go to the disk when a file is closed (`StoreFs::close`/drop), directories and deletes at once.
@@ -216,7 +206,7 @@ DOS-layer helpers beyond `Fs`: `store::chkdsk()`
 is a move (copy + delete, case-only change in place, never overwrites). `store::set_clock` can stamp times on new files.
 Boot order: `disk::init` -> `store::load` -> `store::read_ini` -> logfile -> `store::seed` -> tablet ...
 
-## The DOS layer (phase 5A)
+## The DOS layer
 
 **Since prompt 235 the command language is `libs/nova-sh`**: `kernel/src/dos/engine.rs` is its host (registered commands,
 programs on `PATH`, environment, files). Batch files, `%VAR%` and `autoexec.bat` are gone; `/etc/profile` runs at boot. The
@@ -255,7 +245,7 @@ Port of src/shell/dos.c on `nova_fs::Fs` (the store's `StoreFs` on the device, `
 
 ## What is not in the skeleton
 `mode`, the GUI service (their agents). `exec` of a native program with stdin (UEFI has no stdin pipe).
-## Display and graphics (phase 5D)
+## Display and graphics
 `mode [list|N|WxH|default]` is the C output byte for byte (`display::tests` compares with `tests/cases/display.expected`); it saves
 `resolution=WxH` in /etc/nova.ini through `store::write_ini`, keeping every other key. `display::apply_saved` runs before the banner.
 `display::gfx` is what the GUI codes against: `open()` (GOP + pointers, scale = min(w/640, h/400) >= 1, centred, cursor off, screen black),

@@ -93,4 +93,4 @@ documentation.
 
 ## Releases
 - `v1` (0.5.62) is the last all-C snapshot (GitHub release with binaries). Make a release with `gh release create <tag> <files> --notes-file ...` after a tagged, tested commit; the owner decides when.
-- Rust: `. "$HOME/.cargo/env"` first (cargo is not on the default PATH). Target `aarch64-unknown-uefi` is installed. See docs/RUST.md.
+- Rust: `. "$HOME/.cargo/env"` first (cargo is not on the default PATH). Target `aarch64-unknown-uefi` is installed. See docs/DEVELOPMENT.md.

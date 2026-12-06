@@ -1,6 +1,6 @@
 //! Headless simulations of the game logic: port of games/realms/test/test_sim.c (same scenarios, same assertions),
 //! plus an oracle check: the C game's map hashes and complete AI-vs-AI results (winner, duration, kills, world hash;
-//! produced by the former C generator, removed; see docs/RUST.md) must be reproduced exactly by the Rust port.
+//! produced by the former C generator, removed) must be reproduced exactly by the Rust port.
 use realms_core::game::*;
 
 fn run(g: &mut Game, ticks: i32) { for _ in 0..ticks { g.tick(); } }

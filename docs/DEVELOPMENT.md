@@ -2,10 +2,18 @@
 
 Source layout, how to add to the kernel, versioning and the host-side checks. Design rules and roadmap: [DIRECTIONS.md](DIRECTIONS.md); diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Rules for the code
+- Rust everywhere (`no_std` + our own allocator, target `aarch64-unknown-uefi`), **no third-party crates**: only `core` and `alloc`
+  from the toolchain; the UEFI and services bindings are our own (`nova-sys`).
+- Unsafe only at firmware/ABI seams (`nova-sys`, `nova-rt`, the `uefi` modules of `nova-tui`, `nova-gui`, `nova-game`, the kernel's firmware halves).
+- Every application is a separate program; the golden files in `tests/cases` are the regression oracle.
+- What stays C: **Doom** (doomgeneric + Freedoom, `ports/doom`) on `libs/libc`, whose `include/nova/*.h` also define the services
+  protocol that `nova-sys` is tested against. A few lines of assembly (coroutine switch, stack probe) stay as `global_asm!`.
+
 ## Versioning
-The version is `Nova <VERSION>.<prompts>` (for example `0.6.98`): the second part is the number of prompts logged in
+The version is `Nova <VERSION>.<prompts>` (for example `0.7.304`): the second part is the number of prompts logged in
 [PROMPTS.md](PROMPTS.md). `make` passes it (and the git commit) to cargo as `NOVA_VERSION_BASE`, `NOVA_PROMPTS`, `NOVA_GIT`; it is
-shown by the boot banner, `ver` and `about`. A plain `cargo build` shows `0.5.0` / `nogit`, and host tests use fixed values so golden
+shown by the boot banner, `ver` and `about`. A plain `cargo build` shows `0.7.0` / `nogit`, and host tests use fixed values so golden
 files do not change.
 
 ## Build and test
@@ -22,7 +30,7 @@ block, checked when it is freed (a Rust program panics, a C program aborts with 
 
 ## Source layout
 
-    Cargo.toml             cargo workspace at the root (target aarch64-unknown-uefi, no third-party crates), see RUST.md
+    Cargo.toml             cargo workspace at the root (target aarch64-unknown-uefi, no third-party crates)
     kernel/                the kernel (nova-kernel): boot, console, shell + DOS layer (dos/), command registry, RAM store + disk mirror,
                            display (mode), services protocol, GUI service (gui/: window manager, coroutine tasks), klog, USB tablet
     libs/nova-sys, nova-rt     UEFI + services bindings; runtime for programs (entry, allocator, print!, files, spawn, log)

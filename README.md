@@ -2,7 +2,7 @@
 
 A hobby operating system for ARM64 (UEFI), written from scratch and run in UTM on Apple Silicon: a Unix-flavoured
 shell, an indigo desktop with a taskbar and a start menu, a file manager, editors including a code editor that builds and runs Rust with one key, a self-hosting Rust compiler and games. The kernel and all programs are written in
-Rust ([story](docs/RUST.md)); Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
+Rust; Doom (a port) stays C. `nrc`, our self-hosting Rust compiler ([docs/NRC.md](docs/NRC.md)), compiles Rust programs on Nova itself.
 
 ![The Nova desktop: nrc building and running an Advent of Code solution in the Terminal, with Clock and Calculator](docs/screenshots/v0.6.195-terminal-aoc.png)
 
@@ -46,7 +46,6 @@ Type `help` at the prompt, `gui` for the desktop. A prebuilt snapshot is on the
 | [docs/LOGGING.md](docs/LOGGING.md) | log levels, facilities, the `log` command, log console |
 | [docs/NETWORK.md](docs/NETWORK.md) | networking: the `netd` service, the Unix tools (`ping`, `wget`, ...) and the `nova-net` stack |
 | [docs/NRC.md](docs/NRC.md) | nrc: the self-hosting Rust-subset compiler that ships in Nova |
-| [docs/RUST.md](docs/RUST.md) | the Rust migration: plan, phases, what was deleted and what stays C |
 | [docs/IDEAS.md](docs/IDEAS.md) | key concepts and the idea backlog |
 | [docs/TESTING.md](docs/TESTING.md) | boot it and check everything (VM checklist) |
 | [docs/HISTORY.md](docs/HISTORY.md) | screenshots of each major iteration |

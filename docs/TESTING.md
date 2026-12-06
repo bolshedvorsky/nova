@@ -58,7 +58,7 @@ If something fails, note the command and what you saw; that is enough to debug.
 10. After a reboot `/var/log/nova.log.1` holds the previous boot and `/var/log/nova.log` the current one.
 ## Rust kernel (`nova-kernel`) on the VM
 Host side: `make rust && make test` must exit 0 (the Rust kernel's `log` output is compared with `tests/cases/log.expected`).
-Since the swap (phase 6) it is the only kernel. Boot it (the VM must be powered off):
+It is the only kernel. Boot it (the VM must be powered off):
 
     make
     ./scripts/make-disk.sh
@@ -68,7 +68,7 @@ Since the swap (phase 6) it is the only kernel. Boot it (the VM must be powered 
 fallback kernel on the disk any more (`make-disk.sh` removes a stale `EFI/BOOT/NOVAC.EFI`).
 
 Checklist (type at the `nova:/>` prompt of the Rust kernel):
-1. The banner shows `Nova 0.5.<N> (arm64) - Rust kernel; ...` and the prompt `nova:/> ` appears within a few seconds.
+1. The banner shows `Nova 0.7.<N> (arm64) - Rust kernel; ...` and the prompt `nova:/> ` appears within a few seconds.
 2. `ver` and `about` show the version and git hash; `help` lists commands by group; `help dir` explains one.
 3. `log -n 40` shows the boot entries in C order: starting, boot volume (debug), volume loaded: N files, M directories, previous
    log moved to /var/log/nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
@@ -83,7 +83,7 @@ Checklist (type at the `nova:/>` prompt of the Rust kernel):
 8. Up/Down recall history, Backspace edits; Ctrl-C in `log tail` is not needed (any key).
 9. `reboot` restarts, `shutdown` powers off, `exit` returns to the firmware menu. After a reboot `type /var/log/nova.log` has the entries.
 
-RAM store and disk (phase 5B; then at the prompt):
+RAM store and disk (then at the prompt):
 10. `dir` shows the seeded `demo.bat` next to the disk's files; `log -n 40` has
     `volume loaded: N files, M directories in T ms` (the `EFI` directory is not counted).
 11. Programs that create files show up at once: run `cc`/`edit` (or `hello` if it writes), save a file, quit, `dir` lists it
@@ -243,7 +243,7 @@ See the status table in [DIRECTIONS.md](DIRECTIONS.md).
 ## Driving the mouse from a script (no Mac cursor needed)
 `scripts/utm.py move|click|dclick|drag|wheel ...` sends mouse events straight into the VM (started with `--control`), in guest pixels. Example: `python3 scripts/utm.py dclick 1087 240`. Your Mac cursor stays yours.
 
-### Rust kernel: DOS layer (phase 5A)
+### Rust kernel: DOS layer
 Host: `cargo test -p nova-kernel` runs `kernel/tests/dos.rs`: the C shell's golden script
 (`tests/cases/dos.in` -> `dos.expected`) byte for byte on `MemFs` and on the RAM store, `host_dos.c`'s services checks,
 pipes into native programs, `%ERRORLEVEL%`, PATH order, batch flow, `startup=`, `help`/`mods`.
@@ -259,7 +259,7 @@ On the VM (then at the prompt):
 9. A program calling `run_command` with input (Rust `terminal`, `systest`) gets the captured output of `echo hi` and `sort` with stdin text.
 
 
-## Checklist after the swap (phase 6): the Rust kernel is the only kernel
+## Checklist after the swap: the Rust kernel is the only kernel
 Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts/make-disk.sh` (VM powered off) on the old disk and boot:
 1. The disk keeps your files; `dir bin` lists `nc edit nano probe gopmodes hello systest logview clock calc terminal logwin
    progman realms winmine doom` and `q`, and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
