@@ -11,147 +11,111 @@ The test types its commands over the serial line too (below), not on the virtual
 It powers the VM off first. It does not cover the desktop, the games or the editors: the checklists below do.
 
 ## 1. Build and boot
-    cd ~/Repositories/os
-    ports/doom/fetch.sh        # once: Doom engine source + Freedoom data (not stored in git)
-    make everything              # the Rust kernel and programs, the C library, Doom, the nrc compiler
+    ports/doom/fetch.sh        # once, optional: Doom engine source + Freedoom data (not stored in git)
+    make everything              # the Rust kernel and programs, the C library, Doom (if fetched), the nrc compiler
     make run                     # builds the disk image (keeps your saved files) and starts the "Nova" VM
 
 If the VM is already running, stop it first (`python3 scripts/utm.py stop`). `FRESH=1 make disk` wipes
 the disk and starts clean. Click inside the VM window to give it the keyboard (right Command releases it).
-Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host tests, libc host tests, nrc tests; `make test-rust`, `make test-libc` and `make test-quine` run one group). The disk update installs the Rust kernel as the boot kernel (`EFI/BOOT/BOOTAA64.EFI`) and removes programs earlier builds shipped under other names.
+Automated checks on the Mac (no VM needed): `make test` (must exit 0: Rust host tests, libc host tests, nrc tests; `make test-rust`, `make test-libc` and `make test-nrc` run one group). The disk update installs the kernel as `EFI/BOOT/BOOTAA64.EFI` and removes programs earlier builds shipped under other names. The `v1` GitHub release has the last all-C system.
 
-## 2. Checklist inside the VM (type at the `nova:/>` prompt)
-| What | Command | Expect |
-|---|---|---|
-| Shell and tools | `help`, `ls -l`, `tree`, `cat /usr/src/nrc/examples/hello.rs \| grep main`, `echo hi > a.txt`, `cp a.txt b.txt`, `mkdir x`, `cd x`, `crash read`, `crash leak` then `mem` (unchanged), `crash spin` then Ctrl-C, `ps`, `crash null`, `crash kernel`, `./demo.sh me`, a `for` loop typed over three lines, `while true; do true; done` then Ctrl-C, `threadtest` | commands work, prompt shows the directory |
-| Editors (programs `/bin/nano.efi`, `/bin/edit.efi`) | `nano a.txt` (^O save, ^X exit), `edit a.txt` (Ctrl-S, Ctrl-Q); new name = new file on first save; `nano NOTES.TXT` opens `notes.txt`; also from the desktop (Text Editor) | key bar, save, undo with Ctrl-Z, `[exit 0x0]` after quitting |
-| Desktop (GUI service) | `gui` | the indigo desktop with a taskbar appears; **mouse** moves the arrow; click the Nova button and the menu items, drag windows; Nova menu > Exit Nova returns to `nova:/>` |
-| Clock, Calculator | Nova menu > Clock, Calculator | each opens its own window; both can be open at once; drag them, click to raise/focus (title bar goes navy), calculator buttons by mouse and keys, Esc closes the Clock, minimise leaves a taskbar button |
-| Terminal | Nova menu > Command Prompt | a black window; type `ver`, `dir`, `echo hi`, `cd bin`, `dir`, Up arrow recalls, PgUp scrolls, drag its border to resize, `exit` closes it; `edit x.txt` inside it switches to the console and comes back after a key |
-| Games from the desktop | Nova menu > Minesweeper, Realms, Doom, Diablo | full-screen program, quitting returns to the desktop (key press) |
-| Resolution | `mode 1920x1200`, then `gui` | the desktop is 3x scaled, mouse position matches |
-| Runtime conformance | `systest` (run it twice) | every group `PASS`, `175 checks, 0 failed: ALL PASSED`, `[exit 0x0]` |
-| Native program | `apps/hello first second` | argv listed, `[exit 0x2a]` (Rust `hello`) |
-| Doom | `/bin/doom` (arrows, `z` fire, Space use, Esc menu) | game runs, quitting returns to Nova |
-| Strategy game | `games/realms` (mouse: select, drag box, right-click orders) | title screen, playable skirmish |
-| Compiler ON Nova | `nrc /usr/src/nrc/examples/hello.rs -o /hello.efi`, then `reset` the VM (Nova sees new files at boot), then `hello` | `Hello from Nova!` |
-| Self-hosting | `nrc /usr/src/nrc/src/main.rs -o /nrc2.efi`, reset, `fc nrc2.efi /bin/nrc.efi` | `FC: no differences encountered` |
+Notes: the mouse needs the USB tablet (part of the VM UTM creates). The disk is rescanned after every program, so files a program
+created show up at once; programs you copy to the disk behind Nova's back appear after a reboot.
+If something fails, note the command and what you saw; that is enough to debug. `log -n 20` shows the last kernel messages.
 
-Notes: the mouse needs the USB tablet (part of the VM UTM creates); the C compiler and some programs only
-appear after a reboot because Nova rescans the disk at boot (the services layer in POSIX Tier 1 will remove that).
-If something fails, note the command and what you saw; that is enough to debug.
+## 2. First boot and the shell (type at the `nova:/>` prompt)
+1. The banner shows `Nova 0.7.<N> (arm64)` and the prompt appears within a few seconds (or the desktop, when `startup=gui`: Nova menu > Exit Nova).
+2. `ver` and `about` show the version and git hash; `help` lists the kernel's commands by group; `help log` explains one; `mods` lists the modules; `man` opens the manual.
+3. `log -n 40` shows the boot in order: starting, boot volume, volume loaded (N files, M directories), previous log moved to
+   `/var/log/nova.log.1`, USB tablet found, commands registered, services protocol published (version 9), boot complete.
+4. Files: `ls`, `ls -l /bin`, `mkdir -p t/u`, `cd t`, `echo hi > a.txt`, `echo more >> a.txt`, `cat a.txt`, `cp a.txt b.txt`, `mv b.txt B.TXT`
+   (names are case-insensitive), `cd ..`, `cp -r t t2`, `find t2`, `du t2`, `rm -r t t2`, `df`, `tree`. `cd nothere` complains.
+5. Pipes and scripts: `cat big.txt | grep -i main | sort`, `ls /bin | wc -l`, `seq 20 | tail -3`, `echo abc | tr a-z A-Z`,
+   `for f in *.rs; do wc -l $f; done`, `n=$(ls /bin | wc -l); echo $((n * 2))`, `./demo.sh me` (the seeded `/root/demo.sh`), `while true; do true; done` then Ctrl-C.
+6. Programs: `hello a b` (argv, `services: version 9 ...`, `[exit 0x2a]`), `hello | grep services` (output of a program is captured),
+   `exec hello`, `nosuch` (`not found`, status 127), `echo $?`. `calc 6 '*' 7`, `color 1f` (then `color`), `cls`, `time`, `date`, `mem`.
+7. Containment: `crash read`, `crash null`, `crash kernel` each end the program with a report and leave the system running;
+   `crash leak` then `mem` (memory unchanged); `crash spin` then Ctrl-C; `ps` lists the running programs.
+8. `/etc/profile`: `echo 'echo profile ran' > /etc/profile`, reboot: the line appears before the prompt (`log` shows `running /etc/profile`). Remove it afterwards.
+9. `startup=`: `make run` sets `startup=gui` in `/etc/nova.ini`: the desktop opens after boot and the prompt follows after Nova menu > Exit Nova; `log | grep startup` shows `startup command: gui`. With `startup=none` nothing runs.
+10. `reboot` restarts, `shutdown` powers off. After a reboot `cat /var/log/nova.log` has the entries.
+11. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
 
-## Logging checklist (type at the `nova:/>` prompt)
+## 3. Files and the disk
+1. Persistence: create files and directories (`edit`, `mkdir`, redirects), `reboot`: they are still there. Deleting or renaming removes the old name on the disk too; power off and boot again to be sure.
+2. A program that creates a directory and a file in it (`systest`): afterwards `ls` shows them. `log level disk debug` then `log -n 10` shows `rescan: 1 files read or updated`; a second run says `rescan: no changes`.
+3. Tree copy and move: `cp -r` a directory with a subdirectory: the copy has all files; a directory into itself is refused; `mv` of a directory works.
+4. A big file (over 256 KB, e.g. `/bin/doom.efi`): `ls -l` shows its real size, `rm` removes it on the disk.
+5. `/etc/nova.ini` changed by `mode` is reloaded at the next rescan: `cat /etc/nova.ini` shows the new line.
+
+## 4. Display
+1. `mode` lists the firmware modes, marks `<-- current` and `[saved default]`; `mode 1280x800` switches, prints "saved as the default", the screen has no leftovers; `cat /etc/nova.ini` shows
+   `resolution=1280x800` and still `startup=`/`loglevel=`/`log.*=`; `reboot` keeps the resolution (`log` shows "applying saved resolution"); `mode 99` / `mode banana` print errors; `mode default` removes the line.
+2. After `mode 1920x1200` the text console fills the whole screen (120x37 cells, Terminus 16x32 glyphs), nothing is left outside the text area, and the desktop, Doom and the games scale their 640x400 picture by the largest whole number that fits (3x), with black borders.
+3. `gopmodes` lists the modes with the current one marked; `gopmodes 2` switches (then `cls`, and `mode` back to the usual resolution).
+4. Screen size: Nova draws at the firmware's resolution; resizing the VM window changes nothing in the guest. `mode` picks a bigger one (saved in `/etc/nova.ini`); in UTM the window can be resized or made full screen and the picture scales.
+
+## 5. Logging (type at the `nova:/>` prompt)
 1. `log` shows the boot (kernel: "Nova ... starting", disk: "volume loaded: N files", input: "USB tablet found" if the
    tablet is attached, "boot complete"). `log -l warning` shows only warnings and worse.
-2. `hello` then `log -f exec`: lines "start ..." and "... exited with status 0 after N ms". `log | find "exec"` works.
-3. `log level` lists thresholds; `log level disk debug`, `dir`, `log -f disk` shows debug detail; `log level all info` resets.
-4. `edit` a file, save, quit; `log -f app` shows "edit: editing ..." and "edit: saved ...". Same for `nc` (copy/delete) and `cc`.
-5. `log save`, then `type /var/log/nova.log` (or `/var/log/nova.log.1` after the next boot): the same lines with timestamps.
-6. `log level file debug`, `log level input verbose`, `gui`, move the mouse, quit the desktop, `log -f input`:
-   pointer reports (verbose, at most 4 per second). `log level input info` afterwards.
-7. `gui`: Accessories > Log Console opens a window; Level / Facility buttons (left/right click), Follow, Clear, scroll
-   bar work; entries appear live as you open Clock (gui debug level: `log level gui debug`). "Log (text)" runs logview.
-8. `logview` on the console: scroll, `3` (warnings), `f`, `/tablet`, Space (follow), `c`, `q`. Try after `mode 1920x1200`.
-9. `log level app debug`, `log save-config`, reboot: `log level` still shows app = debug and /etc/nova.ini keeps `resolution=`.
+2. `hello` then `log -f exec`: lines "start ..." and "... exited with status 0 after N ms". `log | grep exec` works.
+3. `log level` lists thresholds; `log level disk debug`, `ls`, `log -f disk` shows debug detail; `log level all info` resets.
+4. `edit` a file, save, quit; `log -f app` shows "edit: editing ..." and "edit: saved ...".
+5. `log save`, then `cat /var/log/nova.log` (or `/var/log/nova.log.1` after the next boot): the same lines with timestamps.
+6. `log level input verbose`, `gui`, move the mouse, quit the desktop, `log -f input`: pointer reports (at most 4 per second). `log level input info` afterwards.
+7. Desktop: Nova menu > Log Console opens a window; Level / Facility buttons (left/right click), Follow, Clear, scroll bar work; entries appear live as you open Clock (`log level gui debug`).
+8. `logview` on the console: scroll, `3` (warnings), `f`, `/tablet`, Space (follow), `c`, `q`. Try after `mode 1920x1200`. While it follows, run another program that logs (start `winmine`): new lines appear within a fraction of a second without flicker.
+9. `log level app debug`, `log save-config`, reboot: `log level` still shows app = debug and `/etc/nova.ini` keeps `resolution=`.
 10. After a reboot `/var/log/nova.log.1` holds the previous boot and `/var/log/nova.log` the current one.
-## Rust kernel (`nova-kernel`) on the VM
-Host side: `make rust && make test` must exit 0 (the Rust kernel's `log` output is compared with `tests/cases/log.expected`).
-It is the only kernel. Boot it (the VM must be powered off):
 
-    make
-    ./scripts/make-disk.sh
-    ./scripts/run.sh                          # or simply: make run
+## 6. Editors (`edit`, `nano`, `code`)
+Host tests replay golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`); the GOP drawing, ConIn and the firmware file protocol can only be checked here.
+1. `mode 1920x1200`, `edit notes.txt`: blue editor on the **whole** screen (header, text rows, F-key bar on the last row, fully visible). Type, Enter keeps indentation, Tab = 4 spaces, arrows/PgUp/PgDn/Home/End.
+2. Ctrl-S saves ("saved" in the header), Ctrl-Z undo, F12 redo, Ctrl-K cut line, Ctrl-U paste, Ctrl-F find (Ctrl-N next, wraps), Ctrl-G go to line, Ctrl-L / F8 line numbers, F1 help, Ctrl-Q or Esc on a modified file asks "Save changes?" (y / n / Esc).
+3. `edit newfile.txt` and quit without saving: no file is created; save once: it appears (`ls`).
+4. `nano notes.txt`: header "Nova nano 1.0", two-line key bar. ^O write out (an existing other file asks "File exists, OVERWRITE ?"), ^R insert a file, ^W search, ^\ replace (Y/N/A), ^_ go to line, ^K ^K ^U paste, ^Z undo, F12 redo, ^X exit (asks to save), ^G help.
+5. A directory, a file over 256 KB and a missing directory in the path (`edit nodir/x.txt`) are refused with a message; other letter case (`edit NOTES.TXT`) opens the same file.
+6. After quitting either editor the shell prompt is clean (visible cursor, normal colours).
+7. `code` (Nova menu > Code Editor): Rust colours, File > Open... / Save As..., Run on an untitled buffer builds with `nrc` and runs, the output shows in the panel; mouse selects text, right click gives Cut / Copy / Paste.
 
-**Going back to the all-C system:** the `v1` GitHub release has the last all-C binaries (kernel + programs); there is no C
-fallback kernel on the disk any more (`make-disk.sh` removes a stale `EFI/BOOT/NOVAC.EFI`).
+## 7. Desktop (Windows 2000 look) on the VM
+Host tests (`make test`) draw every client into memory and compare the pixels with recorded hashes
+(`libs/nova-clients/tests/reference/pixel_hashes.txt`) and drive each client with keys and mouse on a fake GUI service. What only the VM
+can show: the real service, the mouse, the RTC, the firmware file protocol. `scripts/make-disk.sh` copies the programs to `/bin` (power the VM off first).
+1. `gui` (or boot with `startup=gui`): an indigo desktop and a grey taskbar along the top with a **Nova** button, the Files icon at the left; the mouse arrow follows the tablet (corners reach 0,0 and 639,399).
+2. Click Nova: a menu opens (Files, Command Prompt, Text Editor, Code Editor, Calculator, Clock, Log Console, Activity Monitor, Manual, Minesweeper, Realms, Doom, Diablo, Exit Nova); hover highlights an
+   entry; click outside closes it. Choose Calculator: a window opens and a pressed taskbar button appears. Choosing it again raises the window.
+3. Windows: gradient title bar, minimise / maximise / close at the right, drag the title bar (stops below the taskbar), maximise fills the area below the taskbar, minimise removes the window and its taskbar button restores it, close ends the client, resize at the borders (Files, Terminal), the icon at the left opens the system menu (double click closes), Alt+F4 closes the active window.
+4. Files: lists `/` with folder and file icons, sizes and types; double click or Enter opens a folder (address and title follow), the tree on the left, Up and Backspace go up, header clicks sort, scroll bar and PgUp/PgDn scroll, a letter jumps; right click: Open, Copy Path, Copy Name; Enter on a `.efi` runs it, on a text file opens the editor on the console and comes back; File > New File / New Folder / Rename (F2) / Delete; Ctrl-X / Ctrl-C / Ctrl-V move and copy files.
+5. Clock: hands move once a second, digital time and date (RTC) match `time`/`date`; Esc and the close button close it. Calculator: mouse presses show the pushed look and fire on release over the same button; keys 0-9 + - * / = % . Enter, Backspace, Esc (C), Del (CE), `q` sqrt, `r` 1/x, `n` +/-.
+6. Command Prompt (Terminal): `ver`, `ls`, `echo hi`, `cd /bin`, `cd ..`, `cls`, Up/Down history, line editing, PgUp/PgDn scrollback, resize (the grid follows), `edit x.txt` leaves the desktop and comes back after a key, `exit` closes. Long output wraps at the window width. Ctrl-V and right click > Paste insert the clipboard.
+7. Log Console: see section 5, item 7. Activity Monitor: the CPU, memory, network and program tabs update; `cores load 20` shows both cores busy; `ping` or `wget` traffic appears per program.
+8. Minesweeper and Realms (full screen), Doom: quitting returns straight to the desktop. Editors and other console programs leave the graphics, run on the text console, "Press any key", and come back with all windows intact.
+9. The clipboard is shared by all windows, and survives Nova menu > Exit Nova and `gui` again (no leaked windows or tasks); `log -n 20` shows "desktop session started/ended" and the client task lines. No black flashes between clients; after exit the text console is intact.
+10. Mouse works in every window; typing goes to the focused window only.
+11. The Mac clipboard (`scripts/vmclip.py`, see [USING.md](USING.md)) pastes into Nova and back.
 
-Checklist (type at the `nova:/>` prompt of the Rust kernel):
-1. The banner shows `Nova 0.7.<N> (arm64) - Rust kernel; ...` and the prompt `nova:/> ` appears within a few seconds.
-2. `ver` and `about` show the version and git hash; `help` lists commands by group; `help dir` explains one.
-3. `log -n 40` shows the boot entries in C order: starting, boot volume (debug), volume loaded: N files, M directories, previous
-   log moved to /var/log/nova.log.1, USB tablet found (or "no USB devices"), commands registered, services protocol published
-   (version 9, 240 bytes), boot complete. `log stats`, `log level`, `log level disk debug`, `log save`, `log tail` (any key stops).
-4. `dir`, `dir bin`, `cd bin`, `cd ..`, `type /etc/nova.ini` (temporary commands on the RAM store), `cd nothere` complains.
-5. Programs by name, with or without `.efi`, from the cwd and from `/bin`: `hello`, `hello` (shows `[exit 0x2b]`, argv, and
-   `services: version 4 ... up N ms`), `probe` (USB devices, raw pointer reports), `nc`, `nc`, `edit`, `logview` (shows the kernel log through
-   the services `log_*` functions), `cc`/`run`. After a program that wrote files, `dir` shows them.
-6. Graphics programs after a mode with `mode` are NOT available (no `mode` command yet): check Minesweeper/Realms only at the
-   default resolution; the desktop `gui` command is not in this kernel (`Bad command or file name`).
-7. Mouse: `probe` or Minesweeper shows pointer reports from the USB tablet (services `pointer`).
-8. Up/Down recall history, Backspace edits; Ctrl-C in `log tail` is not needed (any key).
-9. `reboot` restarts, `shutdown` powers off, `exit` returns to the firmware menu. After a reboot `type /var/log/nova.log` has the entries.
+## 8. Games
+Install with `./scripts/make-disk.sh`. Run from the shell prompt and from the Nova menu. Do each once at 1280x800 and once after `mode 1920x1200`.
+1. `realms`: the title screen appears centred and scaled (2x / 3x), cursor visible. The arrow follows the pointer exactly. Left click on map buttons, Difficulty, Start Game. Keys 1-3, arrows, Enter work.
+2. In game: click the town hall, **T** trains a peasant (gold 400 -> 350); drag a box around the 3 peasants, right click a gold mine (they mine), **B** then **F** then click to place a farm; minimap click jumps, right click on it orders; **P** pauses, **Space** jumps to an attack, **F10** or Esc: Resume / Restart / Quit to Nova.
+3. `realms` exits: title Quit button, Esc on the title, menu > Quit to Nova. Each returns to a clean shell prompt (or the desktop). Run it again right after.
+4. `winmine`: the window appears centred. Left click opens cells (first click safe), right click cycles flag / ? / none, both buttons (or middle) on a number chords, the smiley starts a new game, the timer counts. Keys: arrows move a dotted cursor, Space/Enter reveal, F flag, M question mark, C chord, F2 new game.
+5. Menus: click **Game** / **Help**, F10 + arrows + Enter, underlined letters. Game > Marks (?), levels (window resizes, stays centred), Best Times..., Help > About. Win a Beginner game: the name dialog appears, Enter: Best Times opens and `winmine.ini` is written.
+6. `winmine` exits: the close box, Esc with nothing open (with a menu open it only closes the menu), Game > Exit.
+7. Doom (`/bin/doom`: arrows, `z` fire, Space use, Esc menu): the game runs, quitting returns to Nova.
+8. Diablo (Nova menu > Diablo, needs `ports/devilution` built; see [GAMES.md](GAMES.md)): the intro and menu appear, a new warrior enters the town, walking by mouse works, saving works.
 
-RAM store and disk (then at the prompt):
-10. `dir` shows the seeded `demo.bat` next to the disk's files; `log -n 40` has
-    `volume loaded: N files, M directories in T ms` (the `EFI` directory is not counted).
-11. Programs that create files show up at once: run `cc`/`edit` (or `hello` if it writes), save a file, quit, `dir` lists it
-    (this is the rescan after every program: `log level disk debug` then `log -n 10` shows `rescan: 1 files read or updated`).
-    Run a program twice in a row: the second time `rescan: no changes` (debug), nothing is forgotten.
-12. Persistence: `cd bin`, `cd ..`; create files with `edit`; `reboot`; the files and directories are still there. Files saved by
-    kernel commands (redirect, `copy`, `ren`, `md`, `del`, `rd`) are on the disk too: power off and boot again;
-    `dir` shows the same. Deleting or renaming in the Rust kernel removes the old name on the disk.
-13. Tree copy/move (`copy`/`move`, or `ren dir newdir`): copy a directory
-    with a subdirectory, the copy has all files; a directory into itself is refused; an existing file is not overwritten without asking.
-14. A program that creates a directory and a file in it (e.g. `systest`, or `md x` then a program writing `x\a`): after the
-    program, `dir x` shows the file; `echo hi > x\sys.txt` works. Delete a file with a program; `dir` no longer lists it.
-15. A big file (over 256 KB, e.g. `/bin/doom.efi` if installed): `dir` lists it with its real size, `type` shows nothing, `del` removes it on the disk, `doom` still starts.
-17. Display (5D): `mode list` shows all firmware modes, `<-- current`, `[saved default]`, "(exact Nx ...)"
-    like the C kernel; `mode 1280x800` switches, prints "saved as the default", screen has no leftovers; `type /etc/nova.ini` shows
-    `resolution=1280x800` and still `startup=`/`loglevel=`/`log.*=`; `reboot` keeps the resolution and `log` shows "applying saved
-    resolution"; `mode 99` / `mode banana` print the errors; `mode default` removes the line. After `mode 1920x1200` start a graphics
-    program (`doom`, `gui`): picture integer scaled (3x), black borders, and after it exits nothing is left outside the text area.
-    Pointer in the desktop follows the tablet exactly (corners reach 0,0 and 639,399), buttons work.
-16. /etc/nova.ini: with `/etc/nova.ini` edited behind the kernel's back by `mode` (display agent) the next rescan reloads it; `type /etc/nova.ini` shows the new line.
-10. Anything black, frozen or rebooting: note the last line of `log -n 20` if the prompt is still there; else the screen.
-## Rust games (`realms`, `winmine`) on the VM
-Install with `./scripts/make-disk.sh` (it copies every `target/.../*.efi` to `/bin`). Run from the shell prompt AND from
-the desktop's File Manager / `nc` (Enter on the file). Do each once at 1280x800 and once after `mode 1920x1200`.
-1. `realms`: the title screen appears centred and scaled (2x / 3x), cursor visible. Move the mouse: **the arrow follows the
-   pointer exactly** (this is the services `pointer` path; if it only works with arrows/keys, say so). Left click on map buttons,
-   Difficulty, Start Game. Keys 1-3, arrows, Enter work.
-2. In game: click the town hall, **T** trains a peasant (gold 400 -> 350); drag a box around the 3 peasants, right click a gold mine
-   (they mine), **B** then **F** then click to place a farm; minimap click jumps, right click on it orders; **P** pauses, **Space**
-   jumps to an attack, **F10** menu: Resume / Restart / Quit to Nova. Esc in game opens the same menu.
-3. `realms` exits: title Quit button, Esc on the title, menu > Quit to Nova. Each returns to a **clean shell prompt** (black screen,
-   cursor, typing works). Run it again right after.
-4. Map Greenwood, Normal: the same start, look and speed as in the C version (release `v1`).
-5. `winmine`: the grey desktop with the Win 3.1 window appears centred. Left click opens cells (first click safe), right click
-   cycles flag / ? / none, both buttons (or middle) on a number chords, the smiley starts a new game, the LED timer counts.
-6. Menus: click **Game** / **Help**, hover, F10 + arrows + Enter, underlined letters (e.g. F10 then X). Game > Marks (?), levels
-   (window resizes, stays centred), Best Times..., Help > About. Win a Beginner game under 999 s: the name dialog appears, type,
-   Enter: Best Times opens and `winmine.ini` is written (`type winmine.ini` in the cwd).
-7. `winmine` exits: **click the window's close box (top-left)**, **Esc with nothing open** (Esc with a menu open only closes
-   the menu), Game > Exit. Each returns to a clean shell prompt.
-8. Keyboard play: arrows move a dotted cursor, Space/Enter reveal (chord on a number), F flag, M question mark, C chord, F2 new game.
-## Rust desktop clients (`clock`, `calc`, `terminal`, `logwin`) on the VM
-Host tests (`make test`) draw every client into memory and compare the pixels with the hashes of the former C clients
-(`libs/nova-clients/tests/reference/pixel_hashes.txt`), replay the C scenarios (menus, ini, terminal session) and drive
-each client with keys and mouse on a fake GUI service. What only the VM can show: the real service, the mouse, the RTC, the
-firmware file protocol. `scripts/make-disk.sh` copies the programs to `/bin` (power the VM off first).
-1. `gui` starts the desktop. From the Nova menu open Clock, Calculator, Command Prompt and Log Console: each opens its window.
-   Starting one twice raises the window.
-2. Clock: hands move once a second, digital time and date (RTC) match `time`/`date`; Esc and the close gadget close it.
-3. Calculator: mouse presses show the pushed look and fire on release over the same button, a press released elsewhere does
-   nothing; keys 0-9 + - * / = % . , Enter, Backspace, Esc (C), Del (CE), `q` sqrt, `r` 1/x, `n` +/-; MS/MR/M+/MC show an `M`.
-4. Terminal: `ver`, `dir`, `echo hi`, `cd bin`, `cd ..`, `cls`, Up/Down history, Left/Right/Home/End/Del/Esc editing,
-   PgUp/PgDn scrollback, resize the window (the grid follows), `edit x.txt` leaves the desktop and come back,
-   `exit` closes. Long output wraps at the window width.
-5. Log Console: lines appear while you work in other windows, keys `1`..`6`, `f`/`F`, Space, `c`, Up/Down/PgUp/PgDn/Home/End,
-   mouse buttons (left = next, right = previous), the scroll bar pages; Clear empties the kernel log too (`log` shows it).
-6. Games (`/bin/doom`, `winmine`) return to the desktop without "Press any key".
-7. Mouse works in every window; typing goes to the focused window only; after leaving the desktop (`Exit Nova`) the shell
-   prompt is clean.
-## System programs on the VM (`probe`, `gopmodes`, `systest`)
-Host tests (`make test`) cover the conformance logic against a temp directory;
-only the firmware side is checked here. Power the VM off, `./scripts/make-disk.sh`, boot.
-1. `systest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the
-   directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (file `systest-core/src/*.rs`); send it with
-   `log -n 40`. Groups that depend on the firmware (files: rename/remove_dir semantics, case-only rename) may need adjusting, not the kernel.
-7. `gopmodes` lists the modes with the current one marked ; `gopmodes 2` switches (then `cls`, and
-   `mode` back to the usual resolution).
-8. `probe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports
-   (move the mouse), then the pointer devices before/after "connect all" like `probe`. 
+## 9. System programs (`probe`, `gopmodes`, `systest`)
+Host tests (`make test`) cover the conformance logic against a temp directory; only the firmware side is checked here.
+1. `systest` (run it **twice**): every group prints `PASS`, the last line is `N checks, 0 failed: ALL PASSED`, `[exit 0x0]`; the directory `rtest_d` is gone afterwards. A `FAIL line N: ...` line names the check (`apps/systest/core/src/*.rs`); send it with `log -n 40`.
+2. `probe` prints the GOP, the USB interfaces (the tablet shows as HID without boot protocol) and, for 8 s, raw tablet reports (move the mouse).
+3. `cores` compares a calculation on one core and on all of them; `cores load 5` keeps both busy.
+
+## 10. nrc
+1. `nrc /usr/src/nrc/examples/hello.rs -o /tmp/hello.efi`, then `/tmp/hello.efi`: `Hello from Nova!` (the new program is visible at once).
+2. Self-hosting: `nrc /usr/src/nrc/src/main.rs -o /tmp/nrc2.efi`, then `cmp /tmp/nrc2.efi /bin/nrc.efi`: no output and exit 0 (byte-identical).
+
 ## Networking (`net`, `netd`) on the VM
 UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci). Details: [NETWORK.md](NETWORK.md).
 1. `net`: "the network service is not loaded", then `net0: mac ...  link connected  mtu 1500  [.../pci/mac]`, exit 0.
@@ -189,87 +153,15 @@ UTM: the VM needs a network card (Network: "Shared Network", card virtio-net-pci
 2. `man ls` opens the page at once; `man -l | more` lists everything; `man -k network`; `man -p ping` prints text; `man nosuch` says so, exit 1.
 3. Desktop: **Nova menu > Manual** opens a window with the index; `/` searches, Enter opens, Esc/`q` closes it. In the Command Prompt window `man wget` opens the viewer in that window.
 
-## Rust editors (`edit`, `nano`) and log viewer (`logview`) on the VM
-Host tests replay the C golden sessions (`edit.expected`, `edit_posix.expected`, `edit_case.expected`, `logview.expected`)
-byte for byte; the GOP drawing, ConIn, the firmware file protocol and the log service calls can only be checked here. Power the
-VM off, `./scripts/make-disk.sh`, boot.
-1. `mode 1920x1200`, `edit notes.txt`: blue editor on the **whole** screen (160x66; header, 64 text rows, F-key bar on the last
-   row, fully visible, rows of text do not touch). Type, Enter keeps indentation, Tab = 4 spaces, arrows/PgUp/PgDn/Home/End.
-2. Ctrl-S saves ("saved" in the header), Ctrl-Z undo, F12 redo, Ctrl-K cut line (twice = two lines), Ctrl-U paste, Ctrl-F
-   find (Ctrl-N next, wraps: "Search Wrapped"), Ctrl-G go to line, Ctrl-L / F8 line numbers, F1 help (any key returns),
-   Ctrl-Q or Esc on a modified file asks "Save changes?" (y / n / Esc).
-3. `edit newfile.txt` and quit without saving: no file is created; save once: it appears (`dir`).
-4. `nano notes.txt`: header "Nova nano 1.0", two-line key bar at the bottom. ^O write out (edit the name = save as; an existing
-   other file asks "File exists, OVERWRITE ?"), ^R insert a file, ^W search, ^\ replace (Y/N/A), ^_ go to line (Ctrl-Shift-- or
-   Ctrl-/ on some keyboards), ^C cursor position, ^K ^K ^U paste, ^Z undo, F12 redo, ^X exit (asks to save), ^G help.
-5. A directory, a file over 256 KB and a missing directory in the path (`edit nodir\x.txt`) are refused with a message on
-   the shell screen; Windows-style paths (`edit src\a.c`) and other letter case (`edit NOTES.TXT`) open the same file.
-6. From `nc`: F4 on a file starts the editor named `edit`; `nano` and `edit` work from the
-   shell prompt. After quitting, the shell prompt is clean (visible cursor, normal colours).
-7. `logview` (after `mode 1920x1200`): full-screen log, coloured by level (critical white on red, error red, warning
-   yellow, info grey, debug cyan, verbose dark grey), header says FOLLOW. Up/PgUp pause, End follows again, `3` shows
-   warnings and worse, `6` everything, `f`/`F` step through facilities, `/tablet` Enter then `n`/`N`, Space toggles follow,
-   Left/Right scroll sideways, `c` clears the kernel log (check with `log`), `q`, Esc or F10 quit cleanly.
-8. While `logview` follows, run another program that logs (for example start `winmine`): new lines
-   appear within a fraction of a second without flicker.
-
-18. GUI service (5C; riskiest: interleaved `StartImage` on the 2 MiB task stacks and the AArch64 coroutine
-    switch on real hardware): `gui` shows the desktop, the mouse arrow follows the tablet.
-    Double-click Clock, Calculator, Terminal (type `dir`, `ver`), Log Console: each opens in its own window and all stay responsive while
-    others are open (tick of the clock, calculator buttons, typing in the Terminal). Move, raise, minimise (icons bottom right, double click
-    restores), maximise/restore, resize at the borders, system menu double click closes. Minesweeper and Realms (full screen, `!` games return
-    straight to the desktop), File Manager (`nc`) and the editor leave the graphics, run on the text console, "Press any key", and come back with
-    all windows intact. File > Exit Nova returns to the prompt; `gui` again works a second time (no leaked windows/tasks); `log -n 20` shows
-    "desktop session started/ended" and the client task lines. With `startup=gui` in /etc/nova.ini the desktop starts after boot. No black flashes
-    between clients; after exit the text console is intact.
-
-## Screen size and full screen
-Nova draws at the firmware's resolution (1280x800 by default). Resizing the VM window or going full screen does not
-change that, because the guest has no way to learn the window size. Two ways to use a bigger screen:
-- **Inside Nova:** `mode` lists the firmware's resolutions; `mode 1920x1200` (or a number) switches and is saved in
-  `/etc/nova.ini` for every boot. Graphics programs (the desktop, Doom, Realms, Minesweeper) scale their 640x400 picture by
-  the largest whole number that fits (1280x800 = 2x, 1920x1200 = 3x, 2560x1600 = 4x), so those resolutions look best.
-  Text gets smaller at higher resolutions (the console font has a fixed size).
-- **In UTM:** resize the window or go full screen; the picture scales.
-
-## 3. What is verified where
-See the status table in [DIRECTIONS.md](DIRECTIONS.md).
+## A fresh system
+Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts/make-disk.sh` (VM powered off) on the old disk and boot:
+1. The disk keeps your files; `ls /bin` lists the programs (`man -l` lists every one that should be there), and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
+2. Boot straight onto the desktop (`startup=gui`); every Nova menu entry starts.
+3. At the prompt: `edit`, `nano`, `systest` run twice, `probe`, `gopmodes`, `logview`.
+4. `mode 1280x800`, `reboot`: resolution kept; files made before the reboot are still there; `shutdown` powers off.
 
 ## Driving the mouse from a script (no Mac cursor needed)
 `scripts/utm.py move|click|dclick|drag|wheel ...` sends mouse events straight into the VM (started with `--control`), in guest pixels. Example: `python3 scripts/utm.py dclick 1087 240`. Your Mac cursor stays yours.
 
-### Rust kernel: DOS layer
-Host: `cargo test -p nova-kernel` runs `kernel/tests/dos.rs`: the C shell's golden script
-(`tests/cases/dos.in` -> `dos.expected`) byte for byte on `MemFs` and on the RAM store, `host_dos.c`'s services checks,
-pipes into native programs, `%ERRORLEVEL%`, PATH order, batch flow, `startup=`, `help`/`mods`.
-On the VM (then at the prompt):
-1. `help` lists System / Tools / Files / Filters / Batch / Programs groups like the C kernel; `help dir`; `mods` shows core, dos, exec, display, gui, log with counts.
-2. `ver`, `date`, `time`, `mem`, `about`, `color 1f` (then `color` resets), `calc 6 * 7`, `cls`.
-3. `ls`, `ls -l /bin`, `ls *.rs`, `mkdir -p t/u`, `cd t`, `echo hi > a.txt`, `echo more >> a.txt`, `cat a.txt`, `cp a.txt b.txt`, `mv b.txt B.TXT`, `cd ..`, `cp -r t t2`, `find t2`, `du t2`, `rm -r t t2`, `df`.
-4. Pipes: `cat big.txt | grep -i main | sort`, `ls /bin | wc -l`, `seq 20 | tail -3`, `echo abc | tr a-z A-Z`.
-5. Programs: `hello` (the `.c` through `run`: prints and `[exit 0x7]`), `nc`, `hello | find H` (output of a native program is captured), `exec hello`, `nosuch` (Bad command or file name).
-6. Batch: `ed t.bat` with `@echo off` / `echo args %1` / `if exist notes.txt echo yes` / `exit`, run `t X`; `echo %ERRORLEVEL%` after a failing and a succeeding command; `demo` (the seeded demo.bat).
-7. `/etc/autoexec.bat`: create one with `echo autoexec ran`, reboot: the line appears before the prompt (`log` shows `running /etc/autoexec.bat`).
-8. `startup=`: `make run` sets `startup=gui`: the desktop opens after boot and the prompt follows after File > Exit; `log | find startup` shows `startup command: gui`. With `startup=none` nothing runs.
-9. A program calling `run_command` with input (Rust `terminal`, `systest`) gets the captured output of `echo hi` and `sort` with stdin text.
-
-
-## Checklist: a fresh system
-Host: `make clean; make; make everything; make test` all exit 0. Then `./scripts/make-disk.sh` (VM powered off) on the old disk and boot:
-1. The disk keeps your files; `ls /bin` lists the programs (`man -l` lists every one that should be there: `edit nano code probe gopmodes hello systest logview clock calc terminal logwin files activity realms winmine doom nrc ...`), and **no** `rnc`, `redit`, `rhello`, `posixtest`, `libctest` or other `r*.efi`; `EFI/BOOT/NOVAC.EFI` is gone.
-2. Boot straight onto the desktop (`startup=gui`); Clock, Calculator, Terminal, Log Console, Files, Activity Monitor, Manual from the Nova menu; games from the desktop (Minesweeper, Realms, Doom).
-3. At the prompt: `edit`, `nano`, `systest` run twice (`175 checks, 0 failed`), `probe`, `gopmodes`, `logview`.
-4. `mode 1280x800`, `reboot`: resolution kept; files made before the reboot are still there; `shutdown` powers off.
-5. Doom (`/bin/doom`) starts, plays, quits. nrc: `nrc /usr/src/nrc/examples/hello.rs -o /hello.efi`, reboot, `hello` (`Hello from Nova!`); self-hosting `fc` check as in section 2.
-
-## Windows 2000 desktop, taskbar and Files (0.6) on the VM
-1. `gui` (or boot with `startup=gui`): an indigo desktop and a grey taskbar along the top with a **Nova** button.
-2. Click Nova: a menu opens (Files, Command Prompt, Text Editor, Calculator, Clock, Log Console, games, Exit Nova); hover highlights an
-   entry; click outside closes it. Choose Calculator: a window opens and a pressed taskbar button appears.
-3. Windows: gradient title bar, minimise / maximise / close at the right, drag the title bar (stops below the taskbar), maximise
-   fills the area below the taskbar, minimise removes the window and its taskbar button restores it, close ends the client.
-4. Files: lists `/` with folder and file icons, sizes and types; double click or Enter opens a folder (address and title follow),
-   Up and Backspace go up, header clicks sort, the scroll bar and PgUp/PgDn scroll, a letter jumps; Enter on a `.efi` runs it,
-   on a text file opens the editor on the console and comes back.
-5. **Exit Nova** returns to the prompt.
-
+## What is verified where
+See the status table in [DIRECTIONS.md](DIRECTIONS.md).

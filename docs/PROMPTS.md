@@ -316,3 +316,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 304 | let's review our docs, if these up to date, I think we can drop c to rust migration docs as these are no logner relevant | Deleted docs/RUST.md; moved its rules to DEVELOPMENT.md; removed migration/phase references and stale 0.5 versions |
 | 305 | I've also noticd this issue (Mermaid parse error in the Layers diagram: service_lookup(\"net\") on line 41) | Removed the escaped quotes from the edge label in ARCHITECTURE.md |
 | 306 | check the other docs against the current code | Checked docs against the tree: paths, programs, scripts, make targets; fixed what was stale |
+| 307 | let's fix FILESYSTEM.md and TUI.md still mention the former C code, and the TESTING.md checklists that no longer match the current UI | Removed former-C notes; reviewed TESTING.md checklists against the current system |
