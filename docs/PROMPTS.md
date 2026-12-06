@@ -308,3 +308,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 296 | let's remove nc, it's not used, and let's remove civilisation game | the `nc` file manager (program, core, its golden files) and the Freeciv port removed; the next disk update deletes them from the VM |
 | 297 | let's commit all these changes | networking tools, Activity Monitor and 0.7 committed and pushed; removals and screenshots after |
 | 298 | (follow-through on prompt 295) | screenshots of the network tools and the Activity Monitor in docs/HISTORY.md, taken with input over the serial line |
+| 299 | let's try to fix limits and looe end | abandoned TCP connections are freed after 30 s; background frames of a connection are counted for its program; `wget` says which step failed; docs and VM checks completed |

@@ -51,6 +51,8 @@ pub struct Stack<L: Link> {
     pub stats: Stats,
     arp: Vec<(Ip, Mac)>,
     pub conns: Vec<Option<crate::tcp::Conn>>,
+    /// The connection the last TCP segment was for (the caller clears it): whose traffic that frame was.
+    pub touched: Option<usize>,
     ip_id: u16,
     buf: Vec<u8>,
 }
@@ -61,7 +63,7 @@ const RETRY_MS: u64 = 1000;
 impl<L: Link> Stack<L> {
     pub fn new(link: L) -> Stack<L> {
         let mac = link.mac();
-        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), conns: Vec::new(), ip_id: 1, buf: vec![0u8; 2048] }
+        Stack { link, mac, lease: None, lease_at: 0, stats: Stats::default(), arp: Vec::new(), conns: Vec::new(), touched: None, ip_id: 1, buf: vec![0u8; 2048] }
     }
 
     pub fn ip(&self) -> Ip { self.lease.as_ref().map(|l| l.ip).unwrap_or(Ip::ZERO) }

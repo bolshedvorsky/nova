@@ -1,7 +1,7 @@
 //! TCP against a small server on a simulated link, and the DNS, SNTP and HTTP formats.
 use nova_net::dhcp::Lease;
 use nova_net::stack::Probe;
-use nova_net::tcp::{self, Segment, ACK, FIN, PSH, RST, SYN};
+use nova_net::tcp::{self, Segment, ABANDONED_MS, ACK, FIN, PSH, RST, SYN};
 use nova_net::wire::*;
 use nova_net::{dns, http, sntp, Link, NetError, Stack};
 use std::collections::VecDeque;
@@ -154,4 +154,21 @@ fn http_urls_and_heads() {
     let h = http::head(r).unwrap();
     assert_eq!((h.status, h.length, h.location.as_deref(), &r[h.body_at..]), (301, Some(3), Some("http://x/"), &b"abc"[..]));
     assert_eq!(http::head(b"HTTP/1.0 200 OK\r\n"), None);
+}
+
+#[test]
+fn an_abandoned_connection_is_reset_and_freed() {
+    let mut s = stack(Server::default());
+    let c = s.tcp_connect(PEER, 80, 7000, 3000).unwrap();
+    s.link.now += ABANDONED_MS - 1000;
+    s.tcp_reap();
+    assert!(s.conns[c].is_some(), "still within its time");
+    assert_eq!(s.tcp_recv(c, &mut [0; 16], 0), Err(NetError::Timeout));    // a call: the time starts again
+    s.link.now += ABANDONED_MS - 1000;
+    s.tcp_reap();
+    assert!(s.conns[c].is_some());
+    s.link.now += 1000;
+    s.tcp_reap();
+    assert!(s.conns[c].is_none());
+    assert!(s.link.flags.last().is_some_and(|f| f & RST != 0));
 }

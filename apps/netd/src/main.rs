@@ -12,7 +12,7 @@ use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use nova_kbase::Global;
 use nova_net::stack::Probe;
-use nova_net::tcp::State;
+use nova_net::tcp::{State, MAX_CONNS};
 use nova_net::{Ip, Link, Mac, NetError, Stack};
 use nova_rt::net::{net_devices, NetDevice};
 use nova_rt::{nova_main, println};
@@ -21,6 +21,16 @@ use nova_sys::net::*;
 /// Traffic not yet counted for a program (`flush`).
 static RECEIVED: AtomicU64 = AtomicU64::new(0);
 static SENT: AtomicU64 = AtomicU64::new(0);
+/// Frames of a connection handled in the background, (received, sent): counted for its program at its next call.
+static HELD: [(AtomicU64, AtomicU64); MAX_CONNS] = [const { (AtomicU64::new(0), AtomicU64::new(0)) }; MAX_CONNS];
+
+/// Hand the held traffic of connection `handle` to the call in progress (`flush` then counts it).
+fn claim(handle: usize) {
+    if let Some((rx, tx)) = HELD.get(handle) {
+        RECEIVED.fetch_add(rx.swap(0, Relaxed), Relaxed);
+        SENT.fetch_add(tx.swap(0, Relaxed), Relaxed);
+    }
+}
 
 /// Count the traffic for the program on whose behalf it moved. `acct` ends that program when Ctrl-C is pending, so it
 /// is only called once nothing of the stack is borrowed or marked busy.
@@ -157,7 +167,17 @@ unsafe extern "efiapi" fn ping(ip: u32, seq: u16, timeout_ms: u32, rtt_ms: *mut 
 unsafe extern "efiapi" fn idle() {
     enter(true, (), |slot| {
         let Some(s) = slot.as_mut() else { return };
-        for _ in 0..32 { if s.poll().is_none() { break; } }
+        for _ in 0..32 {
+            let before = (RECEIVED.load(Relaxed), SENT.load(Relaxed));
+            s.touched = None;
+            if s.poll().is_none() { break; }
+            let Some((rx, tx)) = s.touched.and_then(|i| HELD.get(i)) else { continue };
+            rx.fetch_add(RECEIVED.load(Relaxed) - before.0, Relaxed);
+            tx.fetch_add(SENT.load(Relaxed) - before.1, Relaxed);
+            RECEIVED.store(before.0, Relaxed);
+            SENT.store(before.1, Relaxed);
+        }
+        s.tcp_reap();
         IDLE_ROUNDS.fetch_add(1, Relaxed);
     })
 }
@@ -196,22 +216,30 @@ unsafe extern "efiapi" fn arp(index: u32, ip: *mut [u8; 4], mac: *mut [u8; 6]) -
 }
 
 unsafe extern "efiapi" fn tcp_connect(ip: u32, port: u16, timeout_ms: u32) -> i32 {
-    configured(|s| { let isn = xid(s.mac); match s.tcp_connect(addr(ip), port, isn, timeout_ms as u64) { Ok(h) => h as i32, Err(e) => code(e) } })
+    configured(|s| {
+        s.tcp_reap();
+        let isn = xid(s.mac);
+        match s.tcp_connect(addr(ip), port, isn, timeout_ms as u64) {
+            // what an earlier owner of the slot left unclaimed is not this program's
+            Ok(h) => { if let Some((rx, tx)) = HELD.get(h) { rx.store(0, Relaxed); tx.store(0, Relaxed); } h as i32 }
+            Err(e) => code(e),
+        }
+    })
 }
 unsafe extern "efiapi" fn tcp_send(handle: i32, data: *const u8, len: usize, timeout_ms: u32) -> i32 {
     if data.is_null() { return NET_LINK; }
     // SAFETY: the caller's buffer of `len` bytes.
     let data = unsafe { core::slice::from_raw_parts(data, len) };
-    configured(|s| match s.tcp_send(handle as usize, data, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) })
+    configured(|s| { claim(handle as usize); match s.tcp_send(handle as usize, data, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) } })
 }
 unsafe extern "efiapi" fn tcp_recv(handle: i32, out: *mut u8, max: usize, timeout_ms: u32) -> i32 {
     if out.is_null() || max == 0 { return NET_LINK; }
     // SAFETY: the caller's buffer of `max` bytes.
     let out = unsafe { core::slice::from_raw_parts_mut(out, max) };
-    configured(|s| match s.tcp_recv(handle as usize, out, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) })
+    configured(|s| { claim(handle as usize); match s.tcp_recv(handle as usize, out, timeout_ms as u64) { Ok(n) => n as i32, Err(e) => code(e) } })
 }
 unsafe extern "efiapi" fn tcp_close(handle: i32) {
-    exclusive((), |slot| { if let Some(s) = slot.as_mut() { s.tcp_close(handle as usize); } });
+    exclusive((), |slot| { if let Some(s) = slot.as_mut() { claim(handle as usize); s.tcp_close(handle as usize); } });
 }
 unsafe extern "efiapi" fn tcp_info(index: u32, out: *mut NetConn) -> i32 {
     if out.is_null() { return -1; }

@@ -31,8 +31,8 @@ netcat [-w s] host port   send what is piped in, print the reply (under its long
 ```
 They use net service version 2: `udp` (request and reply), `probe` (TTL), `arp`, `tcp_connect/send/recv/close/info`.
 The TCP client (`libs/nova-net/src/tcp.rs`) is deliberately small: one unacknowledged segment when sending, in-order
-data only when receiving, no listening, no TIME-WAIT. A program ended by Ctrl-C leaves its connection (of eight) open
-until `net down`.
+data only when receiving, no listening, no TIME-WAIT. A program ended by Ctrl-C cannot close its connection (of eight):
+netd resets and frees one that no call has asked about for 30 s.
 
 ## How it is built
 ```
@@ -79,22 +79,24 @@ until `net down`.
   already, it asks for the same one again (REQUEST alone, RFC 2131 4.3.2). A `ping` that finds half the lease gone
   renews it first. There is no renewal in the background yet.
 - **Traffic accounting.** Frames moved during a call are counted for the calling program (services `acct`, kinds 2/3),
-  so the Activity Monitor shows network traffic per task.
+  so the Activity Monitor shows network traffic per task. A connection's frames that the idle hook handles are held and
+  counted at the program's next call; other background traffic (ARP, pings to Nova) is the system's.
 
 ## Tested where
 | What | Host (`make test`) | QEMU (EDK2 ArmVirt) | UTM VM |
 |---|---|---|---|
 | SNP, NetService and services v9 layouts | yes (offsets from the UEFI spec; services.h parsed) | - | - |
 | Wire formats | yes (bytes laid out by hand from the RFCs, checksum example, damaged packets) | - | - |
-| DHCP (loss, NAK, silence, other transactions, renewal), ARP, ping, answering ARP and ping | yes (simulated network) | yes, QEMU user network: `net up` 10.0.2.15/24, `net ping` the router, the lease kept between programs, `down` and `up` again | **not yet** |
+| DHCP (loss, NAK, silence, other transactions, renewal), ARP, ping, answering ARP and ping | yes (simulated network) | yes, QEMU user network: `net up` 10.0.2.15/24, `net ping` the router, the lease kept between programs, `down` and `up` again | yes (2026-12-05), with the Unix tools below |
 | Idle hooks | yes (period, no nesting, the preemption decision) | yes: a test peer on QEMU's socket network got 5/5 ARP replies and 5/5 ping replies from Nova idle at the prompt, with the desktop running, and during `crash spin 30` (0/5 before the change; also at EL2); Ctrl-C still ends an endless spin (exit 130) | yes (2026-12-05): 5/5 pings from the Mac at the prompt and during `crash spin 30`; Ctrl-C in `net ping` leaves the service usable |
 
 The QEMU runs used a scratch FAT disk with the kernel and `/bin`, `startup=` in `/etc/nova.ini`, and the guest's output
 sent back with `sertx`. `scripts/qemu.sh` now gives the machine a NIC on QEMU's user network.
 
 The Unix tools and the TCP client: host tests against a simulated server (`libs/nova-net/tests/tools.rs`), and run on
-the UTM VM (2026-12-05) against real hosts; a 300 KB `wget` matched the original byte for byte. `netcat` has only been
-seen to connect and send there, not to print a reply.
+the UTM VM (2026-12-05) against real hosts; a 300 KB `wget` matched the original byte for byte. `netcat` printed a
+server's reply (2026-12-06), 30 `wget`s in a row succeeded, an abandoned connection was reset after 30 s, a 1 MB download
+was counted for the terminal, and Nova answered the Mac's pings during Doom (20/20) and with the desktop up (5/5).
 
 ## Next
 In order: listening sockets; HTTPS; a TCP that sends more than one segment at a time; lease renewal from the idle hook (needs a DHCP state machine that does not wait). See [IDEAS.md](IDEAS.md).

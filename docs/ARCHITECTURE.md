@@ -27,7 +27,7 @@ flowchart TB
   end
   subgraph LIB["Runtime libraries (Rust crates, no third-party code)"]
     RT["nova-sys + nova-rt<br/>UEFI/services bindings, entry, allocator"]
-    NET["nova-net  Ethernet, ARP, IPv4, ICMP, UDP, DHCP<br/>over the firmware's Simple Network Protocol"]
+    NET["nova-net  Ethernet, ARP, IPv4, ICMP, UDP, TCP client,<br/>DHCP, DNS, SNTP, HTTP formats<br/>over the firmware's Simple Network Protocol"]
     TUI["nova-tui  software text console"]
     GUICLI["nova-gui + nova-clients  GUI client library and desktop clients"]
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]
@@ -35,7 +35,7 @@ flowchart TB
   subgraph APPS["Programs in /bin (separate .efi files)"]
     A1["Rust: edit, nano, logview"]
     A2["Rust: progman, clock, calc, terminal, logwin"]
-    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>C: doom (ports/doom)"]
+    A3["Rust: realms, winmine, hello, probe, gopmodes, systest, net<br/>ping, ifconfig, arp, netstat, host, traceroute,<br/>ntpdate, wget, netcat<br/>C: doom (ports/doom)"]
     NETD["netd: the network service, resident<br/>(device, address, ARP cache; answers while idle)"]
     A4["nrc: the Rust-subset compiler (/bin/nrc.efi) and the programs it builds"]
   end
@@ -185,7 +185,7 @@ flowchart LR
     kernel["kernel/ (nova-kernel): boot, shell/dos, store, disk, display, gui service, services, klog"]
     base["libs/: nova-sys, nova-rt, nova-fs, nova-tui, nova-gui, nova-game, nova-net"]
     cores["edit-core, logview-core, diag-core, systest-core, realms-core, winmine-core, nova-clients"]
-    apps["apps/ and games/: edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine"]
+    apps["apps/ and games/: edit nano logview probe gopmodes net netd hello systest progman clock calc terminal logwin realms winmine netutils"]
   end
   subgraph C["what stays C"]
     libc["libs/libc (+ nova/services.h, gui.h, ...: the C definition of the protocol)"]

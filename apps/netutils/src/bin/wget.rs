@@ -25,15 +25,15 @@ fn main(args: &[String]) -> usize {
         let Some(u) = http::url(&address) else { println!("wget: {}: only http:// addresses", address); return 1 };
         let ip = match resolve(s, &u.host) { Ok(a) => a[0], Err(e) => { println!("wget: {}: {}", u.host, e); return 1 } };
         println!("connecting to {} ({}) port {}", u.host, ip, u.port);
-        let c = match Tcp::connect(s, ip, u.port) { Ok(c) => c, Err(e) => { println!("wget: {}", err_text(e)); return 1 } };
-        if let Err(e) = c.send_all(u.request().as_bytes()) { println!("wget: {}", err_text(e)); return 1; }
+        let c = match Tcp::connect(s, ip, u.port) { Ok(c) => c, Err(e) => { println!("wget: connecting: {}", err_text(e)); return 1 } };
+        if let Err(e) = c.send_all(u.request().as_bytes()) { println!("wget: sending the request: {}", err_text(e)); return 1; }
         let mut data = Vec::new();
         let mut buf = [0u8; 8192];
         loop {
             match c.recv(&mut buf, 15_000) {
                 Ok(0) => break,
                 Ok(n) => data.extend_from_slice(&buf[..n]),
-                Err(e) => { println!("wget: {}", err_text(e)); return 1; }
+                Err(e) => { println!("wget: receiving, after {} bytes: {}", data.len(), err_text(e)); return 1; }
             }
             if data.len() > MAX { println!("wget: larger than {} MB", MAX >> 20); return 1; }
         }

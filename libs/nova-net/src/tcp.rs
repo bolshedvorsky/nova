@@ -19,6 +19,8 @@ pub const WINDOW: usize = 32 * 1024;
 /// Connections at once.
 pub const MAX_CONNS: usize = 8;
 const RETRY_MS: u64 = 1000;
+/// A connection no call has asked about for this long belongs to a program that is gone (`reap`).
+pub const ABANDONED_MS: u64 = 30_000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Segment<'a> { pub src_port: u16, pub dst_port: u16, pub seq: u32, pub ack: u32, pub flags: u8, pub window: u16, pub data: &'a [u8] }
@@ -58,6 +60,8 @@ pub struct Conn {
     peer_window: u16,
     pub peer_closed: bool,
     pub rx: VecDeque<u8>,
+    /// when its owner last called (the link's clock)
+    used: u64,
 }
 
 impl Conn {
@@ -89,6 +93,7 @@ impl<L: Link> Stack<L> {
             }
             return;
         };
+        self.touched = Some(i);
         let c = self.conns[i].as_mut().unwrap();
         if s.flags & RST != 0 { c.state = State::Reset; return; }
         if c.state == State::SynSent {
@@ -127,8 +132,10 @@ impl<L: Link> Stack<L> {
             None => return Err(NetError::NoSocket),
         };
         let port = 49152 + (isn.wrapping_add(i as u32 * 97) % 16000) as u16;
+        let now = self.link.now_ms();
         self.conns[i] = Some(Conn { peer, peer_port, port, state: State::SynSent, snd_nxt: isn.wrapping_add(1), snd_una: isn,
-                                    rcv_nxt: 0, peer_window: 0, peer_closed: false, rx: VecDeque::new() });
+                                    rcv_nxt: 0, peer_window: 0, peer_closed: false, rx: VecDeque::new(),
+                                    used: now });
         let deadline = self.link.now_ms() + timeout_ms;
         let r = self.tcp_wait(i, deadline, |s| s.tcp_emit(i, isn, SYN, &[]), |c| c.state == State::Established);
         if let Err(e) = r { self.conns[i] = None; return Err(e); }
@@ -152,6 +159,7 @@ impl<L: Link> Stack<L> {
 
     /// Send up to one segment of `data` and wait until it is acknowledged; how much was taken.
     pub fn tcp_send(&mut self, i: usize, data: &[u8], timeout_ms: u64) -> Result<usize, NetError> {
+        self.tcp_used(i);
         let deadline = self.link.now_ms() + timeout_ms;
         let c = self.conns.get(i).and_then(|c| c.as_ref()).ok_or(NetError::Reset)?;
         if c.state != State::Established { return Err(NetError::Reset); }
@@ -170,6 +178,7 @@ impl<L: Link> Stack<L> {
 
     /// Received bytes into `buf`: their number, 0 when the peer has closed and everything was read.
     pub fn tcp_recv(&mut self, i: usize, buf: &mut [u8], timeout_ms: u64) -> Result<usize, NetError> {
+        self.tcp_used(i);
         let deadline = self.link.now_ms() + timeout_ms;
         loop {
             let c = self.conns.get_mut(i).and_then(|c| c.as_mut()).ok_or(NetError::Reset)?;
@@ -185,6 +194,33 @@ impl<L: Link> Stack<L> {
             if c.state == State::Reset { return Err(NetError::Reset); }
             if self.link.now_ms() >= deadline { return Err(NetError::Timeout); }
             self.poll();
+        }
+    }
+
+    fn tcp_used(&mut self, i: usize) {
+        let now = self.link.now_ms();
+        if let Some(c) = self.conns.get_mut(i).and_then(|c| c.as_mut()) { c.used = now; }
+    }
+
+    /// Drop the connections nobody has called about for `ABANDONED_MS` (a program ended by Ctrl-C never closes its
+    /// own), telling the other end with a reset. Never waits.
+    pub fn tcp_reap(&mut self) {
+        let now = self.link.now_ms();
+        for i in 0..self.conns.len() {
+            let Some(c) = self.conns[i].as_ref() else { continue };
+            if now.saturating_sub(c.used) < ABANDONED_MS { continue; }
+            if c.state == State::Established {
+                // only if the hardware address is at hand: asking for it would wait
+                if let Ok(hop) = self.next_hop(c.peer) {
+                    if let Some(mac) = self.arp_cache().iter().find(|e| e.0 == hop).map(|e| e.1) {
+                        let s = Segment { src_port: c.port, dst_port: c.peer_port, seq: c.snd_nxt, ack: c.rcv_nxt, flags: RST | ACK, window: 0, data: &[] };
+                        let (me, peer) = (self.ip(), c.peer);
+                        let b = build(me, peer, &s);
+                        let _ = self.send_ip(mac, me, peer, PROTO_TCP, &b);
+                    }
+                }
+            }
+            self.conns[i] = None;
         }
     }
 

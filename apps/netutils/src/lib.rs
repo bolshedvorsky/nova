@@ -73,8 +73,8 @@ pub fn pause(ms: u64) {
     while nova_rt::ms() < end { nova_rt::svc::checkpoint(); nova_rt::sleep_ms(10); }
 }
 
-/// A TCP connection, closed when dropped. (Ctrl-C ends a program without dropping: netd then keeps the connection until
-/// `net down`; there are eight.)
+/// A TCP connection, closed when dropped. (Ctrl-C ends a program without dropping: netd drops a connection nobody has
+/// called about for 30 s.)
 pub struct Tcp { s: &'static NetService, h: i32 }
 
 impl Tcp {
