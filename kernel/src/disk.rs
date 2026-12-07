@@ -11,10 +11,12 @@
 //!
 //! Rules that bite (CLAUDE.md): a directory handle keeps its read position (open a fresh one per listing); paths on the
 //! wire are UCS-2 with backslashes, relative to the root.
+use crate::klog::Fac;
+use crate::klog_warn;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
-use nova_fs::Time;
+use nova_fs::{Time, SAVING};
 
 /// How the store opens something on the volume.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -35,6 +37,8 @@ pub trait RawHandle {
     fn write_all(&mut self, data: &[u8]) -> bool;
     /// Delete the file or empty directory (consumes the handle).
     fn delete(self: Box<Self>) -> bool;
+    /// Give the file the path `to` ("a/b", same directory; nothing may be there).
+    fn rename(self: Box<Self>, to: &str) -> bool;
 }
 
 /// The volume root, as the file protocol's `Open`. `path` is "a/b" (no leading slash), "" is the root.
@@ -68,17 +72,54 @@ pub trait Backend {
     fn flush(&mut self) -> Vec<String> { Vec::new() }
     /// Turn write-back on or off.
     fn set_deferred(&mut self, _on: bool) {}
+    /// Boot only (nothing may be saving): finish or discard the saves that were interrupted.
+    fn recover(&mut self) {}
 }
 
 /// `Backend` over a `RawVolume`.
 pub struct VolBackend<V: RawVolume>(pub V);
 
-impl<V: RawVolume> Backend for VolBackend<V> {
-    fn save(&mut self, path: &str, data: &[u8]) -> bool {
-        if let Some(h) = self.0.open(path, OpenKind::ReadWrite) { h.delete(); }          // start from empty
+impl<V: RawVolume> VolBackend<V> {
+    /// A new file with this content, or no file: a truncated one would be loaded as if it were the real thing.
+    fn create(&mut self, path: &str, data: &[u8]) -> bool {
         let Some(mut h) = self.0.open(path, OpenKind::CreateFile) else { return false };
-        h.write_all(data)
+        if h.write_all(data) { return true; }
+        h.delete();
+        false
     }
+
+    /// A `*.nova~` file without its original was complete (the original goes only after it): it takes the name. Beside
+    /// its original it may be half written: it is dropped.
+    fn recover_dir(&mut self, dir: &str, depth: usize) {
+        let Some(items) = self.scan_dir(dir) else { return };
+        for it in &items {
+            let join = |n: &str| if dir.is_empty() { String::from(n) } else { alloc::format!("{}/{}", dir, n) };
+            if it.is_dir {
+                if depth < 12 && !(depth == 0 && it.name.eq_ignore_ascii_case("EFI")) { self.recover_dir(&join(&it.name), depth + 1); }
+                continue;
+            }
+            let Some(base) = it.name.strip_suffix(SAVING) else { continue };
+            let new = join(&it.name);
+            if items.iter().any(|o| o.name.eq_ignore_ascii_case(base)) {
+                if self.delete(&new) { klog_warn!(Fac::Disk, "dropped /{}: an interrupted save, the old file is kept", new); }
+            } else if self.0.open(&new, OpenKind::ReadWrite).is_some_and(|h| h.rename(&join(base))) {
+                klog_warn!(Fac::Disk, "recovered /{} from an interrupted save", join(base));
+            }
+        }
+    }
+}
+
+impl<V: RawVolume> Backend for VolBackend<V> {
+    /// An existing file is replaced only once the new content is complete beside it (`nova_fs::SAVING`).
+    fn save(&mut self, path: &str, data: &[u8]) -> bool {
+        if self.0.open(path, OpenKind::ReadWrite).is_none() { return self.create(path, data); }
+        let new = alloc::format!("{}{}", path, SAVING);
+        if let Some(h) = self.0.open(&new, OpenKind::ReadWrite) { h.delete(); }
+        if !self.create(&new, data) { return false; }                        // the old version is untouched
+        if !self.delete(path) { self.delete(&new); return false; }
+        self.0.open(&new, OpenKind::ReadWrite).is_some_and(|h| h.rename(path))
+    }
+    fn recover(&mut self) { self.recover_dir("", 0); }
     fn mkdir(&mut self, path: &str) -> bool { self.0.open(path, OpenKind::CreateDir).is_some() }
     fn delete(&mut self, path: &str) -> bool {
         match self.0.open(path, OpenKind::ReadWrite) { Some(h) => h.delete(), None => false }
@@ -265,7 +306,25 @@ impl RawHandle for FwHandle {
         data.truncate(n);
         Some(data)
     }
-    fn write_all(&mut self, data: &[u8]) -> bool { VolFile::write(&mut self.0, data) }
+    fn write_all(&mut self, data: &[u8]) -> bool {
+        let h = (self.0).0;
+        // flushed, so that a late failure is seen before the old version of the file is removed
+        VolFile::write(&mut self.0, data) && unsafe { ((*h).flush)(h) } == SUCCESS
+    }
+    fn rename(self: Box<Self>, to: &str) -> bool {
+        let h = (self.0).0;
+        let Some(mut info) = info_of(h) else { return false };
+        let mut name: Vec<u16> = alloc::vec![b'\\' as u16];
+        name.extend(widen(to));                                          // "\a\b" + NUL
+        let total = FILE_INFO_NAME_OFFSET + name.len() * 2;
+        if total > info.len() * 8 { info.resize(total.div_ceil(8), 0); }
+        // SAFETY: EFI_FILE_INFO with the new name after the header, inside the (grown) buffer; SetInfo on our handle.
+        unsafe {
+            (*(info.as_mut_ptr() as *mut FileInfoHeader)).size = total as u64;
+            core::ptr::copy_nonoverlapping(name.as_ptr() as *const u8, (info.as_mut_ptr() as *mut u8).add(FILE_INFO_NAME_OFFSET), name.len() * 2);
+            ((*h).set_info)(h, &FILE_INFO_GUID, total, info.as_ptr() as *const u8) == SUCCESS
+        }
+    }
     fn delete(self: Box<Self>) -> bool {
         let h = (self.0).0;
         core::mem::forget(self);                                          // Delete closes the handle itself

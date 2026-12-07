@@ -148,14 +148,17 @@ A second shell in the same console; exit returns. The desktop's Command Prompt d
 sh, gui" },
 Page { name: "reboot", group: System, summary: "restart the machine", body: "\
 ## SYNOPSIS
-  reboot
+  reboot [-f]
 ## DESCRIPTION
-Restarts through PSCI. Files not yet written are synced first.
+Restarts through PSCI. Files not yet written are synced first. When the disk refuses some of them (it is full),
+they are listed and the machine keeps running; -f restarts anyway and loses them.
 ## SEE ALSO
 shutdown, sync" },
 Page { name: "shutdown", group: System, summary: "power off", body: "\
 ## SYNOPSIS
-  shutdown
+  shutdown [-f]
+## DESCRIPTION
+Writes cached files, then powers off. Like reboot, refuses while the disk will not take a file, unless -f.
 ## SEE ALSO
 reboot, sync" },
 Page { name: "gui", group: System, summary: "open the desktop", body: "\
@@ -227,6 +230,9 @@ Page { name: "sync", group: Files, summary: "write cached file data to the disk"
 ## DESCRIPTION
 Writes are cached and reach the disk when a command ends; sync does it now. cache=writethrough in /etc/nova.ini
 writes at once.
+
+A write that fails (a full disk) is warned about after the command. The file stays in memory and every sync tries
+again; sync lists what is still unwritten and ends with status 1.
 ## SEE ALSO
 df" },
 Page { name: "df", group: Files, summary: "disk usage summary", body: "\

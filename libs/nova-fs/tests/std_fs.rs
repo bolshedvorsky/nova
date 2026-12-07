@@ -94,3 +94,21 @@ fn argument_splitting_honours_quotes() {
     assert_eq!(quote_arg("a b"), "\"a b\"");
     assert_eq!(parse_args(&format!("p {} {}", quote_arg("a b"), quote_arg(""))), ["p", "a b", ""]);
 }
+
+#[test]
+fn write_file_replaces_an_existing_file_only_when_the_new_content_is_written() {
+    use nova_fs::{read_file, std_fs::StdFs, write_file, Fs, FsError};
+    let root = std::env::temp_dir().join(format!("nova-fs-replace-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("d")).unwrap();
+    let mut fs = StdFs::new(&root, "/d");
+    write_file(&mut fs, "Note.txt", b"old").unwrap();
+    fs.full = true;
+    assert_eq!(write_file(&mut fs, "note.txt", b"new and longer"), Err(FsError::NoSpace));
+    assert_eq!(read_file(&mut fs, "/d/Note.txt", 99).unwrap(), b"old");
+    fs.full = false;
+    write_file(&mut fs, "/d/NOTE.TXT", b"new").unwrap();
+    let names: Vec<String> = fs.list("/d", 9).unwrap().into_iter().map(|e| e.name).collect();
+    assert_eq!(names, ["Note.txt"]);                                  // the stored letter case, and nothing left beside it
+    assert_eq!(read_file(&mut fs, "note.txt", 99).unwrap(), b"new");
+    std::fs::remove_dir_all(&root).unwrap();
+}

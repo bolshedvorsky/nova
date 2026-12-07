@@ -34,8 +34,18 @@ fn c_about(cx: &mut Cx, _: &str) {
          version::string(), version::GIT, version::PROMPTS);
 }
 fn c_clear(cx: &mut Cx, _: &str) { cx.io.clear(); }
-fn c_reboot(cx: &mut Cx, _: &str) { let _ = cx; crate::store::sync(); crate::klog_info!(crate::klog::Fac::Kernel, "reboot"); platform::reset(platform::Reset::Cold); }
-fn c_shutdown(cx: &mut Cx, _: &str) { let _ = cx; crate::store::sync(); crate::klog_info!(crate::klog::Fac::Kernel, "shutdown"); platform::reset(platform::Reset::Shutdown); }
+/// Before the machine stops: write everything; refuse (unless `-f`) while the disk will not take some of it.
+fn may_stop(cx: &mut Cx, args: &str) -> bool {
+    crate::store::sync();
+    if args.trim() == "-f" { return true; }
+    let Some(t) = crate::store::warning(&crate::store::unsaved()) else { return true };
+    cx.io.write_str(&t);
+    cx.io.write_str("Not stopping. Use -f to lose them.\n");
+    cx.status = 1;
+    false
+}
+fn c_reboot(cx: &mut Cx, args: &str) { if may_stop(cx, args) { crate::klog_info!(crate::klog::Fac::Kernel, "reboot"); platform::reset(platform::Reset::Cold); } }
+fn c_shutdown(cx: &mut Cx, args: &str) { if may_stop(cx, args) { crate::klog_info!(crate::klog::Fac::Kernel, "shutdown"); platform::reset(platform::Reset::Shutdown); } }
 fn c_command(cx: &mut Cx, _: &str) {
     cx.io.set_color(CYAN); cx.io.write_str("Nova command prompt - type EXIT to return.\n"); cx.io.reset_color();
     crate::shell::run_nested(cx);

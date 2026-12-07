@@ -60,6 +60,7 @@ Direction beyond that: move full-screen programs onto the window service, and de
 | Shell, Unix tools, pipes into programs, batch, directories, big files | yes | yes |
 | Editors (`edit`, `nano`), Rust, on `nova-tui` | yes (golden sessions on real files, tree copy/move, case-insensitive names) | yes (verified on the VM before the swap) |
 | C library (`libs/libc`, for the ports) | yes (4.8M checks) | yes (Doom runs on it) |
+| A full disk: refused writes are warned about, kept and retried; `reboot` refuses without `-f`; moves keep their source; a replaced file keeps its old version until the new one is written | yes (fake full disk) | QEMU with a full disk: warning, `sync` status 1, `reboot` refusal, written after freeing space and kept over a reboot |
 | Native programs (`exec`), Doom | yes | yes (Doom plays on the Rust kernel; Rust programs) |
 | GUI service (Rust) + Files, Clock, Calculator, Terminal, Log Console | yes (golden scenarios, frame hashes, scripted pointer/keys, fake clients) | yes (verified on the VM with the Rust kernel, `startup=gui`) |
 | Code Editor (`code`, a GUI client: Rust colours, Run = nrc build + run, output panel, mouse) + `nova-gui::ui` widgets | yes (syntax tests, fake-GUI sessions: keys, mouse, pixels, a canned compiler) | yes (Run button on an untitled buffer: builds and runs, output in the panel) |

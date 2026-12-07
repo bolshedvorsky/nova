@@ -13,12 +13,14 @@ pub struct StdFs {
     pub no_dir_rename: bool,
     /// Number of `rescan` calls (tests check that changes are announced to the kernel).
     pub rescans: usize,
+    /// A full disk: files can be created, writing to them fails.
+    pub full: bool,
 }
 
 impl StdFs {
     /// `root` is the real directory that is "/" for the program; `cwd` the virtual current directory.
     pub fn new(root: &Path, cwd: &str) -> StdFs {
-        StdFs { root: root.to_path_buf(), cwd: cwd.to_string(), files: Vec::new(), no_dir_rename: false, rescans: 0 }
+        StdFs { root: root.to_path_buf(), cwd: cwd.to_string(), files: Vec::new(), no_dir_rename: false, rescans: 0, full: false }
     }
 
     /// Real path of a virtual one: every existing component is matched case-insensitively, missing ones are kept as typed.
@@ -111,6 +113,7 @@ impl Fs for StdFs {
         self.files.get_mut(fd).and_then(|f| f.as_mut()).ok_or(FsError::Invalid)?.read(buf).map_err(err)
     }
     fn write(&mut self, fd: Fd, buf: &[u8]) -> Result<usize> {
+        if self.full && !buf.is_empty() { return Err(FsError::NoSpace); }
         self.files.get_mut(fd).and_then(|f| f.as_mut()).ok_or(FsError::Invalid)?.write(buf).map_err(err)
     }
     fn set_len(&mut self, fd: Fd, len: u64) -> Result<()> {

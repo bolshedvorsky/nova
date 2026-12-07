@@ -317,3 +317,7 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 305 | I've also noticd this issue (Mermaid parse error in the Layers diagram: service_lookup(\"net\") on line 41) | Removed the escaped quotes from the edge label in ARCHITECTURE.md |
 | 306 | check the other docs against the current code | Checked docs against the tree: paths, programs, scripts, make targets; fixed what was stale |
 | 307 | let's fix FILESYSTEM.md and TUI.md still mention the former C code, and the TESTING.md checklists that no longer match the current UI | Removed former-C notes; reviewed TESTING.md checklists against the current system |
+| 308 | let's carry on with important tasks | chose (from a short list) to fix silent data loss: a refused disk write is warned about, retried and kept; `sync` ends with status 1, `reboot`/`shutdown` refuse without `-f`; a move keeps its source; no truncated file replaces the copy in memory |
+| 309 | let's carry on with important tasks | finished 308: checked on a full disk in QEMU, docs |
+| 310 | carry on with other high important items | a replaced file is written beside the old one and renamed over it (the kernel's store and `nova_fs::write_file`, so editors too): a full disk or a power cut keeps the old version; interrupted saves are finished or discarded at boot |
+| 311 | lets commit these changes | the refused-write and safe-replacement work (308-310) committed and pushed |

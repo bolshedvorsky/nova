@@ -132,6 +132,10 @@ never removes the source before its copy is on disk; `scan_dir` writes first too
 line, in `exec::run_image` (programs read the disk directly) and before reboot, shutdown and exit. A write that fails at
 flush time leaves the entry RAM only; the command that made it has already reported success.
 
+A write the disk refuses is not lost quietly: the entry is `unsaved` (retried by every `sync`, warned about, `reboot` needs
+`-f`). `VolBackend::save` replaces a file by writing `name.nova~` beside it, removing the old one and renaming; boot
+finishes or discards what an interrupted save left.
+
 ## Ctrl-C
 `interrupt.rs` holds a sticky flag and the stack of running images. The flag is set by `console::install_ctrl_c`
 (`SimpleTextInputEx.RegisterKeyNotify`, so the keystroke is not taken from whoever reads the keyboard) and cleared when a new

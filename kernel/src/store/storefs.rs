@@ -52,6 +52,7 @@ impl Drop for StoreFs {
 fn dir_entry(e: &super::Entry) -> DirEntry { DirEntry { name: String::from(e.base()), is_dir: e.is_dir, size: e.size(), attr: e.attr, modified: e.modified } }
 
 impl Fs for StoreFs {
+    fn replaces_safely(&self) -> bool { true }                   // `VolBackend::save` does it
     fn cwd(&self) -> String { self.cwd_now() }
 
     fn stat(&mut self, p: &str) -> Result<Stat> {

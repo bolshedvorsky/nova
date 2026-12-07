@@ -9,11 +9,11 @@ use nova_fs::{Fs, OpenMode};
 
 // ------------------------------------------------------------------ the fake volume
 struct Node { used: bool, is_dir: bool, parent: usize, name: String, data: Vec<u8>, sec: u32 }
-struct Disk { nodes: Vec<Node>, clock: u32, deletes: usize, fail_reads: bool, fail_writes: bool }
+struct Disk { nodes: Vec<Node>, clock: u32, deletes: usize, fail_reads: bool, fail_writes: bool, full: bool }
 type Shared = Rc<RefCell<Disk>>;
 
 impl Disk {
-    fn new() -> Disk { Disk { nodes: alloc::vec![Node { used: true, is_dir: true, parent: 0, name: String::new(), data: Vec::new(), sec: 0 }], clock: 10, deletes: 0, fail_reads: false, fail_writes: false } }
+    fn new() -> Disk { Disk { nodes: alloc::vec![Node { used: true, is_dir: true, parent: 0, name: String::new(), data: Vec::new(), sec: 0 }], clock: 10, deletes: 0, fail_reads: false, fail_writes: false, full: false } }
     fn find_in(&self, parent: usize, name: &str) -> Option<usize> {
         (1..self.nodes.len()).find(|&i| self.nodes[i].used && self.nodes[i].parent == parent && self.nodes[i].name.eq_ignore_ascii_case(name))
     }
@@ -85,13 +85,19 @@ impl RawHandle for H {
     }
     fn write_all(&mut self, data: &[u8]) -> bool {
         let mut d = self.d.borrow_mut();
-        if d.fail_writes { return false; }
+        if d.fail_writes || (d.full && !data.is_empty()) { return false; }      // full: the file is created, the data refused
         d.clock += 1; let c = d.clock;
         let n = &mut d.nodes[self.node];
         n.data = data.to_vec(); n.sec = c;
         true
     }
     fn delete(self: Box<Self>) -> bool { let mut d = self.d.borrow_mut(); d.deletes += 1; d.nodes[self.node].used = false; true }
+    fn rename(self: Box<Self>, to: &str) -> bool {
+        let mut d = self.d.borrow_mut();
+        if d.path(to).is_some() { return false; }                        // as FAT: nothing may be there
+        d.nodes[self.node].name = nova_fs::path::base_of(to).to_string();
+        true
+    }
 }
 
 fn leak(s: Store) -> &'static Global<Store> { Box::leak(Box::new(Global::new(s))) }
@@ -580,6 +586,119 @@ fn write_back_queues_coalesces_and_keeps_the_order_for_moves() {
     s.sync();
     s.rescan();
     assert_eq!(text(&s, "full.txt"), "ram");
+}
+
+// ------------------------------------------------------------------ a disk that refuses writes
+/// `boot()` with the write-back cache on, and a helper that writes a file the way the shell does.
+fn boot_cached() -> (Store, Shared) {
+    let (mut s, d) = boot();
+    s.set_backend(Box::new(cache::Cache::new(VolBackend(Fake(d.clone())))));
+    s.set_write_back(true);
+    (s, d)
+}
+fn put_file(s: &mut Store, p: &str, t: &str) { let i = s.create(p, false).unwrap(); s.get_mut(i).data = t.as_bytes().to_vec(); s.save(i); }
+
+#[test]
+fn a_refused_write_is_remembered_reported_once_and_retried() {
+    let (mut s, d) = boot_cached();
+    d.borrow_mut().full = true;
+    put_file(&mut s, "new.txt", "precious");
+    s.sync();
+    assert_eq!(s.unsaved(), ["new.txt"]);
+    assert!(!d.borrow().exists("new.txt"));                          // no empty or truncated file is left
+    assert_eq!(s.take_new_unsaved(), ["new.txt"]);
+    s.sync();                                                        // still full: still unsaved, but not news
+    assert_eq!((s.unsaved().len(), s.take_new_unsaved().len()), (1, 0));
+    put_file(&mut s, "new.txt", "precious 2");                       // written again: worth saying again
+    s.sync();
+    assert_eq!(s.take_new_unsaved(), ["new.txt"]);
+    d.borrow_mut().full = false;
+    s.sync();
+    assert!(s.unsaved().is_empty());
+    assert_eq!(d.borrow().text("new.txt").as_deref(), Some("precious 2"));
+}
+
+#[test]
+fn a_refused_overwrite_survives_a_rescan_and_a_programs_file_wins() {
+    let (mut s, d) = boot_cached();
+    d.borrow_mut().full = true;
+    put_file(&mut s, "a.txt", "newer");
+    s.sync();
+    s.rescan();
+    assert_eq!((text(&s, "a.txt").as_str(), s.unsaved().len()), ("newer", 1));
+    // a program then writes the file itself: its version is the current one, and no retry may overwrite it
+    d.borrow_mut().full = false;
+    d.borrow_mut().put("a.txt", Some("from a program"));
+    s.rescan();
+    assert_eq!((text(&s, "a.txt").as_str(), s.unsaved().len()), ("from a program", 0));
+    s.sync();
+    assert_eq!(d.borrow().text("a.txt").as_deref(), Some("from a program"));
+}
+
+#[test]
+fn a_move_keeps_its_source_when_the_copy_is_refused() {
+    for write_back in [true, false] {
+        let (mut s, d) = boot_cached();
+        s.set_write_back(write_back);
+        d.borrow_mut().full = true;
+        assert_eq!(s.move_("a.txt", "moved.txt", false), Err(FsError::Io));
+        assert_eq!(s.move_("sub", "sub2", false), Err(FsError::Io));
+        assert!(has(&s, "a.txt") && has(&s, "sub/x.txt"));
+        assert_eq!((d.borrow().text("a.txt").as_deref(), d.borrow().text("sub/x.txt").as_deref()), (Some("alpha"), Some("xx")));
+    }
+}
+
+#[test]
+fn a_directory_the_disk_refused_is_made_by_a_later_sync() {
+    let (mut s, d) = boot_cached();
+    d.borrow_mut().fail_writes = true;
+    s.mkdir("made").unwrap();
+    put_file(&mut s, "made/f.txt", "in");
+    s.sync();
+    assert_eq!(s.unsaved(), ["made", "made/f.txt"]);
+    d.borrow_mut().fail_writes = false;
+    s.sync();
+    assert!(s.unsaved().is_empty());
+    assert_eq!(d.borrow().text("made/f.txt").as_deref(), Some("in"));
+}
+
+#[test]
+fn the_warning_names_the_files_but_not_too_many() {
+    assert_eq!(warning(&[]), None);
+    let many: Vec<String> = (0..7).map(|i| alloc::format!("f{}", i)).collect();
+    let t = warning(&many).unwrap();
+    assert!(t.contains("  /f4\n") && !t.contains("/f5") && t.contains("and 2 more"));
+}
+
+#[test]
+fn a_refused_overwrite_leaves_the_old_version_on_the_disk() {
+    let (mut s, d) = boot_cached();
+    d.borrow_mut().full = true;
+    put_file(&mut s, "a.txt", "newer and longer");
+    s.sync();
+    assert_eq!(d.borrow().text("a.txt").as_deref(), Some("alpha"));
+    assert!(!d.borrow().exists("a.txt.nova~"));
+    s.rescan();                                                      // the old version on the disk does not win
+    assert_eq!((text(&s, "a.txt").as_str(), s.unsaved().len()), ("newer and longer", 1));
+    d.borrow_mut().full = false;
+    s.sync();
+    assert_eq!(d.borrow().text("a.txt").as_deref(), Some("newer and longer"));
+    assert!(!d.borrow().exists("a.txt.nova~"));
+}
+
+#[test]
+fn boot_finishes_or_discards_an_interrupted_save() {
+    let (_, d) = boot();
+    {
+        let mut d = d.borrow_mut();
+        d.put("sub/x.txt.nova~", Some("half"));                       // the original is there: this one may be partial
+        d.put("b.txt.nova~", Some("complete"));                       // the original is gone: this one is the file
+    }
+    let mut s = Store::new();
+    s.set_backend(Box::new(cache::Cache::new(VolBackend(Fake(d.clone())))));
+    s.load();
+    assert_eq!((text(&s, "sub/x.txt").as_str(), text(&s, "b.txt").as_str()), ("xx", "complete"));
+    assert!(!has(&s, "sub/x.txt.nova~") && !d.borrow().exists("sub/x.txt.nova~") && !d.borrow().exists("b.txt.nova~"));
 }
 
 // ------------------------------------------------------------------ `log save-config` writes past the store

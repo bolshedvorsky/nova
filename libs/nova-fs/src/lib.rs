@@ -73,6 +73,8 @@ pub trait Fs {
     fn rename(&mut self, from: &str, to: &str) -> Result<()>;
     /// Tell the kernel files changed behind its back (services `disk_rescan`). Called after changes.
     fn rescan(&mut self) {}
+    /// True when replacing a file's content never loses the old version on a failure by itself (the kernel's store).
+    fn replaces_safely(&self) -> bool { false }
 }
 
 /// Starting other programs (through the Nova services protocol on the real system).
@@ -100,8 +102,36 @@ pub fn read_file<F: Fs + ?Sized>(fs: &mut F, path: &str, max: usize) -> Result<V
     Ok(out)
 }
 
-/// Write a whole file (created or truncated).
+/// What is appended to a file's name for the new content while it replaces the old one. The kernel finishes or discards
+/// such a file at boot, after a save that was interrupted.
+pub const SAVING: &str = ".nova~";
+
+/// Write a whole file (created or replaced). An existing file is replaced only once the new content is on the disk
+/// (written beside it, then renamed), so a full disk leaves the old version as it was.
 pub fn write_file<F: Fs + ?Sized>(fs: &mut F, path: &str, data: &[u8]) -> Result<()> {
+    if fs.replaces_safely() || !fs.stat(path).is_ok_and(|s| !s.is_dir) { return write_over(fs, path, data); }
+    let fd = fs.open(path, OpenMode::Write)?;                     // a read-only file stays refused
+    fs.close(fd)?;
+    let path = stored_case(fs, path);
+    let new = alloc::format!("{}{}", path, SAVING);
+    match write_over(fs, &new, data) {
+        Ok(()) => {}
+        Err(FsError::TooLong) | Err(FsError::Invalid) => return write_over(fs, &path, data),      // no room in the name
+        Err(e) => { let _ = fs.remove_file(&new); return Err(e); }
+    }
+    if let Err(e) = fs.remove_file(&path) { let _ = fs.remove_file(&new); return Err(e); }
+    fs.rename(&new, &path)
+}
+
+/// `path` with its last component in the letter case the directory has it, so that saving does not rename.
+fn stored_case<F: Fs + ?Sized>(fs: &mut F, path: &str) -> String {
+    let (head, name) = path.split_at(path.rfind('/').map_or(0, |i| i + 1));
+    let dir = match head { "" => fs.cwd(), "/" => String::from("/"), h => String::from(&h[..h.len() - 1]) };
+    let found = fs.list(&dir, usize::MAX).ok().and_then(|l| l.into_iter().find(|e| e.name.eq_ignore_ascii_case(name)));
+    match found { Some(e) => alloc::format!("{}{}", head, e.name), None => String::from(path) }
+}
+
+fn write_over<F: Fs + ?Sized>(fs: &mut F, path: &str, data: &[u8]) -> Result<()> {
     let fd = fs.open(path, OpenMode::Truncate)?;
     let mut off = 0;
     while off < data.len() {

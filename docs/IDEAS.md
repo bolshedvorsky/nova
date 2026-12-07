@@ -107,7 +107,9 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 |---|---|
 | Rarely the console takes no keys after leaving the desktop (once in about 12 `make smoke` runs, prompt 243) | the CPU sat at the normal idle address, so not a crash. Cause unknown; suspects: USB keyboard polling, or the clipboard daemon being stopped while the desktop session ends. A reboot clears it. When it happens again: `scripts/trace.py dump` before rebooting (docs/LOGGING.md) |
 | Realms: the AI does not research upgrades in the window the old C test expected; the Rust port pins the same behaviour (`games/realms/core/tests/sim.rs`) | decide whether to tune the AI or the test |
-| A write-back failure is only reported when the cache is flushed, after the command reported success | `cache=writethrough` opts out |
+| Replacing a file needs room for both versions, so on a nearly full disk a save of the same size fails (the old version stays). C programs (`fopen` "w"), `cp`, `wget` and `log save-config` still overwrite in place | `nova_fs::write_file`, `VolBackend::save` |
+| A file the disk refused is in memory only, so programs (`cat`, editors) do not see it until a `sync` succeeds | the warning names it |
+| The command that wrote a refused file still ends with status 0: write-back learns of the failure afterwards | `sync` ends with status 1; `cache=writethrough` writes at once |
 
 ### Resolved issues worth remembering
 | Issue | Fix |

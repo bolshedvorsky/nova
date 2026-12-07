@@ -7,7 +7,9 @@
 //!   loaded until opened (`load_big`) and are dropped again by the next rescan. Over 64 MB they are only listed (with their
 //!   real size), deletable and executable. `mtime`: 0 = exists only in RAM, 1 = written by the kernel (time unknown), else a fingerprint of the
 //!   disk's modification time (`disk::time_key`) used by `rescan` to notice changes behind the kernel's back.
-//! * Write-through: changes go to the disk at once through a `disk::Backend` (none = RAM only, e.g. host tests).
+//! * Changes go to the disk through a `disk::Backend` (none = RAM only, e.g. host tests), at once or write-back (`cache`).
+//! * A write that fails (disk full) is never silent: the entry is `unsaved` (kept in RAM, retried by every `sync`), the
+//!   shell warns (`warning`), `reboot`/`shutdown` refuse without `-f`, and a move keeps its source.
 //! * `rescan` (also `load`, which is a scan of an empty store): add what is new on the disk, reload what changed, forget
 //!   what vanished. Safety rules: every directory is read with a fresh handle; an enumeration that fails (or returns
 //!   nothing while the store has disk-backed entries) forgets nothing; RAM-only entries survive; the rescan never
@@ -53,6 +55,10 @@ pub struct Entry {
     /// Real size of a big file.
     pub disksize: u64,
     pub mtime: u64,
+    /// The disk refused the last write: the content exists only in RAM and `sync` tries again.
+    pub unsaved: bool,
+    /// The user has been warned about `unsaved`.
+    told: bool,
     pub attr: u32,
     pub modified: Time,
 }
@@ -66,6 +72,13 @@ impl Entry {
 /// Numbers of `chkdsk`.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Chkdsk { pub bytes: u64, pub files: usize, pub dirs: usize, pub free: usize, pub max_entries: usize, pub max_file: usize }
+
+/// The time key of the version of `path` the disk still has (0 = none): what an `unsaved` entry's `mtime` holds, so that a
+/// rescan can tell that old version from a file a program has written since.
+fn on_disk(be: &mut dyn Backend, path: &str) -> u64 {
+    let items = be.scan_dir(parent_name(path)).unwrap_or_default();
+    items.iter().find(|i| path::eq_ci(&i.name, path::base_of(path))).map_or(0, |i| time_key(&i.modified))
+}
 
 pub struct Store {
     entries: Vec<Entry>,
@@ -155,7 +168,7 @@ impl Store {
         }
         let attr = if is_dir { ATTR_DIRECTORY } else { ATTR_ARCHIVE };
         let modified = self.now();
-        self.entries.push(Entry { name: rel.to_string(), is_dir, data: Vec::new(), big: false, disksize: 0, mtime: 0, attr, modified });
+        self.entries.push(Entry { name: rel.to_string(), is_dir, data: Vec::new(), big: false, disksize: 0, mtime: 0, unsaved: false, told: false, attr, modified });
         klog_debug!(Fac::Fs, "created {} /{}", if is_dir { "directory" } else { "file" }, rel);
         Ok(self.entries.len() - 1)
     }
@@ -229,20 +242,25 @@ impl Store {
         let Some(be) = self.backend.as_mut() else { return false };
         let e = &mut self.entries[i];
         if e.big || e.is_dir { return false; }                         // never overwrite a big file with its empty stub
+        e.told = false;                                                // a new write: warn again if it fails
         if be.save(&e.name, &e.data) {
             e.mtime = 1;
+            e.unsaved = false;
             klog_debug!(Fac::Disk, "saved /{} ({} bytes)", e.name, e.data.len());
             true
         } else {
             klog_err!(Fac::Disk, "write of /{} failed ({} bytes): kept in RAM only", e.name, e.data.len());
+            e.unsaved = true;
+            e.mtime = on_disk(&mut **be, &e.name);
             false
         }
     }
     fn mirror_mkdir(&mut self, i: usize) -> bool {
         let Some(be) = self.backend.as_mut() else { return false };
         let name = self.entries[i].name.clone();
-        if be.mkdir(&name) { self.entries[i].mtime = 1; klog_debug!(Fac::Disk, "created directory /{}", name); true }
-        else { klog_err!(Fac::Disk, "cannot create directory /{} on the disk", name); false }
+        self.entries[i].told = false;
+        if be.mkdir(&name) { self.entries[i].mtime = 1; self.entries[i].unsaved = false; klog_debug!(Fac::Disk, "created directory /{}", name); true }
+        else { self.entries[i].unsaved = true; klog_err!(Fac::Disk, "cannot create directory /{} on the disk", name); false }
     }
     /// Delete on the disk (a RAM-only entry may be missing there: that is only worth a warning when it was known to be on it).
     fn mirror_delete(&mut self, name: &str, known_on_disk: bool) {
@@ -252,10 +270,27 @@ impl Store {
     }
 
     // ------------------------------------------------------------ write-back
-    /// Put queued writes on the disk. A file that could not be written counts as RAM only again.
+    /// Put queued writes on the disk and try again what could not be written before.
     pub fn sync(&mut self) {
         let Some(be) = self.backend.as_mut() else { return };
-        for path in be.flush() { if let Some(i) = self.find(&path) { self.entries[i].mtime = 0; } }
+        for e in self.entries.iter_mut().filter(|e| e.unsaved) {        // table order: directories before their files
+            if if e.is_dir { be.mkdir(&e.name) } else { be.save(&e.name, &e.data) } { e.mtime = 1; e.unsaved = false; }
+        }
+        self.flush_queue();
+    }
+    /// Put queued writes on the disk, without retrying (a rescan must not overwrite what a program has just written).
+    fn flush_queue(&mut self) {
+        let Some(be) = self.backend.as_mut() else { return };
+        let failed: Vec<(String, u64)> = be.flush().into_iter().map(|p| { let old = on_disk(&mut **be, &p); (p, old) }).collect();
+        for (path, old) in failed {
+            if let Some(i) = self.find(&path) { self.entries[i].mtime = old; self.entries[i].unsaved = true; }
+        }
+    }
+    /// Paths that exist only in RAM because the disk refused them.
+    pub fn unsaved(&self) -> Vec<String> { self.entries.iter().filter(|e| e.unsaved).map(|e| e.name.clone()).collect() }
+    /// The unsaved paths nobody has been warned about yet; they count as told from now on.
+    pub fn take_new_unsaved(&mut self) -> Vec<String> {
+        self.entries.iter_mut().filter(|e| e.unsaved && !e.told).map(|e| { e.told = true; e.name.clone() }).collect()
     }
     pub fn set_write_back(&mut self, on: bool) { if let Some(be) = self.backend.as_mut() { be.set_deferred(on); } }
 
@@ -319,7 +354,11 @@ impl Store {
         let data = self.entries[si].data.clone();
         { let e = &mut self.entries[di]; e.data = data; e.big = false; e.disksize = 0; }
         if !self.save(di) && self.backend.is_some() { return Err(FsError::Io); }
-        if mv { if let Some(s) = self.find(&self.entries[si].name.clone()) { self.remove(s); } }
+        if mv {
+            self.flush_queue();                                        // the source goes only once the copy is on the disk
+            if self.entries[di].unsaved { return Err(FsError::Io); }
+            if let Some(s) = self.find(&self.entries[si].name.clone()) { self.remove(s); }
+        }
         Ok(())
     }
 
@@ -335,7 +374,10 @@ impl Store {
     fn disk_backed(&self) -> bool { self.entries.iter().any(|e| e.mtime != 0) }
 
     /// Read the volume into the store (boot). Returns the number of files read.
-    pub fn load(&mut self) -> usize { self.scan().0 }
+    pub fn load(&mut self) -> usize {
+        if let Some(be) = self.backend.as_mut() { be.recover(); }
+        self.scan().0
+    }
 
     /// Resync with the disk after programs wrote through UEFI. Returns (files read or updated, entries forgotten).
     pub fn rescan(&mut self) -> (usize, usize) {
@@ -346,7 +388,7 @@ impl Store {
     }
 
     fn scan(&mut self) -> (usize, usize) {
-        self.sync();                                       // the disk must have our writes before it is believed
+        self.flush_queue();                                // the disk must have our writes before it is believed
         let Some(mut be) = self.backend.take() else { return (0, 0) };
         let mut seen = BTreeSet::new();
         let mut n = 0;
@@ -389,6 +431,10 @@ impl Store {
         let key = time_key(&it.modified);
         let big = !it.is_dir && it.size > LOAD_MAX as u64;
         let mut old = self.find(&p);
+        if let Some(o) = old {
+            let e = &self.entries[o];
+            if e.unsaved && !it.is_dir && e.mtime == key { seen.insert(lower(&e.name)); return; }   // the old version: ours is newer
+        }
         if let Some(o) = old {                                                                   // a file became a directory, or crossed the size limit
             if self.entries[o].is_dir != it.is_dir || (!it.is_dir && self.entries[o].big != big) { self.entries.remove(o); old = None; }
         }
@@ -401,15 +447,17 @@ impl Store {
         { let e = &mut self.entries[i]; e.attr = it.attr; e.modified = it.modified; }
         if it.is_dir {
             self.entries[i].mtime = 1;
+            self.entries[i].unsaved = false;
             if depth < MAX_DEPTH { self.walk(be, &p, depth + 1, seen, n); }
         } else if big {
             self.entries[i].mtime = key;
+            self.entries[i].unsaved = false;
             klog_debug!(Fac::Disk, "listed big file /{} ({} bytes, not loaded)", p, it.size);
         } else {
             match be.read(&p, it.size as usize) {
                 Some(d) => {
                     klog_debug!(Fac::Disk, "{} /{} ({} bytes)", if old.is_some() { "reloaded" } else { "loaded" }, p, d.len());
-                    let e = &mut self.entries[i]; e.data = d; e.mtime = key; *n += 1;
+                    let e = &mut self.entries[i]; e.data = d; e.mtime = key; e.unsaved = false; *n += 1;
                 }
                 None => {
                     klog_err!(Fac::Disk, "read of /{} failed", p);
@@ -469,6 +517,20 @@ pub fn rescan() { STORE.with(|s| s.rescan()); fix_cwd(&STORE); }
 
 /// Write queued file data to the disk (see `cache`).
 pub fn sync() { STORE.with(|s| s.sync()); }
+/// Paths the disk refused (after a `sync`).
+pub fn unsaved() -> Vec<String> { STORE.with(|s| s.unsaved()) }
+
+/// What to tell the user about `paths` that are in memory only; `None` when there are none.
+pub fn warning(paths: &[String]) -> Option<String> {
+    if paths.is_empty() { return None; }
+    let mut t = String::from("warning: not written to the disk, kept in memory only:\n");
+    for p in paths.iter().take(5) { t.push_str(&alloc::format!("  /{}\n", p)); }
+    if paths.len() > 5 { t.push_str(&alloc::format!("  and {} more\n", paths.len() - 5)); }
+    t.push_str("Free some space and run sync, or they are lost at reboot.\n");
+    Some(t)
+}
+/// The warning for failures not yet reported (the shell prints it after a command).
+pub fn new_warning() -> Option<String> { warning(&STORE.with(|s| s.take_new_unsaved())) }
 
 /// Boot: write-back from here on, unless nova.ini says `cache=writethrough`.
 pub fn apply_cache_setting(ini: &str) {
@@ -477,7 +539,11 @@ pub fn apply_cache_setting(ini: &str) {
     klog_info!(Fac::Disk, "file cache: {}", if through { "write-through" } else { "write-back" });
 }
 
-fn c_sync(_: &mut crate::cmd::Cx, _: &str) { sync(); }
+fn c_sync(cx: &mut crate::cmd::Cx, _: &str) {
+    sync();
+    STORE.with(|s| s.take_new_unsaved());                       // told here, not again after the command
+    if let Some(t) = warning(&unsaved()) { cx.io.write_str(&t); cx.status = 1; }
+}
 /// Register the `sync` command (boot step).
 pub fn register_command() {
     use crate::cmd::{self, Command};

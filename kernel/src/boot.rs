@@ -24,7 +24,12 @@ fn banner(io: &mut dyn Io) {
 pub fn run_command_ex(line: &str, input: Option<&[u8]>, capture: bool) -> (i32, alloc::vec::Vec<u8>) {
     let (mut io, mut fs) = (Console, store::fs());
     let mut cx = Cx { io: &mut io, fs: &mut fs, status: 0 };
-    dos::run_ex(&mut cx, line, input, capture)
+    let (status, mut text) = dos::run_ex(&mut cx, line, input, capture);
+    store::sync();                                       // commands of programs and the desktop reach the disk too
+    if let Some(t) = store::new_warning() {
+        if capture { text.extend_from_slice(t.as_bytes()); } else { cx.io.write_str(&t); }
+    }
+    (status, text)
 }
 
 /// Run `f` with the shell's volume (the store): what the services use for path checks.

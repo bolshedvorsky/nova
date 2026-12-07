@@ -51,6 +51,7 @@ pub fn run_nested(cx: &mut Cx) {
     let mut hist = History::new();
     while read_and_run(cx, &mut hist, true) {
         crate::store::sync();
+        if let Some(t) = crate::store::new_warning() { cx.io.write_str(&t); }
         crate::klog::global().flush();
     }
 }
@@ -66,6 +67,7 @@ pub fn run_loop(io: &mut dyn Io, fs: &mut dyn Fs, hist: &mut History) {
     while !exit_requested() {
         { let mut cx = Cx { io: &mut *io, fs: &mut *fs, status: 0 }; read_and_run(&mut cx, hist, false); }
         crate::store::sync();                                   // what the command wrote reaches the disk
+        if let Some(t) = crate::store::new_warning() { io.write_str(&t); }
         crate::klog::global().flush();                          // safe point: the command is done
     }
 }

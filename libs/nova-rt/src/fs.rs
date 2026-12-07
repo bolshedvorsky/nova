@@ -260,8 +260,10 @@ impl Fs for UefiFs {
     fn close(&mut self, fd: Fd) -> Result<()> {
         let h = self.file_handle(fd)?;
         self.open[fd] = None;
-        unsafe { ((*h).flush)(h); }
+        let s = unsafe { ((*h).flush)(h) };
         Self::close_handle(h);
+        // a handle opened for reading refuses the flush: not a failure
+        if s != SUCCESS && map_status(s) != FsError::Denied { return Err(map_status(s)); }
         Ok(())
     }
 
