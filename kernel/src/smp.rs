@@ -6,7 +6,9 @@
 //! touch files or call any service (`nova-rt` traps such a call).
 //!
 //! A core is started with PSCI `CPU_ON` when there is work and switches itself off (`CPU_OFF`) after a few idle
-//! milliseconds, so an idle Nova costs the host nothing. It shares core 0's page tables. Interrupts stay masked on it:
+//! milliseconds, so an idle Nova costs the host nothing. QEMU's hvf accelerator (seen with 11.1) lets `CPU_OFF` return and
+//! a later `CPU_ON` resumes the core there instead of at the entry point, so the code after `CPU_OFF` waits to be asked
+//! for again (`off`). It shares core 0's page tables. Interrupts stay masked on it:
 //! there is no way to take it back, so a part that never returns loses that core until the restart. A fault on it fails
 //! the job and switches the core off; the system goes on.
 //!
@@ -101,6 +103,10 @@ mod imp {
     static OPEN: AtomicBool = AtomicBool::new(false);
     static CORES: AtomicU32 = AtomicU32::new(1);
     static STACKS: [AtomicU64; MAX_CORES] = [const { AtomicU64::new(0) }; MAX_CORES];
+    /// Core 0 is switching this core on (set before `CPU_ON`).
+    static WANTED: [AtomicBool; MAX_CORES] = [const { AtomicBool::new(false) }; MAX_CORES];
+    /// A core came back after `CPU_OFF` instead of at `entry` (for core 0 to log, once).
+    static RESUMED: AtomicBool = AtomicBool::new(false);
     /// The affinity number of each core by its index; unused slots match no core.
     static AFFINITY: [AtomicU64; MAX_CORES] = [const { AtomicU64::new(u64::MAX) }; MAX_CORES];
     // per core, in counter ticks: time spent in parts, and when the running one started (0 = none)
@@ -172,15 +178,23 @@ mod imp {
         FAULT_ESR.store(esr, SeqCst);
         FAULT_PC.store(pc, SeqCst);
         if SINCE[core as usize].swap(0, SeqCst) != 0 { JOB.fail(); }
-        off()
+        off(core)
     }
 
-    fn off() -> ! {
+    fn off(core: u64) -> ! {
+        let n = core as usize;
         // SAFETY: publish everything this core wrote before it goes.
         unsafe { core::arch::asm!("dsb ish") }
         psci(CPU_OFF, 0, 0, 0);
+        // Still here: refused, or the hypervisor will resume the core at this point when core 0 asks for it again.
         loop {
-            // SAFETY: only reached if the hypervisor refused: stay out of the way.
+            if WANTED[n].swap(false, SeqCst) {
+                RESUMED.store(true, SeqCst);
+                // SAFETY: the core's own stack from the top (nothing on it is needed any more) and the worker, which
+                // does not return; translation and the vectors are as `entry` left them.
+                unsafe { core::arch::asm!("mov sp, {sp}", "mov x0, {core}", "b {worker}", sp = in(reg) STACKS[n].load(SeqCst), core = in(reg) core, worker = sym worker, options(noreturn)) }
+            }
+            // SAFETY: waiting for an interrupt that stays masked.
             unsafe { core::arch::asm!("wfi") }
         }
     }
@@ -188,6 +202,7 @@ mod imp {
     /// Everything a started core ever does.
     extern "C" fn worker(core: u64) -> ! {
         let n = core as usize;
+        WANTED[n].store(false, SeqCst);                      // arrived, by whichever way
         let mut idle = counter().0;
         loop {
             if let Some((part, parts)) = JOB.take() {
@@ -209,7 +224,7 @@ mod imp {
                 idle = counter().0;
             } else {
                 let (now, hz) = counter();
-                if now - idle > hz / 1000 * LINGER_MS { off(); }
+                if now - idle > hz / 1000 * LINGER_MS { off(core); }
                 core::hint::spin_loop();
             }
         }
@@ -221,6 +236,7 @@ mod imp {
         for core in 1..CORES.load(Relaxed) as usize {
             let target = AFFINITY[core].load(Relaxed);
             if psci(AFFINITY_INFO, target, 0, 0) != OFF { up += 1; continue; }
+            WANTED[core].store(true, SeqCst);
             let block = BOOT[core].0.get();
             // SAFETY: the core is off, so nobody reads its block; it reads it with caches off, hence the clean to memory.
             let r = unsafe {
@@ -274,6 +290,8 @@ mod imp {
             return 0;
         }
         OPEN.store(false, SeqCst);
+        static TOLD: AtomicBool = AtomicBool::new(false);
+        if RESUMED.load(SeqCst) && !TOLD.swap(true, SeqCst) { klog_info!(Fac::Kernel, "cores: the hypervisor resumes a core after CPU_OFF; handled"); }
         let esr = FAULT_ESR.swap(0, SeqCst);
         if esr != 0 {
             klog_warn!(Fac::Exec, "a job crashed on another core: {} at 0x{:x}", crate::fault::cause(esr), FAULT_PC.load(SeqCst));

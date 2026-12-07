@@ -321,3 +321,4 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 309 | let's carry on with important tasks | finished 308: checked on a full disk in QEMU, docs |
 | 310 | carry on with other high important items | a replaced file is written beside the old one and renamed over it (the kernel's store and `nova_fs::write_file`, so editors too): a full disk or a power cut keeps the old version; interrupted saves are finished or discarded at boot |
 | 311 | lets commit these changes | the refused-write and safe-replacement work (308-310) committed and pushed |
+| 312 | let's carry on next important changes | the second core no longer hangs under QEMU with hvf: that host resumes a core after `CPU_OFF` instead of restarting it at the entry point, which Nova now handles |

@@ -55,7 +55,6 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 | Real hardware (prompt 263): EL2 and the PSCI conduit done (prompt 264) | next | core list from the ACPI MADT done (prompt 266); USB mice by report descriptor, a missing serial port, writing a USB stick; first pick a board and boot it |
 | The virtual keyboard loses keys on UTM (prompts 268, 273) | open; `make smoke` no longer affected | the VM process sometimes runs at macOS background priority (4) under UTM (not always: it has also been seen at the normal 31); plain QEMU with `-accel hvf` types 6/6 lines intact, forced to background 0/6. Also 150-200% CPU idle there against 2% (unexplained). `make smoke` now types over the serial line (31/31 at priority 4); typing by hand can still lose keys |
 | Smoke test: desktop not seen after boot, once in 8 runs (prompt 273) | open | the screen check timed out after 150 s; the desktop was up and the same check passed when run by hand afterwards. The cause is unknown; a repeat now prints what the check saw and saves `build/smoke-stuck.png` |
-| Second core hangs under plain QEMU `-accel hvf` (prompt 268) | open bug | `make smoke` checks stop at the crash on another core, 3 of 3, also without the ACPI core list: core 1 returns from or halts at `CPU_OFF` while `AFFINITY_INFO` still says on, so it is never restarted and the job waits for ever. Retrying `CPU_OFF` did not cure it. Not seen on UTM or QEMU emulation |
 | Host: UTM (prompts 248-259) | done | `scripts/utm.py`: AppleScript for the VM, export/import for the disk, QMP and VNC to drive it. Later: plain QEMU would use the disk in place |
 | A full-screen program started any other way (a script, `sh -c`) still runs under the desktop and flickers (prompt 252) | later | the lists in `nova-wm/src/service.rs` and `nova-clients/src/terminal.rs`; better: notice when a program takes the screen |
 | Log to a serial port or network sink; pid and program name per entry | maybe | a driver; programs as tasks |
@@ -114,6 +113,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 ### Resolved issues worth remembering
 | Issue | Fix |
 |---|---|
+| Second core hung under QEMU `-accel hvf` (prompts 268, 312). QEMU 11.1 lets `CPU_OFF` return, and a later `CPU_ON` resumes the core there, not at the entry point, while `AFFINITY_INFO` says on | the code after `CPU_OFF` waits to be asked for again and restarts the worker (`kernel/src/smp.rs`). Found with `-trace arm_powerctl*`, the monitor's `info registers -a` and `sample` on the QEMU process |
 | `make test` failed about 1 run in 3: `gui::tests::log_console_matches_the_c_golden` raced other kernel tests on the shared klog/store/gui globals (the kernel is single-threaded by design) | `RUST_TEST_THREADS=1` for the Rust test run (Makefile `test-rust`); 3 consecutive green runs |
 
 ## 4. How to use this file
