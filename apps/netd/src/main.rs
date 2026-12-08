@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use nova_kbase::Global;
 use nova_net::stack::{Incoming, LeaseEvent, Probe};
 use nova_net::tcp::{State, MAX_CONNS};
-use nova_net::{Ip, Link, Mac, NetError, Stack};
+use nova_net::{dns, Ip, Link, Mac, NetError, Stack};
 use nova_rt::net::{net_devices, NetDevice};
 use nova_rt::{nova_main, println};
 use nova_sys::net::*;
@@ -78,6 +78,8 @@ static STACK: Global<Option<Stack<Snp>>> = Global::new(None);
 /// Set while a call is inside the stack: the idle hook then stays out (and a nested call is refused).
 static BUSY: AtomicBool = AtomicBool::new(false);
 static IDLE_ROUNDS: AtomicU64 = AtomicU64::new(0);
+/// Name server answers, only touched inside the stack (`configured`, `exclusive`).
+static DNS: Global<dns::Cache> = Global::new(dns::Cache::new());
 
 fn log(level: usize, msg: &str) { nova_rt::log::write("app", level, msg); }
 
@@ -128,6 +130,7 @@ unsafe extern "efiapi" fn up(timeout_ms: u32) -> i32 {
     exclusive(NET_BUSY, |slot| {
         if slot.is_none() { match open_device() { Ok(s) => *slot = Some(s), Err(e) => return e } }
         let s = slot.as_mut().unwrap();
+        DNS.with(|c| c.clear());                                      // possibly another network
         let x = xid(s.mac);
         let r = if s.lease.is_some() { s.renew(x, timeout_ms as u64).or_else(|_| s.dhcp(x ^ 1, timeout_ms as u64)) } else { s.dhcp(x, timeout_ms as u64) };
         match r {
@@ -138,7 +141,7 @@ unsafe extern "efiapi" fn up(timeout_ms: u32) -> i32 {
 }
 
 unsafe extern "efiapi" fn down() {
-    exclusive((), |slot| { if slot.take().is_some() { log(3, "net: down, device given back"); } });   // dropping it gives the device back
+    exclusive((), |slot| { DNS.with(|c| c.clear()); if slot.take().is_some() { log(3, "net: down, device given back"); } });   // dropping it gives the device back
 }
 
 unsafe extern "efiapi" fn status(out: *mut NetStatus) -> i32 {
@@ -210,9 +213,14 @@ unsafe extern "efiapi" fn udp(ip: u32, port: u16, data: *const u8, len: usize, o
     // SAFETY: the caller's buffers of the stated lengths.
     let (data, out) = unsafe { (core::slice::from_raw_parts(data, len), core::slice::from_raw_parts_mut(out, max)) };
     configured(|s| {
+        let reply = |r: &[u8], out: &mut [u8]| { let n = r.len().min(out.len()); out[..n].copy_from_slice(&r[..n]); n as i32 };
+        let named = port == dns::PORT;
+        if named {
+            if let Some(r) = DNS.with(|c| c.get(addr(ip), data, nova_rt::ms())) { return reply(&r, out); }
+        }
         let from = 49152 + (xid(s.mac) % 16000) as u16;
         match s.udp_exchange(addr(ip), port, from, data, timeout_ms as u64) {
-            Ok(r) => { let n = r.len().min(out.len()); out[..n].copy_from_slice(&r[..n]); n as i32 }
+            Ok(r) => { if named { DNS.with(|c| c.put(addr(ip), data, &r, nova_rt::ms())); } reply(&r, out) }
             Err(e) => code(e),
         }
     })

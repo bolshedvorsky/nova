@@ -1,4 +1,4 @@
-//! Signature checks against what OpenSSL makes (skipped, with a note, when no OpenSSL 3 is installed).
+//! Signature checks against what OpenSSL makes (skipped, with a note, when no OpenSSL 3 or 4 is installed).
 use nova_net::bignum::*;
 use nova_net::crypto::*;
 use nova_net::ecdsa::{self, Curve};
@@ -6,7 +6,7 @@ use std::process::Command;
 
 fn openssl() -> Option<String> {
     for p in ["/opt/homebrew/bin/openssl", "/usr/local/bin/openssl", "/usr/bin/openssl"] {
-        if let Ok(o) = Command::new(p).arg("version").output() { if String::from_utf8_lossy(&o.stdout).starts_with("OpenSSL 3") { return Some(p.to_string()); } }
+        if let Ok(o) = Command::new(p).arg("version").output() { let v = String::from_utf8_lossy(&o.stdout).into_owned(); if v.starts_with("OpenSSL 3") || v.starts_with("OpenSSL 4") { return Some(p.to_string()); } }
     }
     None
 }
@@ -53,7 +53,7 @@ fn openssl_signature(o: &str, curve: &str, hash: &str, msg: &[u8]) -> (Vec<u8>, 
 
 #[test]
 fn ecdsa_signatures_made_by_openssl_verify() {
-    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL 3"); return };
+    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL"); return };
     for (curve, c, hash) in [("prime256v1", Curve::P256, "sha256"), ("secp384r1", Curve::P384, "sha384"), ("prime256v1", Curve::P256, "sha384")] {
         let (point, digest, sig) = openssl_signature(&o, curve, hash, b"the message that was signed");
         assert!(ecdsa::verify(c, &point, &digest, &sig), "{} with {}", curve, hash);
@@ -100,7 +100,7 @@ fn now() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EP
 
 #[test]
 fn rsa_signatures_made_by_openssl_verify() {
-    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL 3"); return };
+    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL"); return };
     let k = chain(&o, "rsa");
     // the intermediate's own key (RSA 2048), and a message signed with it in both paddings
     let int = x509::parse(&k.der("int.crt")).unwrap();
@@ -126,7 +126,7 @@ fn rsa_signatures_made_by_openssl_verify() {
 
 #[test]
 fn certificates_are_read_and_a_chain_is_checked() {
-    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL 3"); return };
+    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL"); return };
     let k = chain(&o, "chain");
     let (ca, int, leaf) = (k.der("ca.crt"), k.der("int.crt"), k.der("leaf.crt"));
     let root = x509::parse(&ca).unwrap();
@@ -178,7 +178,7 @@ fn name_matching_rules() {
 
 #[test]
 fn a_tls_signature_of_the_server_checks_out() {
-    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL 3"); return };
+    let Some(o) = openssl() else { eprintln!("skipped: no OpenSSL"); return };
     let k = chain(&o, "tlssig");
     let leaf = x509::parse(&k.der("leaf.crt")).unwrap();
     std::fs::write(k.p("m"), b"handshake transcript").unwrap();

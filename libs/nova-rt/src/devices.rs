@@ -66,6 +66,8 @@ fn protocol<T>(h: Handle, guid: &Guid) -> Option<*mut T> {
 pub fn connect_all() -> usize {
     let hs = handles(ALL_HANDLES, None);
     for &h in &hs { unsafe { (boot_services().connect_controller)(h, null_mut(), null_mut(), true); } }
+    // that also hands the serial port back to the firmware's console, which would type what arrives on it into the shell
+    if let Some(port) = serial_ports().into_iter().next() { port.take_over(); }
     hs.len()
 }
 

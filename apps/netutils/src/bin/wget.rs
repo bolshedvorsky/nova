@@ -7,7 +7,7 @@ extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use netutils::*;
-use nova_fs::{Fs, OpenMode};
+use nova_fs::{Fs};
 use nova_net::http;
 use nova_net::tls::{verify_server, Tls, TlsError, Transport};
 use nova_net::x509;
@@ -85,7 +85,7 @@ fn main(args: &[String]) -> usize {
             let mut random = |b: &mut [u8]| { let _ = nova_rt::svc::entropy(b); };
             let mut check = |p: &nova_net::tls::ServerProof| if insecure { Ok(()) } else { verify_server(p, now, &roots) };
             match Tls::connect(Wire(c), &u.host, &mut random, &mut check) {
-                Ok(t) => { if !insecure { println!("TLS 1.3, certificate checked ({} trusted roots)", roots.len()); } Stream::Secure(t) }
+                Ok(t) => { if !insecure { println!("TLS {}, certificate checked ({} trusted roots)", t.version(), roots.len()); } Stream::Secure(t) }
                 Err(e) => { println!("wget: {}", tls_text(&e)); return 1 }
             }
         } else { Stream::Plain(c) };
@@ -112,12 +112,7 @@ fn main(args: &[String]) -> usize {
         let name = out.unwrap_or_else(|| String::from(u.file_name()));
         if name == "-" { nova_rt::print!("{}", String::from_utf8_lossy(body)); return 0; }
         let mut fs = nova_rt::fs::UefiFs::new();
-        let written = (|| {
-            let fd = fs.open(&name, OpenMode::Truncate)?;
-            let mut left = body;
-            while !left.is_empty() { let n = fs.write(fd, left)?; if n == 0 { return Err(nova_fs::FsError::NoSpace); } left = &left[n..]; }
-            fs.close(fd)
-        })();
+        let written = nova_fs::write_file(&mut fs, &name, body);
         fs.rescan();
         return match written {
             Ok(()) => { println!("saved {} ({} bytes)", name, body.len()); nova_rt::log::write("app", 3, &alloc::format!("wget: {} bytes to {}", body.len(), name)); 0 }

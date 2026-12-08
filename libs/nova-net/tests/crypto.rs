@@ -107,3 +107,25 @@ fn sha384_and_sha512_vectors() {
     for _ in 0..1000 { s.update(&[b'a'; 1000]); }
     assert_eq!(s.finish(), hex("e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b"));
 }
+
+#[test]
+fn p256_key_exchange_and_the_tls_12_key_derivation() {
+    use nova_net::ecdsa::{public, shared as shared_with, Curve::P256};
+    let h = |s: &str| -> Vec<u8> { (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect() };
+    // RFC 5903 8.1
+    let i: [u8; 32] = h("c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433").try_into().unwrap();
+    let r: [u8; 32] = h("c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53").try_into().unwrap();
+    let gi = h("04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3");
+    let gr = h("04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab");
+    let shared = h("d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de");
+    assert_eq!(public(P256, &i).unwrap(), gi);
+    assert_eq!(public(P256, &r).unwrap(), gr);
+    assert_eq!(shared_with(P256, &i, &gr).unwrap(), shared);
+    assert_eq!(shared_with(P256, &r, &gi).unwrap(), shared);
+    let mut off = gr.clone(); off[64] ^= 1;                                   // not on the curve
+    assert!(shared_with(P256, &i, &off).is_none());
+    assert!(public(P256, &[0; 32]).is_none());
+    // the published TLS 1.2 PRF (SHA-256) vector
+    let out = nova_net::crypto::prf_sha256(&h("9bbe436ba940f017b17652849a71db35"), "test label", &[&h("a0ba9f936cda311827a6f796ffd5198c")], 100);
+    assert_eq!(out, h("e3f229ba727be17b8d122620557cd453c2aab21d07c3d495329b52d4e61edb5a6b301791e90d35c9c9a46b4e14baf9af0fa022f7077def17abfd3797c0564bab4fbc91666e9def9b97fce34f796789baa48082d122ee42c5a72e5a5110fff70187347b66"));
+}

@@ -96,6 +96,20 @@ pub fn hkdf_expand(prk: &[u8], info: &[u8], len: usize) -> Vec<u8> {
     out
 }
 
+/// The TLS 1.2 key derivation function with SHA-256 (RFC 5246 5).
+pub fn prf_sha256(secret: &[u8], label: &str, seed: &[&[u8]], len: usize) -> Vec<u8> {
+    let mut s = label.as_bytes().to_vec();
+    for p in seed { s.extend_from_slice(p); }
+    let mut a = hmac_sha256(secret, &[&s]);
+    let mut out = Vec::with_capacity(len + 32);
+    while out.len() < len {
+        out.extend_from_slice(&hmac_sha256(secret, &[&a, &s]));
+        a = hmac_sha256(secret, &[&a]);
+    }
+    out.truncate(len);
+    out
+}
+
 /// TLS 1.3 HKDF-Expand-Label (RFC 8446 7.1).
 pub fn expand_label(secret: &[u8], label: &str, context: &[u8], len: usize) -> Vec<u8> {
     let mut info = Vec::new();

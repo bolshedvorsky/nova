@@ -34,7 +34,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 
 | # | Task | Size | Why now |
 |---|---|---|---|
-| 1 | Networking, next: TLS 1.2 and ChaCha20-Poly1305, revocation checks, IPv6, DNS cache. Done: listening sockets, `httpd`, TCP send window, background lease renewal, HTTPS (TLS 1.3 with certificate checking) | medium | [NETWORK.md](NETWORK.md) |
+| 1 | Networking, next: ChaCha20-Poly1305, revocation checks, IPv6. Done: listening sockets, `httpd`, TCP send window, background lease renewal, HTTPS (TLS 1.3 and 1.2 with certificate checking), DNS cache | medium | [NETWORK.md](NETWORK.md) |
 | 2 | POSIX leftovers when ported software needs them: cancellation, semaphores, signals from Ctrl-C, `setitimer`; rebuild Diablo against the threaded libc | small | `libs/libc/src/thread.c` |
 
 ## 3. Backlog
@@ -106,7 +106,7 @@ In the order suggested; the owner decides. Finished work is not listed here (see
 |---|---|
 | Rarely the console takes no keys after leaving the desktop (once in about 12 `make smoke` runs, prompt 243) | not reproduced as a permanent hang (prompt 313: 200 rounds of leaving the desktop on UTM). One round with the clipboard daemon on the serial line stalled: the console was in `WaitForEvent`, only 37 timer interrupts in several seconds (normally about 90 a second), and the keys arrived 0.1 s after the next serial request. So probably the host does not wake the idle guest (the firmware polls the USB keyboard from its timer); not proven to be the same fault. Next time, before rebooting: `scripts/trace.py dump` twice, a minute apart, and compare `irq=` and the key times; note the QEMU process priority (`ps -o pri`) |
 | Realms: the AI does not research upgrades in the window the old C test expected; the Rust port pins the same behaviour (`games/realms/core/tests/sim.rs`) | decide whether to tune the AI or the test |
-| Replacing a file needs room for both versions, so on a nearly full disk a save of the same size fails (the old version stays). C programs (`fopen` "w"), `cp`, `wget` and `log save-config` still overwrite in place | `nova_fs::write_file`, `VolBackend::save` |
+| Replacing a file needs room for both versions, so on a nearly full disk a save of the same size fails (the old version stays). C programs that open a file with `fopen` "w" truncate it, as on Unix (Doom's saved games are protected, its `default.cfg` is not) | `nova_fs::Replace`, `VolBackend::save`, `ports/doom/safesave.c` |
 | A file the disk refused is in memory only, so programs (`cat`, editors) do not see it until a `sync` succeeds | the warning names it |
 | The command that wrote a refused file still ends with status 0: write-back learns of the failure afterwards | `sync` ends with status 1; `cache=writethrough` writes at once |
 

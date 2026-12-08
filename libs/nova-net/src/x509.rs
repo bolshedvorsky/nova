@@ -174,6 +174,18 @@ pub fn check_tls_signature(key: &Key, scheme: u16, data: &[u8], sig: &[u8]) -> b
     }
 }
 
+/// The same for a TLS 1.2 ServerKeyExchange: there the number names a hash and a kind of key, not a curve, and the older
+/// RSA padding is allowed.
+pub fn check_tls12_signature(key: &Key, scheme: u16, data: &[u8], sig: &[u8]) -> bool {
+    let hash = match scheme { 0x0401 | 0x0403 => Hash::Sha256, 0x0501 | 0x0503 => Hash::Sha384, 0x0601 | 0x0603 => Hash::Sha512,
+                              _ => return check_tls_signature(key, scheme, data, sig) };
+    match (key, scheme & 0xff) {
+        (Key::Ec(curve, p), 3) => ecdsa::verify(*curve, p, &hash.digest(data), sig),
+        (Key::Rsa { n, e }, 1) => rsa::verify_pkcs1(n, e, hash, &hash.digest(data), sig),
+        _ => false,
+    }
+}
+
 /// Check the chain the server sent: `chain` is in DER, the server's certificate first; `roots` are the certificates the
 /// caller trusts; `now` is the time (seconds since 1970). Also checks the host name against the first certificate.
 pub fn verify_chain(chain: &[Vec<u8>], host: &str, now: i64, roots: &[Cert]) -> Result<Cert, &'static str> {

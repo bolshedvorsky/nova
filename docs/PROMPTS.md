@@ -323,3 +323,6 @@ Columns: `#` | what was asked | delivered in (commits or notes).
 | 311 | lets commit these changes | the refused-write and safe-replacement work (308-310) committed and pushed |
 | 312 | let's carry on next important changes | the second core no longer hangs under QEMU with hvf: that host resumes a core after `CPU_OFF` instead of restarting it at the entry point, which Nova now handles |
 | 313 | let's carry on fixing other important issues | tried to reproduce the console that takes no keys after the desktop: one temporary stall in 200 rounds, with the guest's timer almost stopped; recorded, not fixed |
+| 314 | lets do number 2 and then pickup 1 | `cp`, `wget`, `log save-config` and Doom's saved games keep the old file when the disk is full |
+| 315 | carry on | finished the overwrite work (Doom saving checked on the VM); networking: `netd` keeps name answers, HTTPS also with TLS 1.2 (and P-256/P-384 key exchange); `net` no longer hands the serial port back to the firmware console; the TLS tests had been skipping with OpenSSL 4 and run again |
+| 316 | commit an push these changes | committed and pushed the overwrite protection and the networking work |

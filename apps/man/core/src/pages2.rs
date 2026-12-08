@@ -160,7 +160,8 @@ Page { name: "host", group: Network, summary: "the addresses of a name (DNS)", b
 ## SYNOPSIS
   host name
 ## DESCRIPTION
-Asks the DNS server the network gave (A records, IPv4).
+Asks the DNS server the network gave (A records, IPv4). The network service keeps an answer for as long as it says
+(at most an hour); net down forgets them.
 ## SEE ALSO
 ping, wget" },
 Page { name: "traceroute", group: Network, summary: "the routers on the way to a host", body: "\
@@ -189,7 +190,7 @@ Page { name: "wget", group: Network, summary: "fetch a file over HTTP or HTTPS",
 ## DESCRIPTION
 Follows up to five redirections. The download is kept in memory (32 MB at most) and written at the end. Says which
 step failed: connecting, sending, receiving.
-HTTPS is TLS 1.3 (AES-128-GCM, X25519), written for Nova. The server must show a certificate chain that leads to one of
+HTTPS is TLS 1.3, or 1.2 for older servers (AES-128-GCM), written for Nova. The server must show a certificate chain that leads to one of
 the trusted roots, is valid now (the real-time clock is used) and names the host, and it must sign the handshake with
 that certificate's key (ECDSA P-256/P-384, RSA). make-disk.sh installs the Mac's root certificates as
 /etc/ssl/cacert.pem. A host given as an IP address cannot match a certificate's names. With -k nothing is checked:

@@ -326,3 +326,46 @@ fn http_server_helpers() {
     assert!(http::response_head(200, "text/html", 5).ends_with("Content-Length: 5\r\nConnection: close\r\n\r\n"));
     assert_eq!(http::escape("<a href=\"x\">&</a>"), "&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;");
 }
+
+#[test]
+fn dns_answers_are_kept_for_as_long_as_they_say() {
+    // the reply to `q`: its question, then one A record with the given TTL
+    let answered = |q: &[u8], ttl: u32| {
+        let mut a = q.to_vec();
+        a[2] = 0x81; a[3] = 0x80; a[7] = 1;
+        a.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1]);
+        a.extend_from_slice(&ttl.to_be_bytes());
+        a.extend_from_slice(&[0, 4, 1, 2, 3, 4]);
+        a
+    };
+    let server = Ip([10, 0, 2, 3]);
+    let q = dns::query(1, "Example.com").unwrap();
+    let mut c = dns::Cache::new();
+    c.put(server, &q, &answered(&q, 60), 1_000);
+    let again = dns::query(2, "example.COM").unwrap();                      // other id, other case
+    let r = c.get(server, &again, 2_000).unwrap();
+    assert_eq!(dns::answer(2, &r), Ok(vec![Ip([1, 2, 3, 4])]));
+    assert!(c.get(Ip([1, 1, 1, 1]), &again, 2_000).is_none());             // another server may say otherwise
+    assert!(c.get(server, &dns::query(3, "other.com").unwrap(), 2_000).is_none());
+    assert!(c.get(server, &again, 61_000).is_none());                       // 60 s are over
+    // at most an hour, however long the record says
+    c.put(server, &q, &answered(&q, 1_000_000), 0);
+    assert!(c.get(server, &q, 3_599_000).is_some() && c.get(server, &q, 3_600_000).is_none());
+    // not kept: "do not cache", an error, a truncated reply, another id, an answer to another question, no records
+    let mut error = answered(&q, 60); error[3] = 0x83;
+    let mut cut = answered(&q, 60); cut[2] |= 2;
+    let mut stranger = answered(&q, 60); stranger[1] ^= 1;
+    let other = answered(&dns::query(1, "attacker.net").unwrap(), 60);
+    let mut empty = q.clone(); empty[2] = 0x81;
+    for bad in [answered(&q, 0), error, cut, stranger, other, empty, answered(&q, 60)[..30].to_vec()] {
+        c.put(server, &q, &bad, 0);
+        assert!(c.get(server, &q, 0).is_none(), "{:?}", bad);
+    }
+    // bounded: the oldest makes room
+    for i in 0..40 {
+        let q = dns::query(1, &format!("host{}.test", i)).unwrap();
+        c.put(server, &q, &answered(&q, 60), 0);
+    }
+    assert!(c.get(server, &dns::query(1, "host0.test").unwrap(), 0).is_none());
+    assert!(c.get(server, &dns::query(1, "host39.test").unwrap(), 0).is_some());
+}

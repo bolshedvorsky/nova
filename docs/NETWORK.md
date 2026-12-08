@@ -26,7 +26,7 @@ netstat                   TCP connections and counters
 host name                 DNS lookup (A records)
 traceroute host           the routers on the way
 ntpdate [server]          the time from an NTP server (shown, the clock is not set)
-wget [-k] [-O file] url  fetch over HTTP or HTTPS (`-O -` prints; HTTPS needs -k, see below); up to 32 MB
+wget [-k] [-O file] url   fetch over HTTP or HTTPS (`-O -` prints; -k skips the certificate check); up to 32 MB
 nc [-w s] [-i f] [-o f] host port | nc -l port    send what is piped in (or a file), print the reply (or save it); listens with -l
 httpd [-p port] [dir]    a small web server (GET, HEAD), one connection at a time, port 8080
 ```
@@ -43,7 +43,10 @@ They use the net service (version 3): `udp` (request and reply), `probe` (TTL), 
 * A program ended by Ctrl-C cannot give anything back: netd resets a connection nobody has called about for 30 s and drops a
   listener whose program has not waited for a connection for 8 s.
 
-## HTTPS (TLS 1.3)
+**Names.** The service's `udp` call keeps name server answers (`dns::Cache`: 32 of them, each for as long as its records
+say, at most an hour; failures are not kept; `net up` and `net down` clear it). So every program benefits and none knows.
+
+## HTTPS (TLS 1.3 and 1.2)
 All written for Nova, no third-party code (`libs/nova-net/src`):
 * `crypto.rs`: SHA-256/384/512, HMAC, HKDF, AES-128-GCM, X25519, each tested against the published vectors (FIPS 180-4, RFC
   4231, 5869, 7748, 8448, FIPS 197, NIST GCM).
@@ -52,17 +55,21 @@ All written for Nova, no third-party code (`libs/nova-net/src`):
   against damaged ones.
 * `x509.rs`: a DER parser, certificates (names, validity, key, CA flags), host name matching (wildcards), chain building and
   checking against a set of roots, PEM.
-* `tls.rs`: a TLS 1.3 client: TLS_AES_128_GCM_SHA256, X25519, ECDSA P-256/P-384 and RSA-PSS server signatures; checks the
-  server's Finished; hands the certificates and the CertificateVerify data to a `verify` function (`verify_server`: chain to a
-  trusted root, valid now, right host, the handshake signed by the certificate's key).
+* `tls.rs`: a TLS 1.3 client (TLS_AES_128_GCM_SHA256): checks the server's Finished; hands the certificates and the server's
+  signature to a `verify` function (`verify_server`: chain to a trusted root, valid now, right host, signed by the
+  certificate's key).
+* `tls/v12.rs`: TLS 1.2 for older servers, only with forward secrecy and authenticated encryption
+  (ECDHE-ECDSA/RSA with AES-128-GCM-SHA256), with the extended master secret when the server has it. A server that knows
+  TLS 1.3 but answers with 1.2 marks that in its random value: then somebody changed our hello, and the client stops.
+* Key exchange on X25519, P-256 or P-384. The hello carries a key for each, so no server has to ask for another.
 `wget https://...` loads the roots from `/etc/ssl/cacert.pem` (`scripts/make-disk.sh` copies the Mac's 151 system roots there: public
 data, not code; `-c file` names another set) and uses the real-time clock for the dates. `-k` skips the check and says so.
-Tested on the host against `openssl s_server` (both key types, a chain through an intermediate, refusals for an unknown root, a
+Tested on the host against `openssl s_server` (TLS 1.3 and 1.2, each curve, tampering and a forced downgrade; both key types, a chain through an intermediate, refusals for an unknown root, a
 wrong host name, an expired certificate) and against example.com, wikipedia.org, github.com, google.com and apple.com with the
 Mac's roots.
 Not done: keys given with explicit curve parameters (LibreSSL's `openssl req` writes those; PKIX wants a named curve) are refused as "not understood", revocation (CRL/OCSP), certificate transparency, name constraints, IP addresses in certificates, ECDSA P-521, Ed25519,
-RSA-PSS certificate signatures, session resumption, client certificates, TLS 1.2, ChaCha20-Poly1305, HelloRetryRequest (a server
-that insists on another group). Not constant-time: fine for fetching a page, not for long-lived secrets.
+RSA-PSS certificate signatures, session resumption, client certificates, ChaCha20-Poly1305, HelloRetryRequest, TLS 1.2
+without forward secrecy or with CBC suites. Not constant-time: fine for fetching a page, not for long-lived secrets.
 
 ## How it is built
 ```
@@ -130,5 +137,5 @@ server's reply (2026-12-06), 30 `wget`s in a row succeeded, an abandoned connect
 was counted for the terminal, and Nova answered the Mac's pings during Doom (20/20) and with the desktop up (5/5).
 
 ## Next
-TLS 1.2 for older servers, ChaCha20-Poly1305, revocation checking, IPv6, a DNS cache, `wget` for big files without holding them in
+ChaCha20-Poly1305, revocation checking, IPv6, `wget` for big files without holding them in
 memory, an HTTPS option for `httpd`. See [IDEAS.md](IDEAS.md).

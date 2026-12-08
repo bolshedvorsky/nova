@@ -27,7 +27,7 @@ flowchart TB
   end
   subgraph LIB["Runtime libraries (Rust crates, no third-party code)"]
     RT["nova-sys + nova-rt<br/>UEFI/services bindings, entry, allocator"]
-    NET["nova-net  Ethernet, ARP, IPv4, ICMP, UDP, TCP client,<br/>DHCP, DNS, SNTP, HTTP, TLS 1.3 + crypto<br/>over the firmware's Simple Network Protocol"]
+    NET["nova-net  Ethernet, ARP, IPv4, ICMP, UDP, TCP client,<br/>DHCP, DNS, SNTP, HTTP, TLS 1.3/1.2 + crypto<br/>over the firmware's Simple Network Protocol"]
     TUI["nova-tui  software text console"]
     GUICLI["nova-gui + nova-clients  GUI client library and desktop clients"]
     LIBC["libs/libc  C + POSIX layer (C programs only: Doom)"]

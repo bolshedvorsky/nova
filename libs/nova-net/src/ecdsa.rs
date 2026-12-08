@@ -1,4 +1,4 @@
-//! ECDSA signature checks on the NIST curves P-256 and P-384 (FIPS 186-4), for certificates and TLS 1.3 CertificateVerify.
+//! The NIST curves P-256 and P-384: ECDSA signature checks (FIPS 186-4) for certificates and TLS, and the key exchange on them.
 use crate::bignum::*;
 use alloc::vec::Vec;
 
@@ -170,6 +170,37 @@ pub fn verify(curve: Curve, point: &[u8], digest: &[u8], sig: &[u8]) -> bool {
     if ctx.is_inf(&sum) { return false; }
     let x = c.n.reduce(&ctx.x_of(&sum));
     cmp(&x, &r) == core::cmp::Ordering::Equal
+}
+
+/// The point scalar * (x, y), as 04 || X || Y; None for the point at infinity.
+fn point_mul(scalar: &[u8], x: &[u32], y: &[u32], c: &Params) -> Option<Vec<u8>> {
+    let ctx = Ctx { c };
+    let k = c.n.reduce(&from_be(scalar));
+    let p = ctx.mul_scalar(&ctx.affine(x, y), &k);
+    if ctx.is_inf(&p) { return None; }
+    let f = ctx.f();
+    let zi = f.to(&f.inv_prime(&f.from(&p.z)));
+    let zi2 = f.mul(&zi, &zi);
+    let (ax, ay) = (f.from(&f.mul(&p.x, &zi2)), f.from(&f.mul(&p.y, &f.mul(&zi2, &zi))));
+    let mut out = alloc::vec![4u8];
+    out.extend_from_slice(&to_be(&ax, c.bytes)?);
+    out.extend_from_slice(&to_be(&ay, c.bytes)?);
+    Some(out)
+}
+
+/// The public key of a private key of `curve.bytes()` bytes (not constant-time: for one-time keys).
+pub fn public(curve: Curve, private: &[u8]) -> Option<Vec<u8>> {
+    let c = curve.params();
+    point_mul(private, &c.gx, &c.gy, &c)
+}
+
+/// The secret shared with the owner of `peer` (04 || X || Y, checked to be on the curve): the x coordinate.
+pub fn shared(curve: Curve, private: &[u8], peer: &[u8]) -> Option<Vec<u8>> {
+    let c = curve.params();
+    if peer.len() != 1 + 2 * c.bytes || peer[0] != 4 { return None; }
+    let (x, y) = (from_be(&peer[1..1 + c.bytes]), from_be(&peer[1 + c.bytes..]));
+    if !(Ctx { c: &c }).on_curve(&x, &y) { return None; }
+    point_mul(private, &x, &y, &c).map(|p| p[1..1 + c.bytes].to_vec())
 }
 
 /// Self-check of the constants: the generator is on the curve and n times it is the point at infinity.
