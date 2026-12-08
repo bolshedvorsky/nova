@@ -3,7 +3,7 @@ use crate::{exists_file, glob, globs, wild, Env, Opts, DEPTH_MAX, FILE_MAX, LIST
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use nova_fs::{path, DirEntry, OpenMode};
+use nova_fs::{path, DirEntry, OpenMode, Replace};
 
 type Res = Result<i32, String>;
 
@@ -114,22 +114,20 @@ fn copy_file(env: &mut Env, from: &str, to: &str) -> Result<(), String> {
     let (a, b) = (env.abs(from), env.abs(to));
     if path::eq_ci(&a, &b) { return Err(format!("{} and {} are the same file", from, to)); }
     let input = env.fs.open(&a, OpenMode::Read).map_err(|e| format!("{}: {}", from, crate::why(e)))?;
-    let out = match env.fs.open(&b, OpenMode::Truncate) { Ok(f) => f, Err(e) => { let _ = env.fs.close(input); return Err(format!("{}: {}", to, crate::why(e))); } };
+    let (replace, out) = match Replace::begin(env.fs, &b) { Ok(f) => f, Err(e) => { let _ = env.fs.close(input); return Err(format!("{}: {}", to, crate::why(e))); } };
     let mut buf = alloc::vec![0u8; 64 * 1024];
     let r = loop {
         match env.fs.read(input, &mut buf) {
             Ok(0) => break Ok(()),
-            Ok(n) => {
-                let mut off = 0;
-                while off < n { match env.fs.write(out, &buf[off..n]) { Ok(w) if w > 0 => off += w, _ => break } }
-                if off < n { break Err(format!("{}: write failed (disk full?)", to)); }
-            }
+            Ok(n) => if nova_fs::write_all(env.fs, out, &buf[..n]).is_err() { break Err(format!("{}: write failed (disk full?)", to)); },
             Err(e) => break Err(format!("{}: {}", from, crate::why(e))),
         }
     };
     let _ = env.fs.close(input);
-    env.fs.close(out).map_err(|e| format!("{}: {}", to, crate::why(e)))?;
-    r
+    match r {
+        Ok(()) => replace.commit(env.fs, out).map_err(|e| format!("{}: {}", to, crate::why(e))),
+        Err(why) => { replace.abort(env.fs, out); Err(why) }
+    }
 }
 
 fn copy_tree(env: &mut Env, from: &str, to: &str, depth: usize) -> Result<(), String> {

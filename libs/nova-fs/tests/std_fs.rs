@@ -110,5 +110,9 @@ fn write_file_replaces_an_existing_file_only_when_the_new_content_is_written() {
     let names: Vec<String> = fs.list("/d", 9).unwrap().into_iter().map(|e| e.name).collect();
     assert_eq!(names, ["Note.txt"]);                                  // the stored letter case, and nothing left beside it
     assert_eq!(read_file(&mut fs, "note.txt", 99).unwrap(), b"new");
+    // a new file that cannot be written is not left behind, empty
+    fs.full = true;
+    assert_eq!(write_file(&mut fs, "other.txt", b"x"), Err(FsError::NoSpace));
+    assert!(fs.stat("other.txt").is_err());
     std::fs::remove_dir_all(&root).unwrap();
 }

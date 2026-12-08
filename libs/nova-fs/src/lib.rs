@@ -106,21 +106,66 @@ pub fn read_file<F: Fs + ?Sized>(fs: &mut F, path: &str, max: usize) -> Result<V
 /// such a file at boot, after a save that was interrupted.
 pub const SAVING: &str = ".nova~";
 
-/// Write a whole file (created or replaced). An existing file is replaced only once the new content is on the disk
-/// (written beside it, then renamed), so a full disk leaves the old version as it was.
-pub fn write_file<F: Fs + ?Sized>(fs: &mut F, path: &str, data: &[u8]) -> Result<()> {
-    if fs.replaces_safely() || !fs.stat(path).is_ok_and(|s| !s.is_dir) { return write_over(fs, path, data); }
-    let fd = fs.open(path, OpenMode::Write)?;                     // a read-only file stays refused
-    fs.close(fd)?;
-    let path = stored_case(fs, path);
-    let new = alloc::format!("{}{}", path, SAVING);
-    match write_over(fs, &new, data) {
-        Ok(()) => {}
-        Err(FsError::TooLong) | Err(FsError::Invalid) => return write_over(fs, &path, data),      // no room in the name
-        Err(e) => { let _ = fs.remove_file(&new); return Err(e); }
+/// A file being written so that a failure never loses what was there. An existing file is replaced only by `commit`,
+/// from a copy written beside it; a new file that is not committed is removed again.
+pub struct Replace { target: String, writing: String, created: bool }
+
+impl Replace {
+    /// Start writing `path`: what to write to, and its open file.
+    pub fn begin<F: Fs + ?Sized>(fs: &mut F, path: &str) -> Result<(Replace, Fd)> {
+        let old = fs.stat(path);
+        if matches!(old, Ok(s) if s.is_dir) { return Err(FsError::IsDir); }
+        let created = old.is_err();
+        if created || fs.replaces_safely() {
+            let fd = fs.open(path, OpenMode::Truncate)?;
+            return Ok((Replace { target: String::from(path), writing: String::from(path), created }, fd));
+        }
+        let fd = fs.open(path, OpenMode::Write)?;                     // a read-only file stays refused
+        fs.close(fd)?;
+        let target = stored_case(fs, path);
+        let beside = alloc::format!("{}{}", target, SAVING);
+        let (writing, fd) = match fs.open(&beside, OpenMode::Truncate) {
+            Ok(fd) => (beside, fd),
+            Err(FsError::TooLong) | Err(FsError::Invalid) => (target.clone(), fs.open(&target, OpenMode::Truncate)?),   // no room in the name
+            Err(e) => return Err(e),
+        };
+        Ok((Replace { target, writing, created }, fd))
     }
-    if let Err(e) = fs.remove_file(&path) { let _ = fs.remove_file(&new); return Err(e); }
-    fs.rename(&new, &path)
+
+    /// Everything is written: put the new content in place.
+    pub fn commit<F: Fs + ?Sized>(self, fs: &mut F, fd: Fd) -> Result<()> {
+        if let Err(e) = fs.close(fd) { self.discard(fs); return Err(e); }
+        if self.writing == self.target { return Ok(()); }
+        if let Err(e) = fs.remove_file(&self.target) { self.discard(fs); return Err(e); }
+        fs.rename(&self.writing, &self.target)
+    }
+
+    /// Writing failed: leave things as they were.
+    pub fn abort<F: Fs + ?Sized>(self, fs: &mut F, fd: Fd) {
+        let _ = fs.close(fd);
+        self.discard(fs);
+    }
+
+    fn discard<F: Fs + ?Sized>(&self, fs: &mut F) {
+        if self.created || self.writing != self.target { let _ = fs.remove_file(&self.writing); }
+    }
+}
+
+/// All of `data` to an open file.
+pub fn write_all<F: Fs + ?Sized>(fs: &mut F, fd: Fd, mut data: &[u8]) -> Result<()> {
+    while !data.is_empty() {
+        match fs.write(fd, data)? { 0 => return Err(FsError::NoSpace), n => data = &data[n..] }
+    }
+    Ok(())
+}
+
+/// Write a whole file (created or replaced, see `Replace`).
+pub fn write_file<F: Fs + ?Sized>(fs: &mut F, path: &str, data: &[u8]) -> Result<()> {
+    let (r, fd) = Replace::begin(fs, path)?;
+    match write_all(fs, fd, data) {
+        Ok(()) => r.commit(fs, fd),
+        Err(e) => { r.abort(fs, fd); Err(e) }
+    }
 }
 
 /// `path` with its last component in the letter case the directory has it, so that saving does not rename.
@@ -131,15 +176,3 @@ fn stored_case<F: Fs + ?Sized>(fs: &mut F, path: &str) -> String {
     match found { Some(e) => alloc::format!("{}{}", head, e.name), None => String::from(path) }
 }
 
-fn write_over<F: Fs + ?Sized>(fs: &mut F, path: &str, data: &[u8]) -> Result<()> {
-    let fd = fs.open(path, OpenMode::Truncate)?;
-    let mut off = 0;
-    while off < data.len() {
-        match fs.write(fd, &data[off..]) {
-            Ok(0) => { let _ = fs.close(fd); return Err(FsError::NoSpace); }
-            Ok(n) => off += n,
-            Err(e) => { let _ = fs.close(fd); return Err(e); }
-        }
-    }
-    fs.close(fd)
-}

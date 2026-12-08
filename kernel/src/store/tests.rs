@@ -751,3 +751,15 @@ fn log_save_config_is_visible_in_the_store_at_once() {
         assert!(seen.contains("log.disk=debug") && seen.contains("startup=gui"), "stale: {}", seen);
     });
 }
+
+#[test]
+fn log_save_config_on_a_full_disk_keeps_the_old_settings() {
+    let (_, d) = boot();
+    d.borrow_mut().put("etc", None);
+    d.borrow_mut().put("etc/nova.ini", Some("startup=gui\n"));
+    d.borrow_mut().full = true;
+    let log = Box::new(crate::klog::Klog::new());
+    assert!(!crate::logfile::Logfile::new().save_config(&log, &Direct(d.clone())));
+    assert_eq!(d.borrow().text("etc/nova.ini").as_deref(), Some("startup=gui\n"));
+    assert!(!d.borrow().exists("etc/nova.ini.nova~"));
+}

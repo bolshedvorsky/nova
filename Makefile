@@ -114,7 +114,7 @@ $(BUILD)/hostlibc/host_libc: libs/libc/tests/host_libc.c libs/libc/tests/host_li
 # ---- Doom (optional): `ports/doom/fetch.sh` once, then `make doom` -------------------------------------------
 DG        := ports/doom/doomgeneric/doomgeneric
 DOOM_SRCS := dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loop d_main d_mode d_net f_finale f_wipe g_game hu_lib hu_stuff info i_cdmus i_endoom i_joystick i_scale i_sound i_system i_timer memio m_argv m_bbox m_cheat m_config m_controls m_fixed m_menu m_misc m_random p_ceilng p_doors p_enemy p_floor p_inter p_lights p_map p_maputl p_mobj p_plats p_pspr p_saveg p_setup p_sight p_spec p_switch p_telept p_tick p_user r_bsp r_data r_draw r_main r_plane r_segs r_sky r_things sha1 sounds statdump st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc i_input i_video doomgeneric mus2mid
-DOOM_OBJS := $(addprefix $(BUILD)/doom/,$(addsuffix .o,$(DOOM_SRCS))) $(BUILD)/doom/doomgeneric_uefi.o
+DOOM_OBJS := $(addprefix $(BUILD)/doom/,$(addsuffix .o,$(DOOM_SRCS))) $(BUILD)/doom/doomgeneric_uefi.o $(BUILD)/doom/safesave.o
 RESDIR    := $(shell $(CLANG) -print-resource-dir 2>/dev/null)/include
 DOOM_CFLAGS := --target=aarch64-unknown-windows-msvc -ffreestanding -fno-stack-protector -fno-builtin -nostdinc -isystem $(RESDIR) \
                -Iports/doom -I$(DG) -Ilibs/libc/include -U_WIN32 -U_MSC_VER -O2 -w
@@ -126,6 +126,12 @@ $(BUILD)/doom/%.o: $(DG)/%.c
 	@mkdir -p $(@D)
 	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
 $(BUILD)/doom/doomgeneric_uefi.o: ports/doom/doomgeneric_uefi.c $(LIBC_HDRS)
+	@mkdir -p $(@D)
+	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
+# a saved game that cannot be written keeps the old one (ports/doom/safesave.h)
+$(BUILD)/doom/g_game.o: DOOM_CFLAGS += -include ports/doom/safesave.h
+$(BUILD)/doom/g_game.o: ports/doom/safesave.h
+$(BUILD)/doom/safesave.o: ports/doom/safesave.c $(LIBC_HDRS)
 	@mkdir -p $(@D)
 	$(CLANG) $(DOOM_CFLAGS) -c $< -o $@
 $(BUILD)/doom/doom.efi: $(DOOM_OBJS) $(LIBC)

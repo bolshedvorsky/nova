@@ -145,10 +145,16 @@ impl Logfile {
         if self.failed.get() { -1 } else { self.last_written.get() }
     }
 
-    /// `log save-config`: write the current thresholds into nova.ini (other keys are kept).
+    /// `log save-config`: write the current thresholds into nova.ini (other keys are kept). A full disk leaves the old
+    /// file: the new one is written beside it first, and stays there (boot puts it in place) if the second write fails.
     pub fn save_config(&self, log: &Klog, vol: &dyn Volume) -> bool {
         let old = vol.read_file(INI).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-        vol.write_file(INI, log.config_rewrite(&old, 2048).as_bytes())
+        let new = log.config_rewrite(&old, 2048);
+        let beside = alloc::format!("{}{}", INI, nova_fs::SAVING);
+        if !vol.write_file(&beside, new.as_bytes()) { vol.remove(&beside); return false; }
+        if !vol.write_file(INI, new.as_bytes()) { vol.remove(INI); return false; }
+        vol.remove(&beside);
+        true
     }
 
     /// Append every pending entry at or above the file threshold. Runs only at a safe point.
